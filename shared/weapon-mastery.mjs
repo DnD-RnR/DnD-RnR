@@ -25,8 +25,13 @@ export function weaponMasteryChoicesValid(character, values) {
     values.every(id => weapons.some(weapon => weapon.id === id && (!character.class?.includes('Barbarian') || weapon.type !== 'dystansowa')));
 }
 
+export function weaponMasteryReplacementCount(previous, selected) {
+  return previous.filter(id => !selected.includes(id)).length;
+}
+
 export function weaponById(id) {
   return weapons.find(weapon => weapon.id === id);
 }
 
 export { weapons };
+export const weaponsSortedByName = [...weapons].sort((first, second) => first.name.localeCompare(second.name, 'pl'));

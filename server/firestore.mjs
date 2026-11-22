@@ -15,7 +15,9 @@ export function exportRows(db) {
     const row = { ...record };
     // Keep missing metadata absent on older items to avoid rewriting the entire inventory and catalog.
     if (table === 'character_items' && row.source_id === null) delete row.source_id;
+    if (table === 'character_items' && row.catalog_item_id === null) delete row.catalog_item_id;
     if (table === 'item_catalog' && row.weapon_id === null) delete row.weapon_id;
+    if (table === 'item_catalog' && row.ration_units === null) delete row.ration_units;
     return row;
   })]));
 }

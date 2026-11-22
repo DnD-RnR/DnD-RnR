@@ -4,6 +4,7 @@ import { openDatabase } from './db.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { handleBattles } from './battles.mjs';
 import { handleSpellResources, resourceState, publicCaster, saveResources, speciesResourceState, spendSpell } from './spell-resources.mjs';
+import { restRequestWithRations } from './test-fixtures/rest.mjs';
 import progression from '../shared/spell-progression.json' with { type: 'json' };
 import { exportRows, hydrate } from './firestore.mjs';
 import { enfeeblementReduction, syncSpellConditions } from './spell-conditions.mjs';
@@ -3104,7 +3105,7 @@ test('Origin spells use the selected ability and one free cast, renewed by a lon
     assert.throws(() => spendSpell(db, 1, 'witch-bolt', 1, 'origin'));
     assert.doesNotThrow(() => spendSpell(db, 1, 'witch-bolt', 1, 'slot'));
     let result;
-    handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', { rest: 'long' }, (status, data) => { result = { status, ...data }; });
+    handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, 'long', [1, 2]), (status, data) => { result = { status, ...data }; });
     assert.equal(result.status, 200);
     assert.equal(publicCaster(db, 1).spells.find(s => s.id === 'witch-bolt').originFreeCast, true);
   } finally { db.close(); }
@@ -3172,7 +3173,7 @@ function setup(classId = 'bard', level = 3) {
   const start = () => call('start', { fighters: [{ memberId: 1, initiative: 20 }, { enemyId: 'enemy', initiative: 10 }, { memberId: 2, initiative: 5 }] }, gm);
   const rest = (type, user = gm) => {
     let result;
-    handleSpellResources(db, user, '/api/games/1/spell-rest', 'POST', { rest: type }, (status, data) => { result = { status, ...data }; });
+    handleSpellResources(db, user, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1, 2]), (status, data) => { result = { status, ...data }; });
     return result;
   };
   return { db, gm, player, ally, call, start, rest };

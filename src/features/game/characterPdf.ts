@@ -2,6 +2,7 @@ import { PDFDocument, PDFTextField, layoutMultilineText } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import type { Character, CharacterStatistics, InventoryItem } from '../../api';
 import { characterTraits } from '../../../shared/character-traits.mjs';
+import { formatItemQuantity } from '../../../shared/equipment.mjs';
 import { spellcastingProfile, spellById } from '../../../shared/spellcasting.mjs';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 
@@ -83,7 +84,7 @@ export async function createCharacterPdf(character: Character, stats: CharacterS
   text('korzysci i zdolnosci', lines(character.subclass, traits.creatureType ? `Typ stworzenia: ${traits.creatureType}` : '', traits.features.map(feature => feature.name).join('\n'), traits.feats.join(', '), stats.notes.features));
   text('pozost korz', lines([...traits.senses, ...traits.defenses].join('\n'), traits.resources.map(resource => `${resource.name}: ${resource.value}`).join('\n'), stats.notes.defenses, stats.notes.senses, stats.notes.conditions, stats.notes.resources, stats.values.exhaustion == null ? '' : `Wyczerpanie: ${stats.values.exhaustion}`));
   text('ataki i magia', stats.notes.attacks);
-  text('wyposazenie.0.0', items.map(item => `${item.name} ×${item.quantity}${item.equipped ? ' (założone)' : ''}`).join('\n'));
+  text('wyposazenie.0.0', items.map(item => `${item.name} ${formatItemQuantity(item)}${item.equipped ? ' (założone)' : ''}`).join('\n'));
   const ability = magic.ability || stats.spellAbility;
   const spellMod = ability ? mod(ability) : null;
   if (ability) {

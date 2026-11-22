@@ -43,8 +43,12 @@ export function advancementPreview(character, statistics, draft) {
   const roll = draft.hpMode === 'roll' ? draft.hpRoll : die ? die / 2 + 1 : null;
   const hpGain = oldCon === null || newCon === null || !Number.isInteger(roll) ? null
     : Math.max(1, roll + oldCon) + next.level * (newCon - oldCon) + after.hpBonus - before.hpBonus;
-  if (!hpStatsError && hpGain !== null) stats.values.maxHp = previousMaxHp + hpGain;
-  // Advancing never heals or replenishes spent resources.
+  if (!hpStatsError && hpGain !== null) {
+    stats.values.maxHp = previousMaxHp + hpGain;
+    if (Number.isInteger(stats.values.hp)) {
+      stats.values.hp = Math.max(0, Math.min(stats.values.maxHp, stats.values.hp + hpGain));
+    }
+  }
   stats.proficiency = 2 + Math.floor((next.level - 1) / 4);
   const known = new Set(before.features.map(f => `${f.source}:${f.name}`));
   return { character: next, statistics: stats, previousMaxHp, hpStatsError, hpGain, hitDie: die, features: after.features.filter(f => !known.has(`${f.source}:${f.name}`)) };

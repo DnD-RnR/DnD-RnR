@@ -10,7 +10,7 @@ import { druidChoiceUpdate } from './druid.mjs';
 import { paladinChoiceUpdate } from './paladin.mjs';
 import { pactMagicUpdate, invocationUpdate } from './warlock.mjs';
 import { fighterChoiceUpdate } from './fighter-choices.mjs';
-import { weaponMasteryCount, weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
+import { weaponMasteryCount, weaponMasteryChoicesValid, weaponMasteryReplacementCount } from '../shared/weapon-mastery.mjs';
 import { fightingStyleCount, fightingStyleChoicesValid, wizardCantrips } from '../shared/fighting-style.mjs';
 
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -92,6 +92,7 @@ function validateAdvancement(db, character, previous, draft) {
   const choices = stats.choices;
   if (next.class === 'Paladyn (Paladin)' && stats.spells.choices.style === 'magic' && choices.fightingStyle) return error('Blessed Warrior zastępuje Fighting Style. Wybierz jedną z tych opcji.');
   if (!weaponMasteryChoicesValid(next, choices.weaponMastery) || choices.weaponMastery.length !== weaponMasteryCount(next) || !fightingStyleChoicesValid(next, choices.fightingStyle ?? '') || fightingStyleCount(next) && !choices.fightingStyle && stats.spells.choices.style !== 'magic') return error('Uzupełnij Weapon Mastery i Fighting Style.');
+  if (weaponMasteryReplacementCount(previous.choices.weaponMastery ?? [], choices.weaponMastery)) return error('Zachowaj zapisane bronie Weapon Mastery. Wymianę wykonasz w zakładce Wybory po długim odpoczynku.');
   if ([choices.fightingStyle, choices.additionalFightingStyle].includes('arcane-warrior') && (!choices.arcaneWarrior || !['int','wis','cha'].includes(choices.arcaneWarrior.ability) || !Array.isArray(choices.arcaneWarrior.cantrips) || new Set(choices.arcaneWarrior.cantrips).size !== 2 || choices.arcaneWarrior.cantrips.length !== 2 || choices.arcaneWarrior.cantrips.some(id => !wizardCantrips.some(s => s.id === id)))) return error('Arcane Warrior: wybierz dwie różne sztuczki i cechę.');
   if (choices.fastCrafting !== previous.choices?.fastCrafting) return error('Wytwarzanie przedmiotów obsługuj w zakładce Wybory.');
   // Establish the previous level even for characters made before progression metadata existed.
@@ -169,7 +170,10 @@ export function handleAdvancement(db, user, path, method, body, send) {
   const stats = statisticsFor(db, id);
   const rows = history(db, id), pending = rows.find(a => a.status === 'pending');
   const base = fingerprint(snapshot(character, stats));
-  if (!characterRoute[2] && method === 'GET') return reply(200, { character, statistics: stats, base, blockedByBattle: pending ? activeBattle(db, pending.gameId) : false, pending: pending ? publicRow(pending) : null, history: rows.map(publicRow) });
+  if (!characterRoute[2] && method === 'GET') return reply(200, {
+    character, statistics: stats, base, blockedByBattle: pending ? activeBattle(db, pending.gameId) : false,
+    pending: pending ? publicRow(pending) : null, history: rows.map(publicRow),
+  });
   if (method !== 'POST') return reply(405, { error: 'Niedozwolona metoda.' });
   if (!pending || pending.id !== body.id || pending.version !== body.version || pending.fromLevel !== character.level) return reply(409, { error: 'Awans zmienił się. Odśwież zakładkę Rozwój.' });
   if (body.base !== base) return reply(409, { error: 'Karta została zmieniona w innym oknie. Odśwież zakładkę Rozwój przed kontynuacją.' });

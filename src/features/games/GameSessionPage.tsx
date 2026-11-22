@@ -1,4 +1,4 @@
-import { SpellRestControls } from './SpellRestControls';
+import { SpellRestControls, type LongRestPlan } from './SpellRestControls';
 import { watchLive } from '../../lib/live-sync';
 import { MilestoneControls } from './MilestoneControls';
 import { BattlePage } from './BattlePage';
@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
 import { Card } from '../../components/ui/Card';
 
-type Session = { game: { id: number; name: string; description: string }; members: Member[]; activeSession: { id: number; startedAt: number } | null; activeBattle: { sessionId: number } | null };
+type Session = { game: { id: number; name: string; description: string }; members: Member[]; activeSession: { id: number; startedAt: number } | null; activeBattle: { sessionId: number } | null; longRest: LongRestPlan | null };
 
 export function GameSessionPage({ gameId, userId }: { gameId: number; userId: number }) {
   const [editing, setEditing] = useState(false);
@@ -86,7 +86,8 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
     {message && <p role="status">{message}</p>}
     {loading ? <p role="status">Wczytywanie gry…</p> : session && <>
       <div className="battle-toolbar"><a className="primary-button battle-start" href={`?gmGame=${gameId}&equipment=1`}>Ekwipunek drużyny</a><a className="primary-button battle-start" href={`?gmGame=${gameId}&monsters=1`}>Potwory</a><a className="primary-button battle-start" href={`?gmGame=${gameId}&levelUp=1`}>Lvl up</a>{session.activeSession && <a className="primary-button battle-start" href={`?gmGame=${gameId}&battle=1`}>{session.activeBattle ? 'Wr\u00f3\u0107 do walki' : 'Rozpocznij walk\u0119'}</a>}</div>
-      {session.activeSession && !session.activeBattle && <SpellRestControls gameId={gameId} />}<section aria-labelledby="participants-heading"><h2 id="participants-heading">Postacie w bieżącej sesji ({participants.length})</h2>
+      {session.activeSession && session.longRest && <SpellRestControls key={session.activeSession.id} gameId={gameId} plan={session.longRest} onChanged={load} />}
+      <section aria-labelledby="participants-heading"><h2 id="participants-heading">Postacie w bieżącej sesji ({participants.length})</h2>
         <p>Do gry należy {members.length} postaci. Poniżej widać tylko te, które weszły do trwającej sesji. Lista aktualizuje się po zmianach.</p>
         {participants.length ? <div className="session-characters gm-character-row">{participants.map(m => <GameMemberCard key={m.id} member={m} gameId={gameId} pending={pending} onRemoved={load} onKick={() => void kick(m)} />)}</div> : <Card title="Drużyna czeka na bohaterów"><p>{session.activeSession ? 'Żadna postać nie weszła jeszcze do bieżącej sesji.' : 'Rozpocznij sesję, aby gracze mogli dołączyć.'}</p></Card>}
       </section>

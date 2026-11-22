@@ -1,7 +1,8 @@
 import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
 import { listArmors } from './armors.mjs';
-import { listItems } from './items.mjs';
+import { itemDefinition, listItems, removeItemQuantity } from './items.mjs';
+import { longRestPlan } from './rest-food.mjs';
 import { listWeapons } from './weapons.mjs';
 import { MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../shared/equipment.mjs';
 
@@ -17,6 +18,30 @@ function awardSource(entry) {
   return [itemId, armorId, weaponId].filter(Boolean).length === 1 ? { itemId, armorId, weaponId, quantity: entry.quantity } : null;
 }
 
+function resolveEquipmentAwards(db, sources) {
+  const findItem = db.prepare(`SELECT name, description, slot, armor_id, weight, cost, source_id, weapon_id, id AS catalog_item_id FROM item_catalog WHERE id = ? OR source_id = ?
+    UNION ALL SELECT name, '', CASE WHEN category = 'shield' THEN 'off-hand' ELSE 'armor' END, id, weight, cost, NULL, NULL, NULL FROM armor_catalog WHERE id = ?
+    UNION ALL SELECT name, '', CASE WHEN type = 'dystansowa' THEN 'belt' ELSE 'main-hand' END, NULL, weight, cost, NULL, id, NULL FROM weapon_catalog WHERE id = ?`);
+  const awards = [];
+  for (const { itemId, armorId, weaponId, quantity } of sources) {
+    const item = findItem.get(itemId, null, armorId, weaponId);
+    if (!item) return null;
+    const contents = itemDefinition(item.source_id)?.contents;
+    if (!contents) {
+      awards.push({ ...item, quantity });
+      continue;
+    }
+    for (const component of contents) {
+      const packedItem = findItem.get(null, component.sourceId, null, null);
+      if (!packedItem) return null;
+      for (let remaining = component.quantity * quantity; remaining > 0; remaining -= MAX_ITEM_QUANTITY) {
+        awards.push({ ...packedItem, quantity: Math.min(remaining, MAX_ITEM_QUANTITY) });
+      }
+    }
+  }
+  return awards;
+}
+
 function awardEquipment(db, gameId, gmId, characterIds, items, gold, reply) {
   if (!Array.isArray(characterIds) || !characterIds.length || !characterIds.every(isNumericId) || new Set(characterIds).size !== characterIds.length) {
     return reply(400, { error: 'Wybierz postacie, którym chcesz przydzielić ekwipunek.' });
@@ -25,11 +50,11 @@ function awardEquipment(db, gameId, gmId, characterIds, items, gold, reply) {
     return reply(400, { error: `Podaj poprawne przedmioty i pulę złota. Na jedną postać może przypaść do ${MAX_ITEM_QUANTITY} GP w jednym przydziale.` });
   }
   if (!items.length && !gold) return reply(400, { error: 'Dodaj przedmiot lub wpisz pulę złota.' });
-  if (items.length * characterIds.length + Math.min(gold, characterIds.length) > MAX_EQUIPMENT_GRANTS) {
-    return reply(400, { error: `Jeden przydział może zawierać do ${MAX_EQUIPMENT_GRANTS} pozycji we wszystkich plecakach łącznie.` });
-  }
+  const goldRecipients = Math.min(gold, characterIds.length);
+  const limitError = { error: `Jeden przydział może zawierać do ${MAX_EQUIPMENT_GRANTS} pozycji we wszystkich plecakach łącznie.` };
+  if (items.length * characterIds.length + goldRecipients > MAX_EQUIPMENT_GRANTS) return reply(400, limitError);
   const sources = items.map(awardSource);
-  if (sources.includes(null)) return reply(400, { error: `Wybierz przedmioty z katalogu i podaj liczbę sztuk od 1 do ${MAX_ITEM_QUANTITY}.` });
+  if (sources.includes(null)) return reply(400, { error: `Wybierz przedmioty z katalogu i podaj całkowitą ilość od 1 do ${MAX_ITEM_QUANTITY}.` });
 
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -40,32 +65,30 @@ function awardEquipment(db, gameId, gmId, characterIds, items, gold, reply) {
       return reply(404, { error: 'Co najmniej jedna z wybranych postaci nie należy już do tej gry.' });
     }
 
-    const findItem = db.prepare(`SELECT name, description, slot, armor_id, weight, cost, source_id, weapon_id FROM item_catalog WHERE id = ?
-      UNION ALL SELECT name, '', CASE WHEN category = 'shield' THEN 'off-hand' ELSE 'armor' END, id, weight, cost, NULL, NULL FROM armor_catalog WHERE id = ?
-      UNION ALL SELECT name, '', CASE WHEN type = 'dystansowa' THEN 'belt' ELSE 'main-hand' END, NULL, weight, cost, NULL, id FROM weapon_catalog WHERE id = ?`);
-    const awards = sources.map(({ itemId, armorId, weaponId, quantity }) => {
-      const item = findItem.get(itemId, armorId, weaponId);
-      return item && { ...item, quantity };
-    });
-    if (awards.includes(undefined)) {
+    const awards = resolveEquipmentAwards(db, sources);
+    if (!awards) {
       db.exec('ROLLBACK');
       return reply(404, { error: 'Co najmniej jedna z wybranych pozycji nie jest już dostępna w katalogu.' });
     }
+    if (awards.length * characterIds.length + goldRecipients > MAX_EQUIPMENT_GRANTS) {
+      db.exec('ROLLBACK');
+      return reply(400, limitError);
+    }
 
     // Copy the catalog entry and keep the IDs used by equipment and combat rules.
-    const insert = db.prepare(`INSERT INTO character_items (character_id, name, description, quantity, slot, equipped, armor_id, weight, cost, source_id, weapon_id)
-      VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`);
+    const insert = db.prepare(`INSERT INTO character_items (character_id, name, description, quantity, slot, equipped, armor_id, weight, cost, source_id, weapon_id, catalog_item_id)
+      VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`);
     const addGold = db.prepare(`UPDATE character_items SET quantity = quantity + ? WHERE id = (
       SELECT id FROM character_items WHERE character_id = ? AND source_id = ? AND slot = 'backpack' AND equipped = 0
         AND quantity <= ? ORDER BY id LIMIT 1)`);
     const shares = splitGold(gold, characterIds.length);
     for (const [index, characterId] of characterIds.entries()) {
       for (const item of awards) {
-        insert.run(characterId, item.name, item.description, item.quantity, item.slot, item.armor_id, item.weight, item.cost, item.source_id, item.weapon_id);
+        insert.run(characterId, item.name, item.description, item.quantity, item.slot, item.armor_id, item.weight, item.cost, item.source_id, item.weapon_id, item.catalog_item_id);
       }
       const share = shares[index];
       if (share && !addGold.run(share, characterId, goldSourceId, MAX_ITEM_QUANTITY - share).changes) {
-        insert.run(characterId, 'Złoto (GP)', '', share, 'backpack', null, null, '1 GP', goldSourceId, null);
+        insert.run(characterId, 'Złoto (GP)', '', share, 'backpack', null, null, '1 GP', goldSourceId, null, null);
       }
     }
     db.exec('COMMIT');
@@ -123,16 +146,15 @@ export function handleGames(db, user, path, method, body, send) {
     const gameId = Number(equipmentRemoval[1]);
     if (user.role !== 'gm' || !db.prepare('SELECT id FROM games WHERE id = ? AND gm_id = ?').get(gameId, user.id)) return reply(404, { error: 'Nie znaleziono gry.' });
     const { characterId, itemId, quantity } = body;
-    if (!Number.isSafeInteger(characterId) || characterId < 1 || !Number.isSafeInteger(itemId) || itemId < 1 || !Number.isInteger(quantity) || quantity < 1 || quantity > 9999) return reply(400, { error: 'Wybierz przedmiot i liczbę sztuk 1–9999.' });
+    if (!Number.isSafeInteger(characterId) || characterId < 1 || !Number.isSafeInteger(itemId) || itemId < 1 || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ITEM_QUANTITY) return reply(400, { error: `Wybierz przedmiot i podaj całkowitą ilość od 1 do ${MAX_ITEM_QUANTITY}.` });
     db.exec('BEGIN IMMEDIATE');
     try {
       const item = db.prepare(`SELECT i.id, i.quantity FROM character_items i
         JOIN game_members m ON m.character_id = i.character_id JOIN games g ON g.id = m.game_id
         WHERE i.id = ? AND i.character_id = ? AND m.game_id = ? AND m.status = 'accepted' AND g.gm_id = ?`).get(itemId, characterId, gameId, user.id);
       if (!item) { db.exec('ROLLBACK'); return reply(404, { error: 'Nie znaleziono przedmiotu u członka tej gry.' }); }
-      if (quantity > item.quantity) { db.exec('ROLLBACK'); return reply(409, { error: 'Postać nie ma tylu sztuk. Odśwież ekwipunek.' }); }
-      if (quantity === item.quantity) db.prepare('DELETE FROM character_items WHERE id = ?').run(itemId);
-      else db.prepare('UPDATE character_items SET quantity = quantity - ? WHERE id = ?').run(quantity, itemId);
+      if (quantity > item.quantity) { db.exec('ROLLBACK'); return reply(409, { error: 'W plecaku postaci jest za mało tego przedmiotu. Odśwież ekwipunek.' }); }
+      removeItemQuantity(db, item, quantity);
       db.exec('COMMIT');
     } catch (error) { db.exec('ROLLBACK'); throw error; }
     return reply(200, { ok: true });
@@ -170,11 +192,17 @@ export function handleGames(db, user, path, method, body, send) {
         const saved = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(member.characterId);
         const equipment = defensiveEquipment(db, member.characterId);
         member.statistics = statisticsSummary(member.character, saved ? JSON.parse(saved.data) : null, equipment);
-        member.items = db.prepare('SELECT id, name, description, quantity, slot, equipped, armor_id AS armorId FROM character_items WHERE character_id = ? ORDER BY id').all(member.characterId);
+        member.items = db.prepare(`SELECT i.id, i.name, i.description, i.quantity, i.slot, i.equipped, i.weight, i.cost, i.armor_id AS armorId,
+          COALESCE(i.source_id, c.source_id) AS sourceId FROM character_items i
+          LEFT JOIN item_catalog c ON c.id = i.catalog_item_id WHERE i.character_id = ? ORDER BY i.id`).all(member.characterId)
+          .map(({ sourceId, ...item }) => ({ ...item, quantityUnit: itemDefinition(sourceId)?.quantityUnit }));
       }
       const savedBattle = activeSession ? db.prepare('SELECT data FROM session_battles WHERE session_id = ?').get(activeSession.id) : null;
       const activeBattle = savedBattle && JSON.parse(savedBattle.data).active ? { sessionId: activeSession.id } : null;
-      return reply(200, { game, members, activeSession, activeBattle });
+      const longRest = activeSession && !activeBattle
+        ? longRestPlan(db, activeSession.id, members.filter(member => member.participating).map(member => member.characterId))
+        : null;
+      return reply(200, { game, members, activeSession, activeBattle, longRest });
     }
   }
   return reply(404, { error: 'Nie znaleziono zasobu.' });

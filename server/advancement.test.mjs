@@ -65,7 +65,7 @@ test('draft survives reopening, completion is atomic, preserves spent resources,
     assert.equal(result.character.level, 2);
     const after = get(db);
     assert.equal(after.statistics.values.maxHp, 22);
-    assert.equal(after.statistics.values.hp, 7);
+    assert.equal(after.statistics.values.hp, 17);
     assert.equal(after.statistics.values.hitDice, 0);
     assert.equal(db.prepare('SELECT data FROM character_spell_resources WHERE character_id=1').get().data, resource);
     assert.equal(after.pending, null);
@@ -91,12 +91,71 @@ test('the first advancement uses calculated maximum HP unless the card has an ov
       assert.equal(preview.statistics.values.maxHp, expectedMaxHp + 11);
       const after = get(db);
       assert.equal(after.statistics.values.maxHp, preview.statistics.values.maxHp);
-      assert.equal(after.statistics.values.hp, 7);
+      assert.equal(after.statistics.values.hp, 18);
 
       assert.equal(request(db, gm, `/games/1/advancements/${data.pending.id}/undo`, 'POST').status, 200);
       assert.equal(get(db).statistics.values.maxHp, savedMaxHp);
     } finally { db.close(); }
   }
+});
+
+test('two consecutive Fighter advancements add the full HP gain to current HP', () => {
+  const db = fixture();
+  try {
+    db.exec("UPDATE character_statistics SET data=json_set(data,'$.values.con',13,'$.values.hp',11,'$.values.maxHp',11)");
+    for (const level of [2, 3]) {
+      assert.equal(grant(db).status, 201);
+      const completed = submit(db, 'complete', get(db), { subclass: 'Psi Warrior', hpMode: 'roll', hpRoll: 10 });
+      assert.equal(completed.status, 200, completed.error);
+      const { values } = get(db).statistics;
+      assert.equal(values.hp, 11 * level);
+      assert.equal(values.maxHp, 11 * level);
+    }
+  } finally { db.close(); }
+});
+
+test('a saved Fighter draft can be completed with the previous masteries and no long rest', () => {
+  const db = fixture(2);
+  try {
+    grant(db);
+    const data = get(db);
+    const savedChoices = data.statistics.choices;
+    const draft = {
+      subclass: 'Psi Warrior', hpMode: 'roll', hpRoll: 10,
+      choices: { ...savedChoices, weaponMastery: ['sickle', 'mace', 'longbow'] },
+    };
+    assert.equal(submit(db, 'draft', data, draft).status, 200);
+    const saved = get(db);
+    assert.equal(submit(db, 'complete', saved, saved.pending.draft).status, 400);
+    assert.equal(get(db).character.level, 2);
+
+    const completed = submit(db, 'complete', saved, {
+      ...saved.pending.draft, choices: { ...saved.pending.draft.choices, weaponMastery: savedChoices.weaponMastery },
+    });
+    assert.equal(completed.status, 200, completed.error);
+    assert.equal(completed.character.level, 3);
+    assert.equal(completed.character.subclass, 'Psi Warrior');
+    assert.equal(completed.advancement.hpGain, 12);
+    assert.deepEqual(get(db).statistics.choices.weaponMastery, savedChoices.weaponMastery);
+  } finally { db.close(); }
+});
+
+test('advancement fills an extra mastery slot and leaves rest swaps available in Choices', () => {
+  const db = fixture(3);
+  try {
+    db.prepare("UPDATE character_spell_resources SET data=json_set(data,'$.lastLongRest',100) WHERE character_id=1").run();
+    grant(db);
+    const data = get(db);
+    const draft = { increases: { str: 2 }, choices: { ...data.statistics.choices, weaponMastery: [...data.statistics.choices.weaponMastery, 'spear'] } };
+    const swapped = { ...draft.choices, weaponMastery: ['longsword', 'shortsword', 'dagger', 'spear'] };
+    assert.equal(submit(db, 'complete', data, { ...draft, choices: swapped }).status, 400);
+    const completed = submit(db, 'complete', data, draft);
+    assert.equal(completed.status, 200, completed.error);
+    assert.deepEqual(get(db).statistics.choices.weaponMastery, draft.choices.weaponMastery);
+    handleStatistics(db, player, '/api/characters/1/choices', 'POST', swapped, status => assert.equal(status, 200));
+    assert.deepEqual(get(db).statistics.choices.weaponMastery, swapped.weaponMastery);
+    assert.equal(get(db).statistics.fighterChoices.masteryRest, 100);
+  } finally { db.close(); }
 });
 
 test('invalid rolls, forged selections and missing subclass leave the original card intact', () => {
@@ -146,7 +205,7 @@ test('ability increase accounts for Constitution retroactively, dwarf bonus and 
     // Fixed 6 + old CON 2 + retroactive 4 * 1 + Dwarven Toughness 1.
     assert.equal(get(db).statistics.values.maxHp, 25);
     assert.equal(get(db).statistics.values.con, 16);
-    assert.equal(get(db).statistics.values.hp, 7);
+    assert.equal(get(db).statistics.values.hp, 20);
   } finally { db.close(); }
 });
 

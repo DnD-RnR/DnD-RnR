@@ -3,7 +3,7 @@ import { api, ApiError, type CatalogItem, type Weapon } from '../../api';
 import { Card } from '../../components/ui/Card';
 import { formatDice } from '../../lib/dice';
 import { watchLive } from '../../lib/live-sync';
-import { MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../../../shared/equipment.mjs';
+import { formatRationUnits, MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../../../shared/equipment.mjs';
 
 type Member = { characterId: number; name: string; playerName: string };
 type EquipmentData = {
@@ -19,13 +19,17 @@ type CatalogOption = {
   reference: { itemId: number } | { weaponId: string } | { armorId: string };
   details: string;
   description?: string;
+  contents?: CatalogItem['contents'];
+  quantityUnit?: string;
 };
 type LootItem = CatalogOption & { quantity: string };
 
 function catalogOptions(data: EquipmentData) {
   const fromItem = (item: CatalogItem): CatalogOption => ({
     key: `item:${item.id}`, name: item.name, reference: { itemId: item.id }, description: item.description,
-    details: [item.weight == null ? '' : `${item.weight} lb`, item.cost].filter(Boolean).join(' · '),
+    contents: item.contents, quantityUnit: item.quantityUnit,
+    details: [item.quantityUnit === 'kg' ? '1 kg' : item.weight == null ? '' : `${item.weight} lb`, item.cost,
+      item.rationUnits > 0 ? `${formatRationUnits(item.rationUnits)} racji/${item.quantityUnit ?? 'szt.'}` : ''].filter(Boolean).join(' · '),
   });
   const items = data.items.filter(item => !item.armorId);
   return [
@@ -88,11 +92,16 @@ export function GameEquipmentPage({ gameId, characterId }: { gameId: number; cha
   const goldValid = Number.isSafeInteger(gold) && gold >= 0 && gold <= maxGold;
   const shares = goldValid && gold > 0 ? splitGold(gold, recipients.length) : [];
   const goldRecipients = shares.filter(Boolean).length;
-  const grantCount = loot.length * recipients.length + goldRecipients;
   const lootValid = loot.every(item => {
     const quantity = Number(item.quantity);
     return Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_ITEM_QUANTITY;
   });
+  const positionsPerRecipient = lootValid ? loot.reduce((total, item) => {
+    if (!item.contents) return total + 1;
+    const quantity = Number(item.quantity);
+    return item.contents.reduce((count, component) => count + Math.ceil(component.quantity * quantity / MAX_ITEM_QUANTITY), total);
+  }, 0) : 0;
+  const grantCount = positionsPerRecipient * recipients.length + goldRecipients;
   const canAward = !pending && grantCount > 0 && grantCount <= MAX_EQUIPMENT_GRANTS && goldValid && lootValid;
 
   const added = new Set(loot.map(item => item.key));
@@ -185,18 +194,21 @@ export function GameEquipmentPage({ gameId, characterId }: { gameId: number; cha
               <button type="button" className="equipment-add-button" disabled={!choice} onClick={addChoice}>Dodaj pozycję</button>
             </div>
             {!!loot.length && <ul className="equipment-loot-list">
-              {loot.map(item => <li key={item.key}>
-                <div className="equipment-loot-name">
-                  <strong>{item.name}</strong>
-                  {item.details && <small>{item.details}</small>}
-                  {item.description && <details><summary>Opis</summary><p className="item-description">{formatDice(item.description)}</p></details>}
-                </div>
-                <label>Sztuk na postać
-                  <input type="number" min={1} max={MAX_ITEM_QUANTITY} step={1} required value={item.quantity}
-                    aria-label={`Sztuk na postać: ${item.name}`} onChange={event => setLoot(loot.map(entry => entry.key === item.key ? { ...entry, quantity: event.target.value } : entry))} />
-                </label>
-                <button type="button" className="text-button danger-button" aria-label={`Usuń z przydziału: ${item.name}`} onClick={() => setLoot(loot.filter(entry => entry.key !== item.key))}>Usuń</button>
-              </li>)}
+              {loot.map(item => {
+                const label = item.quantityUnit ? `Ilość na postać (${item.quantityUnit})` : item.contents ? 'Zestawów na postać' : 'Sztuk na postać';
+                return <li key={item.key}>
+                  <div className="equipment-loot-name">
+                    <strong>{item.name}</strong>
+                    {item.details && <small>{item.details}</small>}
+                    {item.description && <details><summary>Opis</summary><p className="item-description">{formatDice(item.description)}</p></details>}
+                  </div>
+                  <label>{label}
+                    <input type="number" min={1} max={MAX_ITEM_QUANTITY} step={1} required value={item.quantity}
+                      aria-label={`${label}: ${item.name}`} onChange={event => setLoot(loot.map(entry => entry.key === item.key ? { ...entry, quantity: event.target.value } : entry))} />
+                  </label>
+                  <button type="button" className="text-button danger-button" aria-label={`Usuń z przydziału: ${item.name}`} onClick={() => setLoot(loot.filter(entry => entry.key !== item.key))}>Usuń</button>
+                </li>;
+              })}
             </ul>}
           </fieldset>
         </Card>

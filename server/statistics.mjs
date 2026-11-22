@@ -130,12 +130,12 @@ export function handleStatistics(db, user, path, method, body, send) {
         try {
           const option = availableCrafting.find(value => value.kind === kind && value.id === id);
           const item = kind === 'item'
-            ? db.prepare('SELECT source_id AS sourceId, name, description, slot, weight, cost FROM item_catalog WHERE source_id = ?').get(id)
+            ? db.prepare('SELECT id, name, description, weight, cost FROM item_catalog WHERE source_id = ?').get(id)
             : db.prepare('SELECT id, name, weight, cost FROM weapon_catalog WHERE id = ?').get(id);
           if (!option || !item) { db.exec('ROLLBACK'); send(409, { error: 'Wybrany przedmiot nie jest już dostępny w tabeli Szybkie wytwarzanie.' }); return true; }
           db.prepare(`INSERT INTO character_items
-            (character_id, name, description, quantity, slot, equipped, weapon_id, weight, cost)
-            VALUES (?, ?, ?, 1, 'backpack', 0, ?, ?, ?)`).run(characterId, item.name, item.description ?? '', kind === 'weapon' ? item.id : null, item.weight, item.cost);
+            (character_id, name, description, quantity, slot, equipped, weapon_id, weight, cost, catalog_item_id)
+            VALUES (?, ?, ?, 1, 'backpack', 0, ?, ?, ?, ?)`).run(characterId, item.name, item.description ?? '', kind === 'weapon' ? item.id : null, item.weight, item.cost, kind === 'item' ? item.id : null);
           db.exec('COMMIT');
         } catch (error) { db.exec('ROLLBACK'); throw error; }
       }

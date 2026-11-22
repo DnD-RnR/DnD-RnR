@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdvancementTab } from './AdvancementTab';
 import { api, type Character, type InventoryItem } from '../../api';
 import slots from '../../../shared/equipment-slots.json';
+import { formatItemQuantity } from '../../../shared/equipment.mjs';
 import { TransferItemDialog } from './TransferItemDialog';
 import { CombatTab } from './CombatTab';
 import { weaponDamage } from '../../lib/weapons';
@@ -125,7 +126,15 @@ export function GamePage({ character: initialCharacter, onBack }: { character: C
         </div></dialog>
       </section>
       <section className="backpack-section" aria-labelledby="backpack-heading"><div className="inventory-section-heading"><div><p className="eyebrow">WSZYSTKO POD RĘKĄ</p><h2 id="backpack-heading">Plecak <span className="item-count">{backpack.length}</span></h2></div></div>
-        {backpack.length ? <ul className="inventory-list">{backpack.map(item => <li key={item.id}><div className="inventory-item-icon" aria-hidden="true">{slots.find(entry => entry.id === item.slot)?.symbol ?? '▣'}</div>                <div className="inventory-item-info"><h3>{item.name} <span>×{item.quantity}</span></h3><p>{item.weight == null ? 'Waga: —' : `Waga: ${item.weight} lb`} · Wartość: {item.cost || '—'}</p><p>{item.weapon ? `Broń ${item.weapon.type} · Obrażenia ${item.weapon.damage}` : formatDice(item.description || (slots.find(entry => entry.id === item.slot)?.label ?? 'Przedmiot w plecaku'))}</p></div><div className="admin-actions">{(item.weapon || item.slot !== 'backpack') && <button className="text-button" disabled={pending} onClick={() => itemAction(item, 'equip', item.weapon?.properties.some(property => property.includes('dwuręczna')) ? 'two' : 'one')}>Załóż ↑</button>}<button className="text-button" disabled={pending} onClick={() => setTransferItem(item)} aria-haspopup="dialog" aria-label={`Przekaż ${item.name} innej postaci`}>Przekaż →</button><button className="text-button danger-button" disabled={pending} onClick={() => itemAction(item, 'delete')} aria-label={`Usuń ${item.name}`}>Usuń</button></div></li>)}</ul> : <div className="inventory-empty"><span aria-hidden="true">▣</span><h3>Plecak jest pusty</h3><p>Tutaj pojawią się przedmioty przydzielone postaci.</p></div>}
+        {backpack.length ? <ul className="inventory-list">{backpack.map(item => <li key={item.id}>
+          <div className="inventory-item-icon" aria-hidden="true">{slots.find(entry => entry.id === item.slot)?.symbol ?? '▣'}</div>
+          <div className="inventory-item-info">
+            <h3>{item.name} <span>{formatItemQuantity(item)}</span></h3>
+            <p>{item.quantityUnit !== 'kg' && `Waga: ${item.weight == null ? '—' : `${item.weight} lb`} · `}Wartość: {item.cost || '—'}</p>
+            <p>{item.weapon ? `Broń ${item.weapon.type} · Obrażenia ${item.weapon.damage}` : formatDice(item.description || (slots.find(entry => entry.id === item.slot)?.label ?? 'Przedmiot w plecaku'))}</p>
+          </div>
+          <div className="admin-actions">{(item.weapon || item.slot !== 'backpack') && <button className="text-button" disabled={pending} onClick={() => itemAction(item, 'equip', item.weapon?.properties.some(property => property.includes('dwuręczna')) ? 'two' : 'one')}>Załóż ↑</button>}<button className="text-button" disabled={pending} onClick={() => setTransferItem(item)} aria-haspopup="dialog" aria-label={`Przekaż ${item.name} innej postaci`}>Przekaż →</button><button className="text-button danger-button" disabled={pending} onClick={() => itemAction(item, 'delete')} aria-label={`Usuń ${item.name}`}>Usuń</button></div>
+        </li>)}</ul> : <div className="inventory-empty"><span aria-hidden="true">▣</span><h3>Plecak jest pusty</h3><p>Tutaj pojawią się przedmioty przydzielone postaci.</p></div>}
       </section>
     </>}
     </div>

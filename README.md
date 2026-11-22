@@ -16,8 +16,9 @@ zapisać przyciskiem **Zapisz i dokończ później**; sam zapis nie zmienia kart
 
 Zatwierdzenie poza aktywną walką atomowo zapisuje poziom, statystyki, wybory i
 historię. Przyrost maksymalnych PW uwzględnia Kondycję (także zmianę za wcześniejsze
-poziomy), gatunek i Tough. Awans nie leczy i nie odnawia zużytych zasobów ani
-pozostałych kości wytrzymałości. Premia z biegłości, zdolności i maksymalne limity
+poziomy), gatunek i Tough. Ten sam przyrost zwiększa bieżące PW. W kreatorze
+uzupełniasz wolne miejsca Weapon Mastery, a wymianę zapisanych broni wykonujesz
+w zakładce Wybory po długim odpoczynku. Premia z biegłości, zdolności i maksymalne limity
 wynikają z nowego poziomu. Przed awansem trzeba zapisać Kondycję. Na 1. poziomie
 kreator korzysta z wyliczonych maksymalnych PW, jeśli pole na karcie jest puste.
 Na wyższych poziomach potrzebna jest zapisana wartość maksymalnych PW.

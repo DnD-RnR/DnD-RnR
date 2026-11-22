@@ -26,6 +26,8 @@ import { characterTraits, dragonbornAncestryProfile, goliathAncestryProfile, tie
 import { advanceEffectTime, characterTimedEffects, applyTimedEffect, dismissTimedEffect } from './timed-effects.mjs';
 import { timedAc, timedHpBonus, timedSpeedBonus, timedSpellDefinitions } from '../shared/timed-effects.mjs';
 import { endConcentration, startConcentration } from './concentration.mjs';
+import { removeItemQuantity } from './items.mjs';
+import { longRestPlan, selectLongRestFood } from './rest-food.mjs';
 import { randomUUID } from 'node:crypto';
 
 export const resourceState = (db, id) => {
@@ -334,26 +336,42 @@ export function handleSpellResources(db, user, path, method, body, send) {
   if (user.role !== 'gm' || !db.prepare('SELECT 1 FROM games WHERE id = ? AND gm_id = ?').get(gameId, user.id)) return reply(404, { error: 'Nie znaleziono gry.' });
   if (method !== 'POST') return reply(405, { error: 'Niedozwolona metoda.' });
   if (!['long', 'short', 'time'].includes(body.rest)) return reply(400, { error: 'Wybierz rodzaj odpoczynku.' });
-  const fights = db.prepare(`SELECT b.data FROM session_battles b JOIN game_sessions s ON s.id = b.session_id WHERE s.game_id = ? AND s.ended_at IS NULL`).all(gameId);
-  if (fights.some(row => JSON.parse(row.data).active)) return reply(409, { error: 'Odpoczynek nie jest dostępny w trakcie walki.' });
-  const characters = db.prepare(`SELECT m.character_id FROM game_members m JOIN session_participants p ON p.member_id = m.id JOIN game_sessions s ON s.id = p.session_id
-    WHERE m.game_id = ? AND m.status = 'accepted' AND s.ended_at IS NULL`).all(gameId);
-  if (!characters.length) return reply(409, { error: 'Brak postaci w bieżącej sesji.' });
+  db.exec('SAVEPOINT party_rest');
+  let result;
+  try {
+    result = partyRest(db, gameId, body);
+    db.exec('RELEASE party_rest');
+  } catch (error) {
+    db.exec('ROLLBACK TO party_rest; RELEASE party_rest');
+    throw error;
+  }
+  return reply(result.status, result.data);
+}
+
+function partyRest(db, gameId, body) {
+  const reply = (status, data) => ({ status, data });
+  const session = db.prepare('SELECT id FROM game_sessions WHERE game_id = ? AND ended_at IS NULL').get(gameId);
+  if (!session) return reply(409, { error: 'Brak postaci w bieżącej sesji.' });
+  const fight = db.prepare('SELECT data FROM session_battles WHERE session_id = ?').get(session.id);
+  if (fight && JSON.parse(fight.data).active) return reply(409, { error: 'Odpoczynek nie jest dostępny w trakcie walki.' });
+  const characterIds = db.prepare(`SELECT m.character_id FROM game_members m JOIN session_participants p ON p.member_id = m.id
+    WHERE m.game_id = ? AND p.session_id = ? AND m.status = 'accepted'`).all(gameId, session.id).map(row => row.character_id);
+  if (!characterIds.length) return reply(409, { error: 'Brak postaci w bieżącej sesji.' });
   const recovery = body.naturalRecovery;
   if (recovery != null) {
     if (body.rest !== 'short' || typeof recovery !== 'object' || Array.isArray(recovery))
       return reply(400, { error: 'Natural Recovery requires a Short Rest.' });
     for (const [id, levels] of Object.entries(recovery)) {
-      const character = characters.some(c => String(c.character_id) === id) && db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(id);
+      const character = characterIds.some(characterId => String(characterId) === id) && db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(id);
       const row = character && db.prepare('SELECT data FROM character_spell_resources WHERE character_id = ?').get(id);
       if (!row || !validateNaturalRecovery(character, JSON.parse(row.data), levels)) return reply(409, { error: 'Invalid Natural Recovery slots.' });
     }
   }
   if (body.rest === 'time') {
     if (!Number.isInteger(body.seconds) || body.seconds < 1 || body.seconds > 31536000) return reply(400, { error: 'Podaj poprawny czas w sekundach.' });
-    advanceEffectTime(db, characters.map(c => c.character_id), body.seconds);
-    advanceSpeciesTime(db, characters.map(c => c.character_id), body.seconds);
-    for (const { character_id: id } of characters) {
+    advanceEffectTime(db, characterIds, body.seconds);
+    advanceSpeciesTime(db, characterIds, body.seconds);
+    for (const id of characterIds) {
       const state = resourceState(db, id);
       const shapeChanged = advanceWildShape(state, body.seconds);
       if (!state.bardicInspiration) {
@@ -364,11 +382,14 @@ export function handleSpellResources(db, user, path, method, body, send) {
       if (!activeInspiration(state)) delete state.bardicInspiration;
       saveResources(db, id, state);
     }
-    return reply(200, { advanced: characters.length });
+    return reply(200, { advanced: characterIds.length });
   }
-  advanceEffectTime(db, characters.map(c => c.character_id), body.rest === 'long' ? 28800 : 3600);
-  advanceSpeciesTime(db, characters.map(c => c.character_id), body.rest === 'long' ? 28800 : 3600);
-  for (const { character_id: id } of characters) {
+  const provisions = body.rest === 'long' ? selectLongRestFood(longRestPlan(db, session.id, characterIds), body) : null;
+  if (provisions?.error) return reply(provisions.status, { error: provisions.error });
+  for (const { item, quantity } of provisions?.items ?? []) removeItemQuantity(db, item, quantity);
+  advanceEffectTime(db, characterIds, body.rest === 'long' ? 28800 : 3600);
+  advanceSpeciesTime(db, characterIds, body.rest === 'long' ? 28800 : 3600);
+  for (const id of characterIds) {
     const character = db.prepare('SELECT class, subclass, level, species FROM characters WHERE id = ?').get(id);
     const state = resourceState(db, id);
     if (isBard(character) && (body.rest === 'long' || character.level >= 5)) state.bardicSpent = 0;
@@ -415,5 +436,5 @@ export function handleSpellResources(db, user, path, method, body, send) {
     } else if (maxSecondWind) state.secondWindUses = Math.min(maxSecondWind, (state.secondWindUses ?? maxSecondWind) + 1);
     state.pactSpent = 0; state.lastRest = Date.now(); saveResources(db, id, state);
   }
-  return reply(200, { restored: characters.length });
+  return reply(200, { restored: characterIds.length, ...(provisions && { consumedUnits: provisions.consumedUnits }) });
 }

@@ -4,6 +4,7 @@ import { openDatabase } from './db.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { handleBattles } from './battles.mjs';
 import { handleSpellResources, resourceState, saveResources } from './spell-resources.mjs';
+import { restRequestWithRations } from './test-fixtures/rest.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import { advancementPreview, levelFeatOptions } from '../shared/advancement.mjs';
@@ -35,7 +36,7 @@ function fixture(subclass = 'Path of the Berserker', level = 14, traits = {}) {
   const ok = result => { assert.equal(result.status, 200, result.error); return result; };
   const round = () => { ok(call('next')); ok(call('next')); return ok(call('next')); };
   const mutate = fn => { const b = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data); fn(b); db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(b)); };
-  const rest = type => { let result; handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', { rest: type }, (status, data) => { result = { status, ...data }; }); return result; };
+  const rest = type => { let result; handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1, 2]), (status, data) => { result = { status, ...data }; }); return result; };
   const hit = (extra = {}) => { const b = call().battle; return act('attack', { slot: 'action', attackId: '1', targetId: b.fighters[1].id, roll: 15, ...extra }); };
   return { db, stats, call, start, act, ok, round, mutate, rest, hit, gm, player, ally };
 }

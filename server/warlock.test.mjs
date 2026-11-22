@@ -230,6 +230,7 @@ test('Tome choices exclude prepared spells, accept any class and enable targeted
 import { warlockProfile, bondAdvantage, hexDisadvantage } from '../shared/warlock.mjs';
 import { handleBattles } from './battles.mjs';
 import { publicCaster, resourceState, saveResources, handleSpellResources } from './spell-resources.mjs';
+import { restRequestWithRations } from './test-fixtures/rest.mjs';
 import { restWarlock, useWarlockFeature } from './warlock-features.mjs';
 
 function patronSetup(subclass = 'Great Old One Patron', level = 10) {
@@ -448,7 +449,7 @@ test('short and long rest endpoints refresh only the matching Warlock resources'
     saveResources(db, 1, state);
     const rest = type => {
       let result;
-      handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', { rest: type }, (status, data) => { result = { status, ...data }; });
+      handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1, 2]), (status, data) => { result = { status, ...data }; });
       return result;
     };
     assert.equal(rest('short').status, 200);

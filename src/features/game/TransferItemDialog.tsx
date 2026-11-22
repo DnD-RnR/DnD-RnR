@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, type InventoryItem } from '../../api';
+import { formatItemQuantity } from '../../../shared/equipment.mjs';
 
 type Recipient = { id: number; name: string };
 type Props = { characterId: number; item: InventoryItem; onClose: () => void; onTransferred: () => void };
@@ -41,13 +42,13 @@ export function TransferItemDialog({ characterId, item, onClose, onTransferred }
     <div className="slot-details">
       <button type="button" className="text-button dialog-close" disabled={pending} onClick={() => dialog.current?.close()}>Zamknij ×</button>
       <p className="eyebrow">Z PLECAKA DO PLECAKA</p><h2 id="transfer-heading">Przekaż przedmiot</h2>
-      <h3>{item.name} ×{item.quantity}</h3>
-      <p>Wybrana liczba sztuk trafi od razu do plecaka odbiorcy.</p>
+      <h3>{item.name} {formatItemQuantity(item)}</h3>
+      <p>Wybrana ilość trafi od razu do plecaka odbiorcy.</p>
       {error && <p role="alert" className="form-error">{error}</p>}
       {loading ? <p role="status">Wczytywanie postaci…</p> : recipients.length ? <form className="stack-form" onSubmit={submit}>
         <fieldset disabled={pending}>
           <label>Postać odbiorcy<select name="recipientId" required defaultValue=""><option value="" disabled>Wybierz postać</option>{recipients.map(recipient => <option key={recipient.id} value={recipient.id}>{recipient.name} (#{recipient.id})</option>)}</select></label>
-          <label>Liczba sztuk<input name="quantity" type="number" min={1} max={item.quantity} defaultValue={1} required /></label>
+          <label>{item.quantityUnit ? `Ilość (${item.quantityUnit})` : 'Liczba sztuk'}<input name="quantity" type="number" min={1} max={item.quantity} defaultValue={1} required /></label>
           <button className="primary-button">{pending ? 'Przekazywanie…' : 'Przekaż przedmiot'}</button>
         </fieldset>
       </form> : !error && <p>Nie ma jeszcze innej postaci, której możesz przekazać przedmiot.</p>}

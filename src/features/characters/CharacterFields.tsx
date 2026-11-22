@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Character, User } from '../../api';
 import options from '../../../shared/character-options.json';
-import { weaponMasteryCount, weapons } from '../../../shared/weapon-mastery.mjs';
+import { weaponMasteryCount, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
 
 type Props = { players: User[]; character?: Character & { userId: number }; owner?: User; firstLevelOnly?: boolean };
 export function CharacterFields({ players, character, owner, firstLevelOnly = false }: Props) {
@@ -19,7 +19,7 @@ export function CharacterFields({ players, character, owner, firstLevelOnly = fa
     <label>Klasa<select name="characterClass" required value={characterClass} onChange={e => { setClass(e.target.value); setSubclass(''); }}><option value="" disabled>Wybierz klasę</option>{characterClass && !selectedClass && <option value={characterClass} disabled>{characterClass} — wybierz klasę D&D 2024</option>}{options.classes.map(entry => <option key={entry.name}>{entry.name}</option>)}</select></label>
     <label>Poziom<input name="level" type="number" required min={1} max={firstLevelOnly ? 1 : 20} readOnly={firstLevelOnly} value={firstLevelOnly ? 1 : Number.isNaN(level) ? '' : level} onChange={e => { const next = e.target.valueAsNumber; setLevel(next); if (next < 3) setSubclass(''); }} />{firstLevelOnly && <small>Nowa postać gracza zaczyna na poziomie 1.</small>}</label>
     {level >= 3 ? <label>Specjalizacja (podklasa)<select name="subclass" required value={subclass} onChange={e => setSubclass(e.target.value)}><option value="" disabled>Wybierz podklasę</option>{selectedClass?.subclasses.map(value => <option key={value}>{value}</option>)}</select></label> : <><input type="hidden" name="subclass" value="" /><p>Specjalizację (podklasę) wybierzesz od 3. poziomu.</p></>}
-    {masteryCount > 0 && <fieldset><legend>Weapon Mastery ({masteryCount} broni)</legend><p>Wybierz bronie, których właściwości mistrzostwa znasz. Możesz wybrać mniej i uzupełnić wybór później.</p>{Array.from({ length: masteryCount }, (_, index) => <label key={index}>Broń {index + 1}<select name="weaponMastery" defaultValue={character?.weaponMastery?.[index] ?? ''}><option value="">Nie wybrano</option>{weapons.map(weapon => <option key={weapon.id} value={weapon.id}>{weapon.name} — {weapon.mastery}</option>)}</select></label>)}</fieldset>}
+    {masteryCount > 0 && <fieldset><legend>Weapon Mastery ({masteryCount} broni)</legend><p>Wybierz bronie, których właściwości mistrzostwa znasz. Możesz wybrać mniej i uzupełnić wybór później.</p>{Array.from({ length: masteryCount }, (_, index) => <label key={index}>Broń {index + 1}<select name="weaponMastery" defaultValue={character?.weaponMastery?.[index] ?? ''}><option value="">Nie wybrano</option>{weaponsSortedByName.map(weapon => <option key={weapon.id} value={weapon.id}>{weapon.name} — {weapon.mastery}</option>)}</select></label>)}</fieldset>}
     <small>Nazwy angielskie ułatwiają odnalezienie opcji w <a href={options.source} target="_blank" rel="noreferrer">zasadach D&D 2024</a>.</small>
   </>;
 }

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { emptyStatistics } from './statistics.mjs';
+import { handleSpellResources, resourceState, saveResources } from './spell-resources.mjs';
 
 test('GM numeric summaries match character modifiers, proficiencies and manual overrides', () => {
   const character = { class: 'Bard', species: 'Elf', background: 'Mędrzec (Sage)', level: 1, subclass: '' };
@@ -164,6 +165,131 @@ test('GM removes selected inventory quantities only from accepted members of the
   } finally { await new Promise(resolve => app.close(resolve)); db.close(); }
 });
 
+test('a long rest consumes the GM’s selection of shared food only when it covers every participant', async () => {
+  const db = openDatabase(':memory:');
+  seed(db);
+  db.exec(`INSERT INTO game_members (id, game_id, character_id, status) VALUES (5, 1, 4, 'accepted');
+    INSERT INTO character_items (id, character_id, name, quantity, slot, equipped) VALUES
+      (1, 1, 'Rations', 1, 'backpack', 0), (2, 4, 'Rations', 10, 'backpack', 0), (3, 1, 'Rations', 10, 'belt', 1);`);
+  for (const id of [1, 5]) {
+    const state = resourceState(db, id);
+    state.spent[0] = 1;
+    saveResources(db, id, state);
+  }
+  const app = createApp(db);
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  async function request(path, body, userId = 1) {
+    const response = await fetch(`http://127.0.0.1:${app.address().port}/api${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', Cookie: `session=test-${userId}` },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, ...await response.json() };
+  }
+  const plan = async () => (await request('/games/1')).longRest;
+  const rest = (body, userId) => request('/games/1/spell-rest', body, userId);
+  const itemQuantity = id => db.prepare('SELECT quantity FROM character_items WHERE id = ?').get(id)?.quantity;
+  try {
+    const { sessionId } = await request('/games/1/sessions/start', {});
+    assert.equal((await request('/characters/1/session/join', { sessionId }, 3)).status, 200);
+    assert.equal((await request('/characters/5/session/join', { sessionId }, 4)).status, 200);
+    const scarce = await plan();
+    assert.equal(scarce.requiredUnits, 2000);
+    assert.equal(scarce.availableUnits, 1000);
+    const ration = { itemId: 1, quantity: 1 };
+    assert.equal((await rest({ rest: 'long', version: scarce.version, food: [ration] })).status, 409);
+    assert.equal(resourceState(db, 1).spent[0], 1);
+    assert.equal(itemQuantity(1), 1);
+    assert.equal((await rest({ rest: 'short' })).status, 200);
+    assert.equal((await plan()).version, scarce.version);
+
+    const loaf = await request('/items', { name: 'Chleb', slot: 'backpack', rationUnits: 250 }, 6);
+    assert.equal(loaf.status, 201);
+    assert.equal((await request('/games/1/equipment', { itemId: loaf.id, characterId: 1, quantity: 32 })).status, 201);
+    const stocked = await plan();
+    const bread = stocked.food.find(item => item.name === 'Chleb');
+    assert.equal(bread.rationUnits, 250);
+    assert.equal((await request(`/characters/1/inventory/${bread.id}/transfer`, { recipientId: 5, quantity: 1 }, 3)).status, 200);
+    assert.equal((await request(`/items/${loaf.id}/rations`, { rationUnits: 100 })).status, 403);
+    assert.equal((await request(`/items/${loaf.id}/rations`, { rationUnits: -1 }, 6)).status, 400);
+    assert.equal((await request(`/items/${loaf.id}/rations`, { rationUnits: 100 }, 6)).status, 200);
+    const current = await plan();
+    assert.equal(current.availableUnits, 4200);
+    assert.equal(current.food.find(item => item.characterId === 5).rationUnits, 100);
+    const selectedBread = { itemId: bread.id, quantity: 10 };
+    const body = { rest: 'long', version: current.version, food: [ration, selectedBread] };
+    assert.equal((await rest(body, 3)).status, 404);
+    assert.equal((await rest({ ...body, food: [ration, { ...selectedBread, quantity: 9 }] })).status, 409);
+    assert.equal((await rest({ ...body, food: [ration, { ...selectedBread, quantity: 32 }] })).status, 409);
+    assert.equal((await rest({ ...body, food: [ration, selectedBread, selectedBread] })).status, 400);
+    assert.equal((await rest({ ...body, food: [ration, selectedBread, { itemId: 2, quantity: 1 }] })).status, 409);
+    assert.equal((await plan()).version, current.version);
+    assert.deepEqual([1, 5].map(id => resourceState(db, id).spent[0]), [1, 1]);
+
+    const before = [1, 5].map(id => resourceState(db, id));
+    db.exec(`CREATE TRIGGER fail_rest BEFORE UPDATE ON character_spell_resources WHEN NEW.character_id = 5
+      BEGIN SELECT RAISE(ABORT, 'rest write failed'); END;`);
+    assert.throws(() => handleSpellResources(db, { id: 1, role: 'gm' }, '/api/games/1/spell-rest', 'POST', body, () => {}), /rest write failed/);
+    db.exec('DROP TRIGGER fail_rest');
+    assert.deepEqual([1, 5].map(id => resourceState(db, id)), before);
+    assert.equal((await plan()).version, current.version);
+
+    assert.deepEqual(await rest(body), { status: 200, restored: 2, consumedUnits: 2000 });
+    assert.deepEqual([1, 5].map(id => resourceState(db, id).spent[0]), [0, 0]);
+    assert.equal(itemQuantity(1), undefined);
+    assert.equal(itemQuantity(bread.id), 21);
+    assert.equal(itemQuantity(2), 10);
+    assert.equal(itemQuantity(3), 10);
+    assert.equal((await plan()).availableUnits, 2200);
+    assert.match((await rest(body)).error, /zapasy się zmieniły/);
+    assert.equal(itemQuantity(bread.id), 21);
+  } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
+});
+
+test('dry corn is granted, transferred and spent on a long rest in kilograms', async () => {
+  const db = openDatabase(':memory:'); seed(db);
+  const app = createApp(db);
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  async function request(path, body, userId = 1) {
+    const response = await fetch(`http://127.0.0.1:${app.address().port}/api${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', Cookie: `session=test-${userId}` },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, ...await response.json() };
+  }
+  try {
+    const { items: catalog } = await request('/items');
+    const corn = catalog.find(item => item.name === 'Ziarno kukurydzy');
+    assert.equal(corn.quantityUnit, 'kg');
+    assert.equal(corn.cost, '2 CP/kg');
+    assert.equal(corn.rationUnits, 250);
+
+    const { sessionId } = await request('/games/1/sessions/start', {});
+    assert.equal((await request('/characters/1/session/join', { sessionId }, 3)).status, 200);
+    assert.equal((await request('/games/1/equipment/batch', { characterIds: [1], items: [{ itemId: corn.id, quantity: 5 }] })).status, 201);
+    const inventoryPath = '/characters/1/inventory';
+    const { items: [stack] } = await request(inventoryPath, undefined, 3);
+    assert.equal(stack.quantity, 5);
+    assert.equal(stack.quantityUnit, 'kg');
+    assert.equal((await request(`${inventoryPath}/${stack.id}/transfer`, { recipientId: 5, quantity: 1 }, 3)).status, 200);
+    const { items: [received] } = await request('/characters/5/inventory', undefined, 4);
+    assert.equal(received.quantity, 1);
+    assert.equal(received.quantityUnit, 'kg');
+
+    const { longRest, members } = await request('/games/1');
+    const gmInventory = members.find(member => member.characterId === 1).items[0];
+    assert.equal(gmInventory.quantityUnit, 'kg');
+    assert.equal(gmInventory.cost, '2 CP/kg');
+    assert.equal(longRest.availableUnits, 1000);
+    assert.equal(longRest.food[0].quantityUnit, 'kg');
+    const rest = quantity => request('/games/1/spell-rest', { rest: 'long', version: longRest.version, food: [{ itemId: stack.id, quantity }] });
+    assert.equal((await rest(3)).status, 409);
+    assert.deepEqual(await rest(4), { status: 200, restored: 1, consumedUnits: 1000 });
+    assert.deepEqual((await request(inventoryPath, undefined, 3)).items, []);
+  } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
+});
+
 test('GM snapshot matches separate endpoints and preserves ownership restrictions', async () => {
   const db = openDatabase(':memory:'); seed(db);
   const app = createApp(db);
@@ -237,6 +363,41 @@ test('GM awards several catalog entries and splits a gold pool among selected ch
     assert.deepEqual(gold.all().map(row => [row.character_id, row.quantity]), [[1, 50], [5, 52]]);
     assert.equal((await award({ characterIds: [1], gold: 9999 })).status, 201);
     assert.deepEqual(gold.all().map(row => [row.character_id, row.quantity]), [[1, 50], [1, 9999], [5, 52]]);
+  } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
+});
+
+test('the Dungeoneer’s Pack grants its individual items in both equipment routes', async () => {
+  const db = openDatabase(':memory:'); seed(db);
+  const app = createApp(db);
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  const request = (path, body) => fetch(`http://127.0.0.1:${app.address().port}/api/games/1/equipment${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', Cookie: 'session=test-1' },
+    body: JSON.stringify(body),
+  });
+  try {
+    const { items } = await (await request('')).json();
+    const pack = items.find(item => item.name === 'Zestaw jaskiniołaza');
+    const contents = [
+      ['backpack', 1], ['caltrops', 1], ['crowbar', 1], ['oil', 2], ['rations', 10],
+      ['rope', 1], ['tinderbox', 1], ['torch', 10], ['waterskin', 1],
+    ];
+    assert.deepEqual(pack.contents, contents.map(([sourceId, quantity]) => ({ sourceId, quantity })));
+    const batch = { characterIds: [1, 5], items: [{ itemId: pack.id, quantity: 2 }] };
+    assert.equal((await request('/batch', { ...batch, items: Array(26).fill(batch.items[0]) })).status, 400);
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM character_items').get().count, 0);
+
+    assert.equal((await request('/batch', batch)).status, 201);
+    const inventory = db.prepare(`SELECT i.source_id, i.quantity, c.source_id AS catalog_source_id FROM character_items i
+      JOIN item_catalog c ON c.id = i.catalog_item_id WHERE i.character_id = ? ORDER BY i.id`);
+    for (const id of batch.characterIds) {
+      assert.deepEqual(inventory.all(id).map(row => [row.source_id, row.quantity, row.catalog_source_id]),
+        contents.map(([sourceId, quantity]) => [sourceId, 2 * quantity, sourceId]));
+    }
+
+    assert.equal((await request('', { characterId: 1, itemId: pack.id, quantity: 1000 })).status, 201);
+    const rations = inventory.all(1).filter(row => row.source_id === 'rations');
+    assert.deepEqual(rations.map(row => row.quantity), [20, 9999, 1]);
   } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
 });
 

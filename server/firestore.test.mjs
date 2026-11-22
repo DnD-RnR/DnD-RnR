@@ -562,7 +562,7 @@ test('milestone completion and history commit together, roll back on cloud failu
       await reopened.run(() => {
         assert.equal(reopened.prepare('SELECT level FROM characters WHERE id=1').get().level, 2);
         const stats = JSON.parse(reopened.prepare('SELECT data FROM character_statistics WHERE character_id=1').get().data);
-        assert.equal(stats.values.maxHp, 20); assert.equal(stats.values.hp, 4);
+        assert.equal(stats.values.maxHp, 20); assert.equal(stats.values.hp, 12);
         const advancement = JSON.parse(reopened.prepare('SELECT data FROM character_advancements WHERE id=?').get(body.id).data);
         assert.equal(advancement.status, 'completed'); assert.equal(advancement.before.level, 1);
       });

@@ -8,6 +8,7 @@ import weapons from '../shared/weapon-catalog.json' with { type: 'json' };
 import armors from '../shared/armor-catalog.json' with { type: 'json' };
 import items from '../shared/item-catalog.json' with { type: 'json' };
 import originFeats from '../shared/origin-feats.json' with { type: 'json' };
+import { MAX_ITEM_QUANTITY, RATION_UNITS_PER_RATION } from '../shared/equipment.mjs';
 
 const derive = promisify(scrypt);
 export async function hashPassword(password, salt = randomBytes(16).toString('hex')) {
@@ -250,22 +251,25 @@ export function initializeDatabase(db) {
   const catalogColumns = new Set(db.prepare('PRAGMA table_info(item_catalog)').all().map(column => column.name));
   if (!catalogColumns.has('armor_id')) db.exec('ALTER TABLE item_catalog ADD COLUMN armor_id TEXT REFERENCES armor_catalog(id)');
   if (!catalogColumns.has('weapon_id')) db.exec('ALTER TABLE item_catalog ADD COLUMN weapon_id TEXT REFERENCES weapon_catalog(id)');
+  if (!catalogColumns.has('ration_units')) db.exec(`ALTER TABLE item_catalog ADD COLUMN ration_units INTEGER
+    CHECK(ration_units IS NULL OR (typeof(ration_units) = 'integer' AND ration_units BETWEEN 0 AND ${MAX_ITEM_QUANTITY * RATION_UNITS_PER_RATION}))`);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS one_catalog_entry_per_armor ON item_catalog(armor_id) WHERE armor_id IS NOT NULL');
   const setItemSource = db.prepare(`UPDATE item_catalog SET source_id = ?
     WHERE id = (SELECT id FROM item_catalog WHERE name = ? AND source_id IS NULL ORDER BY id LIMIT 1)
       AND NOT EXISTS (SELECT 1 FROM item_catalog WHERE source_id = ?)`);
   const addItem = db.prepare(`INSERT INTO item_catalog
-    (name, description, slot, weight, cost, source_id, weapon_id)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    (name, description, slot, weight, cost, source_id, weapon_id, ration_units)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(source_id) DO UPDATE SET name=excluded.name, description=excluded.description,
-      slot=excluded.slot, weight=excluded.weight, cost=excluded.cost, weapon_id=excluded.weapon_id`);
+      slot=excluded.slot, weight=excluded.weight, cost=excluded.cost, weapon_id=excluded.weapon_id,
+      ration_units=COALESCE(item_catalog.ration_units, excluded.ration_units)`);
   for (const item of items) {
     setItemSource.run(item.id, item.name, item.id);
-    addItem.run(item.name, item.description, item.slot, item.weight, item.cost, item.id, item.weaponId ?? null);
+    addItem.run(item.name, item.description, item.slot, item.weight, item.cost, item.id, item.weaponId ?? null, item.rationUnits ?? null);
   }
-  if (!db.prepare('PRAGMA table_info(character_items)').all().some(column => column.name === 'source_id')) {
-    db.exec('ALTER TABLE character_items ADD COLUMN source_id TEXT');
-  }
+  const inventoryColumns = new Set(db.prepare('PRAGMA table_info(character_items)').all().map(column => column.name));
+  if (!inventoryColumns.has('source_id')) db.exec('ALTER TABLE character_items ADD COLUMN source_id TEXT');
+  if (!inventoryColumns.has('catalog_item_id')) db.exec('ALTER TABLE character_items ADD COLUMN catalog_item_id INTEGER REFERENCES item_catalog(id)');
   db.prepare(`UPDATE character_items SET weapon_id = (
     SELECT w.id FROM weapon_catalog w WHERE w.name = character_items.name
   ) WHERE weapon_id IS NULL`).run();

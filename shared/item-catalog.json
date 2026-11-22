@@ -240,6 +240,16 @@
     "cost": "5 GP"
   },
   {
+    "id": "corn-grain",
+    "name": "Ziarno kukurydzy",
+    "description": "Suche ziarno kukurydzy.",
+    "slot": "backpack",
+    "weight": 2.205,
+    "cost": "2 CP/kg",
+    "quantityUnit": "kg",
+    "rationUnits": 250
+  },
+  {
     "id": "crowbar",
     "name": "Łom",
     "description": "Użycie łomu daje ułatwienie w testach Siły, gdy można wykorzystać jego dźwignię.",
@@ -281,11 +291,22 @@
   },
   {
     "id": "dungeoneers-pack",
-    "name": "Plecak podziemnego eksploratora",
+    "name": "Zestaw jaskiniołaza",
     "description": "Zawiera plecak, kolce kotwiczne, łom, 2 flakony oliwy, racje na 10 dni, linę, hubkę i krzesiwo, 10 pochodni oraz bukłak.",
     "slot": "backpack",
     "weight": 55,
-    "cost": "12 GP"
+    "cost": "12 GP",
+    "contents": [
+      { "sourceId": "backpack", "quantity": 1 },
+      { "sourceId": "caltrops", "quantity": 1 },
+      { "sourceId": "crowbar", "quantity": 1 },
+      { "sourceId": "oil", "quantity": 2 },
+      { "sourceId": "rations", "quantity": 10 },
+      { "sourceId": "rope", "quantity": 1 },
+      { "sourceId": "tinderbox", "quantity": 1 },
+      { "sourceId": "torch", "quantity": 10 },
+      { "sourceId": "waterskin", "quantity": 1 }
+    ]
   },
   {
     "id": "entertainers-pack",
@@ -333,6 +354,14 @@
     "description": "Jako akcję Użycie możesz rzucić hak do poręczy, krawędzi lub innego zaczepu w odległości do 50 stóp. Hak chwyta zaczep, jeśli zdasz odpowiedni test.",
     "slot": "backpack",
     "weight": 4,
+    "cost": "5 GP"
+  },
+  {
+    "id": "healers-kit",
+    "name": "Zestaw leczniczy",
+    "description": "Zestaw ma 10 użyć. Wydaj jedno w ramach akcji Użycie (Utilize), aby ustabilizować nieprzytomną istotę z 0 PW bez testu Mądrości (Medycyna).",
+    "slot": "backpack",
+    "weight": 3,
     "cost": "5 GP"
   },
   {
@@ -565,7 +594,8 @@
     "description": "Racje to gotowe do podróży jedzenie, w tym suszone mięso, suszone owoce, suchary i orzechy.",
     "slot": "backpack",
     "weight": 2,
-    "cost": "5 SP"
+    "cost": "5 SP",
+    "rationUnits": 1000
   },
   {
     "id": "robe",
