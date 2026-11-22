@@ -74,6 +74,31 @@ test('draft survives reopening, completion is atomic, preserves spent resources,
   } finally { db.close(); }
 });
 
+test('the first advancement uses calculated maximum HP unless the card has an override', () => {
+  for (const [savedMaxHp, expectedMaxHp] of [[null, 13], [17, 17]]) {
+    const db = fixture(1, 'Krasnolud (Dwarf)');
+    try {
+      db.prepare("UPDATE character_statistics SET data=json_set(data,'$.values.maxHp',?) WHERE character_id=1").run(savedMaxHp);
+      grant(db);
+      const data = get(db);
+      const draft = { hpMode: 'roll', hpRoll: 8 };
+      const result = submit(db, 'complete', data, draft);
+      assert.equal(result.status, 200, result.error);
+      assert.equal(result.advancement.hpGain, 11); // Roll 8 + CON 2 + Dwarven Toughness 1.
+
+      const preview = advancementPreview(data.character, data.statistics, draft);
+      assert.equal(preview.previousMaxHp, expectedMaxHp);
+      assert.equal(preview.statistics.values.maxHp, expectedMaxHp + 11);
+      const after = get(db);
+      assert.equal(after.statistics.values.maxHp, preview.statistics.values.maxHp);
+      assert.equal(after.statistics.values.hp, 7);
+
+      assert.equal(request(db, gm, `/games/1/advancements/${data.pending.id}/undo`, 'POST').status, 200);
+      assert.equal(get(db).statistics.values.maxHp, savedMaxHp);
+    } finally { db.close(); }
+  }
+});
+
 test('invalid rolls, forged selections and missing subclass leave the original card intact', () => {
   const db = fixture(2);
   try {

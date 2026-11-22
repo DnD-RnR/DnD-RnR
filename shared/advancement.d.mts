@@ -3,4 +3,4 @@ export type AdvancementDraft = { subclass?: string; hpMode?: 'fixed' | 'roll'; h
 export const advancementSource: string;
 export function hasLevelFeat(character: Character): boolean;
 export function levelFeatOptions(character: Character, statistics: CharacterStatistics): import('./origin-feats.mjs').OriginFeat[];
-export function advancementPreview(character: Character, statistics: CharacterStatistics, draft: AdvancementDraft): { character: Character; statistics: CharacterStatistics; hpGain: number | null; hitDie: number | null; features: import('./character-traits.mjs').TraitProfile['features'] };
+export function advancementPreview(character: Character, statistics: CharacterStatistics, draft: AdvancementDraft): { character: Character; statistics: CharacterStatistics; previousMaxHp: number | null; hpStatsError: string | null; hpGain: number | null; hitDie: number | null; features: import('./character-traits.mjs').TraitProfile['features'] };

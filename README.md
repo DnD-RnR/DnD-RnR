@@ -18,7 +18,9 @@ Zatwierdzenie poza aktywną walką atomowo zapisuje poziom, statystyki, wybory i
 historię. Przyrost maksymalnych PW uwzględnia Kondycję (także zmianę za wcześniejsze
 poziomy), gatunek i Tough. Awans nie leczy i nie odnawia zużytych zasobów ani
 pozostałych kości wytrzymałości. Premia z biegłości, zdolności i maksymalne limity
-wynikają z nowego poziomu. Przed awansem trzeba uzupełnić Kondycję i maksymalne PW.
+wynikają z nowego poziomu. Przed awansem trzeba zapisać Kondycję. Na 1. poziomie
+kreator korzysta z wyliczonych maksymalnych PW, jeśli pole na karcie jest puste.
+Na wyższych poziomach potrzebna jest zapisana wartość maksymalnych PW.
 
 GM może anulować oczekujący awans lub cofnąć ostatni ukończony, jeżeli karta i
 zasoby nie zmieniły się od zatwierdzenia i nie trwa walka. Chroni to późniejsze

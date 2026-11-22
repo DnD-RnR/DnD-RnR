@@ -52,12 +52,13 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
     {data.pending ? <>
       <div className="welcome-banner"><div><h3>Możesz awansować na poziom {data.pending.toLevel}!</h3><p>{data.pending.reason}</p><small>Przyznaje: {data.pending.gmName}</small></div></div>
       {data.blockedByBattle && <p role="status">Trwa walka. Możesz zapisać wybory, a awans zatwierdzisz po jej zakończeniu.</p>}
+      {preview.hpStatsError && <p role="alert" className="form-error">{preview.hpStatsError}</p>}
       <nav className="advancement-steps" aria-label="Kroki awansu">{steps.map((label, index) => <button key={label} className="text-button" aria-current={step === index ? 'step' : undefined} disabled={pending} onClick={() => setStep(index)}>{index + 1}. {label}</button>)}</nav>
       <fieldset disabled={pending} className="advancement-fields"><legend>{steps[step]}</legend>
       {step === 0 && <>
         <p>Nowy poziom: {data.character.level} → {next.level} · Kość wytrzymałości: k{preview.hitDie ?? '?'}</p>
         <div className="statistics-fields"><label>Przyrost PW<select value={draft.hpMode ?? 'fixed'} onChange={e => update({ hpMode: e.target.value as 'fixed' | 'roll' })}><option value="fixed">Stała wartość ({preview.hitDie ? preview.hitDie / 2 + 1 : '?'})</option><option value="roll">Rzut własną kością</option></select></label>{draft.hpMode === 'roll' && <label>Wynik k{preview.hitDie}<input type="number" min={1} max={preview.hitDie ?? 12} value={draft.hpRoll ?? ''} onChange={e => update({ hpRoll: Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber })} /></label>}</div>
-        <p>Przyrost maksymalnych PW: <strong>{preview.hpGain === null ? 'Uzupełnij Kondycję, maksymalne PW i wynik rzutu' : `+${preview.hpGain}`}</strong>. Uwzględniamy Kondycję, jej zmianę za wcześniejsze poziomy oraz premie gatunku i atutów.</p>
+        <p>Przyrost maksymalnych PW: <strong>{preview.hpGain === null ? '—' : `+${preview.hpGain}`}</strong>. Uwzględniamy Kondycję, jej zmianę za wcześniejsze poziomy oraz premie gatunku i atutów.</p>
         <p>Awans nie leczy i nie odnawia wykorzystanych zasobów. Nowe maksymalne wartości wynikają z poziomu.</p>
       </>}
       {step === 1 && <>
@@ -73,7 +74,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
       </>}
       {step === 2 && <>{next.class.includes('Wizard') && <p>Zachowaj dotychczasową księgę i dodaj co najmniej dwa nowe czary za poziom. Uzupełnij też brakujące czary z wcześniejszych poziomów.</p>}<SpellSelection character={next} value={stats.spells} traits={stats.traits} onChange={spells => update({ spells })} /></>}
       {step === 3 && <>
-        <dl className="trait-summary"><div><dt>Poziom</dt><dd>{data.character.level} → {next.level}</dd></div><div><dt>Maksymalne PW</dt><dd>{data.statistics.values.maxHp ?? '?'} → {stats.values.maxHp ?? '?'}</dd></div><div><dt>Premia z biegłości</dt><dd>+{2 + Math.floor((data.character.level - 1) / 4)} → +{stats.proficiency}</dd></div><div><dt>Podklasa</dt><dd>{next.subclass || 'Od poziomu 3'}</dd></div></dl>
+        <dl className="trait-summary"><div><dt>Poziom</dt><dd>{data.character.level} → {next.level}</dd></div><div><dt>Maksymalne PW</dt><dd>{preview.previousMaxHp ?? '?'} → {preview.hpStatsError || preview.hpGain === null ? '?' : stats.values.maxHp ?? '?'}</dd></div><div><dt>Premia z biegłości</dt><dd>+{2 + Math.floor((data.character.level - 1) / 4)} → +{stats.proficiency}</dd></div><div><dt>Podklasa</dt><dd>{next.subclass || 'Od poziomu 3'}</dd></div></dl>
         <h3>Nowe zdolności</h3>{preview.features.length ? <ul>{preview.features.map(f => <li key={`${f.source}:${f.name}`}><a href={f.url} target="_blank" rel="noreferrer">{f.name}</a>{f.description && <p>{f.description}</p>}</li>)}</ul> : <p>Limity zdolności i zasobów przeliczą się według nowego poziomu.</p>}
         {draft.featMode === 'feat' && <p>Nowy atut: {draft.feat || 'Nie wybrano'}</p>}
         <p>{definitions.abilities.filter(a => stats.values[a.id] !== data.statistics.values[a.id]).map(a => `${a.label}: ${data.statistics.values[a.id]} → ${stats.values[a.id]}`).join(' · ')}</p>
@@ -81,7 +82,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
         <p>Aktualne PW: {data.statistics.values.hp ?? 'nieuzupełnione'} (bez leczenia). Zużyte miejsca czarów i pozostałe zasoby pozostają zapisane.</p>
       </>}
       </fieldset>
-      <div className="admin-actions"><button className="text-button" disabled={pending || step === 0} onClick={() => setStep(step - 1)}>Wstecz</button><button className="text-button" disabled={pending} onClick={() => void submit(false)}>Zapisz i dokończ później</button>{step < 3 ? <button className="primary-button" disabled={pending} onClick={() => setStep(step + 1)}>Dalej</button> : <button className="primary-button" disabled={pending || data.blockedByBattle} onClick={() => void submit(true)}>{pending ? 'Zapisywanie…' : 'Zatwierdź awans'}</button>}</div>
+      <div className="admin-actions"><button className="text-button" disabled={pending || step === 0} onClick={() => setStep(step - 1)}>Wstecz</button><button className="text-button" disabled={pending} onClick={() => void submit(false)}>Zapisz i dokończ później</button>{step < 3 ? <button className="primary-button" disabled={pending} onClick={() => setStep(step + 1)}>Dalej</button> : <button className="primary-button" disabled={pending || data.blockedByBattle || !!preview.hpStatsError} onClick={() => void submit(true)}>{pending ? 'Zapisywanie…' : 'Zatwierdź awans'}</button>}</div>
       <p><a href={advancementSource} target="_blank" rel="noreferrer">Zasady rozwoju postaci (D&D 2024)</a></p>
     </> : <p>GM odblokuje kolejny poziom po osiągnięciu kamienia milowego przygody.{data.character.level >= 20 && ' Osiągnięto maksymalny poziom 20.'}</p>}
     <h3>Historia rozwoju</h3><AdvancementHistory entries={data.history} />

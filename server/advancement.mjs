@@ -47,7 +47,7 @@ function validateAdvancement(db, character, previous, draft) {
   const result = advancementPreview(character, previous, draft);
   const next = result.character, stats = result.statistics;
   const error = message => ({ error: message });
-  if (!Number.isInteger(previous.values.maxHp) || previous.values.maxHp < 1 || !Number.isInteger(previous.values.con)) return error('Przed awansem uzupełnij maksymalne PW i Kondycję w statystykach.');
+  if (result.hpStatsError) return error(result.hpStatsError);
   const cls = options.classes.find(c => c.name === next.class);
   if (!cls || !result.hitDie) return error('Brak zasad rozwoju tej klasy.');
   if (next.level >= 3 && !cls.subclasses.includes(next.subclass)) return error('Wybierz podklasę pasującą do klasy.');
