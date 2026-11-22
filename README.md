@@ -33,6 +33,24 @@ Zasady obliczeń: [D&D 2024 — rozwój postaci](https://www.dndbeyond.com/sourc
 
 Krótka instrukcja uruchomienia: [README-URUCHOMIENIE.md](README-URUCHOMIENIE.md).
 
+## Bestiariusz SRD 5.2.1
+
+W panelu GM otwórz **Potwory → Bestiariusz SRD 5.2.1**, przefiltruj 330 kart
+według nazwy, CR, typu lub rozmiaru i wybierz **Dodaj do kampanii**. Karta
+z CR, XP, statystykami, cechami i pełnymi opisami akcji jest dostępna również
+podczas walki. Opisy zasad są po angielsku, a GM rozstrzyga działania potworów.
+
+`npm run monsters:build` odtwarza katalog aplikacji i zapisuje oba warianty JSON
+wraz z raportem w `.tmp/srd521-generated/`. Opcja `-- --input <plik>` pozwala
+użyć lokalnej kopii źródłowego JSON-a. Katalog bazuje na przypiętej wersji
+[parsera SRD](https://github.com/mmerkes/dnd-5e-srd/blob/f9bc4c74c5ccac72f339460575a1c46abcb78490/npm/dist/data/monsters.json)
+z poprawkami na podstawie [oficjalnego PDF-a](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf).
+
+This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”)
+by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1
+is licensed under the Creative Commons Attribution 4.0 International License,
+available at https://creativecommons.org/licenses/by/4.0/legalcode.
+
 ## Baza danych: Firestore
 
 Jedynym trwałym źródłem danych aplikacji jest Cloud Firestore w projekcie
@@ -43,6 +61,7 @@ Dotychczasowe loginy i hasła pozostają ważne; nie używamy Firebase Authentic
 Każdy potwór jest osobnym dokumentem w kolekcji
 `dnd_rnr/main/game_monster_entries/{gameId}~{monsterId}`. Dokument zawiera `game_id`,
 `id`, `name`, `hp`, `ac`, `speed`, `notes` i `saves` (rzuty obronne jako JSON).
+Kopie z bestiariusza mają też kartę zasad w `game_monster_stat_blocks/{gameId}~{monsterId}`.
 Edycja potwora aktualizuje tylko jego dokument. Dokument
 `dnd_rnr/main/game_monsters/{gameId}` oznacza zainicjalizowany katalog; pole `data`
 po migracji zawiera pustą listę. Dawne katalogi z listą potworów w jednym dokumencie

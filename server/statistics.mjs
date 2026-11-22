@@ -152,6 +152,8 @@ export function handleStatistics(db, user, path, method, body, send) {
   } else if (method === 'GET') {
     const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(characterId);
     const statistics = stored ? JSON.parse(stored.data) : emptyStatistics();
+    delete statistics.values.spellBonus;
+    delete statistics.values.spellDcBonus;
     statistics.spells ??= emptySpellSelection();
     statistics.traits ??= emptyTraitSelection();
     statistics.choices ??= { weaponMastery: [], fightingStyle: '', arcaneWarrior: emptyArcaneWarrior() };

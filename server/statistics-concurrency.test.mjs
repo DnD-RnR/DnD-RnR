@@ -98,3 +98,22 @@ test('the first statistics save uses a revision for the empty card and returns a
   assert.equal(saved.revision, (await request()).revision);
   assert.equal((await request(edit(saved))).status, 200);
 }));
+
+test('legacy manual spell bonuses are omitted from statistics reads and saves', async () => fixture(async ({ db, request, stored, edit }) => {
+  const legacy = stored();
+  Object.assign(legacy.values, { spellBonus: 5, spellDcBonus: 6 });
+  db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(legacy));
+
+  const snapshot = await request();
+  assert.equal(snapshot.status, 200);
+  assert.equal(Object.hasOwn(snapshot.statistics.values, 'spellBonus'), false);
+  assert.equal(Object.hasOwn(snapshot.statistics.values, 'spellDcBonus'), false);
+
+  const body = edit(snapshot);
+  Object.assign(body.values, { int: 16, spellBonus: 4, spellDcBonus: 9 });
+  const saved = await request(body);
+  assert.equal(saved.status, 200, saved.error);
+  assert.equal(stored().values.int, 16);
+  assert.equal(Object.hasOwn(stored().values, 'spellBonus'), false);
+  assert.equal(Object.hasOwn(stored().values, 'spellDcBonus'), false);
+}));

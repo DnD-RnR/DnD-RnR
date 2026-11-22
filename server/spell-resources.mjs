@@ -17,7 +17,7 @@ import { canCastInWildShape, druidCantripRange, druidProfile, druidForms, isDrui
 import { warlockProfile } from '../shared/warlock.mjs';
 import { rageProfile } from '../shared/barbarian.mjs';
 import { selectedOriginFeats, originSpellGrants } from '../shared/origin-feats.mjs';
-import { spellcastingProfile, spellById, validateSpellSelection } from '../shared/spellcasting.mjs';
+import { spellcastingProfile, spellcastingStats, spellById, validateSpellSelection } from '../shared/spellcasting.mjs';
 import { spellEffects, spellAction } from '../shared/combat-spells.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
@@ -121,7 +121,24 @@ export function casterData(db, id) {
     const spellcastingAbility = arcaneCantrips.has(spell.id) ? arcaneWarrior.ability : automatic?.spellcastingAbility ?? origin?.ability ?? profile.ability;
     const modifier = s.abilities[spellcastingAbility]?.modifier ?? null;
     const druidCantrip = isDruid(character) && spell.level === 0 && (spell.classes.includes('druid') && stats.spells.selections.cantrips?.includes(spell.id) || automatic?.reason === character.subclass);
-    return { ...spell, ...(druidCantrip ? { range: druidCantripRange(character, spell, stats.spells.choices), druidCantrip } : {}), speciesFreeRemaining: automatic?.speciesFreeMaximum ? Math.max(0, automatic.speciesFreeMaximum - (state.speciesSpellUses?.[spell.id] ?? 0)) : undefined, speciesFreeMaximum: automatic?.speciesFreeMaximum, legacySpell: Object.hasOwn(species.tieflingLegacyUses, spell.id), legacyFreeCast: species.tieflingLegacyUses[spell.id] === true, spellcastingAbility, ability: modifier, attack: modifier === null ? null : modifier + proficiencyBonus(character.level) + (stats.values.spellBonus ?? 0), dc: modifier === null ? null : 8 + modifier + proficiencyBonus(character.level) + (stats.values.spellDcBonus ?? 0), ritualOnly: automatic?.ritualOnly === true || bookRituals.has(spell.id), originAbility: origin?.ability, originFreeCast: originGrants.some(g => g.id === spell.id && g.freeCast && !state.originSpellUses?.[g.reason]), action: spellAction(spell), effect: spellEffects[spell.id] ?? null, arcanum: Boolean(arcanum), arcanumRemaining: arcanum ? !state.arcanum[spell.id] : false };
+    return {
+      ...spell,
+      ...(druidCantrip ? { range: druidCantripRange(character, spell, stats.spells.choices), druidCantrip } : {}),
+      speciesFreeRemaining: automatic?.speciesFreeMaximum ? Math.max(0, automatic.speciesFreeMaximum - (state.speciesSpellUses?.[spell.id] ?? 0)) : undefined,
+      speciesFreeMaximum: automatic?.speciesFreeMaximum,
+      legacySpell: Object.hasOwn(species.tieflingLegacyUses, spell.id),
+      legacyFreeCast: species.tieflingLegacyUses[spell.id] === true,
+      spellcastingAbility,
+      ability: modifier,
+      ...spellcastingStats(modifier, s.proficiency),
+      ritualOnly: automatic?.ritualOnly === true || bookRituals.has(spell.id),
+      originAbility: origin?.ability,
+      originFreeCast: originGrants.some(g => g.id === spell.id && g.freeCast && !state.originSpellUses?.[g.reason]),
+      action: spellAction(spell),
+      effect: spellEffects[spell.id] ?? null,
+      arcanum: Boolean(arcanum),
+      arcanumRemaining: arcanum ? !state.arcanum[spell.id] : false,
+    };
   });
   return { character, stats, profile, state, equipment, blocked: s.spellcastingBlocked && !(state.wildShape?.expiresAt > Date.now()), ability: s.abilities[profile.ability]?.modifier ?? null, attack: s.spellAttack, dc: s.spellDc, slots, spells, species, error };
 }

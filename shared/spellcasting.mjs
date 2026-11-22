@@ -9,6 +9,12 @@ export const emptySpellSelection = () => ({ choices: {}, selections: {} });
 export const spellById = new Map(catalog.spells.map(spell => [spell.id, spell]));
 const abilities = { bard: 'cha', cleric: 'wis', druid: 'wis', paladin: 'cha', ranger: 'wis', sorcerer: 'cha', warlock: 'cha', wizard: 'int', 'Eldritch Knight': 'int', 'Arcane Trickster': 'int' };
 
+export function spellcastingStats(modifier, proficiency) {
+  if (modifier === null) return { attack: null, dc: null };
+  const attack = modifier + proficiency;
+  return { attack, dc: 8 + attack };
+}
+
 export function spellcastingProfile(character, selection = emptySpellSelection(), traits = {}) {
   const level = character.level;
   const classId = Object.entries(progression).find(([id, value]) => !id.includes(' ') && value.name === character.class)?.[0] ?? '';

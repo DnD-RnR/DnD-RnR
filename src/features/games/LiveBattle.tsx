@@ -23,6 +23,7 @@ import { barbarianAttackAdvantage } from '../../../shared/barbarian.mjs';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api';
 import { Card } from '../../components/ui/Card';
+import { MonsterStatBlock } from './MonsterStatBlock';
 import type { Attack, CombatResponse } from './battle-types';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 import { SpellCastForm, SpellResolution, ConcentrationForm, SpellDefenses } from './CombatSpellForms';
@@ -112,7 +113,9 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     {!battle.pending && <ProtectionReactionForm controller={controller} excludeActorId={actor.id} />}
     {!battle.pending && response.controlledIds.some(id => id !== actor.id && battle.fighters.some(f => f.id === id && f.hp > 0 && !f.reaction)) && <ReactionForm controller={controller} />}
     {response.gm && !battle.pending && <details><summary>Rozstrzygnięcie GM: obrażenia lub leczenie</summary><ResolveForm controller={controller} /></details>}
-    <div className="session-characters gm-character-row">{battle.fighters.map((f, index) => <div key={f.id} className={index === battle.turn ? 'battle-current' : ''}><Card title={`${index + 1}. ${f.name}`} eyebrow={f.hidden ? 'POTWÓR' : `${f.characterId ? 'POSTAĆ' : 'POTWÓR'} · INICJATYWA ${f.initiative}`}>
+    <div className="session-characters gm-character-row">{battle.fighters.map((f, index) => {
+      const statBlock = f.monsterStatBlockId && battle.monsterStatBlocks?.[f.monsterStatBlockId];
+      return <div key={f.id} className={index === battle.turn ? 'battle-current' : ''}><Card title={`${index + 1}. ${f.name}`} eyebrow={f.hidden ? 'POTWÓR' : `${f.characterId ? 'POSTAĆ' : 'POTWÓR'} · INICJATYWA ${f.initiative}`}>
       {f.hidden ? <dl className="gm-vitals"><div><dt>Otrzymane obrażenia</dt><dd>{f.damageTaken ?? 0}</dd></div></dl> : <>
       <ConditionControls controller={controller} actor={f} /><SpellConditionControls controller={controller} actor={f} /><TimedEffectControls controller={controller} actor={f} />
       {f.creatureType && <p>Typ stworzenia: {f.creatureType}</p>}
@@ -121,9 +124,13 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       <dl className="gm-secondary gm-exploration">{definitions.abilities.map(a => <div key={a.id}><dt>Rzut obronny: {a.short}</dt><dd>{f.saves[a.id] == null ? '—' : signed(f.saves[a.id]!)}</dd></div>)}</dl>
       {f.dodge && <p>Unik: utrudnienie ataków.</p>}{f.action === 'Atak' && f.attacksLeft > 0 && <p>Pozostałe ataki: {f.attacksLeft}</p>}
       {f.concentration && <p>Koncentracja: {f.concentration}</p>}
+      {statBlock && <details className="trait-details"><summary>Karta {statBlock.source} · CR {statBlock.challengeRating}</summary>
+        <MonsterStatBlock monster={statBlock} saves={f.saves} walkingSpeed={f.speed} />
+      </details>}
       {f.notes && <details><summary>Ataki i zdolności</summary><p className="item-description">{f.notes}</p></details>}
       </>}
-    </Card></div>)}</div>
+    </Card></div>;
+    })}</div>
     <details open><summary>Dziennik walki</summary><ol className="battle-log">{battle.log.map((entry, index) => <li key={index}>{entry}</li>)}</ol></details>
   </section>;
 }

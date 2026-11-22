@@ -3,7 +3,7 @@ import fontkit from '@pdf-lib/fontkit';
 import type { Character, CharacterStatistics, InventoryItem } from '../../api';
 import { characterTraits } from '../../../shared/character-traits.mjs';
 import { formatItemQuantity } from '../../../shared/equipment.mjs';
-import { spellcastingProfile, spellById } from '../../../shared/spellcasting.mjs';
+import { spellcastingProfile, spellcastingStats, spellById } from '../../../shared/spellcasting.mjs';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 
 const signed = (value: number | null) => value === null ? '' : `${value >= 0 ? '+' : ''}${value}`;
@@ -86,12 +86,12 @@ export async function createCharacterPdf(character: Character, stats: CharacterS
   text('ataki i magia', stats.notes.attacks);
   text('wyposazenie.0.0', items.map(item => `${item.name} ${formatItemQuantity(item)}${item.equipped ? ' (założone)' : ''}`).join('\n'));
   const ability = magic.ability || stats.spellAbility;
-  const spellMod = ability ? mod(ability) : null;
   if (ability) {
+    const { attack, dc } = spellcastingStats(mod(ability), proficiency);
     text('Imię postaci 3', character.class);
     text('CB', definitions.abilities.find(entry => entry.id === ability)?.label);
-    text('ST', spellMod === null ? null : 8 + proficiency + spellMod + (stats.values.spellDcBonus ?? 0));
-    text('PR', signed(spellMod === null ? null : proficiency + spellMod + (stats.values.spellBonus ?? 0)));
+    text('ST', dc);
+    text('PR', signed(attack));
   }
   const selected = new Set(magic.automatic.map(spell => spell.id));
   const prepared = new Set([...selected, ...(stats.spells.selections.prepared ?? [])]);

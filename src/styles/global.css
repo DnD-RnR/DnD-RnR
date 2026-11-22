@@ -410,6 +410,14 @@ body:has(.equipment-dialog[open]) { overflow: hidden; }
 .battle-toolbar p { margin: 0; }
 .battle-current > .card { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .battle-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.monster-bestiary { display: grid; gap: 20px; }
+.monster-stat-block { margin-top: 20px; overflow-wrap: anywhere; }
+.monster-stat-block h3 { margin: 20px 0 8px; }
+.monster-facts > div + div, .monster-features > li + li { margin-top: 8px; }
+.monster-facts dt { font-weight: 650; }
+.monster-facts dd { margin: 0; }
+.monster-features { list-style: none; padding: 0; }
+.monster-attribution { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
 .battle-turn-steps { display: flex; flex-wrap: wrap; gap: 12px 28px; padding-left: 24px; color: var(--muted); }
 .battle-turn-steps [aria-current="step"] { color: var(--accent); font-weight: 700; }
 .battle-action-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }

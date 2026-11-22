@@ -298,6 +298,7 @@ export function handleBattles(db, user, path, method, body, send) {
   const canControl = f => f.characterId ? f.ownerId === user.id : gm;
   const response = () => ({
     battle: battle ? { ...battle,
+      monsterStatBlocks: gm ? battle.monsterStatBlocks : undefined,
       defeatedMonsters: gm ? battle.defeatedMonsters : battle.defeatedMonsters?.map(f => ({ id: f.id, name: f.name, damageTaken: f.damageTaken })),
       fighters: battle.fighters.map(f => !gm && !f.characterId ? {
         id: f.id, name: f.name, hidden: true, ...(f.falling ? { falling: true } : {}), attackDisadvantage: Boolean(f.dodge),
@@ -340,6 +341,9 @@ export function handleBattles(db, user, path, method, body, send) {
       requireValue(gm && !battle?.active, 'Tylko GM może rozpocząć nową walkę, gdy inna nie trwa.');
       requireValue(Array.isArray(body.fighters) && body.fighters.length >= 2 && body.fighters.length <= 50, 'Wybierz od 2 do 50 uczestników.');
       const seen = new Set();
+      const monsterStatBlocks = {};
+      const findMonster = db.prepare(`SELECT m.*, s.stat_block FROM game_monster_entries m
+        LEFT JOIN game_monster_stat_blocks s USING (game_id, id) WHERE m.game_id = ? AND m.id = ?`);
       const fighters = body.fighters.map(entry => {
         requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
         let f;
@@ -347,20 +351,27 @@ export function handleBattles(db, user, path, method, body, send) {
           requireValue(!seen.has(entry.memberId), 'Postać może wystąpić w walce tylko raz.'); seen.add(entry.memberId);
           f = characterFighter(db, session.id, entry.memberId);
         } else {
-          const m = db.prepare('SELECT * FROM game_monster_entries WHERE game_id = ? AND id = ?').get(gameId, entry.enemyId);
+          const m = findMonster.get(gameId, entry.enemyId);
           requireValue(m, 'Nie znaleziono potwora w katalogu gry.');
           f = fresh({ id: randomUUID(), name: m.name, hp: m.hp, maxHp: m.hp, tempHp: 0, ac: m.ac, speed: m.speed, saves: JSON.parse(m.saves), notes: m.notes, attacks: [], maxAttacks: 1, deathSuccesses: 0, deathFailures: 0 });
+          if (m.stat_block) {
+            monsterStatBlocks[m.id] ??= JSON.parse(m.stat_block);
+            f.monsterStatBlockId = m.id;
+          }
         }
         if (entry.initiativeRoll != null) {
           const advantage = f.rageProfile?.feralInstinct || f.fighter?.athlete;
           requireValue(int(entry.initiativeRoll, 1, 20) && (!advantage || int(entry.initiativeRoll2, 1, 20)), 'Initiative requires two d20s when rolled with Advantage.');
-          const score = f.characterId ? statisticsSummary(db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId), statsFor(db, f.characterId)).initiative : 0;
+          const score = f.characterId
+            ? statisticsSummary(db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId), statsFor(db, f.characterId)).initiative
+            : monsterStatBlocks[f.monsterStatBlockId]?.initiativeModifier ?? 0;
           requireValue(score != null, 'Uzupe?nij Zr?czno??.');
           return { ...f, initiative: (advantage ? Math.max(entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll) + score - exhaustionPenalty(f) };
         }
         return { ...f, initiative: entry.initiative };
       }).sort((a, b) => b.initiative - a.initiative);
       battle = { sessionId: session.id, startedAt: Date.now(), version: battle?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: ['Walka rozpoczęta.'] };
+      if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
       for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; restoreInitiativeInspiration(f, state);
         const character = db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId);
         restoreEvergreen(character, state);

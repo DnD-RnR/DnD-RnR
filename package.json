@@ -17,6 +17,7 @@
     "spells:sync": "node scripts/sync-spell-catalog.mjs --refresh-descriptions",
     "spells:check": "node scripts/sync-spell-catalog.mjs --check",
     "spells:audit": "node scripts/audit-spells.mjs",
+    "monsters:build": "node scripts/build_full_srd_521.mjs --sync",
     "preview": "vite preview",
     "db:seed-origin-feats": "node --env-file-if-exists=.env scripts/seed-origin-feats.mjs"
   },

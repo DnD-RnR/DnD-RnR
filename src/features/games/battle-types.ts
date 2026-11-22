@@ -1,5 +1,6 @@
 import type { RageProfile } from '../../../shared/barbarian.mjs';
 import type { Weapon } from '../../api';
+import type { MonsterStatBlock } from './monster-library';
 export type Attack = { reach?: number; roots?: boolean; melee?: boolean; ability?: string; finesse?: boolean; strengthBonus?: number; strengthDamageBonus?: number; id: string; name: string; bonus: number; dice: number; sides: number; damageBonus: number; type: string; extraDamage?: Weapon['extraDamage']; light: boolean; offHand?: boolean; nick?: boolean; disadvantage?: boolean };
 export type Combatant = { swimSpeed?: number; brutalEffects?: { kind: string; sourceId: string; endRound: number }[]; epicBoons?: string[]; barbarianPresence?: { sourceId: string; endRound: number }; barbarianFears?: { id: string; dc: number }[]; divineForm?: { endRound: number }; zealotDiceSpent?: number; barbarianDamageEvent?: { sourceId: string; amount: number };  species?: string; speciesEffects?: Record<string, { form?: string; expiresAt: number }>;  darkvision?: number; climbSpeed?: number; extraClimbMove?: number; falling?: boolean; fallLiquid?: boolean; fallWaterTried?: boolean; fallWaterSuccess?: boolean; counterspellDC?: number | null; zoneConditions?: { kind: string; zoneId: string }[]; zoneDifficultTerrain?: boolean; size?: string | null; canHover?: boolean; aloft?: boolean; flightNeedsReview?: boolean; extraFlyMove?: number; hasteActionUsed?: boolean; exhaustion?: number; seenInvisibleIds?: string[]; conditionSources?: import('../../../shared/conditions.mjs').ConditionSource[]; manualConditions?: string[]; visibleConditions?: string[]; prone?: boolean;
   timedEffects?: import('../../../shared/timed-effects.mjs').TimedEffect[];
@@ -13,6 +14,7 @@ export type Combatant = { swimSpeed?: number; brutalEffects?: { kind: string; so
   spellcasting?: SpellcastingState; concentration?: string | null; concentrationDC?: number | null; concentrationChecks?: number[]; reactionDeferred?: boolean;
   mockery?: { expiresRound: number } | null; protectionAvailable?: boolean; protectedBy?: string[];
   hidden?: boolean; damageTaken?: number; attackDisadvantage?: boolean;
+  monsterStatBlockId?: string;
   id: string; name: string; memberId?: number; characterId?: number; ownerId?: number;
   initiative: number; level?: number; hp: number; maxHp: number; tempHp: number; ac: number | null; speed: number;
   secondWindUses?: number; secondWindMax?: number; adrenalineRushUses?: number; adrenalineRushMax?: number; relentlessEnduranceAvailable?: boolean;
@@ -26,6 +28,7 @@ export type Combatant = { swimSpeed?: number; brutalEffects?: { kind: string; so
 export type SpellZone = { restrainedIds?: string[]; startMemberIds?: string[]; startFireEligible?: boolean; fireTriggered?: string; webAnchored?: boolean; fires?: Array<{ id: string; label: string; memberIds: string[]; endRound: number; expired?: boolean }>; excludedIds?: string[]; wallIds?: string[]; wallShape?: string; wallSide?: string; id: string; spellId: string; name: string; sourceId: string; sourceName: string; level: number; dc: number; spec: SpellEffect; memberIds: string[]; lastMovedRound: number; createdRound?: number; moveReady?: string | null; shapeLockedIds?: string[]; needsPlacement?: boolean; triggered: Record<string, string> };
 export type RepeatSpell = { id: string; sourceId: string; spellId: string; name: string; createdRound: number; spec: SpellEffect; contactIds: string[]; objectName?: string; targetName?: string; needsConfirmation?: boolean };
 export type Combat = {
+  monsterStatBlocks?: Record<string, MonsterStatBlock>;
   repeatSpells?: RepeatSpell[];
   spellZones?: SpellZone[];
   delayedSpellDamage?: Array<{ id: string; sourceId: string; sourceName: string; targetId: string; spellId: string; spellName: string; dice: number; sides: number; type: string; round: number }>;

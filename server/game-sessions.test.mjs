@@ -26,8 +26,8 @@ test('GM numeric summaries match character modifiers, proficiencies and manual o
   assert.equal(summary.savingThrows.dex, 5);
   assert.equal(summary.savingThrows.cha, 6);
   assert.equal(summary.skills.perception, 6);
-  assert.equal(summary.spellAttack, 7);
-  assert.equal(summary.spellDc, 16);
+  assert.equal(summary.spellAttack, 6);
+  assert.equal(summary.spellDc, 14);
   assert.deepEqual(summary.abilities.int, { score: 8, modifier: -1 });
   assert.equal(summary.notes, undefined);
   statistics.values.maxHp = 24; statistics.values.speed = 0;
@@ -39,6 +39,7 @@ test('GM numeric summaries match character modifiers, proficiencies and manual o
   assert.equal(missing.initiative, null);
   assert.equal(missing.passivePerception, null);
   assert.equal(missing.spellAttack, null);
+  assert.equal(missing.spellDc, null);
 });
 
 test('initiative follows Dexterity and automatic Alert bonus, ignoring legacy manual values', () => {

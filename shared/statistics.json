@@ -38,9 +38,7 @@
     { "id": "deathFailures", "label": "Rzuty przeciw śmierci: porażki", "min": 0, "max": 3 },
     { "id": "exhaustion", "label": "Poziom wyczerpania", "min": 0, "max": 6 },
     { "id": "inspiration", "label": "Heroiczna inspiracja (0 / 1)", "min": 0, "max": 1 },
-    { "id": "xp", "label": "Punkty doświadczenia", "min": 0, "max": 9999999 },
-    { "id": "spellBonus", "label": "Dodatkowa premia do ataku czarem", "min": -30, "max": 30 },
-    { "id": "spellDcBonus", "label": "Dodatkowa premia do ST czarów", "min": -30, "max": 30 }
+    { "id": "xp", "label": "Punkty doświadczenia", "min": 0, "max": 9999999 }
   ],
   "notes": [
     { "id": "attacks", "label": "Ataki: broń, premie, obrażenia i zasięgi" },

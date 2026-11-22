@@ -4,7 +4,7 @@ import { TraitSelection } from './TraitSelection';
 import { characterTraits } from '../../../shared/character-traits.mjs';
 import { rageProfile, dangerSenseDescription } from '../../../shared/barbarian.mjs';
 import { SpellSelection } from './SpellSelection';
-import { spellcastingProfile } from '../../../shared/spellcasting.mjs';
+import { spellcastingProfile, spellcastingStats } from '../../../shared/spellcasting.mjs';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError, type Character, type CharacterStatistics, type InventoryItem } from '../../api';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
@@ -73,7 +73,12 @@ export function StatisticsTab({ character }: { character: Character }) {
   const bonus = (ability: string, rank: number) => { const mod = modifier(ability); return mod === null ? null : mod + proficiency * rank; };
   const dex = modifier('dex');
   const spellAbility = spellcastingProfile(character, stats.spells, stats.traits).ability || stats.spellAbility;
-  const spellMod = spellAbility ? modifier(spellAbility) : null;
+  const { attack, dc } = spellcastingStats(spellAbility ? modifier(spellAbility) : null, proficiency);
+  const spellMetrics = <dl className="statistics-metrics">
+    <div><dt>Cecha czarowania</dt><dd>{definitions.abilities.find(ability => ability.id === spellAbility)?.label ?? '—'}</dd></div>
+    <div><dt>Premia do ataku czarem</dt><dd>{signed(attack)}</dd></div>
+    <div><dt>ST rzutu przeciw czarom</dt><dd>{display(dc)}</dd></div>
+  </dl>;
   const skillBonus = (id: string, ability: string) => { const base = bonus(ability, traits.effectiveSkills[id]); const extra = traits.skillBonuses[id]; return base === null || extra === null ? null : base + extra; };
   const perception = skillBonus('perception', 'wis');
   function numberField(id: string, label: string, min: number, max: number) {
@@ -89,12 +94,12 @@ export function StatisticsTab({ character }: { character: Character }) {
     {rageProfile(character).dangerSense && <p>{dangerSenseDescription}</p>}
     {rageProfile(character).primalKnowledge && <p>Primal Knowledge: wybierz dodatkową biegłość z listy umiejętności barbarzyńcy w sekcji cech postaci. W Szale możesz używać Siły do Akrobatyki, Zastraszania, Percepcji, Skradania się i Sztuki przetrwania, zachowując biegłość lub ekspertyzę oraz ułatwienie Szału.</p>}
     {draft ? <form className="stack-form statistics-editor" onSubmit={save}><fieldset disabled={pending}>
-      <legend>Wartości z karty postaci</legend><p>Wpisuj wartości cech. KP i inicjatywa są wyliczane automatycznie. Inicjatywa korzysta z modyfikatora Zręczności oraz premii z atutów. Pusta szybkość korzysta z wartości gatunku, a maksymalne PW na 1. poziomie są liczone z klasy, Kondycji i stałych premii. Wpisana ręcznie wartość PW ma pierwszeństwo i powinna już uwzględniać premie.</p>
+      <legend>Wartości z karty postaci</legend><p>Wpisuj wartości cech. KP, inicjatywa i statystyki czarowania są wyliczane automatycznie. Inicjatywa korzysta z modyfikatora Zręczności oraz premii z atutów. Pusta szybkość korzysta z wartości gatunku, a maksymalne PW na 1. poziomie są liczone z klasy, Kondycji i stałych premii. Wpisana ręcznie wartość PW ma pierwszeństwo i powinna już uwzględniać premie.</p>
       <h3>Cechy</h3><div className="statistics-fields">{definitions.abilities.map(field => numberField(field.id, field.label, 1, 30))}</div>
       <label>Podstawa klasy pancerza<select value={draft.armorClassBase ?? 'class'} onChange={event => setDraft({ ...draft, armorClassBase: event.target.value as 'standard' | 'class' })}><option value="standard">Standardowa: 10 + modyfikator Zręczności</option><option value="class">Z klasy: Obrona bez pancerza (jeśli dostępna)</option></select></label>
       <p>Założona zbroja określa podstawę KP. Obrona bez pancerza barbarzyńcy dodaje Kondycję, a mnicha — Mądrość i wymaga braku tarczy. Różne podstawy KP nie sumują się. Brak wymaganej cechy oznacza brak wyniku KP.</p>
       <h3>Walka i zasoby</h3><p>Inicjatywa: <strong>{signed(dex === null ? null : dex + traits.initiativeBonus)}</strong></p><div className="statistics-fields">{definitions.numbers.filter(field => field.id !== 'ac').map(field => numberField(field.id, field.label, field.min, field.max))}</div>
-      <p>Cecha bazowa magii klasy: <strong>{definitions.abilities.find(ability => ability.id === spellAbility)?.label ?? 'Nie dotyczy'}</strong></p>
+      <section><h3>Magia</h3>{spellMetrics}</section>
       <SpellSelection character={character} value={draft.spells} traits={draft.traits} onChange={spells => setDraft({ ...draft, spells })} legacyNotes={draft.notes.spells} />
       <TraitSelection character={character} statistics={draft} onChange={traits => setDraft({ ...draft, traits })} />
       <details className="trait-details"><summary>Dodatkowe biegłości i ekspertyzy spoza automatycznych wpisów</summary><p>Używaj tych pól dla dodatkowych atutów, efektów i ustaleń z MG. Zwykłe wybory klasy wykonuj w sekcji automatycznych wpisów.</p>
@@ -122,7 +127,7 @@ export function StatisticsTab({ character }: { character: Character }) {
       </dl></section>
       <div className="dashboard-grid"><section className="card"><h3>Rzuty obronne</h3><ul className="statistics-list">{definitions.abilities.map(ability => <li key={ability.id}><span>{ability.label}{traits.effectiveSavingThrows.includes(ability.id) && <small>Biegłość</small>}</span><strong>{signed(bonus(ability.id, traits.effectiveSavingThrows.includes(ability.id) ? 1 : 0))}</strong></li>)}</ul></section>
       <section className="card"><h3>Umiejętności</h3><ul className="statistics-list">{definitions.skills.map(skill => <li key={skill.id}><span>{skill.label} <small>{definitions.abilities.find(ability => ability.id === skill.ability)?.short} · {traits.effectiveSkills[skill.id] === 2 ? 'Ekspertyza' : traits.effectiveSkills[skill.id] === 1 ? 'Biegłość' : 'Bez biegłości'}{skill.id === 'stealth' && stats.stealthDisadvantage ? ' · utrudnienie od zbroi' : ''}{(traits.skillBonuses[skill.id] ?? 0) > 0 ? ` · premia ze zdolności +${traits.skillBonuses[skill.id]}` : ''}{traits.skillSources[skill.id] ? ` · ${traits.skillSources[skill.id]}` : ''}</small></span><strong>{signed(skillBonus(skill.id, skill.ability))}</strong></li>)}</ul></section></div>
-      <section className="card"><h3>Magia</h3><dl className="statistics-metrics"><div><dt>Cecha bazowa</dt><dd>{definitions.abilities.find(ability => ability.id === spellAbility)?.label ?? '—'}</dd></div><div><dt>Atak czarem</dt><dd>{signed(spellMod === null ? null : spellMod + proficiency + (stats.values.spellBonus ?? 0))}</dd></div><div><dt>ST rzutu przeciw czarom</dt><dd>{spellMod === null ? '—' : 8 + proficiency + spellMod + (stats.values.spellDcBonus ?? 0)}</dd></div></dl></section>
+      <section className="card"><h3>Magia</h3>{spellMetrics}</section>
       <SpellSelection character={character} value={stats.spells} traits={stats.traits} legacyNotes={stats.notes.spells} />
       <TraitSelection character={character} statistics={stats} />
       <div className="dashboard-grid">{definitions.notes.filter(note => note.id !== 'spells' && (stats.notes[note.id] || ['attacks', 'conditions'].includes(note.id))).map(note => <section className="card" key={note.id}><h3>{['languages', 'proficiencies', 'features', 'defenses', 'senses', 'resources'].includes(note.id) ? 'Dodatkowe: ' : ''}{note.label}</h3><p className="statistics-note">{formatDice(stats.notes[note.id] || 'Nie uzupełniono.')}</p></section>)}</div>

@@ -3049,7 +3049,7 @@ test('Tiefling wizard casts racial and class spells using their own abilities', 
   try {
     db.prepare('UPDATE characters SET species = ? WHERE id = 1').run('Diabelstwo (Tiefling)');
     const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
-    Object.assign(stats.values, { int: 18, cha: 10 });
+    Object.assign(stats.values, { int: 18, cha: 10, spellBonus: 1, spellDcBonus: 2 });
     stats.traits = { tieflingLegacy: ['infernal'], tieflingSpellAbility: ['cha'], tieflingSize: ['medium'] };
     stats.spells.selections.cantrips = ['poison-spray'];
     db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(stats));

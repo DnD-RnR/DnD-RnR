@@ -43,7 +43,12 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
     {missing && <p role="alert" className="form-error">Jedna z wybranych postaci opuściła sesję. Wróć do wyboru postaci i usuń ją z walki.</p>}
     {battle.stage === 'enemies' && <Card title="1. Przeciwnicy">
       <div className="stack-form"><label>Wyszukaj przeciwnika<input type="search" value={query} onChange={e => { setQuery(e.target.value); setSelected(''); }} /></label>
-        <label>Przeciwnik z katalogu<select value={selected} onChange={e => setSelected(e.target.value)}><option value="">Wybierz przeciwnika</option>{library.filter(e => e.name.toLocaleLowerCase('pl').includes(query.toLocaleLowerCase('pl'))).map(e => <option key={e.id} value={e.id}>{e.name} · KP {e.ac} · PW {e.hp}</option>)}</select></label>
+        <label>Przeciwnik z katalogu<select value={selected} onChange={e => setSelected(e.target.value)}>
+          <option value="">Wybierz przeciwnika</option>
+          {library.filter(e => e.name.toLocaleLowerCase('pl').includes(query.toLocaleLowerCase('pl'))).map(e => <option key={e.id} value={e.id}>
+            {e.name} · KP {e.ac} · PW {e.hp}{e.statBlock && ` · CR ${e.statBlock.challengeRating}`}
+          </option>)}
+        </select></label>
         {!library.length && <p>Ta gra nie ma jeszcze potworów. Dodaj je na podstronie „Potwory”.</p>}
         <a className="text-button" href={`?gmGame=${gameId}&monsters=1`}>Zarządzaj potworami tej gry</a>
         <button className="primary-button" disabled={!selected} onClick={() => { const enemy = library.find(e => e.id === selected); if (enemy) setBattle(b => ({ ...b, fighters: [...b.fighters, { id: randomId(), name: enemy.name, enemy, initiative: '', hp: enemy.hp }] })); }}>Dodaj przeciwnika do walki</button>
@@ -59,7 +64,18 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
     </div></Card>}
     {battle.stage === 'initiative' && <Card title="3. Inicjatywa"><form className="stack-form" onSubmit={async e => { e.preventDefault(); if (missing || battle.fighters.some(f => !f.initiativeRoll && (!f.initiative.trim() || !Number.isInteger(Number(f.initiative))))) return; if (await controller.mutate('start', { fighters: battle.fighters.map(f => ({ memberId: f.memberId, enemyId: f.enemy?.id, initiative: Number(f.initiative), ...(f.initiativeRoll ? { initiativeRoll: Number(f.initiativeRoll), initiativeRoll2: Number(f.initiativeRoll2) } : {}) })) })) setBattle(initial); }}>
       <p>Wpisz końcowe wyniki rzutów z premiami, karą −2 za poziom Exhaustion i ułatwieniem inicjatywy przy Invisible. Przy remisie zachowana zostanie kolejność dodawania uczestników.</p>
-      {battle.fighters.map((f, i) => <label key={f.id}>{f.name} · #{i + 1}<input required={!f.initiativeRoll} type="number" min={-99} max={99} value={f.initiative} onChange={e => update(f.id, { initiative: e.target.value })} />{members.find(m => m.id === f.memberId)?.character?.class.includes('Barbarian') && (members.find(m => m.id === f.memberId)?.character?.level ?? 0) >= 7 && <span>Feral Instinct: podaj dwie k20 zamiast wyniku końcowego.<input aria-label="Feral Instinct pierwsza k20" type="number" min={1} max={20} value={f.initiativeRoll ?? ''} onChange={e => update(f.id, { initiativeRoll: e.target.value })} /><input aria-label="Feral Instinct druga k20" required={!!f.initiativeRoll} type="number" min={1} max={20} value={f.initiativeRoll2 ?? ''} onChange={e => update(f.id, { initiativeRoll2: e.target.value })} /></span>}</label>)}
+      {battle.fighters.map((f, i) => {
+        const character = members.find(m => m.id === f.memberId)?.character;
+        const statBlock = f.enemy?.statBlock;
+        return <label key={f.id}>{f.name} · #{i + 1}
+          <input required={!f.initiativeRoll} type="number" min={-99} max={99} value={f.initiative} onChange={e => update(f.id, { initiative: e.target.value })} />
+          {statBlock && <small>Premia {statBlock.initiativeModifier >= 0 ? '+' : ''}{statBlock.initiativeModifier} · stała inicjatywa {statBlock.initiativeScore}</small>}
+          {character?.class.includes('Barbarian') && character.level >= 7 && <span>Feral Instinct: podaj dwie k20 zamiast wyniku końcowego.
+            <input aria-label="Feral Instinct pierwsza k20" type="number" min={1} max={20} value={f.initiativeRoll ?? ''} onChange={e => update(f.id, { initiativeRoll: e.target.value })} />
+            <input aria-label="Feral Instinct druga k20" required={!!f.initiativeRoll} type="number" min={1} max={20} value={f.initiativeRoll2 ?? ''} onChange={e => update(f.id, { initiativeRoll2: e.target.value })} />
+          </span>}
+        </label>;
+      })}
       <button type="button" className="text-button" onClick={() => stage('players')}>← Postacie</button><button className="primary-button" disabled={missing}>Rozpocznij bitwę</button>
     </form></Card>}
   </>;

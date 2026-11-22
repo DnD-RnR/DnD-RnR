@@ -71,6 +71,13 @@ export function initializeDatabase(db) {
     notes TEXT NOT NULL,
     saves TEXT NOT NULL CHECK(json_valid(saves)),
     PRIMARY KEY (game_id, id)
+  );
+  CREATE TABLE IF NOT EXISTS game_monster_stat_blocks (
+    game_id INTEGER NOT NULL,
+    id TEXT NOT NULL,
+    stat_block TEXT NOT NULL CHECK(json_valid(stat_block) AND json_type(stat_block) = 'object'),
+    PRIMARY KEY (game_id, id),
+    FOREIGN KEY (game_id, id) REFERENCES game_monster_entries(game_id, id) ON DELETE CASCADE
   );`);
   db.exec(`CREATE TABLE IF NOT EXISTS session_battles (
     session_id INTEGER PRIMARY KEY REFERENCES game_sessions(id) ON DELETE CASCADE,
