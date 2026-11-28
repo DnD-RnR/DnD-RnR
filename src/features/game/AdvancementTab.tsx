@@ -5,7 +5,7 @@ import { advancementPreview, advancementSource, hasLevelFeat, levelFeatOptions, 
 import options from '../../../shared/character-options.json';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 import { weaponMasteryCount, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
-import { fightingStyleCount, fightingStyles, wizardCantrips } from '../../../shared/fighting-style.mjs';
+import { arcaneWarriorChoicesValid, fightingStyleCount, fightingStyles, selectedFightingStyles, wizardCantrips } from '../../../shared/fighting-style.mjs';
 import { characterTraits } from '../../../shared/character-traits.mjs';
 import { spellById, spellcastingProfile } from '../../../shared/spellcasting.mjs';
 import { formatDice } from '../../lib/dice';
@@ -33,6 +33,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const stepFields = useRef<HTMLFieldSetElement>(null);
+  const arcaneSection = useRef<HTMLElement>(null);
   const load = useCallback(async () => {
     const result = await api<Data>(`/characters/${characterId}/advancement`);
     let savedDraft = result.pending?.draft ?? {};
@@ -81,6 +82,13 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
   const changedAbilities = definitions.abilities.filter(ability => stats.values[ability.id] !== data.statistics.values[ability.id]);
   const styleChanged = choices.fightingStyle !== data.statistics.choices.fightingStyle;
   const chosenStyle = fightingStyles.find(style => style.id === choices.fightingStyle)?.name;
+  const additionalStyleChanged = (choices.additionalFightingStyle ?? '') !== (data.statistics.choices.additionalFightingStyle ?? '');
+  const additionalStyle = fightingStyles.find(style => style.id === choices.additionalFightingStyle)?.name;
+  const styleCount = fightingStyleCount(next);
+  const hasArcaneWarrior = selectedFightingStyles(choices).includes('arcane-warrior');
+  const arcaneWarrior = choices.arcaneWarrior ?? { cantrips: [], ability: '' };
+  const needsArcaneWarrior = hasArcaneWarrior && !arcaneWarriorChoicesValid(arcaneWarrior);
+  const arcaneAbility = definitions.abilities.find(ability => ability.id === arcaneWarrior.ability)?.label;
   const spellUpdates = spellProfile.groups.flatMap(group => {
     const before = data.statistics.spells.selections[group.id] ?? [];
     const after = stats.spells.selections[group.id] ?? [];
@@ -89,8 +97,13 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
     return additions.length || removals.length ? [{ label: group.label, additions, removals }] : [];
   });
   const spellNames = (ids: string[]) => ids.map(id => spellById.get(id)?.name ?? id).join(', ');
-  function update(patch: Partial<AdvancementDraft>) { setDraft(value => ({ ...value, ...patch })); setMessage(''); }
+  function update(patch: Partial<AdvancementDraft>) { setDraft(value => ({ ...value, ...patch })); setMessage(''); setError(''); }
   function updateChoices(patch: Partial<CharacterStatistics['choices']>) { update({ choices: { ...choices, ...patch } }); }
+  function selectArcaneCantrip(index: number, id: string) {
+    const cantrips = [arcaneWarrior.cantrips[0] ?? '', arcaneWarrior.cantrips[1] ?? ''];
+    cantrips[index] = id;
+    updateChoices({ arcaneWarrior: { ...arcaneWarrior, cantrips } });
+  }
   function withMasteryChoice(index: number, id: string) {
     return Array.from({ length: masteryCount }, (_, slot) => slot === index ? id : selectedMasteries[slot] ?? '');
   }
@@ -141,8 +154,30 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
             </label>;
           })}
         </div>}
-        {!!fightingStyleCount(next) && <label>Fighting Style<select value={choices.fightingStyle} onChange={e => updateChoices({ fightingStyle: e.target.value })}><option value="">Brak / Blessed Warrior</option>{fightingStyles.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>}
-        {choices.fightingStyle === 'arcane-warrior' && <div className="statistics-fields">{[0,1].map(index => <label key={index}>Sztuczka {index + 1}<select value={choices.arcaneWarrior?.cantrips[index] ?? ''} onChange={e => { const cantrips = [...(choices.arcaneWarrior?.cantrips ?? ['', ''])]; cantrips[index] = e.target.value; updateChoices({ arcaneWarrior: { ability: choices.arcaneWarrior?.ability ?? '', cantrips } }); }}><option value="">Wybierz…</option>{wizardCantrips.map(s => <option value={s.id} key={s.id}>{s.name}</option>)}</select></label>)}<label>Cecha czarowania<select value={choices.arcaneWarrior?.ability ?? ''} onChange={e => updateChoices({ arcaneWarrior: { cantrips: choices.arcaneWarrior?.cantrips ?? [], ability: e.target.value } })}><option value="">Wybierz…</option>{definitions.abilities.filter(a => ['int','wis','cha'].includes(a.id)).map(a => <option value={a.id} key={a.id}>{a.label}</option>)}</select></label></div>}
+        {styleCount > 0 && <div className="advancement-choice-block">
+          <label>Fighting Style<select value={choices.fightingStyle} onChange={e => updateChoices({ fightingStyle: e.target.value })}>
+            <option value="">{next.class.includes('Paladin') ? 'Brak / Blessed Warrior' : 'Wybierz styl…'}</option>
+            {fightingStyles.map(style => <option value={style.id} key={style.id} disabled={style.id === choices.additionalFightingStyle}>{style.name}</option>)}
+          </select></label>
+          {styleCount > 1 && <label>Dodatkowy Fighting Style<select value={choices.additionalFightingStyle ?? ''} onChange={e => updateChoices({ additionalFightingStyle: e.target.value })}>
+            <option value="">Wybierz dodatkowy styl…</option>
+            {fightingStyles.map(style => <option value={style.id} key={style.id} disabled={style.id === choices.fightingStyle}>{style.name}</option>)}
+          </select></label>}
+          {hasArcaneWarrior && <section ref={arcaneSection} tabIndex={-1} className="advancement-arcane-warrior" aria-label="Arcane Warrior">
+            <h3>Arcane Warrior</h3>
+            <p className="advancement-help">Wybierz dwie różne sztuczki czarodzieja i jedną cechę czarowania.</p>
+            <div className="statistics-fields">
+              {[0, 1].map(index => <label key={index}>Sztuczka {index + 1}<select aria-required="true" value={arcaneWarrior.cantrips[index] ?? ''} onChange={e => selectArcaneCantrip(index, e.target.value)}>
+                <option value="">Wybierz sztuczkę…</option>
+                {wizardCantrips.map(spell => <option value={spell.id} key={spell.id} disabled={spell.id === arcaneWarrior.cantrips[1 - index]}>{spell.name}</option>)}
+              </select></label>)}
+              <label>Cecha czarowania<select aria-required="true" value={arcaneWarrior.ability} onChange={e => updateChoices({ arcaneWarrior: { ...arcaneWarrior, ability: e.target.value } })}>
+                <option value="">Wybierz cechę…</option>
+                {definitions.abilities.filter(ability => ['int', 'wis', 'cha'].includes(ability.id)).map(ability => <option value={ability.id} key={ability.id}>{ability.label}</option>)}
+              </select></label>
+            </div>
+          </section>}
+        </div>}
         {!!traitGroups.length && (newTraitChoices
           ? <div className="advancement-choice-block"><h3>Biegłości i inne wybory</h3><TraitSelection compact character={next} statistics={stats} onChange={traits => update({ traits })} /></div>
           : <details className="advancement-disclosure"><summary>Biegłości i inne zapisane wybory</summary><TraitSelection compact character={next} statistics={stats} onChange={traits => update({ traits })} /></details>)}
@@ -164,6 +199,10 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
           {changedAbilities.map(ability => <div key={ability.id}><dt>{ability.label}</dt><dd>{data.statistics.values[ability.id]} → {stats.values[ability.id]}</dd></div>)}
           {!!addedMasteries.length && <div><dt>Nowe Weapon Mastery</dt><dd>{addedMasteries.map(id => weaponsSortedByName.find(weapon => weapon.id === id)?.name ?? id).join(', ')}</dd></div>}
           {styleChanged && <div><dt>Fighting Style</dt><dd>{chosenStyle ?? 'Brak / Blessed Warrior'}</dd></div>}
+          {additionalStyleChanged && <div><dt>Dodatkowy Fighting Style</dt><dd>{additionalStyle ?? 'Brak'}</dd></div>}
+          {hasArcaneWarrior && <div><dt>Arcane Warrior</dt><dd>{needsArcaneWarrior
+            ? <button type="button" className="text-button" onClick={() => { setStep('choices'); requestAnimationFrame(() => arcaneSection.current?.focus()); }}>Uzupełnij sztuczki i cechę czarowania</button>
+            : `${spellNames(arcaneWarrior.cantrips)} · ${arcaneAbility}`}</dd></div>}
           {spellUpdates.map(group => <div key={group.label}><dt>{group.label}</dt><dd>{group.additions.length ? `Dodano: ${spellNames(group.additions)}` : ''}{!!group.additions.length && !!group.removals.length && <br />}{group.removals.length ? `Usunięto: ${spellNames(group.removals)}` : ''}</dd></div>)}
         </dl>
         {!!preview.features.length && <details className="advancement-disclosure"><summary>Nowe zdolności ({preview.features.length})</summary><ul>{preview.features.map(feature => <li key={`${feature.source}:${feature.name}`}><a href={feature.url} target="_blank" rel="noreferrer">{feature.name}</a>{feature.description && <p>{formatDice(feature.description)}</p>}</li>)}</ul></details>}
@@ -175,7 +214,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
         <div>
           {stepIndex > 0 && <button type="button" className="text-button" disabled={pending} onClick={() => moveStep(steps[stepIndex - 1].id)}>Wstecz</button>}
           {currentStep.id !== 'review' ? <button type="button" className="primary-button" disabled={pending} onClick={() => moveStep(steps[stepIndex + 1].id)}>Dalej</button>
-            : <button type="button" className="primary-button" disabled={pending || data.blockedByBattle || !!preview.hpStatsError} onClick={() => void submit(true)}>{pending ? 'Zapisywanie…' : 'Zatwierdź awans'}</button>}
+            : <button type="button" className="primary-button" disabled={pending || data.blockedByBattle || !!preview.hpStatsError || needsArcaneWarrior} onClick={() => void submit(true)}>{pending ? 'Zapisywanie…' : 'Zatwierdź awans'}</button>}
         </div>
       </div>
     </> : <>

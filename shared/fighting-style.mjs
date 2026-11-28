@@ -32,6 +32,14 @@ export const selectedFightingStyles = choices => [choices?.fightingStyle, choice
 
 export const wizardCantrips = catalog.spells.filter(spell => spell.level === 0 && spell.classes.includes('wizard'));
 
+export function arcaneWarriorChoicesValid(value) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value)
+    && Array.isArray(value.cantrips) && value.cantrips.length === 2
+    && new Set(value.cantrips).size === 2
+    && value.cantrips.every(id => wizardCantrips.some(spell => spell.id === id))
+    && ['int', 'wis', 'cha'].includes(value.ability));
+}
+
 export function fightingStyleAttackBonus(fightingStyle, weapon) {
   if (![fightingStyle].flat().includes('archery') || !weapon) return 0;
   const type = typeof weapon.type === 'string' ? weapon.type.toLowerCase() : '';

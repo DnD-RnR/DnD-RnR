@@ -525,6 +525,7 @@ main:has(> .private-monster-detail), main:has(> .item-catalog-detail) { max-widt
 .advancement-choice-block { display: grid; gap: 10px; }
 .advancement-choice-block + .advancement-choice-block { border-top: 1px solid var(--border); padding-top: 12px; }
 .advancement-choice-block :is(h3, p) { margin: 0; }
+.advancement-arcane-warrior { display: grid; gap: 10px; padding: 12px; border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border)); border-radius: 8px; background: var(--background); }
 .advancement-review-list { display: grid; gap: 8px; margin: 0; }
 .advancement-review-list:empty { display: none; }
 .advancement-review-list > div { display: grid; grid-template-columns: minmax(7rem, 1fr) 2fr; align-items: baseline; gap: 8px; }

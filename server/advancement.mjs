@@ -11,7 +11,7 @@ import { paladinChoiceUpdate } from './paladin.mjs';
 import { pactMagicUpdate, invocationUpdate } from './warlock.mjs';
 import { fighterChoiceUpdate } from './fighter-choices.mjs';
 import { weaponMasteryCount, weaponMasteryChoicesValid, weaponMasteryReplacementCount } from '../shared/weapon-mastery.mjs';
-import { fightingStyleCount, fightingStyleChoicesValid, wizardCantrips } from '../shared/fighting-style.mjs';
+import { arcaneWarriorChoicesValid, fightingStyleCount, fightingStyleChoicesValid, selectedFightingStyles } from '../shared/fighting-style.mjs';
 
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const statisticsFor = (db, id) => {
@@ -93,7 +93,7 @@ function validateAdvancement(db, character, previous, draft) {
   if (next.class === 'Paladyn (Paladin)' && stats.spells.choices.style === 'magic' && choices.fightingStyle) return error('Blessed Warrior zastępuje Fighting Style. Wybierz jedną z tych opcji.');
   if (!weaponMasteryChoicesValid(next, choices.weaponMastery) || choices.weaponMastery.length !== weaponMasteryCount(next) || !fightingStyleChoicesValid(next, choices.fightingStyle ?? '') || fightingStyleCount(next) && !choices.fightingStyle && stats.spells.choices.style !== 'magic') return error('Uzupełnij Weapon Mastery i Fighting Style.');
   if (weaponMasteryReplacementCount(previous.choices.weaponMastery ?? [], choices.weaponMastery)) return error('Zachowaj zapisane bronie Weapon Mastery. Wymianę wykonasz w zakładce Wybory po długim odpoczynku.');
-  if ([choices.fightingStyle, choices.additionalFightingStyle].includes('arcane-warrior') && (!choices.arcaneWarrior || !['int','wis','cha'].includes(choices.arcaneWarrior.ability) || !Array.isArray(choices.arcaneWarrior.cantrips) || new Set(choices.arcaneWarrior.cantrips).size !== 2 || choices.arcaneWarrior.cantrips.length !== 2 || choices.arcaneWarrior.cantrips.some(id => !wizardCantrips.some(s => s.id === id)))) return error('Arcane Warrior: wybierz dwie różne sztuczki i cechę.');
+  if (selectedFightingStyles(choices).includes('arcane-warrior') && !arcaneWarriorChoicesValid(choices.arcaneWarrior)) return error('Arcane Warrior: wybierz dwie różne sztuczki i cechę czarowania w kroku Wybory.');
   if (choices.fastCrafting !== previous.choices?.fastCrafting) return error('Wytwarzanie przedmiotów obsługuj w zakładce Wybory.');
   // Establish the previous level even for characters made before progression metadata existed.
   const state = resourceState(db, character.id);
@@ -102,12 +102,15 @@ function validateAdvancement(db, character, previous, draft) {
   baseline.paladinProgression ??= { level: character.level, cantripSwaps: 0 };
   baseline.pactMagicProgression ??= { level: character.level, selections: previous.spells.selections };
   baseline.invocationProgression ??= { level: character.level, selections: previous.traits.invocations ?? [], remaining: 0 };
+  if (character.class.includes('Fighter') && baseline.fighterChoices?.styleLevel == null) {
+    baseline.fighterChoices = { ...baseline.fighterChoices, styleLevel: character.level };
+  }
   const updates = [
     ['druidProgression', druidChoiceUpdate(next, stats, baseline, state, true, true)],
     ['paladinProgression', paladinChoiceUpdate(next, stats.spells, baseline, state)],
     ['pactMagicProgression', pactMagicUpdate(next, stats.spells, baseline, stats.traits, true)],
     ['invocationProgression', invocationUpdate(next, stats, baseline, true)],
-    ['fighterChoices', fighterChoiceUpdate(db, next, previous, choices)],
+    ['fighterChoices', fighterChoiceUpdate(db, next, baseline, choices)],
   ];
   for (const [key, update] of updates) { if (update.error) return error(update.error); if (update.history) stats[key] = update.history; }
   return result;

@@ -114,6 +114,26 @@ test('two consecutive Fighter advancements add the full HP gain to current HP', 
   } finally { db.close(); }
 });
 
+test('a Fighter can adopt Arcane Warrior at advancement when old stats have no style history', () => {
+  const db = fixture(2);
+  try {
+    assert.equal(grant(db).status, 201);
+    const data = get(db);
+    const draft = { subclass: 'Battle Master', choices: { ...data.statistics.choices, fightingStyle: 'arcane-warrior' } };
+    const incomplete = submit(db, 'complete', data, draft);
+    assert.equal(incomplete.status, 400);
+    assert.match(incomplete.error, /Arcane Warrior/);
+    draft.choices.arcaneWarrior = { cantrips: ['mage-hand', 'mage-hand'], ability: 'int' };
+    assert.equal(submit(db, 'complete', data, draft).status, 400);
+    draft.choices.arcaneWarrior.cantrips[1] = 'fire-bolt';
+    const complete = submit(db, 'complete', data, draft);
+    assert.equal(complete.status, 200, complete.error);
+    const stats = get(db).statistics;
+    assert.deepEqual(stats.choices.arcaneWarrior, draft.choices.arcaneWarrior);
+    assert.equal(stats.fighterChoices.styleLevel, 3);
+  } finally { db.close(); }
+});
+
 test('a saved Fighter draft can be completed with the previous masteries and no long rest', () => {
   const db = fixture(2);
   try {

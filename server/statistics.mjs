@@ -11,7 +11,7 @@ import { emptySpellSelection, spellcastingProfile, validateSpellSelection } from
 import { characterTraits, emptyTraitSelection, validateTraitSelection } from '../shared/character-traits.mjs';
 import { armorClassFromEquipment, armorSpeedPenalty, armorTrainingEffects, defensiveEquipment, equipmentAcBonus, hasArmorTraining, hasStealthDisadvantage, speedFromEquipment } from './armor-class.mjs';
 import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
-import { fightingStyleChoicesValid, wizardCantrips } from '../shared/fighting-style.mjs';
+import { arcaneWarriorChoicesValid as validArcaneWarrior, fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
 import { fastCraftingOptions } from '../shared/crafter.mjs';
 import { pactMagicUpdate, invocationUpdate } from './warlock.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
@@ -34,11 +34,6 @@ function effectiveSnapshot(character, stats, equipment, timedEffects, conditionS
 }
 
 const emptyArcaneWarrior = () => ({ cantrips: [], ability: '' });
-const validArcaneWarrior = value => value && typeof value === 'object' && !Array.isArray(value)
-  && Array.isArray(value.cantrips) && value.cantrips.length === 2
-  && new Set(value.cantrips).size === 2
-  && value.cantrips.every(id => wizardCantrips.some(spell => spell.id === id))
-  && ['int', 'wis', 'cha'].includes(value.ability);
 
 // Include every source used to derive editable statistics. Compute this inside
 // the request transaction, so a Firestore retry checks the latest state again.
