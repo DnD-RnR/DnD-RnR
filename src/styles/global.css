@@ -127,11 +127,26 @@ main.login-panel { padding: 36px; background: var(--surface); border: 1px solid 
 .game-window-shell .page-heading h1 { font-size: 2rem; margin-bottom: 8px; }
 .gm-game-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 12px; }
 .game-window-shell .gm-game-heading h1 { margin-bottom: 0; overflow-wrap: anywhere; min-width: 0; }
-.gm-session-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 8px 12px; border: 1px solid #65b98b70; border-radius: 10px; background: #65b98b0d; }
-.gm-session-controls > span { color: #91d5ae; font-size: .85rem; white-space: nowrap; }
-.gm-session-controls.is-inactive { border-color: #e4777770; background: #e477770d; }
-.gm-session-controls.is-inactive > span { color: #ffb4ab; }
-.gm-session-controls .primary-button { min-height: 44px; padding: 8px 12px; font-size: .8rem; }
+.gm-session-status { padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: .8rem; font-weight: 650; }
+.gm-session-status.is-active { border-color: #65b98b50; background: #65b98b12; color: #a2dfba; }
+.gm-game-menu { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+.gm-menu-group { --gm-action-tone: var(--muted); display: grid; align-content: start; gap: 8px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.gm-menu-group.is-team { --gm-action-tone: #a8ded3; }
+.gm-menu-group.is-tools { --gm-action-tone: #cec7ed; }
+.gm-menu-group h2 { margin: 0 0 4px; color: var(--text); font-size: 1rem; }
+.gm-menu-action { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 12px; border-radius: 8px; font: inherit; font-size: .9rem; font-weight: 650; text-align: center; text-decoration: none; overflow-wrap: anywhere; }
+.gm-menu-action.primary-button { padding: 8px 12px; }
+.gm-menu-action:not(.primary-button) { border: 1px solid color-mix(in srgb, var(--gm-action-tone) 35%, var(--border)); background: color-mix(in srgb, var(--gm-action-tone) 8%, var(--surface)); color: var(--gm-action-tone); }
+.gm-menu-action.is-danger { --gm-action-tone: #ffb4ab; }
+.gm-menu-action:not(.primary-button):hover:not(:disabled) { background: color-mix(in srgb, var(--gm-action-tone) 16%, var(--surface)); }
+.gm-menu-action.primary-button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 84%, white); }
+.gm-participants-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 4px; }
+.gm-participants-heading h2 { margin: 0; }
+@media (max-width: 720px) {
+  .gm-game-menu { grid-template-columns: minmax(0, 1fr); }
+  .gm-menu-group { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gm-menu-group h2, .gm-menu-action:nth-child(2):last-child { grid-column: 1 / -1; }
+}
 .game-window-shell .welcome-banner { padding: 20px; margin-bottom: 20px; }
 @media (min-width: 1800px) {
   .game-window-shell > main { max-width: 2100px; }
