@@ -102,7 +102,6 @@ main.login-panel { padding: 36px; background: var(--surface); border: 1px solid 
 :is(.stack-form, .advancement-fields) label { display: grid; gap: 8px; font-size: .9rem; min-width: 0; }
 :is(.stack-form, .advancement-fields) :is(input, select, textarea) { width: 100%; min-width: 0; min-height: 48px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--background); color: var(--text); font: inherit; font-size: 1rem; }
 .stack-form textarea { resize: vertical; }
-.member-equipment-link { display: inline-block; }
 .item-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .game-window-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 12px 24px; border-bottom: 1px solid var(--border); background: var(--surface); }
 .game-window-toolbar > span { color: var(--muted); }

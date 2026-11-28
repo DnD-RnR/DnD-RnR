@@ -15,7 +15,6 @@ export function GameMemberCard({ member: m, gameId, pending, onRemoved, onKick }
     {m.character && <>
       <p className="gm-member-meta">{m.character.class.replace(/\s*\([^)]*\)/g, '')} · Poziom <strong>{m.character.level}</strong></p>
       {m.statistics && <MemberStatistics stats={m.statistics} />}
-      <a className="text-button member-equipment-link" href={`?gmGame=${gameId}&equipment=1&character=${m.character.id}`}>Przydziel ekwipunek</a>
       <details className="session-inventory"><summary>Postać i ekwipunek ({m.items?.length ?? 0})</summary>
         <p>{[m.character.species, m.character.subclass].filter(Boolean).join(' · ')}</p><p>Pochodzenie: {m.character.background || 'Do uzupełnienia'}</p>
         {m.items?.length ? <ul>{m.items.map(item => <li key={item.id}>
