@@ -7,11 +7,21 @@ import { LiveBattle, useBattle } from './LiveBattle';
 function PlayerCombat({ gameId, sessionId, character, onBack }: { gameId: number; sessionId: number; character: Character; onBack: () => void }) {
   const controller = useBattle(gameId, sessionId);
   const [dismissedSummary, setDismissedSummary] = useState<string | null>(null);
+  const [cardOpen, setCardOpen] = useState(false);
+  const [cardVisited, setCardVisited] = useState(false);
   const battle = controller.response?.battle;
   const summaryKey = battle ? `${battle.startedAt ?? 'legacy'}:${battle.version}` : null;
+  if (!controller.response && !controller.error) return <p role="status">Wczytywanie stanu walki…</p>;
   if (battle && (battle.active || dismissedSummary !== summaryKey)) {
-    const fighter = battle.fighters.find(f => f.characterId === character.id);
-    return <><LiveBattle controller={controller} onReturnToExploration={() => setDismissedSummary(summaryKey)} /><details><summary>Karta postaci</summary><GamePage key={`${character.id}-${fighter?.hp}-${fighter?.tempHp}-${fighter?.deathSuccesses}-${fighter?.deathFailures}`} character={character} onBack={onBack} /></details></>;
+    return <><LiveBattle controller={controller} onReturnToExploration={() => setDismissedSummary(summaryKey)} />
+      <details open={cardOpen} onToggle={event => {
+        const open = event.currentTarget.open;
+        setCardOpen(open);
+        if (open) setCardVisited(true);
+      }}><summary>Karta postaci</summary>
+        {cardVisited && <GamePage key={character.id} character={character} onBack={onBack} visible={cardOpen} />}
+      </details>
+    </>;
   }
   return <>{controller.error && <p className="form-error" role="alert">{controller.error}</p>}{battle && !battle.active && <button className="text-button" onClick={() => setDismissedSummary(null)}>Pokaż podsumowanie ostatniej walki</button>}<GamePage character={character} onBack={onBack} /></>;
 }

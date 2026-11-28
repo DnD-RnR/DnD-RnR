@@ -284,14 +284,6 @@ export function convertDruidResources(db, caster, body) {
   saveResources(db, character.id, state);
 }
 
-export function validateNaturalRecovery(character, state, levels) {
-  if (!isLandDruid(character) || character.level < 6 || state.naturalRecoverySlotsUsed ||
-    !Array.isArray(levels) || !levels.length || levels.length > 10 ||
-    !levels.every(level => Number.isInteger(level) && level >= 1 && level <= 5) ||
-    levels.reduce((sum, level) => sum + level, 0) > Math.ceil(character.level / 2)) return false;
-  return levels.every(level => levels.filter(other => other === level).length <= (state.spent[level - 1] ?? 0));
-}
-
 function sanctuaryMembers(b, ids) {
   check(Array.isArray(ids) && new Set(ids).size === ids.length && ids.every(id => b.fighters.some(f => f.id === id)),
     'Select the allies inside the sanctuary.');

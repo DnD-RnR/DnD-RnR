@@ -120,7 +120,12 @@ test('GM can award the ring and dagger, and their effects follow equipment owner
     const { battle: afterDamage } = await request('/games/1/battle', 1);
     assert.equal(afterDamage.fighters.find(f => f.id === enemyId).hp, 20);
 
-    await request(`${ringPath}/unequip`, 3, {});
+    const blocked = await fetch(`http://127.0.0.1:${app.address().port}/api${ringPath}/unequip`, {
+      method: 'POST', headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json', Cookie: 'session=test-3' }, body: '{}',
+    });
+    assert.equal(blocked.status, 409);
+    const { battle: ringTurn } = await request('/games/1/battle/next', 4, { sessionId, version: afterDamage.version });
+    await request('/games/1/battle/act', 3, { sessionId, version: ringTurn.version, kind: 'equipment', itemId: Number(ringPath.split('/').at(-1)), change: 'unequip', mode: 'interact' });
     assert.equal((await request('/characters/1/statistics', 3)).effective.ac, 11);
     const { battle: afterUnequip } = await request('/games/1/battle', 1);
     assert.equal(afterUnequip.fighters.find(f => f.characterId === 1).ac, 11);
@@ -320,10 +325,14 @@ test('GM awards several catalog entries and splits a gold pool among selected ch
   const equipmentPath = '/games/1/equipment';
   const award = (body, userId) => request(`${equipmentPath}/batch`, userId, body);
   try {
+    const start = await request('/games/1/sessions/start', 1, {});
+    assert.equal(start.status, 201);
+    const { sessionId } = await start.json();
+    assert.equal((await request('/characters/1/session/join', 3, { sessionId })).status, 200);
     const response = await request(equipmentPath);
     assert.equal(response.status, 200);
     const catalog = await response.json();
-    assert.deepEqual(catalog.members.map(member => member.characterId), [1, 5]);
+    assert.deepEqual(catalog.members.map(member => [member.characterId, member.participating]), [[1, 1], [5, 0]]);
     assert.ok(catalog.weapons.some(weapon => weapon.id === 'shortbow'));
     assert.ok(catalog.armors.some(armor => armor.id === 'shield'));
     const acid = catalog.items.find(item => item.name === 'Kwas');

@@ -7,6 +7,7 @@ import { handleMonsters } from './monsters.mjs';
 import { createGameEvents } from './game-events.mjs';
 import { handleGameSessions } from './game-sessions.mjs';
 import { handleItems, itemDefinition } from './items.mjs';
+import { applyEquipmentChange, inActiveCombat, planEquipmentChange } from './inventory-equipment.mjs';
 import { handleWeapons } from './weapons.mjs';
 import { handleArmors } from './armors.mjs';
 import { handleStatistics } from './statistics.mjs';
@@ -204,7 +205,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
             LEFT JOIN armor_catalog a ON a.id = i.armor_id
             LEFT JOIN item_catalog c ON c.id = i.catalog_item_id
             WHERE i.character_id = ? ORDER BY i.id DESC`).all(characterId);
-          return send(200, { items: items.map(item => ({
+          return send(200, { ...(inActiveCombat(db, characterId) && { inCombat: true }), items: items.map(item => ({
             id: item.id, name: item.name, description: item.description, quantity: item.quantity,
             slot: item.slot, equipped: item.equipped, quantityUnit: itemDefinition(item.sourceId)?.quantityUnit,
             ...(item.weight !== null || item.cost ? { weight: item.weight, cost: item.cost } : {}),
@@ -219,11 +220,9 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         }
         if (action && req.method === 'POST') {
           const itemId = Number(rawItemId);
-          const item = db.prepare(`SELECT i.id, i.slot, i.armor_id AS armorId, i.weapon_id AS weaponId, i.grip,
-            w.properties AS weaponProperties FROM character_items i
-            LEFT JOIN weapon_catalog w ON w.id = i.weapon_id
-            WHERE i.id = ? AND i.character_id = ?`).get(itemId, characterId);
+          const item = db.prepare('SELECT id FROM character_items WHERE id = ? AND character_id = ?').get(itemId, characterId);
           if (!item) return send(404, { error: 'Nie znaleziono przedmiotu.' });
+          if (inActiveCombat(db, characterId)) return send(409, { error: 'W trakcie walki zmieniaj noszony ekwipunek w panelu swojej tury.' });
           if (action === 'transfer') {
             const { recipientId, quantity } = body;
             if (!Number.isSafeInteger(recipientId) || recipientId === characterId || !Number.isInteger(quantity) || quantity < 1 || quantity > 9999) return send(400, { error: 'Wybierz inną postać i podaj poprawną ilość w liczbach całkowitych.' });
@@ -249,69 +248,16 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
             } catch (error) { db.exec('ROLLBACK'); throw error; }
           }
           if (action === 'delete') db.prepare('DELETE FROM character_items WHERE id = ? AND character_id = ?').run(itemId, characterId);
-          if (action === 'unequip') db.prepare('UPDATE character_items SET equipped = 0 WHERE id = ? AND character_id = ?').run(itemId, characterId);
-          if (action === 'equip') {
-            if (item.armorId) {
-              const armor = db.prepare('SELECT category FROM armor_catalog WHERE id = ?').get(item.armorId);
-              const targetSlot = armor.category === 'shield' ? 'off-hand' : 'armor';
-              if (item.slot !== 'backpack' && item.slot !== targetSlot) return send(400, { error: 'Ten przedmiot może być założony tylko w przeznaczonym dla niego slocie.' });
-              db.exec('BEGIN');
-              try {
-                db.prepare("UPDATE character_items SET equipped = 0, slot = 'backpack' WHERE character_id = ? AND slot = ?").run(characterId, targetSlot);
-                db.prepare('UPDATE character_items SET equipped = 1, slot = ? WHERE id = ? AND character_id = ?').run(targetSlot, itemId, characterId);
-                if (armor.category !== 'shield') characterTimedEffects(db, characterId);
-                db.exec('COMMIT');
-              } catch (error) { db.exec('ROLLBACK'); throw error; }
-              return send(200, { ok: true });
-            }
-            const isWeapon = Boolean(item.weaponId);
-            if (isWeapon) {
-              const weapon = db.prepare('SELECT type, properties FROM weapon_catalog WHERE id = ?').get(item.weaponId);
-              const grip = body.grip === 'two' ? 'two' : 'one';
-              const requestedSlot = body.slot === 'off-hand' ? 'off-hand' : 'main-hand';
-              const properties = weapon;
-              const weaponProperties = JSON.parse(properties.properties);
-              const requiresTwoHands = weaponProperties.some(property => property.startsWith('dwuręczna'));
-              const isRanged = weapon.type === 'dystansowa';
-              const lightMelee = !isRanged && weaponProperties.includes('lekka') && !requiresTwoHands;
-              if (requestedSlot === 'off-hand' && !lightMelee) return send(400, { error: 'W drugiej ręce można trzymać tylko lekką broń wręcz, która nie jest dwuręczna.' });
-              if (!isRanged && requiresTwoHands && grip !== 'two') return send(400, { error: 'Ta broń wymaga dwóch rąk.' });
-              if (!isRanged && grip === 'two' && !requiresTwoHands && !weaponProperties.some(property => property.startsWith('wszechstronna'))) return send(400, { error: 'Ta broń nie może być trzymana w dwóch rękach.' });
-              if (requestedSlot === 'off-hand') {
-                const mainHand = db.prepare(`SELECT w.properties, w.type, i.grip FROM character_items i JOIN weapon_catalog w ON w.id = i.weapon_id
-                  WHERE i.character_id = ? AND i.slot = 'main-hand' AND i.equipped = 1`).get(characterId);
-                if (!mainHand || mainHand.type !== 'wręczna' || mainHand.grip === 'two' || !JSON.parse(mainHand.properties).includes('lekka')) {
-                  return send(400, { error: 'Najpierw załóż w głównej ręce lekką broń wręcz, która nie jest dwuręczna.' });
-                }
-              }
-              if (!isRanged && requestedSlot === 'main-hand' && grip !== 'two') {
-                const offHand = db.prepare(`SELECT w.properties, w.type, i.grip FROM character_items i JOIN weapon_catalog w ON w.id = i.weapon_id
-                  WHERE i.character_id = ? AND i.slot = 'off-hand' AND i.equipped = 1`).get(characterId);
-                if (offHand && (!lightMelee || offHand.type !== 'wręczna' || offHand.grip === 'two' || !JSON.parse(offHand.properties).includes('lekka'))) {
-                  return send(400, { error: 'Przy broni w drugiej ręce główna broń również musi być lekka i wręczna.' });
-                }
-              }
-              db.exec('BEGIN');
-              try {
-                const targetSlot = isRanged ? 'belt' : requestedSlot;
-                const targetGrip = isRanged ? 'none' : requiresTwoHands ? 'two' : grip;
-                db.prepare("UPDATE character_items SET equipped = 0, slot = 'backpack' WHERE character_id = ? AND slot = ?").run(characterId, targetSlot);
-                if (!isRanged && targetGrip === 'two') {
-                  db.prepare("UPDATE character_items SET equipped = 0, slot = 'backpack' WHERE character_id = ? AND slot = 'off-hand'").run(characterId);
-                }
-                db.prepare("UPDATE character_items SET equipped = 1, slot = ?, grip = ? WHERE id = ? AND character_id = ?").run(targetSlot, targetGrip, itemId, characterId);
-                db.exec('COMMIT');
-              } catch (error) { db.exec('ROLLBACK'); throw error; }
-              return send(200, { ok: true });
-            }
-            if (item.slot === 'backpack') return send(400, { error: 'Ten przedmiot jest przeznaczony do plecaka.' });
-            const targetSlot = item.slot.startsWith('ring-') && ['ring-left', 'ring-right'].includes(body.slot) ? body.slot : item.slot;
-            db.exec('BEGIN');
+          if (action === 'equip' || action === 'unequip') {
+            let plan;
+            try { plan = planEquipmentChange(db, characterId, { ...body, itemId, change: action }); }
+            catch (error) { return send(400, { error: error.message }); }
+            db.exec('SAVEPOINT inventory_equipment');
             try {
-              db.prepare('UPDATE character_items SET equipped = 0 WHERE character_id = ? AND slot = ?').run(characterId, targetSlot);
-              db.prepare('UPDATE character_items SET equipped = 1, slot = ? WHERE id = ? AND character_id = ?').run(targetSlot, itemId, characterId);
-              db.exec('COMMIT');
-            } catch (error) { db.exec('ROLLBACK'); throw error; }
+              applyEquipmentChange(db, plan);
+              if (action === 'equip' && plan.item.armorCategory && plan.item.armorCategory !== 'shield') characterTimedEffects(db, characterId);
+              db.exec('RELEASE inventory_equipment');
+            } catch (error) { db.exec('ROLLBACK TO inventory_equipment; RELEASE inventory_equipment'); throw error; }
           }
           return send(200, { ok: true });
         }

@@ -3,6 +3,8 @@ import { defensiveEquipment } from './armor-class.mjs';
 import { listArmors } from './armors.mjs';
 import { itemDefinition, listItems, removeItemQuantity } from './items.mjs';
 import { longRestPlan } from './rest-food.mjs';
+import { canRest, spellRecovery } from './rest-recovery.mjs';
+import { inActiveCombat } from './inventory-equipment.mjs';
 import { listWeapons } from './weapons.mjs';
 import { MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../shared/equipment.mjs';
 
@@ -153,6 +155,7 @@ export function handleGames(db, user, path, method, body, send) {
         JOIN game_members m ON m.character_id = i.character_id JOIN games g ON g.id = m.game_id
         WHERE i.id = ? AND i.character_id = ? AND m.game_id = ? AND m.status = 'accepted' AND g.gm_id = ?`).get(itemId, characterId, gameId, user.id);
       if (!item) { db.exec('ROLLBACK'); return reply(404, { error: 'Nie znaleziono przedmiotu u członka tej gry.' }); }
+      if (inActiveCombat(db, characterId)) { db.exec('ROLLBACK'); return reply(409, { error: 'Rozlicz zmianę ekwipunku uczestnika w panelu walki.' }); }
       if (quantity > item.quantity) { db.exec('ROLLBACK'); return reply(409, { error: 'W plecaku postaci jest za mało tego przedmiotu. Odśwież ekwipunek.' }); }
       removeItemQuantity(db, item, quantity);
       db.exec('COMMIT');
@@ -163,7 +166,10 @@ export function handleGames(db, user, path, method, body, send) {
     const game = db.prepare('SELECT * FROM games WHERE id = ? AND gm_id = ?').get(Number(route[1]), user.id);
     if (!game || user.role !== 'gm') return reply(404, { error: 'Nie znaleziono gry.' });
     if (route[2] === 'equipment' && method === 'GET') {
-      const members = db.prepare(`SELECT c.id AS characterId, c.name, u.name AS playerName FROM game_members m
+      const members = db.prepare(`SELECT c.id AS characterId, c.name, u.name AS playerName,
+        EXISTS (SELECT 1 FROM game_sessions s JOIN session_participants p ON p.session_id = s.id
+          WHERE s.game_id = m.game_id AND s.ended_at IS NULL AND p.member_id = m.id) AS participating
+        FROM game_members m
         JOIN characters c ON c.id = m.character_id JOIN users u ON u.id = c.user_id
         WHERE m.game_id = ? AND m.status = 'accepted' ORDER BY m.id`).all(game.id);
       return reply(200, { game: { name: game.name }, members, items: listItems(db), armors: listArmors(db), weapons: listWeapons(db) });
@@ -202,6 +208,19 @@ export function handleGames(db, user, path, method, body, send) {
       const longRest = activeSession && !activeBattle
         ? longRestPlan(db, activeSession.id, members.filter(member => member.participating).map(member => member.characterId))
         : null;
+      if (longRest) {
+        const readResources = db.prepare('SELECT data FROM character_spell_resources WHERE character_id = ?');
+        longRest.shortRestRecovery = members.flatMap(member => {
+          if (!member.participating || !canRest(member.statistics)) return [];
+          const row = readResources.get(member.characterId);
+          if (!row) return [];
+          const state = JSON.parse(row.data);
+          return ['arcaneRecovery', 'naturalRecovery'].flatMap(kind => {
+            const recovery = spellRecovery(member.character, state, kind);
+            return recovery?.slots.length ? [{ characterId: member.characterId, name: member.name, kind, limit: recovery.limit, slots: recovery.slots }] : [];
+          });
+        });
+      }
       return reply(200, { game, members, activeSession, activeBattle, longRest });
     }
   }

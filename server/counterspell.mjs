@@ -20,7 +20,7 @@ export function counterspellReady(db, b, f, target) {
   if (!f.characterId) return Number.isInteger(f.counterspellDC);
   const c = casterData(db, f.characterId), spell = c.spells.find(s => s.id === 'counterspell');
   if (c.error || c.blocked || !spell || spell.dc == null) return false;
-  return Boolean(spell.arcanumRemaining || spell.originFreeCast || spell.legacyFreeCast || !(b.slotCasters ?? []).includes(f.id) && c.slots.some(s => s.level >= 3 && s.remaining > 0));
+  return Boolean(spell.arcanumRemaining || spell.originFreeCast || spell.legacyFreeCast || spell.signatureFreeCast || spell.naturalRecoveryFreeCast || !(b.slotCasters ?? []).includes(f.id) && c.slots.some(s => s.level >= 3 && s.remaining > 0));
 }
 function components(c) {
   const withoutVS = warlockProfile(c.character, c.stats.values.cha, c.state).greatOldOne && ['Enchantment', 'Illusion'].includes(c.spell.school);

@@ -13,6 +13,8 @@ export function OutsideCombatSpells({ characterId, state, onChange }: { characte
     ...(!spell.ritualOnly && spell.level === 0 ? [{ key: 'cantrip:0', label: 'Sztuczka' }] : []),
     ...(spell.legacyFreeCast ? [{ key: `legacy:${spell.level}`, label: 'Czary gatunku — bez slotu' }] : []),
     ...(spell.originFreeCast ? [{ key: `origin:${spell.level}`, label: 'Atut Origin — bez slotu' }] : []),
+    ...(spell.signatureFreeCast ? [{ key: `signature:${spell.level}`, label: 'Signature Spells — bez slotu' }] : []),
+    ...(spell.naturalRecoveryFreeCast ? [{ key: `natural-recovery:${spell.level}`, label: 'Natural Recovery — bez slotu' }] : []),
     ...(spell.arcanumRemaining ? [{ key: `arcanum:${spell.level}`, label: 'Mystic Arcanum' }] : []),
     ...(!spell.ritualOnly && spell.level > 0 ? state.slots.filter(s => s.remaining > 0 && s.level >= spell.level).map(s => ({ key: `${s.source}:${s.level}`, label: `${s.level}. krąg (${s.remaining}/${s.total})${s.source === 'pact' ? ' — Pact Magic' : ''}` })) : []),
   ] : [];

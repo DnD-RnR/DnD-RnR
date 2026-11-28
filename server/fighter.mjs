@@ -13,7 +13,7 @@ export function prepareSurgeAction(b, body, canControl) {
   check(canControl(f) && !b.pending && f.surgeAction !== null && f.surgeAction !== undefined,
     'Najpierw aktywuj Action Surge w swojej turze.');
   check(['attack', 'dash', 'dodge', 'disengage', 'help', 'skip'].includes(body.kind)
-    && (!['attack', 'skip'].includes(body.kind) || body.slot === 'action'),
+    && (!['attack', 'skip'].includes(body.kind) || body.slot === 'action') || body.kind === 'equipment' && body.mode === 'utilize' && body.slot === 'action',
   'Dodatkowa akcja Action Surge nie pozwala na akcję Magic ani akcje bonusowe i reakcje.');
   const original = { action: f.action, attacksLeft: f.attacksLeft };
   f.action = f.surgeAction;

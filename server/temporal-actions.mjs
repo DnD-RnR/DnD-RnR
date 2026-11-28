@@ -5,7 +5,7 @@ export function prepareHasteAction(b, body, canControl) {
   if (!body.useHaste) return null;
   const f = b.fighters[b.turn];
   check(canControl(f) && hasTimedModifier(f, 'haste') && !hasTimedModifier(f, 'slow') && !f.hasteActionUsed && !b.pending && !body.useActionSurge, 'Dodatkowa akcja Haste jest niedostępna.');
-  check(body.slot === 'action' && (['attack', 'dash', 'disengage', 'skip'].includes(body.kind) || body.kind === 'request' && ['hide', 'utilize'].includes(body.hasteAction)), 'Haste pozwala tylko na jeden atak, Dash, Disengage, Hide lub Utilize.');
+  check(body.slot === 'action' && (['attack', 'dash', 'disengage', 'skip'].includes(body.kind) || body.kind === 'request' && ['hide', 'utilize'].includes(body.hasteAction) || body.kind === 'equipment' && body.mode === 'utilize'), 'Haste pozwala tylko na jeden atak, Dash, Disengage, Hide lub Utilize.');
   const original = { action: f.action, attacksLeft: f.attacksLeft, maxAttacks: f.maxAttacks };
   f.action = ''; f.attacksLeft = 0; f.maxAttacks = 1;
   return original;

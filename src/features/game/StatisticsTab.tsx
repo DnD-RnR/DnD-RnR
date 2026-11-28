@@ -11,10 +11,10 @@ import definitions from '../../../shared/statistics.json' with { type: 'json' };
 
 const signed = (value: number | null) => value === null ? '—' : value >= 0 ? `+${value}` : String(value);
 const display = (value: number | null) => value ?? '—';
-type StatisticsSnapshot = { statistics: CharacterStatistics; revision: string; effective?: { hp: number | null; maxHp: number | null; speed: number | null; ac: number | null } };
+type StatisticsSnapshot = { statistics: CharacterStatistics; revision: string; effective?: { hp: number | null; maxHp: number | null; speed: number | null; ac: number | null; showPassivePerception: boolean; heroicInspirationAvailable: boolean } };
 type StatisticsDraft = CharacterStatistics & { expectedRevision: string };
 
-export function StatisticsTab({ character }: { character: Character }) {
+export function StatisticsTab({ character, active }: { character: Character; active: boolean }) {
   const [snapshot, setSnapshot] = useState<StatisticsSnapshot | null>(null);
   const statistics = snapshot?.statistics;
   const [draft, setDraft] = useState<StatisticsDraft | null>(null);
@@ -25,10 +25,11 @@ export function StatisticsTab({ character }: { character: Character }) {
   const [exporting, setExporting] = useState(false);
   const path = `/characters/${character.id}/statistics`;
   useEffect(() => {
-    let active = true;
-    const stop = watchLive(() => api<StatisticsSnapshot>(path).then(data => { if (active) setSnapshot(data); }).catch(e => { if (active) setError(e.message); }));
-    return () => { active = false; stop(); };
-  }, [path]);
+    if (!active) return;
+    let current = true;
+    const stop = watchLive(() => api<StatisticsSnapshot>(path).then(data => { if (current) setSnapshot(data); }).catch(e => { if (current) setError(e.message); }));
+    return () => { current = false; stop(); };
+  }, [path, active]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || !draft) return;
@@ -118,12 +119,9 @@ export function StatisticsTab({ character }: { character: Character }) {
         <div><dt>Inicjatywa</dt><dd>{signed(dex === null ? null : dex + traits.initiativeBonus)}</dd></div>
         <div><dt>Szybkość</dt><dd>{display(snapshot?.effective?.speed ?? stats.values.speed ?? traits.baseSpeed)} stóp</dd></div>
         <div><dt>Premia z biegłości</dt><dd>{signed(proficiency)}</dd></div>
-        <div><dt>Pasywna Percepcja</dt><dd>{perception === null ? '—' : 10 + perception}</dd></div>
+        {snapshot?.effective?.showPassivePerception && <div><dt>Pasywna Percepcja</dt><dd>{perception === null ? '—' : 10 + perception}</dd></div>}
         <div><dt>Kości wytrzymałości — pozostałe / łącznie</dt><dd>{stats.values.hitDice === null ? '—' : `${stats.values.hitDice}k${traits.hitDie ?? '?'}`} / {traits.hitDie ? `${character.level}k${traits.hitDie}` : '—'}</dd></div>
-        <div><dt>Przeciw śmierci: sukcesy / porażki</dt><dd>{display(stats.values.deathSuccesses)} / {display(stats.values.deathFailures)}</dd></div>
-        <div><dt>Wyczerpanie</dt><dd>{display(stats.values.exhaustion)}</dd></div>
-        <div><dt>Heroiczna inspiracja</dt><dd>{stats.values.inspiration === null ? '—' : stats.values.inspiration ? 'Tak' : 'Nie'}</dd></div>
-        <div><dt>Doświadczenie</dt><dd>{display(stats.values.xp)} PD</dd></div>
+        <div><dt>Heroiczna inspiracja</dt><dd>{snapshot?.effective?.heroicInspirationAvailable ? 'Tak' : 'Nie'}</dd></div>
       </dl></section>
       <div className="dashboard-grid"><section className="card"><h3>Rzuty obronne</h3><ul className="statistics-list">{definitions.abilities.map(ability => <li key={ability.id}><span>{ability.label}{traits.effectiveSavingThrows.includes(ability.id) && <small>Biegłość</small>}</span><strong>{signed(bonus(ability.id, traits.effectiveSavingThrows.includes(ability.id) ? 1 : 0))}</strong></li>)}</ul></section>
       <section className="card"><h3>Umiejętności</h3><ul className="statistics-list">{definitions.skills.map(skill => <li key={skill.id}><span>{skill.label} <small>{definitions.abilities.find(ability => ability.id === skill.ability)?.short} · {traits.effectiveSkills[skill.id] === 2 ? 'Ekspertyza' : traits.effectiveSkills[skill.id] === 1 ? 'Biegłość' : 'Bez biegłości'}{skill.id === 'stealth' && stats.stealthDisadvantage ? ' · utrudnienie od zbroi' : ''}{(traits.skillBonuses[skill.id] ?? 0) > 0 ? ` · premia ze zdolności +${traits.skillBonuses[skill.id]}` : ''}{traits.skillSources[skill.id] ? ` · ${traits.skillSources[skill.id]}` : ''}</small></span><strong>{signed(skillBonus(skill.id, skill.ability))}</strong></li>)}</ul></section></div>

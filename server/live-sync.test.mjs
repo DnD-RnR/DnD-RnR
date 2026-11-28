@@ -8,7 +8,7 @@ import { invokeRequestListener } from './request-listener.mjs';
 const { outputText } = ts.transpileModule(readFileSync(new URL('../src/lib/live-sync.ts', import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 });
-const { watchLive } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { createLiveResource, watchLive } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function browserEnvironment() {
@@ -17,6 +17,7 @@ function browserEnvironment() {
   document.hidden = false;
   const timers = new Map(), streams = [];
   let id = 0, now = 0;
+  browser.performance = { now: () => now };
   browser.setTimeout = (callback, ms) => { timers.set(++id, { callback, due: now + ms }); return id; };
   browser.clearTimeout = key => timers.delete(key);
   browser.EventSource = class extends EventTarget {
@@ -68,6 +69,73 @@ test('an invalidation arriving during a slow request is replayed without overlap
     releases.shift()(); await flush(); assert.equal(calls, 2);
     releases.shift()(); await flush(); assert.equal(calls, 2);
   } finally { stop(); for (const release of releases) release(); await flush(); env.restore(); }
+});
+
+test('a live reconnect with the same ID and a focus event reuse the loaded views', async () => {
+  const env = browserEnvironment();
+  let calls = 0;
+  const stop = watchLive(async () => { calls++; });
+  try {
+    await flush();
+    env.streams[0].dispatchEvent(new MessageEvent('ready', { lastEventId: 'first' }));
+    await flush();
+    const before = calls;
+    env.browser.dispatchEvent(new Event('focus'));
+    env.streams[0].onerror();
+    await env.advance(1000);
+    env.streams[1].dispatchEvent(new MessageEvent('ready', { lastEventId: 'first' }));
+    await flush();
+    assert.equal(calls, before);
+    env.streams[1].dispatchEvent(new MessageEvent('change', { lastEventId: 'second' }));
+    await flush();
+    assert.equal(calls, before + 1);
+    env.streams[1].dispatchEvent(new MessageEvent('change'));
+    await flush();
+    assert.equal(calls, before + 2);
+  } finally { stop(); env.restore(); }
+});
+
+test('short reconnects leave the safety poll due without triggering an offline read', async () => {
+  const env = browserEnvironment();
+  let calls = 0;
+  const stop = watchLive(async () => { calls++; });
+  const ready = stream => stream.dispatchEvent(new MessageEvent('ready', { lastEventId: 'unchanged' }));
+  try {
+    await flush(); ready(env.streams[0]); await flush();
+    const initial = calls;
+    for (const i of [0, 1]) {
+      await env.advance(44000);
+      env.streams[i].onerror();
+      await env.advance(1000);
+      ready(env.streams[i + 1]); await flush();
+    }
+    assert.equal(calls, initial);
+    await env.advance(30000);
+    assert.equal(calls, initial + 1);
+  } finally { stop(); env.restore(); }
+});
+
+test('two subscribers to the same resource share one in-flight read and one cached result', async () => {
+  const env = browserEnvironment();
+  let calls = 0;
+  const cache = createLiveResource(async key => ({ key, read: ++calls }));
+  const first = [], second = [], third = [];
+  const stopA = cache.subscribe(1, data => first.push(data));
+  const stopB = cache.subscribe(1, data => second.push(data));
+  let stopC;
+  try {
+    await flush();
+    assert.equal(calls, 1);
+    stopC = cache.subscribe(1, data => third.push(data));
+    assert.equal(calls, 1);
+    assert.equal(first[0], second[0]);
+    assert.equal(first[0], third[0]);
+    env.streams[0].dispatchEvent(new MessageEvent('change', { lastEventId: 'changed' }));
+    await flush();
+    assert.equal(calls, 2);
+    assert.equal(first[1], second[1]);
+    assert.equal(first[1], third[1]);
+  } finally { stopA(); stopB(); stopC?.(); env.restore(); }
 });
 
 test('disconnect uses 30 second fallback, reconnect catches up, and hidden tabs release their stream', async () => {

@@ -27,7 +27,10 @@ export default async function handler(req, res) {
 
   try {
     if (!listenerPromise) {
-      listenerPromise = openFirestoreDatabase().then((db) => {
+      const preview = process.env.VERCEL_ENV === 'preview';
+      const root = preview ? process.env.FIRESTORE_PREVIEW_ROOT : undefined;
+      if (preview && !root?.startsWith('preview-')) throw new Error('Missing Firestore preview root.');
+      listenerPromise = openFirestoreDatabase(undefined, root).then((db) => {
         // Production has a canonical origin; previews use their assigned Vercel host.
         const origin = process.env.VERCEL_ENV === 'production'
           ? (process.env.APP_ORIGIN || 'https://dnd-rnr.vercel.app')

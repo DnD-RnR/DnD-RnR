@@ -1,6 +1,6 @@
 import { selectedFightingStyles, wizardCantrips } from '../shared/fighting-style.mjs';
 import { fighterProfile } from './fighter.mjs';
-import { advanceWildShape, convertDruidResources, druidConversionKinds, restDruid, validateNaturalRecovery, wildShapeUses } from './druid.mjs';
+import { advanceWildShape, convertDruidResources, druidConversionKinds, restDruid, wildShapeUses } from './druid.mjs';
 import { clericResources, divineIntervention, restCleric } from './cleric.mjs';
 import { activeInspiration, bardResources, isBard, recoverInspiration } from './bard.mjs';
 import { advanceSpeciesTime } from './species.mjs';
@@ -28,19 +28,20 @@ import { timedAc, timedHpBonus, timedSpeedBonus, timedSpellDefinitions } from '.
 import { endConcentration, startConcentration } from './concentration.mjs';
 import { removeItemQuantity } from './items.mjs';
 import { longRestPlan, selectLongRestFood } from './rest-food.mjs';
+import { canRest, isWizard, spellRecovery, validRecoveryLevels } from './rest-recovery.mjs';
 import { randomUUID } from 'node:crypto';
 
-export const resourceState = (db, id) => {
+export const resourceState = (db, id, { persistDefault = true } = {}) => {
   const row = db.prepare('SELECT data FROM character_spell_resources WHERE character_id = ?').get(id);
   if (row) return JSON.parse(row.data);
   const initial = { spent: Array(9).fill(0), pactSpent: 0, arcanum: {}, tieflingLegacyUses: {}, secondWindUses: null, adrenalineRushUses: null, breathWeaponUses: null, giantAncestryUses: null, largeFormAvailable: true, draconicFlightAvailable: true, relentlessEnduranceAvailable: true, heroicInspirationAvailable: null, version: 0 };
-  db.prepare('INSERT INTO character_spell_resources (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(initial));
+  if (persistDefault) db.prepare('INSERT INTO character_spell_resources (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(initial));
   return initial;
 };
 export const proficiencyBonus = level => 2 + Math.floor((level - 1) / 4);
 export const speciesResourceState = (db, id, character = null) => {
   const c = character ?? db.prepare('SELECT class, subclass, level, species FROM characters WHERE id = ?').get(id);
-  const state = resourceState(db, id);
+  const state = resourceState(db, id, { persistDefault: false });
   const maxAdrenalineRush = c?.species === 'Ork (Orc)' ? proficiencyBonus(c.level) : 0;
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
   const stats = row ? JSON.parse(row.data) : emptyStatistics();
@@ -108,7 +109,7 @@ export function casterData(db, id) {
     if (!ids.has(id) && profile.groups.find(g => g.id === 'book')?.options.some(s => s.id === id && /\bor Ritual\b/i.test(s.castingTime))) { bookRituals.add(id); ids.add(id); }
   }
   const equipment = defensiveEquipment(db, id);
-  const state = resourceState(db, id), s = statisticsSummary(character, stats, equipment);
+  const state = resourceState(db, id, { persistDefault: false }), s = statisticsSummary(character, stats, equipment);
   const slots = profile.pactSlotLevel ? [] : profile.slots.map((base, i) => base + (isDruid(character) ? state.druidCreatedSlots?.[i + 1] ?? 0 : 0)).map((total, i) => ({ level: i + 1, total, remaining: Math.max(0, total - (state.spent[i] ?? 0)), source: 'slot' })).filter(s => s.total);
   if (profile.pactSlotLevel) slots.push({ level: profile.pactSlotLevel, total: profile.slots[0], remaining: Math.max(0, profile.slots[0] - state.pactSpent), source: 'pact' });
   const originGrants = originSpellGrants(selectedOriginFeats(character, stats.traits), stats.traits);
@@ -134,6 +135,10 @@ export function casterData(db, id) {
       ritualOnly: automatic?.ritualOnly === true || bookRituals.has(spell.id),
       originAbility: origin?.ability,
       originFreeCast: originGrants.some(g => g.id === spell.id && g.freeCast && !state.originSpellUses?.[g.reason]),
+      signatureFreeCast: isWizard(character) && character.level >= 20 && spell.level === 3 &&
+        stats.spells.selections.signature?.includes(spell.id) && !state.signatureSpellUses?.[spell.id],
+      naturalRecoveryFreeCast: isLandDruid(character) && character.level >= 6 && spell.level > 0 &&
+        profile.automatic.some(g => g.id === spell.id && g.reason === 'Circle of the Land') && !state.naturalRecoveryCastUsed,
       action: spellAction(spell),
       effect: spellEffects[spell.id] ?? null,
       arcanum: Boolean(arcanum),
@@ -205,10 +210,13 @@ export function spendSpell(db, id, spellId, level, source, options = {}) {
     c.state.originSpellUses ??= {};
     c.state.originSpellUses[grant.reason] = true;
     saveResources(db, id, c.state);
+  } else if (source === 'signature') {
+    if (!spell.signatureFreeCast || level !== spell.level) throw new Error('Signature Spells wymaga wolnego użycia czaru z 3. kręgu.');
+    c.state.signatureSpellUses ??= {};
+    c.state.signatureSpellUses[spellId] = true;
+    saveResources(db, id, c.state);
   } else if (source === 'natural-recovery') {
-    const grant = c.profile.automatic.find(grant => grant.id === spellId && grant.reason === 'Circle of the Land');
-    if (!isLandDruid(c.character) || c.character.level < 6 || c.state.naturalRecoveryCastUsed || !grant || spell.level < 1 || level !== spell.level)
-      throw new Error('Natural Recovery requires a prepared Circle Spell at its base level and an available use.');
+    if (!spell.naturalRecoveryFreeCast || level !== spell.level) throw new Error('Natural Recovery wymaga dostępnego użycia czaru kręgu w jego podstawowym kręgu.');
     c.state.naturalRecoveryCastUsed = true;
     saveResources(db, id, c.state);
   } else if (source === 'paladin-smite') {
@@ -374,14 +382,23 @@ function partyRest(db, gameId, body) {
   const characterIds = db.prepare(`SELECT m.character_id FROM game_members m JOIN session_participants p ON p.member_id = m.id
     WHERE m.game_id = ? AND p.session_id = ? AND m.status = 'accepted'`).all(gameId, session.id).map(row => row.character_id);
   if (!characterIds.length) return reply(409, { error: 'Brak postaci w bieżącej sesji.' });
-  const recovery = body.naturalRecovery;
-  if (recovery != null) {
-    if (body.rest !== 'short' || typeof recovery !== 'object' || Array.isArray(recovery))
-      return reply(400, { error: 'Natural Recovery requires a Short Rest.' });
-    for (const [id, levels] of Object.entries(recovery)) {
-      const character = characterIds.some(characterId => String(characterId) === id) && db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(id);
-      const row = character && db.prepare('SELECT data FROM character_spell_resources WHERE character_id = ?').get(id);
-      if (!row || !validateNaturalRecovery(character, JSON.parse(row.data), levels)) return reply(409, { error: 'Invalid Natural Recovery slots.' });
+  const readCharacter = db.prepare('SELECT c.*, s.data AS savedStats FROM characters c LEFT JOIN character_statistics s ON s.character_id = c.id WHERE c.id = ?');
+  const participants = new Map(characterIds.map(id => {
+    const character = readCharacter.get(id);
+    return [String(id), { character, eligible: canRest(JSON.parse(character.savedStats ?? 'null')?.values) }];
+  }));
+  const recoveries = new Map();
+  for (const kind of ['arcaneRecovery', 'naturalRecovery']) {
+    const requested = body[kind];
+    if (requested == null) continue;
+    if (body.rest !== 'short' || typeof requested !== 'object' || Array.isArray(requested))
+      return reply(400, { error: 'Odzyskiwanie wybranych miejsc na czary wymaga krótkiego odpoczynku.' });
+    for (const [id, levels] of Object.entries(requested)) {
+      const participant = participants.get(id);
+      const row = participant?.eligible && db.prepare('SELECT data FROM character_spell_resources WHERE character_id = ?').get(id);
+      const recovery = row && spellRecovery(participant.character, JSON.parse(row.data), kind);
+      if (!validRecoveryLevels(recovery, levels)) return reply(409, { error: 'Wybrane miejsca na czary lub użycie zdolności są już niedostępne. Sprawdź wybór po odświeżeniu.' });
+      recoveries.set(Number(id), { levels, flag: recovery.flag });
     }
   }
   if (body.rest === 'time') {
@@ -401,13 +418,15 @@ function partyRest(db, gameId, body) {
     }
     return reply(200, { advanced: characterIds.length });
   }
+  const resting = [...participants.values()].filter(participant => participant.eligible).map(participant => participant.character);
+  if (!resting.length) return reply(409, { error: 'Do odpoczynku potrzeba co najmniej 1 PW.' });
   const provisions = body.rest === 'long' ? selectLongRestFood(longRestPlan(db, session.id, characterIds), body) : null;
   if (provisions?.error) return reply(provisions.status, { error: provisions.error });
   for (const { item, quantity } of provisions?.items ?? []) removeItemQuantity(db, item, quantity);
   advanceEffectTime(db, characterIds, body.rest === 'long' ? 28800 : 3600);
   advanceSpeciesTime(db, characterIds, body.rest === 'long' ? 28800 : 3600);
-  for (const id of characterIds) {
-    const character = db.prepare('SELECT class, subclass, level, species FROM characters WHERE id = ?').get(id);
+  for (const character of resting) {
+    const { id } = character;
     const state = resourceState(db, id);
     if (isBard(character) && (body.rest === 'long' || character.level >= 5)) state.bardicSpent = 0;
     delete state.bardicInspiration;
@@ -418,22 +437,24 @@ function partyRest(db, gameId, body) {
     const maxSecondWind = secondWindMaximum(character);
     if (maxSecondWind) state.actionSurgeUses = fighterProfile(character).surgeMax;
     restDruid(character, state, body.rest);
-    if (recovery?.[id]) {
-      for (const level of recovery[id]) state.spent[level - 1]--;
-      state.naturalRecoverySlotsUsed = true;
+    const recovery = recoveries.get(id);
+    if (recovery) {
+      for (const level of recovery.levels) state.spent[level - 1]--;
+      state[recovery.flag] = true;
     }
-    if (body.rest === 'long') { const vitals = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)?.data ?? '{}').values; if ((vitals?.deathFailures ?? 0) < 3) state.exhaustion = Math.max(0, (state.exhaustion ?? 0) - 1); }
+    if (isWizard(character)) state.signatureSpellUses = {};
     const rage = rageProfile(character);
     state.rageUses = body.rest === 'long' ? rage.max : Math.min(rage.max, (state.rageUses ?? rage.max) + 1);
     state.relentlessRageDC = 10; state.epicFateUsed = false;
     if (character.species === 'Ork (Orc)') state.adrenalineRushUses = proficiencyBonus(character.level);
     if (body.rest === 'long') state.persistentRageAvailable = true;
     if (body.rest === 'long') {
+      state.exhaustion = Math.max(0, (state.exhaustion ?? 0) - 1);
+      if (isWizard(character)) state.arcaneRecoveryUsed = false;
       state.fighterIndomitableSpent = 0;
       state.spent = Array(9).fill(0); state.arcanum = {}; state.concentration = null; state.secondWindUses = maxSecondWind;
       const maxAdrenalineRush = character.species === 'Ork (Orc)' ? proficiencyBonus(character.level) : 0;
-      const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
-      const stats = row ? JSON.parse(row.data) : emptyStatistics();
+      const stats = JSON.parse(character.savedStats ?? 'null') ?? emptyStatistics();
       const dragonborn = character.species === 'Smokowiec (Dragonborn)' && dragonbornAncestryProfile(stats.traits?.dragonbornAncestry?.[0]);
       state.adrenalineRushUses = maxAdrenalineRush;
       state.breathWeaponUses = dragonborn ? proficiencyBonus(character.level) : 0;
@@ -453,5 +474,5 @@ function partyRest(db, gameId, body) {
     } else if (maxSecondWind) state.secondWindUses = Math.min(maxSecondWind, (state.secondWindUses ?? maxSecondWind) + 1);
     state.pactSpent = 0; state.lastRest = Date.now(); saveResources(db, id, state);
   }
-  return reply(200, { restored: characterIds.length, ...(provisions && { consumedUnits: provisions.consumedUnits }) });
+  return reply(200, { restored: resting.length, ...(provisions && { consumedUnits: provisions.consumedUnits }) });
 }

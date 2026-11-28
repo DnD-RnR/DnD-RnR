@@ -5,7 +5,7 @@ import type { GameMember } from './GameMemberCard';
 import { Card } from '../../components/ui/Card';
 
 import { readMonsters, type Enemy } from './monster-library';
-type Fighter = { id: string; name: string; memberId?: number; enemy?: Enemy; initiative: string; initiativeRoll?: string; initiativeRoll2?: string; hp: number | null };
+type Fighter = { id: string; name: string; memberId?: number; enemy?: Enemy; initiative: string; initiativeRoll2?: string; hp: number | null; inLair?: boolean };
 type Battle = { stage: 'enemies' | 'players' | 'initiative' | 'battle'; fighters: Fighter[]; round: number; turn: number };
 const initial: Battle = { stage: 'enemies', fighters: [], round: 1, turn: 0 };
 
@@ -17,22 +17,32 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
   const [preparingNew, setPreparingNew] = useState(false);
+  const savedBattle = controller.response?.battle;
+  const choosingEnemies = Boolean(controller.response && !savedBattle?.active && (!savedBattle || preparingNew) && battle.stage === 'enemies');
   useEffect(() => { if (controller.response?.battle?.active) setPreparingNew(false); }, [controller.response?.battle?.active]);
   useEffect(() => {
+    if (!choosingEnemies) return;
+    let current = true;
     async function load() {
-      try { setLibrary(await readMonsters(userId, gameId)); }
-      catch { setError('Nie udało się odczytać katalogu potworów.'); }
+      try { const monsters = await readMonsters(userId, gameId); if (current) setLibrary(monsters); }
+      catch { if (current) setError('Nie udało się odczytać katalogu potworów.'); }
     }
     load();
     window.addEventListener('focus', load);
     window.addEventListener('storage', load);
-    return () => { window.removeEventListener('focus', load); window.removeEventListener('storage', load); };
-  }, [userId, gameId]);
+    return () => { current = false; window.removeEventListener('focus', load); window.removeEventListener('storage', load); };
+  }, [userId, gameId, choosingEnemies]);
   const participants = members.filter(m => m.participating && m.status === 'accepted');
   const missing = battle.fighters.some(f => f.memberId !== undefined && !participants.some(m => m.id === f.memberId));
   function update(id: string, patch: Partial<Fighter>) { setBattle(b => ({ ...b, fighters: b.fighters.map(f => f.id === id ? { ...f, ...patch } : f) })); }
   function stage(next: Battle['stage']) { setBattle(b => ({ ...b, stage: next })); }
-  if (controller.response?.battle?.active) return <><a className="text-button" href={`?gmGame=${gameId}`}>← Sesja</a><LiveBattle controller={controller} onReturnToExploration={() => window.location.assign(`?gmGame=${gameId}`)} /></>;
+  if (controller.response?.battle?.active) return <>
+    <div className="battle-toolbar battle-page-toolbar">
+      <a className="text-button" href={`?gmGame=${gameId}`}>← Sesja</a>
+      <a className="primary-button gm-equipment-link" href={`?gmGame=${gameId}&equipment=1`} target="_blank" rel="noopener">Przydziel ekwipunek</a>
+    </div>
+    <LiveBattle controller={controller} onReturnToExploration={() => window.location.assign(`?gmGame=${gameId}`)} />
+  </>;
   if (controller.response?.battle && !preparingNew) return <><a className="text-button" href={`?gmGame=${gameId}`}>← Sesja</a><LiveBattle controller={controller} onReturnToExploration={() => window.location.assign(`?gmGame=${gameId}`)} /><button className="primary-button" onClick={() => { setBattle(initial); setPreparingNew(true); }}>Przygotuj następną walkę</button></>;
   if (!controller.response) return <><a className="text-button" href={`?gmGame=${gameId}`}>← Wróć do sesji</a>{controller.error ? <><p role="alert" className="form-error">{controller.error}</p><button className="primary-button" onClick={() => void controller.retry()}>Ponów wczytanie walki</button></> : <p role="status">Wczytywanie zapisanej walki…</p>}</>;
   return <>
@@ -62,19 +72,36 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
       {!participants.length && <p>Brak postaci w aktywnej sesji.</p>}
       <button className="text-button" onClick={() => stage('enemies')}>← Przeciwnicy</button><button className="primary-button" disabled={missing || !battle.fighters.some(f => f.memberId !== undefined)} onClick={() => stage('initiative')}>Dalej: inicjatywa</button>
     </div></Card>}
-    {battle.stage === 'initiative' && <Card title="3. Inicjatywa"><form className="stack-form" onSubmit={async e => { e.preventDefault(); if (missing || battle.fighters.some(f => !f.initiativeRoll && (!f.initiative.trim() || !Number.isInteger(Number(f.initiative))))) return; if (await controller.mutate('start', { fighters: battle.fighters.map(f => ({ memberId: f.memberId, enemyId: f.enemy?.id, initiative: Number(f.initiative), ...(f.initiativeRoll ? { initiativeRoll: Number(f.initiativeRoll), initiativeRoll2: Number(f.initiativeRoll2) } : {}) })) })) setBattle(initial); }}>
-      <p>Wpisz końcowe wyniki rzutów z premiami, karą −2 za poziom Exhaustion i ułatwieniem inicjatywy przy Invisible. Przy remisie zachowana zostanie kolejność dodawania uczestników.</p>
+    {battle.stage === 'initiative' && <Card title="3. Inicjatywa"><form className="stack-form" onSubmit={async e => {
+      e.preventDefault();
+      if (missing) return;
+      const fighters = battle.fighters.map(f => f.memberId !== undefined
+        ? { memberId: f.memberId, initiativeRoll: Number(f.initiative), initiativeRoll2: f.initiativeRoll2 ? Number(f.initiativeRoll2) : undefined }
+        : { enemyId: f.enemy?.id, initiative: Number(f.initiative), inLair: f.inLair });
+      if (await controller.mutate('start', { fighters })) setBattle(initial);
+    }}>
+      <p>Postaciom wpisz wynik k20. Aplikacja doliczy modyfikator z karty postaci i odejmie 2 za każdy poziom wyczerpania. Jeśli widzisz jedno pole przy rzucie z ułatwieniem lub utrudnieniem, wpisz wynik wybranej kości. Potworom wpisz wynik końcowy. Przy remisie decyduje kolejność dodawania.</p>
       {battle.fighters.map((f, i) => {
-        const character = members.find(m => m.id === f.memberId)?.character;
+        const member = participants.find(m => m.id === f.memberId);
+        const character = member?.character;
+        const player = f.memberId !== undefined;
+        const modifier = member?.statistics?.initiative;
+        const advantage = (character?.class.includes('Barbarian') && character.level >= 7)
+          || (character?.class.includes('Fighter') && character.level >= 3 && character.subclass === 'Champion');
         const statBlock = f.enemy?.statBlock;
-        return <label key={f.id}>{f.name} · #{i + 1}
-          <input required={!f.initiativeRoll} type="number" min={-99} max={99} value={f.initiative} onChange={e => update(f.id, { initiative: e.target.value })} />
+        return <fieldset key={f.id}><legend>{f.name} · #{i + 1}</legend>
+          <label>{player ? advantage ? 'Pierwsza k20' : 'Wynik k20' : 'Wynik końcowy'}
+            <input required type="number" min={player ? 1 : -99} max={player ? 20 : 99} value={f.initiative} onChange={e => update(f.id, { initiative: e.target.value })} />
+          </label>
+          {advantage && <label>Druga k20 (ułatwienie)
+            <input required type="number" min={1} max={20} value={f.initiativeRoll2 ?? ''} onChange={e => update(f.id, { initiativeRoll2: e.target.value })} />
+          </label>}
+          {modifier != null && <small>Modyfikator z karty {modifier >= 0 ? '+' : ''}{modifier}</small>}
           {statBlock && <small>Premia {statBlock.initiativeModifier >= 0 ? '+' : ''}{statBlock.initiativeModifier} · stała inicjatywa {statBlock.initiativeScore}</small>}
-          {character?.class.includes('Barbarian') && character.level >= 7 && <span>Feral Instinct: podaj dwie k20 zamiast wyniku końcowego.
-            <input aria-label="Feral Instinct pierwsza k20" type="number" min={1} max={20} value={f.initiativeRoll ?? ''} onChange={e => update(f.id, { initiativeRoll: e.target.value })} />
-            <input aria-label="Feral Instinct druga k20" required={!!f.initiativeRoll} type="number" min={1} max={20} value={f.initiativeRoll2 ?? ''} onChange={e => update(f.id, { initiativeRoll2: e.target.value })} />
-          </span>}
-        </label>;
+          {statBlock && (statBlock.legendaryActions.description.includes('in Lair') || [...statBlock.traits, ...statBlock.actions, ...statBlock.bonusActions, ...statBlock.reactions].some(feature => feature.uses_per_day?.uses_lair)) && <label className="battle-check">
+            <input type="checkbox" checked={Boolean(f.inLair)} onChange={e => update(f.id, { inLair: e.target.checked })} />Potwór walczy we własnym leżu
+          </label>}
+        </fieldset>;
       })}
       <button type="button" className="text-button" onClick={() => stage('players')}>← Postacie</button><button className="primary-button" disabled={missing}>Rozpocznij bitwę</button>
     </form></Card>}

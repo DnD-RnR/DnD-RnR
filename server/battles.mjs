@@ -17,7 +17,7 @@ import { prepareHasteAction, finishHasteAction, temporalSnapshot, validateSlowAc
 import { hasTimedModifier } from '../shared/timed-effects.mjs';
 import { bindConditionSources, syncSourceConditions, handleSourceConditions } from './source-conditions.mjs';
 import { cannotHarm, conditionSourcesOf, exhaustionPenalty } from '../shared/conditions.mjs';
-import { conditionsOf, conditionAttackModifiers, conditionSpeedZero, hasCondition, isIncapacitated } from '../shared/conditions.mjs';
+import { canSeeConditionTarget, conditionsOf, conditionAttackModifiers, conditionSpeedZero, hasCondition, isIncapacitated } from '../shared/conditions.mjs';
 import { persistConditionState, endCondition, syncConditionConsequences } from './conditions.mjs';
 import { strongestEffects } from '../shared/timed-effects.mjs';
 import { timedDarkvision, timedAc, timedHpBonus, timedResistance, timedRollModifier } from '../shared/timed-effects.mjs';
@@ -36,6 +36,9 @@ import { rageProfile, barbarianResistance, barbarianAttackAdvantage, wolfAttackA
 import { handleBarbarian, syncRage, extendRage, endRage, recordAttackRoll } from './barbarian.mjs';
 import { randomUUID } from 'node:crypto';
 import { statisticsSummary } from './statistics-summary.mjs';
+import { canMakeLightAttack } from '../shared/light-attack.mjs';
+import { handleMonsterUsage, openLegendaryWindow } from './monster-usage.mjs';
+import { applyEquipmentChange, planEquipmentChange } from './inventory-equipment.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import { fightingStyleAttackBonus, fightingStyleDamageBonus, selectedFightingStyles, unarmedStrikeProfile } from '../shared/fighting-style.mjs';
@@ -48,9 +51,12 @@ import { handleRepeatSpell, restoreRepeatSpells, syncRepeatSpells } from './repe
 const int = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 const requireValue = (ok, message) => { if (!ok) throw new Error(message); };
 const fresh = f => {
+  if (f.monsterStatBlockId) { f.monsterLegendarySpent = 0; f.monsterRechargeChecked = []; }
   if (f.shieldAC) { f.ac -= f.shieldAC; f.shieldAC = 0; }
-  return Object.assign(f, { action: '', bonus: '', reaction: '', reactionDeferred: false, moved: 0, pounceMoved: 0, extraMove: 0, attacksLeft: 0, usedWeapons: [], lightExtraUsed: false, dodge: false, attackRollMade: false, recklessActive: false, frenzyUsed: false, disengaged: false, psiStrikeUsed: false, psiReduction: 0, hasteActionUsed: false, extraFlyMove: 0, extraClimbMove: 0, actionSurgeUsedThisTurn: false, surgeAction: null, surgeAttacksLeft: 0, lastAbilityCheck: null, brutalStrikeUsed: false, divineFuryUsed: false, divineStrikeUsed: false, primalStrikeUsed: false, wildResurgenceUsed: false, epicProwessUsed: false });
+  return Object.assign(f, { action: '', bonus: '', reaction: '', reactionDeferred: false, moved: 0, pounceMoved: 0, extraMove: 0, attacksLeft: 0, usedWeapons: [], usedLightWeapons: [], objectInteractionUsed: false, lightExtraUsed: false, dodge: false, attackRollMade: false, recklessActive: false, frenzyUsed: false, disengaged: false, psiStrikeUsed: false, psiReduction: 0, hasteActionUsed: false, extraFlyMove: 0, extraClimbMove: 0, actionSurgeUsedThisTurn: false, surgeAction: null, surgeAttacksLeft: 0, lastAbilityCheck: null, brutalStrikeUsed: false, divineFuryUsed: false, divineStrikeUsed: false, primalStrikeUsed: false, wildResurgenceUsed: false, epicProwessUsed: false });
 };
+const rogueSneakDice = character => character?.class === 'Łotrzyk (Rogue)' ? Math.ceil(character.level / 2) : 0;
+const fastHands = character => Boolean(rogueSneakDice(character) && character.level >= 3 && character.subclass === 'Thief');
 const clearProtection = (b, protectorId) => b.fighters.forEach(f => {
   if (Array.isArray(f.protectedBy)) {
     f.protectedBy = f.protectedBy.filter(id => id !== protectorId);
@@ -60,17 +66,13 @@ const clearProtection = (b, protectorId) => b.fighters.forEach(f => {
 const log = (b, message) => { b.log = [...b.log, message].slice(-100); };
 const decode = row => row ? JSON.parse(row.data) : null;
 const statsFor = (db, id) => decode(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)) ?? emptyStatistics();
-function characterFighter(db, sessionId, memberId) {
-  const c = db.prepare(`SELECT c.*, m.id AS memberId FROM characters c JOIN game_members m ON m.character_id = c.id
-    JOIN session_participants p ON p.member_id = m.id WHERE p.session_id = ? AND m.id = ? AND m.status = 'accepted'`).get(sessionId, memberId);
-  requireValue(c, 'Wybrana postać nie uczestniczy w sesji.');
-  const timedEffects = characterTimedEffects(db, c.id);
-  const stats = statsFor(db, c.id);
+function combatGear(db, c, stats) {
   const equipment = defensiveEquipment(db, c.id);
   const s = statisticsSummary(c, stats, equipment);
-  requireValue(s.hp !== null && s.maxHp !== null && s.ac !== null, `Uzupełnij PW i KP postaci ${c.name} przed walką.`);
   const traits = characterTraits(c, stats);
   const styles = selectedFightingStyles(stats.choices);
+  const weaponDamageStyles = styles.filter(style => style !== 'two-weapon-fighting');
+  const twoWeaponFighting = styles.includes('two-weapon-fighting');
   const attacks = [];
   const equippedWeapons = db.prepare(`SELECT i.id AS itemId, i.name AS itemName, i.source_id AS sourceId, i.slot, i.grip, w.*
     FROM character_items i JOIN weapon_catalog w ON w.id = i.weapon_id WHERE i.character_id = ? AND i.equipped = 1`).all(c.id)
@@ -92,10 +94,12 @@ function characterFighter(db, sessionId, memberId) {
     const weapon = { ...item, properties };
     const greatWeaponFighting = item.type !== 'dystansowa' && styles.includes('great-weapon-fighting') &&
       (properties.some(property => property.startsWith('dwuręczna')) || Boolean(versatile));
-    const weaponDamageBonus = offHand ? Math.min(0, mod) + (dice ? 0 : Number(item.damage) || 0) : mod + (dice ? 0 : Number(item.damage) || 0);
+    const fixedDamage = dice ? 0 : Number(item.damage) || 0;
+    const weaponDamageBonus = abilityModifier => abilityModifier + fixedDamage + fightingStyleDamageBonus(weaponDamageStyles, weapon, equippedWeapons, abilityModifier);
+    const lightDamageBonus = abilityModifier => weaponDamageBonus(abilityModifier) - (twoWeaponFighting ? 0 : Math.max(0, abilityModifier));
     const extraDamage = itemDefinition(item.sourceId)?.extraDamage;
-    attacks.push({ greatWeaponFighting, reach: properties.includes('zasięg') ? 10 : 5, roots: item.type !== 'dystansowa' && (properties.some(p => p.startsWith('ciężka')) || properties.some(p => p.startsWith('wszechstronna'))), melee: item.type !== 'dystansowa', ability: finesse ? (strength >= dex ? 'str' : 'dex') : item.type === 'dystansowa' ? 'dex' : 'str', finesse, strengthBonus: strength == null ? null : strength + (proficient ? s.proficiency : 0) + fightingStyleAttackBonus(styles, weapon), strengthDamageBonus: (offHand ? Math.min(0, strength) : strength) + (dice ? 0 : Number(item.damage) || 0) + fightingStyleDamageBonus(styles, weapon, equippedWeapons, strength ?? 0), id: String(item.itemId), name: item.sourceId ? item.itemName : item.name, bonus: mod + (proficient ? s.proficiency : 0) + fightingStyleAttackBonus(styles, weapon), dice: dice ? Number(dice[1]) : 0,
-      sides: dice ? Number(dice[2]) : 0, damageBonus: weaponDamageBonus + fightingStyleDamageBonus(styles, weapon, equippedWeapons, mod), type: item.damage_type,
+    attacks.push({ greatWeaponFighting, reach: properties.includes('zasięg') ? 10 : 5, roots: item.type !== 'dystansowa' && (properties.some(p => p.startsWith('ciężka')) || properties.some(p => p.startsWith('wszechstronna'))), melee: item.type !== 'dystansowa', ability: finesse ? (strength >= dex ? 'str' : 'dex') : item.type === 'dystansowa' ? 'dex' : 'str', finesse, strengthBonus: strength == null ? null : strength + (proficient ? s.proficiency : 0) + fightingStyleAttackBonus(styles, weapon), strengthDamageBonus: weaponDamageBonus(strength ?? 0), strengthLightDamageBonus: lightDamageBonus(strength ?? 0), id: String(item.itemId), name: item.sourceId ? item.itemName : item.name, bonus: mod + (proficient ? s.proficiency : 0) + fightingStyleAttackBonus(styles, weapon), dice: dice ? Number(dice[1]) : 0,
+      sides: dice ? Number(dice[2]) : 0, damageBonus: weaponDamageBonus(mod), lightDamageBonus: lightDamageBonus(mod), type: item.damage_type,
       ...(extraDamage && { extraDamage }),
       light: properties.includes('lekka'), offHand, mastery: (stats.choices?.weaponMastery ?? []).includes(item.id) ? item.mastery : null, nick: item.mastery === 'Nick' && (stats.choices?.weaponMastery ?? []).includes(item.id), disadvantage: Boolean(s.d20StrengthDexDisadvantage || (properties.includes('ciężka') && (stats.values[item.type === 'dystansowa' ? 'dex' : 'str'] ?? 0) < 13)) });
   }
@@ -103,6 +107,23 @@ function characterFighter(db, sessionId, memberId) {
     const unarmed = unarmedStrikeProfile(styles, equippedWeapons, equipment.some(item => item.equipped && item.armorCategory === 'shield'), s.abilities.str.modifier, traits.feats.includes('Tavern Brawler'));
     attacks.push({ melee: true, id: 'unarmed', ability: 'str', name: 'Cios bez broni', bonus: s.abilities.str.modifier + s.proficiency, ...unarmed, type: 'obuchowe', light: false });
   }
+  const armor = equipment.find(item => item.equipped && item.armorCategory && item.armorCategory !== 'shield');
+  const shield = equipment.find(item => item.equipped && item.armorCategory === 'shield');
+  const gear = { attacks, ac: s.ac, speed: s.speed ?? 0, wearingArmor: Boolean(armor), wearingAnyArmor: Boolean(armor),
+    equipmentShieldBonus: s.untrainedShield ? 0 : Number.parseInt(shield?.armorClass ?? '0', 10) || 0,
+    equipmentAcBonus: s.equipmentAcBonus, protectionAvailable: Boolean(shield) && styles.includes('protection'),
+    climbSpeed: traits.climbSpeed == null ? 0 : s.speed, swimSpeed: traits.swimSpeed == null ? 0 : s.speed };
+  return { gear, s, traits, styles };
+}
+
+function characterFighter(db, sessionId, memberId) {
+  const c = db.prepare(`SELECT c.*, m.id AS memberId FROM characters c JOIN game_members m ON m.character_id = c.id
+    JOIN session_participants p ON p.member_id = m.id WHERE p.session_id = ? AND m.id = ? AND m.status = 'accepted'`).get(sessionId, memberId);
+  requireValue(c, 'Wybrana postać nie uczestniczy w sesji.');
+  const timedEffects = characterTimedEffects(db, c.id);
+  const stats = statsFor(db, c.id);
+  const { gear, s, traits, styles } = combatGear(db, c, stats);
+  requireValue(s.hp !== null && s.maxHp !== null && s.ac !== null, `Uzupełnij PW i KP postaci ${c.name} przed walką.`);
   const baseClass = c.class.split(' ')[0];
   const maxAttacks = baseClass === 'Fighter' || c.class.includes('Fighter') ? c.level >= 20 ? 4 : c.level >= 11 ? 3 : c.level >= 5 ? 2 : 1
     : /Barbarian|Monk|Paladin|Ranger/.test(c.class) && c.level >= 5 ? 2 : 1;
@@ -110,12 +131,12 @@ function characterFighter(db, sessionId, memberId) {
   const resources = resourceState(db, c.id);
   const speciesResources = speciesResourceState(db, c.id, c);
   const fighter = fresh({ id: randomUUID(), name: c.name, memberId, characterId: c.id, ownerId: c.user_id, level: c.level, timedEffects, appliedTimedHpBonus: timedHpBonus(timedEffects), hp: s.hp, maxHp: s.maxHp + timedHpBonus(timedEffects), tempHp: s.tempHp ?? 0,
-    dexModifier: s.abilities.dex.modifier, wearingArmor: equipment.some(i => i.equipped && i.armorCategory && i.armorCategory !== 'shield'), equipmentShieldBonus: s.untrainedShield ? 0 : Number.parseInt(equipment.find(i => i.equipped && i.armorCategory === 'shield')?.armorClass ?? '0', 10) || 0, equipmentAcBonus: s.equipmentAcBonus,
-    conditionSources: resources.conditionSources ?? [], exhaustion: resources.exhaustion ?? 0, seenInvisibleIds: [], manualConditions: resources.manualConditions ?? [], prone: resources.prone === true, concentrationKey: resources.concentrationKey ?? null, ac: s.ac, speed: s.speed ?? 0, saves: s.savingThrows, notes: '', attacks, maxAttacks, concentration: resourceState(db, c.id).concentration ?? null,
+    ...gear, dexModifier: s.abilities.dex.modifier, sneakAttackDice: rogueSneakDice(c), fastHands: fastHands(c),
+    conditionSources: resources.conditionSources ?? [], exhaustion: resources.exhaustion ?? 0, seenInvisibleIds: [], manualConditions: resources.manualConditions ?? [], prone: resources.prone === true, concentrationKey: resources.concentrationKey ?? null, saves: s.savingThrows, notes: '', maxAttacks, concentration: resourceState(db, c.id).concentration ?? null,
     divineSense: resources.divineSense?.expiresAt > Date.now() ? resources.divineSense : null,
     wildShapeUses: wildShapeUses(c, resources), wildCompanion: resources.wildCompanion ?? null,
     bard: bardResources(c, s.abilities.cha.modifier, resources),
-    epicBoons: traits.feats.filter(name => name.startsWith('Boon of ')), epicOffense: traits.feats.includes('Boon of Irresistible Offense'), epicOffenseScore: stats.values[(stats.levelFeats ?? []).find(f => f.name === 'Boon of Irresistible Offense')?.ability ?? 'str'], epicNightSpirit: traits.feats.includes('Boon of the Night Spirit'), proficiency: s.proficiency, strengthScore: stats.values.str, strengthModifier: s.abilities.str.modifier, attackAbilityModifiers: Object.fromEntries(Object.entries(s.abilities).map(([id, a]) => [id, a.modifier])), climbSpeed: traits.climbSpeed == null ? 0 : s.speed, swimSpeed: traits.swimSpeed == null ? 0 : s.speed, wearingAnyArmor: equipment.some(i => i.equipped && i.armorCategory && i.armorCategory !== 'shield'), zealotDiceSpent: resources.zealotDiceSpent ?? 0, rageProfile: rageProfile(c), rageUses: Math.min(rageProfile(c).max, resources.rageUses ?? rageProfile(c).max), relentlessRageDC: resources.relentlessRageDC ?? 10, rageRecoveryOffered: rageProfile(c).persistent && resources.persistentRageAvailable !== false,
+    epicBoons: traits.feats.filter(name => name.startsWith('Boon of ')), epicOffense: traits.feats.includes('Boon of Irresistible Offense'), epicOffenseScore: stats.values[(stats.levelFeats ?? []).find(f => f.name === 'Boon of Irresistible Offense')?.ability ?? 'str'], epicNightSpirit: traits.feats.includes('Boon of the Night Spirit'), proficiency: s.proficiency, strengthScore: stats.values.str, strengthModifier: s.abilities.str.modifier, attackAbilityModifiers: Object.fromEntries(Object.entries(s.abilities).map(([id, a]) => [id, a.modifier])), zealotDiceSpent: resources.zealotDiceSpent ?? 0, rageProfile: rageProfile(c), rageUses: Math.min(rageProfile(c).max, resources.rageUses ?? rageProfile(c).max), relentlessRageDC: resources.relentlessRageDC ?? 10, rageRecoveryOffered: rageProfile(c).persistent && resources.persistentRageAvailable !== false,
     ...psiResources(c, resources), psiInt: s.abilities.int.modifier,
     secondWindUses: secondWindMax ? Math.min(secondWindMax, resources.secondWindUses ?? secondWindMax) : 0, secondWindMax,
     fighter: fighterProfile(c, resources), constitutionModifier: s.abilities.con.modifier,
@@ -133,11 +154,24 @@ function characterFighter(db, sessionId, memberId) {
     creatureType: traits.creatureType, darkvision: traits.darkvision, size: traits.size,
     draconicFlightAvailable: speciesResources.draconicFlightAvailable,
     proneFighting: styles.includes('prone-fighting'),
-    protectionAvailable: styles.includes('protection') && equipment.some(item => item.equipped && item.armorCategory === 'shield'),
     deathSuccesses: s.deathSuccesses ?? 0, deathFailures: s.deathFailures ?? 0 });
   const form = druidForms.find(form => form.id === resources.wildShape?.formId);
   if (druidProfile(c).max && form && eligibleDruidForms(c).some(f => f.id === form.id) && resources.wildShape.expiresAt > Date.now()) applyWildShape(fighter, form, c, stats, resources.wildShape);
-  return fighter;
+  return { fighter, initiativeModifier: s.initiative };
+}
+
+function refreshCombatGear(db, actor) {
+  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(actor.characterId);
+  const { gear } = combatGear(db, character, statsFor(db, actor.characterId));
+  Object.assign(actor, gear);
+  return gear;
+}
+
+function changeCombatGear(db, b, actor, plan, reason) {
+  actor.usedLightWeapons ??= actor.usedWeapons.filter(id => actor.attacks.some(attack => attack.id === id && attack.light));
+  applyEquipmentChange(db, plan);
+  refreshCombatGear(db, actor);
+  log(b, `${actor.name}: ${plan.change === 'equip' ? 'wyposaża' : 'chowa'} ${plan.item.name} (${reason}).`);
 }
 function persistVitals(db, f) {
   if (!f.characterId) return;
@@ -236,12 +270,26 @@ function removeDeadMonsters(b) {
   while (!b.fighters.some(f => f.id === previous[nextIndex].id)) nextIndex = (nextIndex + 1) % previous.length;
   if (nextIndex <= oldTurn) b.round++;
   b.turn = b.fighters.findIndex(f => f.id === previous[nextIndex].id);
+  b.slotCasters = [];
   fresh(b.fighters[b.turn]);
   log(b, `Runda ${b.round}: tura ${b.fighters[b.turn].name}.`);
 }
 
+function beginNextTurn(db, b) {
+  b.legendaryWindow = null;
+  b.slotCasters = [];
+  if (++b.turn === b.fighters.length) { b.turn = 0; b.round++; }
+  const next = b.fighters[b.turn];
+  startSpellTurn(b, next);
+  clearProtection(b, next.id);
+  clearMasterySource(b, next);
+  startFighterTurn(db, b, next, persistVitals, log);
+  fresh(next);
+  log(b, `Runda ${b.round}: tura ${next.name}.`);
+}
+
 export function handleBattles(db, user, path, method, body, send) {
-  const route = path.match(/^\/api\/games\/([1-9]\d*)\/battle(?:\/(start|act|next|end))?$/);
+  const route = path.match(/^\/api\/games\/([1-9]\d*)\/battle(?:\/(start|act|next|end|equipment-preview))?$/);
   if (!route) return false;
   const reply = (status, data) => { send(status, data); return true; };
   const gameId = Number(route[1]), action = route[2];
@@ -255,6 +303,11 @@ export function handleBattles(db, user, path, method, body, send) {
   if ((!action && method !== 'GET') || (action && method !== 'POST')) return reply(405, { error: 'Niedozwolona metoda.' });
   let battle = decode(db.prepare('SELECT data FROM session_battles WHERE session_id = ?').get(session.id));
   if (battle?.active) for (const f of battle.fighters) if (f.characterId) {
+    if (f.sneakAttackDice == null || f.fastHands == null) {
+      const character = db.prepare('SELECT class, subclass, level FROM characters WHERE id = ?').get(f.characterId);
+      f.sneakAttackDice ??= rogueSneakDice(character);
+      f.fastHands ??= fastHands(character);
+    }
     const wearer = f.wildShape?.original ?? f;
     const bonus = equipmentAcBonus(defensiveEquipment(db, f.characterId));
     const change = bonus - (wearer.equipmentAcBonus ?? 0);
@@ -296,6 +349,17 @@ export function handleBattles(db, user, path, method, body, send) {
     f.actionSurgeUses = profile.surgeUses;
   }
   const canControl = f => f.characterId ? f.ownerId === user.id : gm;
+  if (action === 'equipment-preview') {
+    const actor = battle?.fighters[battle.turn];
+    if (!battle?.active || !actor?.characterId || actor.wildShape || !canControl(actor) || !activeMember(db, session.id, actor)) return reply(404, { error: 'Zmiana ekwipunku jest dostępna w turze twojej postaci.' });
+    db.exec('SAVEPOINT preview_equipment');
+    try {
+      const plan = planEquipmentChange(db, actor.characterId, body, { combat: true, weaponOnly: true });
+      applyEquipmentChange(db, plan);
+      return reply(200, { attacks: refreshCombatGear(db, actor).attacks });
+    } catch (error) { return reply(409, { error: error.message }); }
+    finally { db.exec('ROLLBACK TO preview_equipment; RELEASE preview_equipment'); }
+  }
   const response = () => ({
     battle: battle ? { ...battle,
       monsterStatBlocks: gm ? battle.monsterStatBlocks : undefined,
@@ -310,7 +374,7 @@ export function handleBattles(db, user, path, method, body, send) {
         ? { kind: 'waiting', actorId: battle.pending.actorId } : battle.pending?.kind === 'sanctuary' ? { kind: 'sanctuary', actorId: battle.pending.actorId, targetId: battle.pending.targetId, dc: battle.pending.dc, stage: battle.pending.stage, visited: battle.pending.visited } : !gm && battle.pending?.kind === 'spell'
           ? { ...battle.pending, targets: battle.pending.targets.map(({ multiplier, ...target }) => target) } : battle.pending,
       bardRoll: battle.lastRoll && { kind: battle.lastRoll.kind, actorId: battle.lastRoll.actorId, targetId: battle.lastRoll.targetId, failed: battle.lastRoll.hit === undefined ? Number.isFinite(battle.lastRoll.dc) && battle.lastRoll.total < battle.lastRoll.dc : !battle.lastRoll.hit },
-      lastRoll: undefined, suspendedAction: undefined, retaliations: undefined, retaliationSuspended: undefined,
+      lastRoll: undefined, suspendedAction: undefined, retaliations: undefined, retaliationSuspended: undefined, weaponAfterAttack: undefined,
       // Also hide armor classes in log entries saved by earlier versions.
       log: battle.log.map(entry => {
         const clean = entry.replace(/ vs KP -?\d+/g, '');
@@ -337,6 +401,7 @@ export function handleBattles(db, user, path, method, body, send) {
     const damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? battle?.pending?.sourceId ?? battle?.pending?.actorId ?? null : null;
     requireValue(body.sessionId === session.id, 'Sesja zmieniła się. Odśwież widok.');
     requireValue(body.version === (battle?.version ?? 0), 'Walka została zaktualizowana. Odświeżono widok; powtórz wybór.');
+    if (battle && ['next', 'end'].includes(action)) delete battle.weaponAfterAttack;
     if (action === 'start') {
       requireValue(gm && !battle?.active, 'Tylko GM może rozpocząć nową walkę, gdy inna nie trwa.');
       requireValue(Array.isArray(body.fighters) && body.fighters.length >= 2 && body.fighters.length <= 50, 'Wybierz od 2 do 50 uczestników.');
@@ -345,11 +410,14 @@ export function handleBattles(db, user, path, method, body, send) {
       const findMonster = db.prepare(`SELECT m.*, s.stat_block FROM game_monster_entries m
         LEFT JOIN game_monster_stat_blocks s USING (game_id, id) WHERE m.game_id = ? AND m.id = ?`);
       const fighters = body.fighters.map(entry => {
-        requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
+        if (entry.initiativeRoll == null) requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
         let f;
+        let initiativeModifier = 0;
         if (entry.memberId) {
           requireValue(!seen.has(entry.memberId), 'Postać może wystąpić w walce tylko raz.'); seen.add(entry.memberId);
-          f = characterFighter(db, session.id, entry.memberId);
+          const character = characterFighter(db, session.id, entry.memberId);
+          f = character.fighter;
+          initiativeModifier = character.initiativeModifier;
         } else {
           const m = findMonster.get(gameId, entry.enemyId);
           requireValue(m, 'Nie znaleziono potwora w katalogu gry.');
@@ -357,16 +425,17 @@ export function handleBattles(db, user, path, method, body, send) {
           if (m.stat_block) {
             monsterStatBlocks[m.id] ??= JSON.parse(m.stat_block);
             f.monsterStatBlockId = m.id;
+            f.monsterInLair = entry.inLair === true;
+            initiativeModifier = monsterStatBlocks[m.id].initiativeModifier ?? 0;
           }
         }
         if (entry.initiativeRoll != null) {
           const advantage = f.rageProfile?.feralInstinct || f.fighter?.athlete;
-          requireValue(int(entry.initiativeRoll, 1, 20) && (!advantage || int(entry.initiativeRoll2, 1, 20)), 'Initiative requires two d20s when rolled with Advantage.');
-          const score = f.characterId
-            ? statisticsSummary(db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId), statsFor(db, f.characterId)).initiative
-            : monsterStatBlocks[f.monsterStatBlockId]?.initiativeModifier ?? 0;
-          requireValue(score != null, 'Uzupe?nij Zr?czno??.');
-          return { ...f, initiative: (advantage ? Math.max(entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll) + score - exhaustionPenalty(f) };
+          requireValue(int(entry.initiativeRoll, 1, 20), 'Podaj wynik k20 inicjatywy od 1 do 20.');
+          requireValue(!advantage || int(entry.initiativeRoll2, 1, 20), 'Przy ułatwieniu inicjatywy podaj wyniki obu k20.');
+          requireValue(initiativeModifier != null, `Uzupełnij Zręczność postaci ${f.name} na karcie postaci.`);
+          const roll = advantage ? Math.max(entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll;
+          return { ...f, initiative: roll + initiativeModifier - exhaustionPenalty(f) };
         }
         return { ...f, initiative: entry.initiative };
       }).sort((a, b) => b.initiative - a.initiative);
@@ -400,6 +469,10 @@ export function handleBattles(db, user, path, method, body, send) {
       syncSpellZones(db, b);
       syncRepeatSpells(db, b);
       if (action === 'end') { requireValue(!b.fighters.some(f => f.falling), 'Rozlicz l?dowanie lub zatrzymaj spadanie przed zako?czeniem walki.'); requireValue(b.pending?.kind !== 'casting', 'Najpierw rozstrzygnij rzucany czar.'); requireValue(!b.spellZones?.some(z => z.fires?.some(f => !f.expired)), 'Rozlicz wypalanie płonących fragmentów Web albo koniec czaru przed zakończeniem walki.'); requireValue(gm, 'Tylko GM może zakończyć walkę.'); requireValue(!b.fighters.some(f => f.spellConditions?.some(e => e.kind === 'heated-metal')), 'Dokończ krótki skutek Heat Metal do początku następnej tury rzucającego.'); requireValue(b.pending?.stage !== 'heat-save', 'Najpierw rozlicz CON po Heat Metal.'); requireValue(!b.pending?.reactive && !b.retaliations?.length && !b.retaliationSuspended, 'Najpierw rozlicz automatyczne obrażenia osłon.'); requireValue(!b.pending?.zoneId, 'Najpierw rozlicz działanie strefy.'); requireValue(!(b.delayedSpellDamage ?? []).length, 'Dokończ tury celów i rozlicz obrażenia opóźnione przed zakończeniem walki.'); requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.'); b.active = false; b.pending = null; b.suspendedAction = null; log(b, 'GM zakończył walkę.'); }
+      else if (action === 'next' && b.legendaryWindow) {
+        requireValue(gm && !b.pending && !b.fighters.some(f => f.concentrationDC), 'MG musi rozstrzygnąć akcje legendarne przed następną turą.');
+        beginNextTurn(db, b);
+      }
       else if (action === 'next' && dueStartZoneEvents(b, current).length) {
         requireValue(gm || current.ownerId === user.id && activeMember(db, session.id, current), 'To nie jest twoja tura.');
         requireValue(!zoneMovementDue(b) && !b.fighters.some(f => f.concentrationDC), 'Najpierw odtwórz pozycje stref i rozlicz koncentrację.');
@@ -434,15 +507,10 @@ export function handleBattles(db, user, path, method, body, send) {
           if (current.mockery && current.mockery.expiresRound <= b.round) current.mockery = null;
           if (current.rage && !current.rageProfile.persistent && b.round >= current.rage.expiresRound) { endRage(current); log(b, `${current.name}: Szał wygasł.`); }
           current.rageRecoveryOffered = false;
-          b.slotCasters = [];
-          if (++b.turn === b.fighters.length) { b.turn = 0; b.round++; }
-          startSpellTurn(b, b.fighters[b.turn]);
-          clearProtection(b, b.fighters[b.turn].id);
-          clearMasterySource(b, b.fighters[b.turn]);
-          startFighterTurn(db, b, b.fighters[b.turn], persistVitals, log);
-          fresh(b.fighters[b.turn]); log(b, `Runda ${b.round}: tura ${b.fighters[b.turn].name}.`);
+          if (!openLegendaryWindow(b, current)) beginNextTurn(db, b);
         }
       } else {
+        requireValue(!b.legendaryWindow || ['monster-feature', 'resolve', 'concentration', 'condition', 'condition-source'].includes(body.kind), 'Najpierw rozstrzygnij akcje legendarne.');
         const ward = interceptSanctuary({ db, b, body, canControl, activeMember, log });
         if (!ward.waiting) {
         body = ward.body;
@@ -461,7 +529,9 @@ export function handleBattles(db, user, path, method, body, send) {
         if (acting && hasTimedModifier(acting, 'slow') && ['action-surge'].includes(kind)) throw new Error('Slow blokuje dodatkowe akcje.');
         const hasteState = prepareHasteAction(b, body, canControl);
         const surgeState = prepareSurgeAction(b, body, canControl);
-        if (handleFalling({ db, b, body, gm, canControl, activeMember, damage, log, persistVitals })) {
+        if (handleMonsterUsage(b, body, gm, log)) {
+          // The feature spends its use before the GM resolves its effect.
+        } else if (handleFalling({ db, b, body, gm, canControl, activeMember, damage, log, persistVitals })) {
           // Landing is confirmed by the GM; falling geometry stays manual.
         } else if (handleSourceConditions({ db, b, body, gm, canControl, activeMember, log, persistVitals })) {
           // Source-aware conditions and grapple escape.
@@ -510,7 +580,8 @@ export function handleBattles(db, user, path, method, body, send) {
             }
             else { requireValue(!healingBlocked(target), 'Cel nie może odzyskiwać PW.'); requireValue(target.deathFailures < 3, 'Zwykłe leczenie nie przywraca życia.'); target.hp = Math.min(target.maxHp, target.hp + body.amount); if (target.hp > 0) { target.deathFailures = 0; target.deathSuccesses = 0; } persistVitals(db, target); }
           }
-          log(b, `GM: ${body.note}${body.targetId ? body.effect === 'instant-death' ? ' (efekt śmierci bez obrażeń)' : ` (${body.effect === 'damage' ? 'obrażenia' : 'leczenie'}: ${body.amount})` : ''}`); b.pending = null;
+          log(b, `GM: ${body.note}${body.targetId ? body.effect === 'instant-death' ? ' (efekt śmierci bez obrażeń)' : ` (${body.effect === 'damage' ? 'obrażenia' : 'leczenie'}: ${body.amount})` : ''}`);
+          if (!(body.continueMonsterFeature === true && body.targetId && b.pending?.monsterFeature)) b.pending = null;
         } else {
           const actor = kind === 'damage' ? b.fighters.find(f => f.id === b.pending?.actorId) : (kind === 'request' && body.slot === 'reaction' || kind === 'protection' || kind === 'attack' && body.slot === 'reaction') ? b.fighters.find(f => f.id === body.actorId) : current;
           requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.');
@@ -550,8 +621,17 @@ export function handleBattles(db, user, path, method, body, send) {
               const frenzyCount = (p.frenzyDice ?? 0) * (p.critical ? 2 : 1);
               requireValue(!frenzyCount || Array.isArray(body.frenzyRolls) && body.frenzyRolls.length === frenzyCount && body.frenzyRolls.every(n => int(n, 1, 6)), 'Podaj wyniki wszystkich kosci k6 Frenzy.');
               const frenzyDamage = frenzyCount ? body.frenzyRolls.reduce((sum, n) => sum + n, 0) : 0;
+              let sneakDamage = 0;
+              if (body.sneakAttackRolls != null) {
+                const sneak = p.sneakAttack;
+                const turn = `${b.round}:${current.id}`;
+                requireValue(sneak && actor.sneakAttackTurn !== turn && (sneak.withAdvantage || sneak.allyIds.includes(body.sneakAttackAllyId)), 'Sneak Attack wymaga ułatwienia albo potwierdzonego sojusznika przy celu oraz wolnego użycia w tej turze.');
+                requireValue(validDice(body.sneakAttackRolls, sneak.dice * (p.critical ? 2 : 1), 6), 'Podaj wszystkie kości k6 obrażeń Sneak Attack.');
+                sneakDamage = body.sneakAttackRolls.reduce((sum, n) => sum + n, 0);
+                actor.sneakAttackTurn = turn;
+              }
               requireValue(!hasSpellCondition(actor, 'enfeebled') || int(body.enfeeblementRoll, 1, 8), 'Ray of Enfeeblement: podaj k8 odejmowane od obrażeń.');
-              let amount = Math.max(0, frenzyDamage + body.rolls.reduce((sum, n) => sum + (p.attack.greatWeaponFighting && p.hit?.melee ? Math.max(3, n) : n), 0) + p.attack.damageBonus - (hasSpellCondition(actor, 'enfeebled') ? body.enfeeblementRoll : 0));
+              let amount = Math.max(0, frenzyDamage + sneakDamage + body.rolls.reduce((sum, n) => sum + (p.attack.greatWeaponFighting && p.hit?.melee ? Math.max(3, n) : n), 0) + p.attack.damageBonus - (hasSpellCondition(actor, 'enfeebled') ? body.enfeeblementRoll : 0));
               if (p.sizeModifier) {
                 const count = p.sizeModifier > 0 && p.critical ? 2 : 1;
                 requireValue(Array.isArray(body.sizeRolls) && body.sizeRolls.length === count && body.sizeRolls.every(n => int(n, 1, 4)), 'Enlarge/Reduce: podaj poprawne kości k4 modyfikatora broni / ciosu.');
@@ -645,9 +725,32 @@ export function handleBattles(db, user, path, method, body, send) {
                 requireValue(int(body.feet, 1, 999) && actor.moved + cost <= (body.movementMode === 'fly' ? spellFlySpeed(actor) + (actor.extraFlyMove ?? 0) : body.movementMode === 'climb' ? spellClimbSpeed(actor) + (actor.extraClimbMove ?? 0) : body.movementMode === 'swim' ? spellSpeed({ ...actor, speed: actor.swimSpeed }) + actor.extraMove : spellSpeed(actor) + actor.extraMove), 'Przekroczono dostępny ruch.');
                 actor.aloft = body.movementMode === 'fly';
                 actor.moved += cost; log(b, `${actor.name}: ruch ${body.feet} stóp.`);
+              } else if (kind === 'equipment') {
+                requireValue(actor.characterId && !actor.wildShape, 'Zmiana noszonego ekwipunku wymaga zwykłej postaci w jej turze.');
+                const plan = planEquipmentChange(db, actor.characterId, { ...body, slot: body.equipmentSlot ?? body.slot }, { combat: true });
+                if (body.mode === 'utilize') {
+                  requireValue(!actor.action, 'Zmiana wymaga dostępnej akcji Użycie (Utilize).');
+                  actor.action = 'Użycie (Utilize)';
+                } else if (body.mode === 'fast-hands') {
+                  requireValue(actor.fastHands && !actor.bonus, 'Fast Hands wymaga dostępnej akcji dodatkowej Złodzieja.');
+                  actor.bonus = 'Fast Hands: Użycie';
+                } else {
+                  requireValue(body.mode === 'interact' && !actor.objectInteractionUsed && plan.item.armorCategory !== 'shield',
+                    'Masz jedną darmową interakcję na turę. Tarcza zawsze wymaga akcji Użycie (Utilize).');
+                  actor.objectInteractionUsed = true;
+                }
+                const reason = body.mode === 'interact' ? 'darmowa interakcja' : body.mode === 'fast-hands' ? 'Fast Hands' : 'Użycie';
+                changeCombatGear(db, b, actor, plan, reason);
               } else if (kind === 'attack') {
                 const slot = body.slot;
                 requireValue(['action', 'bonus', 'reaction'].includes(slot), 'Wybierz akcję lub akcję bonusową.');
+                const weaponChange = body.weaponChange;
+                if (weaponChange != null) {
+                  requireValue(actor.characterId && !actor.wildShape && slot === 'action' && ['before', 'after'].includes(weaponChange.timing), 'Jedną broń dobywasz lub chowasz przed albo po ataku w ramach akcji Atak.');
+                  const plan = planEquipmentChange(db, actor.characterId, weaponChange, { combat: true, weaponOnly: true });
+                  if (weaponChange.timing === 'before') changeCombatGear(db, b, actor, plan, 'przed atakiem');
+                  else b.weaponAfterAttack = { actorId: actor.id, plan };
+                }
                 let attack = actor.attacks.find(a => a.id === body.attackId);
                 if (!actor.characterId) {
                   requireValue(gm && body.attack && typeof body.attack.name === 'string' && body.attack.name.trim() && body.attack.name.length <= 80 && int(body.attack.bonus, -30, 40)
@@ -659,8 +762,11 @@ export function handleBattles(db, user, path, method, body, send) {
                 attack = selectMastery(actor, attack, body.mastery);
                 if (body.ability === 'str') {
                   requireValue(attack.finesse && attack.strengthBonus != null, 'Ta broń nie pozwala wybrać Siły.');
-                  attack = { ...attack, ability: 'str', bonus: attack.strengthBonus, damageBonus: attack.strengthDamageBonus };
+                  attack = { ...attack, ability: 'str', bonus: attack.strengthBonus, damageBonus: attack.strengthDamageBonus, lightDamageBonus: attack.strengthLightDamageBonus };
                 }
+                const nickExtra = slot === 'action' && actor.action === 'Atak' && !body.useHaste && body.useNick !== false && attack.nick && canMakeLightAttack(actor, attack);
+                if (slot === 'bonus' || nickExtra) attack = { ...attack, damageBonus: attack.lightDamageBonus ??
+                  (attack.offHand ? attack.damageBonus : attack.damageBonus - Math.max(0, actor.attackAbilityModifiers?.[attack.ability] ?? 0)) };
                 const cleave = body.cleave === true;
                 if (cleave) {
                   const offer = b.cleave;
@@ -671,23 +777,29 @@ export function handleBattles(db, user, path, method, body, send) {
                   b.cleave = null;
                   attack = { ...attack, damageBonus: attack.damageBonus - Math.max(0, actor.attackAbilityModifiers?.[attack.ability] ?? 0) };
                 } else if (slot === 'reaction') {
-                  requireValue(actor.rageProfile?.berserker && actor.level >= 10 && !actor.reaction && !actor.reactionDeferred && actor.barbarianDamageEvent?.sourceId === body.targetId && actor.barbarianDamageEvent.amount > 0 && body.within5Feet === true && attack.melee, 'Retaliation wymaga reakcji, obra?e? od istoty w 5 stopach i ataku wr?cz.');
-                  actor.reaction = 'Retaliation'; actor.barbarianDamageEvent = null;
+                  requireValue(!actor.reaction && !actor.reactionDeferred && attack.melee, 'Atak reakcyjny wymaga dostępnej reakcji i broni do walki wręcz.');
+                  if (body.opportunityAttack === true) {
+                    requireValue(actor.id !== current.id && body.targetId === current.id && !current.disengaged &&
+                      canSeeConditionTarget(actor, current) && !hasSpellCondition(actor, 'shocking-grasp') && body.confirmedOpportunity === true, 'Atak okazyjny wymaga potwierdzenia wyzwalacza i widocznego celu opuszczającego zasięg.');
+                    actor.reaction = 'Atak okazyjny';
+                  } else {
+                    requireValue(actor.rageProfile?.berserker && actor.level >= 10 && actor.barbarianDamageEvent?.sourceId === body.targetId && actor.barbarianDamageEvent.amount > 0 && body.within5Feet === true, 'Retaliation wymaga obrażeń od istoty w 5 stopach.');
+                    actor.reaction = 'Retaliation'; actor.barbarianDamageEvent = null;
+                  }
                 } else if (slot === 'bonus') {
                   requireValue(actor.characterId, 'Atak bonusowy potwora wymaga konkretnej zdolności. Rozstrzygnij ją jako zdolność specjalną GM.');
-                  requireValue(!actor.bonus && attack.offHand && attack.light && actor.usedWeapons.some(id => id !== attack.id && actor.attacks.find(a => a.id === id)?.light), 'Brak dostępnego ataku bonusowego inną lekką bronią.');
-                  requireValue(!actor.lightExtraUsed, 'Dodatkowy atak Light został już wykorzystany.');
+                  requireValue(!actor.bonus && canMakeLightAttack(actor, attack), 'Brak dostępnego ataku bonusowego inną lekką bronią.');
                   actor.lightExtraUsed = true;
                   actor.bonus = 'Atak';
                 } else {
-                  const nickExtra = !actor.lightExtraUsed && attack.nick && attack.light && attack.offHand
-                    && actor.usedWeapons.some(id => id !== attack.id && actor.attacks.find(a => a.id === id)?.light);
                   requireValue(!actor.action || actor.action === 'Atak' && (actor.attacksLeft > 0 || nickExtra), 'Akcja została wykorzystana.');
                   if (!actor.action) { actor.epicBlinkReady = true; actor.attacksLeft = hasTimedModifier(actor, 'slow') ? 1 : actor.maxAttacks; }
                   actor.action = 'Atak';
                   if (nickExtra) actor.lightExtraUsed = true;
                   else actor.attacksLeft--;
+                  actor.usedLightWeapons ??= actor.usedWeapons.filter(id => actor.attacks.some(weapon => weapon.id === id && weapon.light));
                   actor.usedWeapons.push(attack.id);
+                  if (attack.light) actor.usedLightWeapons.push(attack.id);
                 }
                 const target = b.fighters.find(f => f.id === body.targetId);
                 requireValue(target && target.id !== actor.id && target.deathFailures < 3, 'Wybierz cel ataku.');
@@ -726,6 +838,13 @@ export function handleBattles(db, user, path, method, body, send) {
                 const divineFury = hit && actor.rageProfile?.zealot && actor.rage && !actor.divineFuryUsed && actor.id === current.id;
                 if (divineFury) actor.divineFuryUsed = true;
                 const attackPending = { epicOverwhelming: actor.epicOffense && roll === 20, brutal: body.brutal === true, divineFury: Boolean(divineFury), hit: { melee: body.attackRange === 'melee' || body.attackRange !== 'ranged' && attack.melee === true, within5Feet: body.within5Feet === true }, sizeModifier: weaponSizeModifier(actor) && (attack.id === 'unarmed' || actor.characterId && !attack.id.startsWith('beast:') || body.sizeWeaponConfirmed === true) ? weaponSizeModifier(actor) : 0, kind: 'damage', actorId: actor.id, targetId: target.id, attack, frenzyDice: frenzy, critical: naturalCritical || conditionModifiers.criticalOnHit, attackTotal: roll + attack.bonus + attackModifier - exhaustionPenalty(actor) };
+                const sneakTurn = `${b.round}:${current.id}`;
+                if (actor.sneakAttackDice && actor.sneakAttackTurn !== sneakTurn && (attack.finesse || attack.melee === false)) {
+                  const withAdvantage = advantage && !disadvantage;
+                  const allyIds = advantage === disadvantage ? b.fighters.filter(ally => ally.id !== actor.id && ally.id !== target.id &&
+                    ally.characterId && activeMember(db, session.id, ally) && ally.hp > 0 && !isIncapacitated(ally)).map(ally => ally.id) : [];
+                  if (withAdvantage || allyIds.length) attackPending.sneakAttack = { dice: actor.sneakAttackDice, withAdvantage, allyIds };
+                }
                 b.lastRoll = { kind: 'attack', actorId: actor.id, targetId: target.id, natural: roll, total: roll + attack.bonus + attackModifier - exhaustionPenalty(actor), dc: timedAc(target), hit, critThreshold, pending: attackPending };
                 studiedResult(b, actor, target, hit);
                 if (hit) b.pending = attackPending;
@@ -851,12 +970,18 @@ export function handleBattles(db, user, path, method, body, send) {
     syncSpellConditions(battle, db);
     syncTimedEffects(db, battle, persistVitals);
     if (syncConditionConsequences(db, battle)) { syncSpellConditions(battle, db); syncTimedEffects(db, battle, persistVitals); }
-    if (!battle.active) { for (const f of battle.fighters) { f.rage = null; f.divineForm = null; } syncBarbarianFeatures(db, battle, persistVitals); releaseTimedEffects(db, battle); releaseSpecies(db, battle); }
+    if (!battle.active) { battle.legendaryWindow = null; for (const f of battle.fighters) { f.rage = null; f.divineForm = null; } syncBarbarianFeatures(db, battle, persistVitals); releaseTimedEffects(db, battle); releaseSpecies(db, battle); }
     syncTurnUndead(battle);
     syncNatureSanctuary(battle);
     advanceRetaliations(battle);
+    if (!battle.pending && !battle.suspendedAction && battle.weaponAfterAttack) {
+      const { actorId, plan } = battle.weaponAfterAttack;
+      const actor = battle.fighters.find(f => f.id === actorId);
+      if (actor?.hp > 0 && !isIncapacitated(actor) && !actor.wildShape) changeCombatGear(db, battle, actor, plan, 'po ataku');
+      delete battle.weaponAfterAttack;
+    }
     const previousCurrent = battle.fighters[battle.turn]?.id;
-    removeDeadMonsters(battle);
+    if (!battle.legendaryWindow || !battle.active) removeDeadMonsters(battle);
     const newCurrent = battle.fighters[battle.turn];
     if (battle.active && newCurrent.id !== previousCurrent) {
       clearMasterySource(battle, newCurrent);

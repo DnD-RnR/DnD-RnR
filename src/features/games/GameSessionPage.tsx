@@ -80,13 +80,27 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
   if (new URLSearchParams(window.location.search).get('battle') === '1' && session?.activeSession) return <BattlePage key={session.activeSession.id} gameId={gameId} userId={userId} sessionId={session.activeSession.id} members={session.members} />;
   if (editing) return <GameEditPanel gameId={gameId} onBack={() => { setEditing(false); void refresh(); }} />;
   return <>
-    <header className="page-heading"><p className="eyebrow">PANEL GM / GRA</p><div className="gm-game-heading"><h1>{session?.game.name ?? 'Gra'}</h1>{!loading && session && <div className={`gm-session-controls ${session.activeSession ? 'is-active' : 'is-inactive'}`}><span role="status">{session.activeSession ? 'Sesja trwa' : 'Sesja nieaktywna'}</span><button className="primary-button" disabled={pending} onClick={() => void changeSession()}>{session.activeSession ? 'Zako\u0144cz sesj\u0119' : 'Rozpocznij sesj\u0119'}</button></div>}</div><div className="admin-actions"><button className="text-button" disabled={pending || loading} onClick={() => void refresh()}>Odśwież drużynę</button><button className="text-button" disabled={pending || loading || !session} onClick={() => setEditing(true)}>{'Edytuj gr\u0119'}</button></div></header>
+    <header className="page-heading">
+      <p className="eyebrow">PANEL GM / GRA</p>
+      <div className="gm-game-heading">
+        <h1>{session?.game.name ?? 'Gra'}</h1>
+        {!loading && session && <div className={`gm-session-controls ${session.activeSession ? 'is-active' : 'is-inactive'}`}>
+          <span role="status">{session.activeSession ? 'Sesja trwa' : 'Sesja nieaktywna'}</span>
+          <button className="primary-button" disabled={pending} onClick={() => void changeSession()}>{session.activeSession ? 'Zakończ sesję' : 'Rozpocznij sesję'}</button>
+        </div>}
+      </div>
+      <div className="admin-actions">
+        {session && <a className="primary-button gm-equipment-link" href={`?gmGame=${gameId}&equipment=1`}>Przydziel ekwipunek</a>}
+        <button className="text-button" disabled={pending || loading} onClick={() => void refresh()}>Odśwież drużynę</button>
+        <button className="text-button" disabled={pending || loading || !session} onClick={() => setEditing(true)}>Edytuj grę</button>
+      </div>
+    </header>
     {error && <p role="alert" className="form-error">{error}</p>}
     {connectionLost && <p role="status">Ponowne łączenie z aktualizacjami gry… Możesz użyć „Odśwież drużynę”.</p>}
     {message && <p role="status">{message}</p>}
     {loading ? <p role="status">Wczytywanie gry…</p> : session && <>
-      <div className="battle-toolbar"><a className="primary-button battle-start" href={`?gmGame=${gameId}&equipment=1`}>Ekwipunek drużyny</a><a className="primary-button battle-start" href={`?gmGame=${gameId}&monsters=1`}>Potwory</a><a className="primary-button battle-start" href={`?gmGame=${gameId}&levelUp=1`}>Lvl up</a>{session.activeSession && <a className="primary-button battle-start" href={`?gmGame=${gameId}&battle=1`}>{session.activeBattle ? 'Wr\u00f3\u0107 do walki' : 'Rozpocznij walk\u0119'}</a>}</div>
-      {session.activeSession && session.longRest && <SpellRestControls key={session.activeSession.id} gameId={gameId} plan={session.longRest} onChanged={load} />}
+      <div className="battle-toolbar"><a className="primary-button battle-start" href={`?gmGame=${gameId}&monsters=1`}>Potwory</a><a className="primary-button battle-start" href={`?gmGame=${gameId}&levelUp=1`}>Lvl up</a>{session.activeSession && <a className="primary-button battle-start" href={`?gmGame=${gameId}&battle=1`}>{session.activeBattle ? 'Wr\u00f3\u0107 do walki' : 'Rozpocznij walk\u0119'}</a>}</div>
+      {session.activeSession && session.longRest && <SpellRestControls key={session.activeSession.id} gameId={gameId} plan={session.longRest} onChanged={connectionLost ? load : undefined} />}
       <section aria-labelledby="participants-heading"><h2 id="participants-heading">Postacie w bieżącej sesji ({participants.length})</h2>
         <p>Do gry należy {members.length} postaci. Poniżej widać tylko te, które weszły do trwającej sesji. Lista aktualizuje się po zmianach.</p>
         {participants.length ? <div className="session-characters gm-character-row">{participants.map(m => <GameMemberCard key={m.id} member={m} gameId={gameId} pending={pending} onRemoved={load} onKick={() => void kick(m)} />)}</div> : <Card title="Drużyna czeka na bohaterów"><p>{session.activeSession ? 'Żadna postać nie weszła jeszcze do bieżącej sesji.' : 'Rozpocznij sesję, aby gracze mogli dołączyć.'}</p></Card>}

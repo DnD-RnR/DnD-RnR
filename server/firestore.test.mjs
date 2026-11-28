@@ -10,7 +10,7 @@ import { handleBattles } from './battles.mjs';
 import { emptyStatistics, handleStatistics } from './statistics.mjs';
 import samples from '../shared/sample-monsters.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
-import { resourceState } from './spell-resources.mjs';
+import { handleSpellResources, resourceState } from './spell-resources.mjs';
 import { createGameEvents } from './game-events.mjs';
 import { EventEmitter } from 'node:events';
 
@@ -362,6 +362,29 @@ test('startup uses one transaction and unchanged reads query only the root', asy
     assert.equal(db.metrics().documentReads - before.documentReads, 1);
     assert.equal(db.metrics().collectionQueries, before.collectionQueries);
     assert.equal(db.metrics().documentWrites, before.documentWrites);
+  } finally { db.close(); }
+});
+
+test('first statistics and spell resource reads reuse warm Firestore data without creating a default row', async () => {
+  const firestore = cloud();
+  const db = await openFirestoreDatabase(firestore);
+  try {
+    await db.run(() => db.prepare('INSERT INTO characters (id,user_id,name,class,species) VALUES (1,1,?,?,?)').run('Hero', 'Bard', 'Człowiek (Human)'));
+    const before = db.metrics();
+    const user = { id: 1, role: 'player' };
+    await db.run(() => handleStatistics(db, user, '/api/characters/1/statistics', 'GET', {}, (status, data) => {
+      assert.equal(status, 200);
+      assert.equal(data.effective.heroicInspirationAvailable, true);
+    }));
+    await db.run(() => handleSpellResources(db, user, '/api/characters/1/spell-resources', 'GET', {}, (status, data) => {
+      assert.equal(status, 200);
+      assert.equal(data.spellcasting.species.heroicInspirationAvailable, true);
+    }));
+    const after = db.metrics();
+    assert.equal(after.documentReads - before.documentReads, 2);
+    assert.equal(after.collectionQueries, before.collectionQueries);
+    assert.equal(after.documentWrites, before.documentWrites);
+    assert.equal(firestore.data.has('dnd_rnr/main/character_spell_resources/1'), false);
   } finally { db.close(); }
 });
 

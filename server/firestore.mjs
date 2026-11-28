@@ -1,5 +1,6 @@
 import { applicationDefault, cert, initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { randomUUID } from 'node:crypto';
 import { openDatabase, initializeDatabase } from './db.mjs';
 
 // Firestore is the only persistent store. SQLite provides relational queries and
@@ -50,8 +51,11 @@ export function connectFirestore() {
   if (!existing) firestore.settings({ preferRest: true });
   return firestore;
 }
-export function firestoreLayout(firestore) {
-  const root = firestore.collection('dnd_rnr').doc('main');
+export function firestoreLayout(firestore, rootId = 'main') {
+  if (rootId !== 'main' && !/^preview-[a-z0-9-]{1,55}$/.test(rootId)) {
+    throw new Error('Invalid Firestore preview root.');
+  }
+  const root = firestore.collection('dnd_rnr').doc(rootId);
   return { root, collection: table => root.collection(table) };
 }
 export async function readRows(reader, collection, selected = tables, metrics) {
@@ -75,8 +79,8 @@ export function changesBetween(before, after) {
   }
   return changes;
 }
-export async function openFirestoreDatabase(firestore = connectFirestore()) {
-  const { root, collection } = firestoreLayout(firestore);
+export async function openFirestoreDatabase(firestore = connectFirestore(), rootId) {
+  const { root, collection } = firestoreLayout(firestore, rootId);
   let current;
   let revision;
   let tableRevisions;
@@ -100,7 +104,9 @@ export async function openFirestoreDatabase(firestore = connectFirestore()) {
           onError(new Error('Invalid Firestore metadata'));
           return;
         }
-        onChange(snapshot.get('revision'));
+        const revision = snapshot.get('revision');
+        const syncToken = snapshot.get('syncTokenRevision') === revision ? snapshot.get('syncToken') : undefined;
+        onChange(revision, syncToken);
       }, error => { if (active) onError(error); });
       const stop = () => {
         if (!active) return;
@@ -167,7 +173,8 @@ export async function openFirestoreDatabase(firestore = connectFirestore()) {
             if (changes.length) {
               nextTableRevisions = { ...(remoteTables || Object.fromEntries(tables.map(table => [table, version]))) };
               for (const { table } of changes) nextTableRevisions[table] = nextRevision;
-              transaction.update(root, { revision: nextRevision, trackedRevision: nextRevision, tableRevisions: nextTableRevisions });
+              transaction.update(root, { revision: nextRevision, trackedRevision: nextRevision, tableRevisions: nextTableRevisions,
+                syncToken: randomUUID(), syncTokenRevision: nextRevision });
             }
             return output;
           }, { maxAttempts: 5 });

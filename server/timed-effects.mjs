@@ -34,7 +34,7 @@ export function effectActive(db, effect, b = null) {
   return Boolean(state.concentration && state.concentrationKey === effect.concentrationKey);
 }
 export function characterTimedEffects(db, id, b = null) {
-  const state = resourceState(db, id);
+  const state = resourceState(db, id, { persistDefault: false });
   if (!state.activeEffects?.length && !state.activeHpBonus) return [];
   if (!b) b = db.prepare('SELECT data FROM session_battles').all().map(row => JSON.parse(row.data)).find(battle => battle.active && battle.fighters.some(f => f.characterId === id)) ?? null;
   const wearingArmor = (state.activeEffects ?? []).some(e => e.modifiers.mageArmor) && Boolean(db.prepare("SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id WHERE i.character_id = ? AND i.equipped = 1 AND a.category != 'shield'").get(id));

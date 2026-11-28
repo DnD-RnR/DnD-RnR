@@ -2,42 +2,64 @@ import { useState } from 'react';
 import { api } from '../../api';
 import { formatRationUnits } from '../../../shared/equipment.mjs';
 
+type Recovery = {
+  characterId: number;
+  name: string;
+  kind: 'arcaneRecovery' | 'naturalRecovery';
+  limit: number;
+  slots: { level: number; spent: number }[];
+};
+
 export type LongRestPlan = {
   food: { id: number; name: string; characterName: string; quantity: number; quantityUnit?: string; rationUnits: number }[];
   requiredUnits: number;
   availableUnits: number;
   version: string;
+  shortRestRecovery?: Recovery[];
 };
 
-export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number; plan: LongRestPlan; onChanged: () => Promise<void> }) {
+export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number; plan: LongRestPlan; onChanged?: () => Promise<void> }) {
   const [minutes, setMinutes] = useState('1');
   const [draft, setDraft] = useState<{ version: string; amounts: Record<number, string> } | null>(null);
+  const [recoveryDraft, setRecoveryDraft] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
   const amounts = draft?.version === plan.version ? draft.amounts : undefined;
   const selection = plan.food.map(item => ({ ...item, selected: Number(amounts?.[item.id] ?? 0) })).filter(item => item.selected !== 0);
   const validSelection = selection.every(item => Number.isInteger(item.selected) && item.selected > 0 && item.selected <= item.quantity);
   const selectedUnits = selection.reduce((total, item) => total + item.selected * item.rationUnits, 0);
   const canRest = plan.requiredUnits > 0 && validSelection && selectedUnits >= plan.requiredUnits;
+  const recoveryChoices = (plan.shortRestRecovery ?? []).map(recovery => {
+    const slots = recovery.slots.map(slot => ({ ...slot, quantity: Number(recoveryDraft[`${recovery.characterId}-${slot.level}`] ?? 0) }));
+    return { ...recovery, slots, cost: slots.reduce((sum, slot) => sum + slot.level * slot.quantity, 0) };
+  });
+  const validRecovery = recoveryChoices.every(choice => choice.cost <= choice.limit &&
+    choice.slots.every(slot => Number.isInteger(slot.quantity) && slot.quantity >= 0 && slot.quantity <= slot.spent));
 
   async function rest(kind: 'long' | 'short') {
-    if (pending || (kind === 'long' && !canRest)) return;
+    if (pending || (kind === 'long' ? !canRest : !validRecovery)) return;
     const confirmation = kind === 'long'
       ? `Potwierdzasz ukończenie prawidłowego długiego odpoczynku (co najmniej 8 godzin, nie częściej niż raz na 24 godziny czasu gry)? Wybrane jedzenie o wartości ${formatRationUnits(selectedUnits)} racji zostanie zużyte.`
-      : 'Potwierdzasz ukończenie prawidłowego krótkiego odpoczynku (co najmniej godzina czasu gry)? Odnowić Pact Magic postaci w sesji?';
+      : 'Potwierdzasz ukończenie krótkiego odpoczynku (co najmniej godzina czasu gry) i odnowienie zasobów postaci?';
     if (!window.confirm(confirmation)) return;
     setPending(true); setError(''); setMessage('');
     try {
+      const recovery = { arcaneRecovery: {} as Record<number, number[]>, naturalRecovery: {} as Record<number, number[]> };
+      if (kind === 'short') for (const choice of recoveryChoices) {
+        const levels = choice.slots.flatMap(slot => Array<number>(slot.quantity).fill(slot.level));
+        if (levels.length) recovery[choice.kind][choice.characterId] = levels;
+      }
       const body = kind === 'long'
         ? { rest: kind, version: plan.version, food: selection.map(item => ({ itemId: item.id, quantity: item.selected })) }
-        : { rest: kind };
+        : { rest: kind, ...recovery };
       const data = await api<{ restored: number; consumedUnits?: number }>(`/games/${gameId}/spell-rest`, body);
+      setRecoveryDraft({});
       if (data.consumedUnits !== undefined) {
         setDraft(null);
         setMessage(`Zapisano długi odpoczynek dla ${data.restored} postaci. Zużyto ${formatRationUnits(data.consumedUnits)} racji.`);
-      } else setMessage(`Odnowiono zasoby magiczne ${data.restored} postaci.`);
+      } else setMessage(`Zapisano krótki odpoczynek dla ${data.restored} postaci.`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się zapisać odpoczynku.'); }
     finally {
-      if (kind === 'long') await onChanged().catch(() => {});
+      await onChanged?.().catch(() => {});
       setPending(false);
     }
   }
@@ -49,7 +71,23 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
   }
   return <details>
     <summary>Odpoczynek i upływ czasu</summary>
-    <button className="text-button" disabled={pending} onClick={() => void rest('short')}>Krótki odpoczynek</button>
+    <form className="stack-form" onSubmit={e => { e.preventDefault(); void rest('short'); }}>
+      <fieldset disabled={pending}>
+        <legend>Krótki odpoczynek</legend>
+        {recoveryChoices.map(choice => <div key={choice.characterId}>
+          <h3>{choice.name} · {choice.kind === 'arcaneRecovery' ? 'Arcane Recovery' : 'Natural Recovery'}</h3>
+          <div className="battle-fields">{choice.slots.map(slot => {
+            const key = `${choice.characterId}-${slot.level}`;
+            return <label key={key}>Miejsca {slot.level}. kręgu
+              <input type="number" aria-label={`${choice.name} · miejsca ${slot.level}. kręgu`} min={0} max={slot.spent} placeholder="0"
+                value={recoveryDraft[key] ?? ''} onChange={e => setRecoveryDraft({ ...recoveryDraft, [key]: e.target.value })} />
+            </label>;
+          })}</div>
+          <p>Suma kręgów {choice.cost} / {choice.limit}</p>
+        </div>)}
+        <button className="primary-button" disabled={!plan.requiredUnits || !validRecovery}>Zatwierdź krótki odpoczynek</button>
+      </fieldset>
+    </form>
     <form className="stack-form" onSubmit={e => { e.preventDefault(); void rest('long'); }}>
       <fieldset disabled={pending}>
         <legend>Długi odpoczynek</legend>

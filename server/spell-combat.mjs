@@ -120,7 +120,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     check(c.spell.action === body.slot, 'Czas rzucania czaru nie pasuje do tego kroku tury.');
     caster.epicBlinkReady = body.slot === 'action';
     check(!c.blocked, 'Brak wyszkolenia w założonym pancerzu blokuje rzucanie czarów.');
-    const spentSlot = c.spell.level > 0 && !['arcanum', 'origin', 'paladin-smite', 'legacy', 'divine-intervention', 'natural-recovery'].includes(body.source);
+    const spentSlot = c.spell.level > 0 && ['slot', 'pact'].includes(body.source);
     check(!spentSlot || !(b.slotCasters ?? []).includes(caster.id), 'W tej turze wykorzystano już miejsce na czar.');
     if (spentSlot) b.slotCasters = [...(b.slotCasters ?? []), caster.id];
     caster[body.slot] = `Czar: ${c.spell.name}`;
@@ -128,7 +128,8 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (c.spell.duration?.includes('Koncentracja')) {
       startConcentration(db, caster, c.spell, b);
     }
-    log(b, `${caster.name}: ${c.spell.name}${c.spell.level ? ` (${body.level}. krąg, ${body.source === 'natural-recovery' ? 'Natural Recovery' : body.source === 'divine-intervention' ? 'Divine Intervention' : body.source === 'paladin-smite' ? 'Paladin Smite' : body.source === 'arcanum' ? 'Mystic Arcanum' : body.source === 'legacy' ? (c.species.tieflingLegacy ? 'Fiendish Legacy — bez miejsca' : 'Czary gatunku — bez miejsca') : body.source === 'origin' ? 'atut Origin' : 'zużyto miejsce'})` : ' (sztuczka)'}.`);
+    const spellSource = { signature: 'Signature Spells', 'natural-recovery': 'Natural Recovery', 'divine-intervention': 'Divine Intervention', 'paladin-smite': 'Paladin Smite', arcanum: 'Mystic Arcanum', legacy: c.species.tieflingLegacy ? 'Fiendish Legacy — bez miejsca' : 'Czary gatunku — bez miejsca', origin: 'atut Origin' };
+    log(b, `${caster.name}: ${c.spell.name}${c.spell.level ? ` (${body.level}. krąg, ${spellSource[body.source] ?? 'zużyto miejsce'})` : ' (sztuczka)'}.`);
     if (hasTimedModifier(caster, 'slow') && !(warlockProfile(c.character, c.stats.values.cha, c.state).greatOldOne && ['Enchantment', 'Illusion'].includes(c.spell.school)) && /(^|,|\s)S(,|\s|$)/.test(c.spell.components)) {
       check(die(body.slowRoll, 4), 'Slow: podaj k4 sprawdzające 25% szansy niepowodzenia komponentu S.');
       if (body.slowRoll === 1) { if (c.spell.duration?.includes('Koncentracja')) endConcentration(db, caster); caster[body.slot] = `Slow: ${c.spell.name} nie powiódł się`; log(b, `${caster.name}: Slow — czar nie powiódł się, miejsce i działanie zużyte.`); return true; }

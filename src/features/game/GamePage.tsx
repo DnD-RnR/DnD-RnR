@@ -1,5 +1,6 @@
 import { formatDice } from '../../lib/dice';
 import { watchLive } from '../../lib/live-sync';
+import { liveInventory } from '../../lib/inventory-live';
 import { StatisticsTab } from './StatisticsTab';
 import { CharacterGameInfo } from '../characters/CharacterGameInfo';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -12,11 +13,12 @@ import { CombatTab } from './CombatTab';
 import { weaponDamage } from '../../lib/weapons';
 import { ChoicesTab } from './ChoicesTab';
 
-export function GamePage({ character: initialCharacter, onBack }: { character: Character; onBack: () => void }) {
+export function GamePage({ character: initialCharacter, onBack, visible = true }: { character: Character; onBack: () => void; visible?: boolean }) {
   const [character, setCharacter] = useState(initialCharacter);
   const updateCharacter = useCallback((next: Character) => setCharacter(previous => ({ ...previous, ...next })), []);
   const [activeTab, setActiveTab] = useState<'equipment' | 'statistics' | 'combat' | 'choices' | 'advancement'>('equipment');
   const [items, setItems] = useState<InventoryItem[]>([]);
+  const [inCombat, setInCombat] = useState(false);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
@@ -27,28 +29,30 @@ export function GamePage({ character: initialCharacter, onBack }: { character: C
   const [pickerOpen, setPickerOpen] = useState(false);
   const [transferItem, setTransferItem] = useState<InventoryItem | null>(null);
   const inventoryPath = `/characters/${character.id}/inventory`;
+  const inventoryVisible = visible && ['equipment', 'combat'].includes(activeTab);
   useEffect(() => {
+    if (!visible) return;
     let alive = true;
     const refresh = () => api<{ characters: Character[] }>('/characters').then(data => { const next = data.characters.find(c => c.id === initialCharacter.id); if (alive && next) updateCharacter(next); }).catch(() => {});
     const stop = watchLive(refresh);
     return () => { alive = false; stop(); };
-  }, [initialCharacter.id, updateCharacter]);
+  }, [initialCharacter.id, updateCharacter, visible]);
   async function load() {
-    const data = await api<{ items: InventoryItem[] }>(inventoryPath);
+    const data = await liveInventory.reload(character.id);
     setItems(data.items);
+    setInCombat(Boolean(data.inCombat));
   }
   useEffect(() => {
-    heading.current?.focus();
-    let alive = true;
-    const stop = watchLive(async () => {
-      try {
-        const data = await api<{ items: InventoryItem[] }>(inventoryPath);
-        if (alive) setItems(data.items);
-      } catch (e) { if (alive) setError(e instanceof Error ? e.message : 'Błąd odczytu ekwipunku.'); }
-      finally { if (alive) setLoading(false); }
+    if (visible) heading.current?.focus();
+  }, [visible]);
+  useEffect(() => {
+    if (!inventoryVisible) return;
+    return liveInventory.subscribe(character.id, (data, error) => {
+      if (data) { setItems(data.items); setInCombat(Boolean(data.inCombat)); }
+      if (error) setError(error instanceof Error ? error.message : 'Błąd odczytu ekwipunku.');
+      setLoading(false);
     });
-    return () => { alive = false; stop(); };
-  }, [character.id]);
+  }, [character.id, inventoryVisible]);
   async function mutate(path: string, body: unknown, success: string) {
     if (pending) return;
     setPending(true); setError(''); setMessage('');
@@ -62,6 +66,7 @@ export function GamePage({ character: initialCharacter, onBack }: { character: C
     return false;
   }
   function itemAction(item: InventoryItem, action: 'equip' | 'unequip' | 'delete', grip?: 'one' | 'two' | 'none', targetSlot?: string) {
+    if (inCombat) return;
     if (action === 'delete' && !window.confirm(`Usunąć „${item.name}” z ekwipunku?`)) return;
     const equipSlot = targetSlot ?? (item.weapon ? item.weapon.type === 'dystansowa' ? 'belt' : 'main-hand' : item.armor?.category === 'shield' ? 'off-hand' : item.armor ? 'armor' : item.slot);
     if (action === 'equip') setSelectedSlot(equipSlot);
@@ -92,13 +97,14 @@ export function GamePage({ character: initialCharacter, onBack }: { character: C
     {!!character.pendingAdvancement && <p role="status" className="inventory-message">Możesz awansować na poziom {character.level + 1}! <button className="text-button" onClick={() => setActiveTab('advancement')}>Rozwiń postać</button></p>}
     <nav className="game-tabs" aria-label="Zakładki postaci">{([{ id: 'equipment', label: 'Ekwipunek', symbol: '⛨' }, { id: 'statistics', label: 'Statystyki', symbol: '◈' }, { id: 'combat', label: 'Walka', symbol: '⚔' }, { id: 'choices', label: 'Wybory', symbol: '◇' }, { id: 'advancement', label: 'Rozwój', symbol: '↑' }] as const).map(tab => <button key={tab.id} className={`game-tab ${activeTab === tab.id ? 'is-active' : ''}`} aria-current={activeTab === tab.id ? 'page' : undefined} aria-controls={`character-${tab.id}`} onClick={() => setActiveTab(tab.id)}><span aria-hidden="true">{tab.symbol}</span> {tab.label}</button>)}</nav>
     <div id="character-advancement" hidden={activeTab !== 'advancement'}>{activeTab === 'advancement' && <AdvancementTab characterId={character.id} onChanged={updateCharacter} />}</div>
-    <div id="character-statistics" hidden={activeTab !== 'statistics'}><StatisticsTab key={character.level} character={character} /></div>
-    <div id="character-combat" hidden={activeTab !== 'combat'}><CombatTab character={character} active={activeTab === 'combat'} equippedItems={equipped} /></div>
-    <div id="character-choices" hidden={activeTab !== 'choices'}><ChoicesTab character={character} active={activeTab === 'choices'} /></div>
+    <div id="character-statistics" hidden={activeTab !== 'statistics'}><StatisticsTab key={character.level} character={character} active={visible && activeTab === 'statistics'} /></div>
+    <div id="character-combat" hidden={activeTab !== 'combat'}><CombatTab character={character} active={visible && activeTab === 'combat'} equippedItems={equipped} /></div>
+    <div id="character-choices" hidden={activeTab !== 'choices'}><ChoicesTab character={character} active={visible && activeTab === 'choices'} /></div>
     <div id="character-equipment" hidden={activeTab !== 'equipment'}>
+    {inCombat && <p role="status">W trakcie walki zmieniaj wyposażenie w panelu swojej tury. Dobycie lub schowanie broni w ramach ataku znajdziesz w formularzu Atak.</p>}
     {error && <p role="alert" className="form-error">{error}</p>}
     {message && <p role="status" className="inventory-message">{message}</p>}
-    {transferItem && <TransferItemDialog characterId={character.id} item={transferItem} onClose={() => setTransferItem(null)} onTransferred={() => {
+    {transferItem && !inCombat && <TransferItemDialog characterId={character.id} item={transferItem} onClose={() => setTransferItem(null)} onTransferred={() => {
       setTransferItem(null);
       setError('');
       setMessage('Przedmiot przekazany do plecaka odbiorcy.');
@@ -119,9 +125,9 @@ export function GamePage({ character: initialCharacter, onBack }: { character: C
         <div className="slot-details">
           <button type="button" className="text-button dialog-close" aria-label="Zamknij wybór wyposażenia" onClick={() => equipmentDialog.current?.close()}>Zamknij ×</button>
           {error && <p role="alert" className="form-error">{error}</p>}
-          {pending && <p role="status">Zapisywanie wyposażenia…</p>}<p className="eyebrow">WYBRANY SLOT</p><span className="detail-symbol" aria-hidden="true">{slot.symbol}</span><h2 id="selected-slot-heading">{slot.label}</h2>{selectedItem ? <><h2>{selectedItem.name}</h2>{selectedItem.weapon && <p><strong>Obrażenia: {weaponDamage(selectedItem)}</strong> · {selectedItem.grip === 'none' ? 'slot zasięgowy' : selectedItem.grip === 'two' ? 'dwie ręce' : 'jedna ręka'}</p>}<p>{selectedItem.weight == null ? 'Waga: —' : `Waga: ${selectedItem.weight} lb`} · Wartość: {selectedItem.cost || '—'}</p><p>{formatDice(selectedItem.description || 'Brak dodatkowego opisu.')}</p><p>Ilość: {selectedItem.quantity}</p><button className="text-button" disabled={pending} onClick={() => itemAction(selectedItem, 'unequip')}>Zdejmij do plecaka ↓</button></> : <p>Ten slot jest pusty.</p>}
+          {pending && <p role="status">Zapisywanie wyposażenia…</p>}<p className="eyebrow">WYBRANY SLOT</p><span className="detail-symbol" aria-hidden="true">{slot.symbol}</span><h2 id="selected-slot-heading">{slot.label}</h2>{selectedItem ? <><h2>{selectedItem.name}</h2>{selectedItem.weapon && <p><strong>Obrażenia: {weaponDamage(selectedItem)}</strong> · {selectedItem.grip === 'none' ? 'slot zasięgowy' : selectedItem.grip === 'two' ? 'dwie ręce' : 'jedna ręka'}</p>}<p>{selectedItem.weight == null ? 'Waga: —' : `Waga: ${selectedItem.weight} lb`} · Wartość: {selectedItem.cost || '—'}</p><p>{formatDice(selectedItem.description || 'Brak dodatkowego opisu.')}</p><p>Ilość: {selectedItem.quantity}</p><button className="text-button" disabled={pending || inCombat} onClick={() => itemAction(selectedItem, 'unequip')}>Zdejmij do plecaka ↓</button></> : <p>Ten slot jest pusty.</p>}
           <div className="slot-picker"><h4>{selectedItem ? 'Zamień na przedmiot z plecaka' : 'Załóż z plecaka'}</h4>
-            {availableItems.length ? <ul className="slot-picker-list">{availableItems.map(item => <li key={item.id}><span className="slot-picker-option"><span className="slot-picker-name">{item.name} <small>×{item.quantity}</small></span>{item.weapon && <span className="slot-picker-description">Obrażenia: {item.weapon.damage} · {item.weapon.properties.join(', ') || 'brak właściwości'}</span>}{item.description && <span className="slot-picker-description">{formatDice(item.description)}</span>}<span className="slot-picker-action">{selectedSlot === 'main-hand' && item.weapon?.properties.some(property => property.startsWith('wszechstronna (')) ? <><button className="text-button" disabled={pending} onClick={() => itemAction(item, 'equip', 'one', selectedSlot)}>Jedna ręka</button><button className="text-button" disabled={pending} onClick={() => itemAction(item, 'equip', 'two', selectedSlot)}>Dwie ręce</button></> : <button className="text-button" disabled={pending} onClick={() => itemAction(item, 'equip', item.weapon?.type === 'dystansowa' ? 'none' : item.weapon?.properties.some(property => property.startsWith('dwuręczna')) ? 'two' : 'one', selectedSlot)}>Załóż →</button>}</span></span></li>)}</ul> : <p>W plecaku nie ma przedmiotów pasujących do tego slotu.</p>}
+            {availableItems.length ? <ul className="slot-picker-list">{availableItems.map(item => <li key={item.id}><span className="slot-picker-option"><span className="slot-picker-name">{item.name} <small>×{item.quantity}</small></span>{item.weapon && <span className="slot-picker-description">Obrażenia: {item.weapon.damage} · {item.weapon.properties.join(', ') || 'brak właściwości'}</span>}{item.description && <span className="slot-picker-description">{formatDice(item.description)}</span>}<span className="slot-picker-action">{selectedSlot === 'main-hand' && item.weapon?.properties.some(property => property.startsWith('wszechstronna (')) ? <><button className="text-button" disabled={pending || inCombat} onClick={() => itemAction(item, 'equip', 'one', selectedSlot)}>Jedna ręka</button><button className="text-button" disabled={pending || inCombat} onClick={() => itemAction(item, 'equip', 'two', selectedSlot)}>Dwie ręce</button></> : <button className="text-button" disabled={pending || inCombat} onClick={() => itemAction(item, 'equip', item.weapon?.type === 'dystansowa' ? 'none' : item.weapon?.properties.some(property => property.startsWith('dwuręczna')) ? 'two' : 'one', selectedSlot)}>Załóż →</button>}</span></span></li>)}</ul> : <p>W plecaku nie ma przedmiotów pasujących do tego slotu.</p>}
           </div>
         </div></dialog>
       </section>
@@ -133,7 +139,7 @@ export function GamePage({ character: initialCharacter, onBack }: { character: C
             <p>{item.quantityUnit !== 'kg' && `Waga: ${item.weight == null ? '—' : `${item.weight} lb`} · `}Wartość: {item.cost || '—'}</p>
             <p>{item.weapon ? `Broń ${item.weapon.type} · Obrażenia ${item.weapon.damage}` : formatDice(item.description || (slots.find(entry => entry.id === item.slot)?.label ?? 'Przedmiot w plecaku'))}</p>
           </div>
-          <div className="admin-actions">{(item.weapon || item.slot !== 'backpack') && <button className="text-button" disabled={pending} onClick={() => itemAction(item, 'equip', item.weapon?.properties.some(property => property.includes('dwuręczna')) ? 'two' : 'one')}>Załóż ↑</button>}<button className="text-button" disabled={pending} onClick={() => setTransferItem(item)} aria-haspopup="dialog" aria-label={`Przekaż ${item.name} innej postaci`}>Przekaż →</button><button className="text-button danger-button" disabled={pending} onClick={() => itemAction(item, 'delete')} aria-label={`Usuń ${item.name}`}>Usuń</button></div>
+          <div className="admin-actions">{(item.weapon || item.slot !== 'backpack') && <button className="text-button" disabled={pending || inCombat} onClick={() => itemAction(item, 'equip', item.weapon?.properties.some(property => property.includes('dwuręczna')) ? 'two' : 'one')}>Załóż ↑</button>}<button className="text-button" disabled={pending || inCombat} onClick={() => setTransferItem(item)} aria-haspopup="dialog" aria-label={`Przekaż ${item.name} innej postaci`}>Przekaż →</button><button className="text-button danger-button" disabled={pending || inCombat} onClick={() => itemAction(item, 'delete')} aria-label={`Usuń ${item.name}`}>Usuń</button></div>
         </li>)}</ul> : <div className="inventory-empty"><span aria-hidden="true">▣</span><h3>Plecak jest pusty</h3><p>Tutaj pojawią się przedmioty przydzielone postaci.</p></div>}
       </section>
     </>}

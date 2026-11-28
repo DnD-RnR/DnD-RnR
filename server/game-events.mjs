@@ -6,7 +6,7 @@ export function createGameEvents(db, { maxAgeMs = 45000, heartbeatMs = 15000 } =
   let heartbeat, stopWatch, publishing;
   let dirty = false;
   let sequence = 0;
-  let observedRevision;
+  let observedRevision, observedToken;
   function authorized(client) {
     const session = db.prepare(`SELECT u.id FROM users u JOIN sessions s ON s.user_id = u.id
       WHERE u.id = ? AND s.token = ? AND s.expires > ?`).get(client.userId, client.token, Date.now());
@@ -35,9 +35,9 @@ export function createGameEvents(db, { maxAgeMs = 45000, heartbeatMs = 15000 } =
         dirty = false;
         sequence++;
         const snapshot = () => [...subscribers].map(client => ({ client,
-          next: authorized(client) ? fingerprint(client) : undefined }));
+          next: authorized(client) ? fingerprint(client) : undefined, token: observedToken }));
         const updates = db.run ? await db.run(snapshot) : snapshot();
-        for (const { client, next } of updates) {
+        for (const { client, next, token } of updates) {
           if (!subscribers.has(client) || client.res.writableEnded || client.res.destroyed) continue;
           if (next === undefined) {
             if (!client.gameId) client.res.write('event: expired\ndata: {}\n\n');
@@ -47,7 +47,8 @@ export function createGameEvents(db, { maxAgeMs = 45000, heartbeatMs = 15000 } =
             client.ready = true;
             client.fingerprint = next;
             // Socket effects happen after commit, never in retryable work.
-            if (!client.res.write(`event: ${event}\ndata: {}\n\n`)) client.res.destroy();
+            const id = client.gameId ? '' : typeof token === 'string' && /^[a-f0-9-]{36}$/.test(token) ? `id: ${token}\n` : 'id:\n';
+            if (!client.res.write(`${id}event: ${event}\ndata: {}\n\n`)) client.res.destroy();
           }
         }
       }
@@ -74,7 +75,7 @@ export function createGameEvents(db, { maxAgeMs = 45000, heartbeatMs = 15000 } =
       subscribers.delete(client);
       if (!subscribers.size) {
         clearInterval(heartbeat); heartbeat = undefined;
-        stopWatch?.(); stopWatch = undefined; observedRevision = undefined;
+        stopWatch?.(); stopWatch = undefined; observedRevision = undefined; observedToken = undefined;
       }
     };
     res.once('close', cleanup);
@@ -92,7 +93,7 @@ export function createGameEvents(db, { maxAgeMs = 45000, heartbeatMs = 15000 } =
     }
     if (db.watchChanges && !stopWatch) {
       try {
-        const stop = db.watchChanges(revision => { observedRevision = revision; void publish(); }, fail);
+        const stop = db.watchChanges((revision, token) => { observedRevision = revision; observedToken = token; void publish(); }, fail);
         if (subscribers.size) stopWatch = stop;
         else stop();
       }

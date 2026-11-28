@@ -5,9 +5,17 @@ let reconnect: number | undefined;
 let connected = false;
 let retryMs = 1000;
 let revoked = false;
+let lastEventId: string | undefined;
 
 function notify() {
   for (const observer of observers) observer.invalidate();
+}
+
+function notifyChange(event: Event) {
+  const id = (event as MessageEvent).lastEventId;
+  if (id && id === lastEventId) return;
+  lastEventId = id || undefined;
+  notify();
 }
 function setConnected(value: boolean) {
   connected = value;
@@ -25,14 +33,14 @@ function connect() {
   if (source || revoked || !observers.size || document.hidden || !window.EventSource) return;
   const stream = new window.EventSource('/api/sync/events');
   source = stream;
-  stream.addEventListener('ready', () => {
+  stream.addEventListener('ready', event => {
     if (source !== stream) return;
     retryMs = 1000;
     setConnected(true);
-    // Always reload after reconnect: events missed while offline need no replay.
-    notify();
+    // A new event ID closes the initial fetch gap or catches up after reconnect.
+    notifyChange(event);
   });
-  stream.addEventListener('change', () => { if (source === stream) notify(); });
+  stream.addEventListener('change', event => { if (source === stream) notifyChange(event); });
   stream.addEventListener('expired', () => {
     if (source !== stream) return;
     revoked = true;
@@ -50,7 +58,7 @@ function onVisibility() {
   if (document.hidden) disconnect();
   else { connect(); notify(); }
 }
-function onFocus() { connect(); notify(); }
+function onFocus() { connect(); if (!connected) notify(); }
 function subscribe(observer: Observer) {
   observers.add(observer);
   if (observers.size === 1) {
@@ -63,9 +71,58 @@ function subscribe(observer: Observer) {
     observers.delete(observer);
     if (!observers.size) {
       disconnect(); retryMs = 1000; revoked = false;
+      lastEventId = undefined;
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisibility);
     }
+  };
+}
+
+type ResourceListener<T> = (data: T | undefined, error?: unknown) => void;
+
+export function createLiveResource<Key, Data>(load: (key: Key) => Promise<Data>) {
+  type Entry = { data?: Data; listeners: Set<ResourceListener<Data>>; pending?: Promise<Data>; stop?: () => void };
+  const entries = new Map<Key, Entry>();
+
+  function refresh(key: Key, entry: Entry): Promise<Data> {
+    if (entry.pending) return entry.pending;
+    entry.pending = load(key).then(data => {
+      entry.data = data;
+      for (const listener of entry.listeners) listener(data);
+      return data;
+    }).catch(error => {
+      for (const listener of entry.listeners) listener(entry.data, error);
+      throw error;
+    }).finally(() => {
+      entry.pending = undefined;
+      if (!entry.listeners.size && entries.get(key) === entry) entries.delete(key);
+    });
+    return entry.pending;
+  }
+
+  return {
+    subscribe(key: Key, listener: ResourceListener<Data>) {
+      const entry = entries.get(key) ?? { listeners: new Set<ResourceListener<Data>>() };
+      entries.set(key, entry);
+      entry.listeners.add(listener);
+      if (entry.data !== undefined) listener(entry.data);
+      entry.stop ??= watchLive(() => refresh(key, entry));
+      return () => {
+        entry.listeners.delete(listener);
+        if (!entry.listeners.size) {
+          entry.stop?.();
+          entry.stop = undefined;
+          if (!entry.pending) entries.delete(key);
+        }
+      };
+    },
+    async reload(key: Key) {
+      const entry = entries.get(key);
+      if (!entry) return load(key);
+      // An update may have committed while the earlier snapshot was in flight.
+      if (entry.pending) await entry.pending.catch(() => {});
+      return refresh(key, entry);
+    },
   };
 }
 
@@ -76,6 +133,17 @@ export function watchLive(load: () => Promise<unknown>, status?: Observer['statu
   let running = false;
   let again = false;
   let timer: number | undefined;
+  let lastRefresh: number | undefined;
+  let offlineSince: number | undefined;
+  function schedule() {
+    if (running || stopped) return;
+    const interval = connected ? 120000 : 30000;
+    const now = window.performance.now();
+    const since = connected ? lastRefresh : Math.max(lastRefresh ?? 0, offlineSince ?? 0);
+    const elapsed = since === undefined ? 0 : now - since;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(trigger, Math.max(0, interval - elapsed));
+  }
   const refresh = async () => {
     if (stopped || document.hidden) return;
     if (running) { again = true; return; }
@@ -88,16 +156,15 @@ export function watchLive(load: () => Promise<unknown>, status?: Observer['statu
       } while (again && !stopped && !document.hidden);
     } finally {
       running = false;
-      if (!stopped) timer = window.setTimeout(trigger, connected ? 120000 : 30000);
+      lastRefresh = window.performance.now();
+      schedule();
     }
   };
   const trigger = () => { void refresh(); };
   const unsubscribe = subscribe({ invalidate: trigger, status: value => {
+    offlineSince = value ? undefined : offlineSince ?? window.performance.now();
     status?.(value);
-    if (!running && !stopped) {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(trigger, value ? 120000 : 30000);
-    }
+    schedule();
   } });
   trigger();
   return () => {

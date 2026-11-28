@@ -5,7 +5,69 @@ import { handleMonsters } from './monsters.mjs';
 import { handleBattles } from './battles.mjs';
 import { exportRows, hydrate, rowId } from './firestore.mjs';
 import { convertMonsters } from '../scripts/build_full_srd_521.mjs';
+import { monsterFeatures } from '../shared/monster-usage.mjs';
 import samples from '../shared/sample-monsters.json' with { type: 'json' };
+
+test('SRD monster actions spend per-instance uses, check recharge once and enforce legendary windows', () => {
+  const db = openDatabase(':memory:');
+  const gm = { id: 1, role: 'gm' };
+  try {
+    db.exec(`INSERT INTO users VALUES (1, 'gm', 'GM', 'unused', 'gm');
+      INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Game');
+      INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
+      INSERT INTO game_monster_entries VALUES (1,'dummy','Dummy',50,10,30,'','{}');`);
+    const id = 'srd521-adult-black-dragon';
+    handleMonsters(db, gm, '/api/games/1/monsters/copy', 'POST', { id }, status => assert.equal(status, 200));
+    let version = 0;
+    const call = (action, body = {}) => {
+      let result;
+      handleBattles(db, gm, `/api/games/1/battle/${action}`, 'POST', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; });
+      if (result.battle) version = result.battle.version;
+      return result;
+    };
+    const { battle } = call('start', { fighters: [{ enemyId: id, initiative: 20, inLair: true }, { enemyId: 'dummy', initiative: 15 }, { enemyId: 'dummy', initiative: 10 }] });
+    const actorId = battle.fighters[0].id;
+    const features = monsterFeatures(battle.monsterStatBlocks[id]);
+    const breath = features.find(feature => feature.name === 'Acid Breath').id;
+    const legendary = features.find(feature => feature.slot === 'legendary').id;
+    const resistance = features.find(feature => feature.name === 'Legendary Resistance').id;
+    const use = (featureId, confirmedTrigger = false) => call('act', { kind: 'monster-feature', featureId, actorId, confirmedTrigger });
+    const resolve = () => assert.equal(call('act', { kind: 'resolve', note: 'Resolved' }).status, 200);
+    const recharge = roll => call('act', { kind: 'monster-recharge', featureId: breath, actorId, roll });
+
+    assert.equal(use(legendary).status, 409);
+    assert.equal(use(resistance).status, 409);
+    for (let i = 0; i < 4; i++) { assert.equal(use(resistance, true).status, 200); resolve(); }
+    assert.equal(use(resistance, true).status, 409);
+    assert.equal(use(breath).status, 200);
+    const firstTarget = call('act', { kind: 'resolve', note: 'Acid Breath', targetId: battle.fighters[1].id, effect: 'damage', amount: 3, continueMonsterFeature: true });
+    assert.equal(firstTarget.battle.pending.monsterFeature, 'Acid Breath');
+    assert.equal(firstTarget.battle.fighters[1].hp, 47);
+    assert.equal(firstTarget.battle.fighters[0].monsterFeatureUses[breath], 1);
+    resolve();
+    assert.equal(use(breath).status, 409);
+    assert.equal(recharge(6).status, 409);
+    assert.equal(call('next').battle.turn, 1);
+    assert.equal(use(legendary).status, 409);
+    assert.ok(call('next').battle.legendaryWindow);
+    assert.equal(use(legendary).status, 200); resolve();
+    assert.equal(use(legendary).status, 409);
+    assert.equal(call('next').battle.turn, 2);
+    assert.ok(call('next').battle.legendaryWindow);
+    assert.equal(use(legendary).battle.fighters[0].monsterLegendarySpent, 2); resolve();
+    assert.equal(call('next').battle.fighters[0].monsterLegendarySpent, 0);
+    assert.equal(recharge(4).status, 200);
+    assert.equal(recharge(6).status, 409);
+    assert.equal(use(breath).status, 409);
+    assert.equal(call('next').battle.turn, 1);
+    assert.ok(call('next').battle.legendaryWindow);
+    assert.equal(call('next').battle.turn, 2);
+    assert.ok(call('next').battle.legendaryWindow);
+    assert.equal(call('next').battle.turn, 0);
+    assert.equal(recharge(5).status, 200);
+    assert.equal(use(breath).status, 200);
+  } finally { db.close(); }
+});
 
 test('game monster catalogs isolate games, validate changes, and survive persistence', () => {
   const db = openDatabase(':memory:');

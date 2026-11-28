@@ -27,8 +27,10 @@ Nie zmieniono reguł bezpieczeństwa. Cały dostęp do danych nadal przechodzi p
   Przy Firestore nie publikuje drugi raz po HTTP POST — źródłem sygnału jest commit.
   Dla SQLite bez `watchChanges` zachowany jest sygnał po udanym POST.
 - `src/lib/live-sync.ts`: jedno połączenie SSE na kartę przeglądarki, współdzielone
-  przez widoki; pierwszy load, odświeżenie po ready/change, focus i powrocie do karty.
+  przez widoki; pierwszy odczyt i odświeżanie po zmianie identyfikatora zdarzenia.
+  Powrót fokusu przy działającym SSE nie wywołuje dodatkowego odczytu.
   Nie nakłada odczytów; zapamiętuje sygnał, który nadszedł podczas trwającego odczytu.
+  Karta postaci i panel walki współdzielą w pamięci ten sam odczyt ekwipunku.
 - Dołączone widoki: walka, uczestnictwo, lista postaci, karta postaci, ekwipunek,
   statystyki, zasoby i snapshot GM. Aktualizacja zapisanych statystyk nie zmienia
   niezapisanego lokalnego draftu formularza. Pozostałe jednorazowe formularze
@@ -46,18 +48,19 @@ Zamiast `poll.ts` i testu poll używane są `live-sync.ts` i `live-sync.test.mjs
 ## Zerwanie połączenia i bezpieczeństwo
 
 Przeglądarka zamyka SSE w ukrytej karcie i odtwarza je po powrocie. Ostatni
-odbiorca w instancji zwalnia listener Firestore oraz timery. Każde wznowienie
-potwierdzone komunikatem ready powoduje świeży odczyt widoków: nie potrzeba
-trwałego dziennika zdarzeń ani odtwarzania każdej pominiętej zmiany.
+odbiorca w instancji zwalnia listener Firestore oraz timery. Po wznowieniu z tym
+samym identyfikatorem `ready` widoki korzystają z ostatnich danych. Nowy lub pusty
+identyfikator uruchamia świeży odczyt bez odtwarzania każdej pominiętej zmiany.
 
 Przy niedostępnym SSE klient próbuje reconnect z odstępem 1, 2, 4… do 30 s;
 fallback odświeża dane co 30 s. Przy zdrowym połączeniu zabezpieczenie ma odstęp
-120 s, liczony od ostatniego odświeżenia. Reconnect może ten termin przesunąć,
-bo sam wykonuje świeży load. W żadnym z tych przypadków nie ma timera 2/5/10 s.
+120 s, liczony od ostatniego odświeżenia. W żadnym z tych przypadków nie ma timera 2/5/10 s.
 Brak obsługi EventSource w przeglądarce także uruchamia fallback 30 s.
 
-Przekazywane są wyłącznie `ready`, `change` lub `expired` z `data: {}`.
-Nie wysyła się rewizji, nazw tabel, tokenów ani treści dokumentów. Użytkownik
+Przekazywane są wyłącznie `ready`, `change` lub `expired` z `data: {}`. Strumień
+może dodać do pola `id` losowy identyfikator utrwalony przy zapisie root. Gdy starszy
+writer zmieni rewizję, serwer wysyła puste `id`, żeby wymusić odświeżenie.
+Rewizje liczbowe, nazwy tabel, tokeny sesji i treść dokumentów pozostają po stronie serwera. Użytkownik
 otrzymuje ogólne powiadomienie o zapisie w aplikacji, a nie prywatne dane innej gry.
 Na potrzeby jednej drużyny jest to celowo ogólny sygnał: zmiana może odświeżyć
 także widoki użytkownika, którego nie dotyczy. Przy wielu niezależnych drużynach

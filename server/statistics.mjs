@@ -17,7 +17,7 @@ import { pactMagicUpdate, invocationUpdate } from './warlock.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
 import { timedAc, timedHpBonus, timedSpeedBonus } from '../shared/timed-effects.mjs';
 
-function effectiveSnapshot(character, stats, equipment, timedEffects, conditionState) {
+function effectiveSnapshot(character, stats, equipment, timedEffects, conditionState, viewer) {
   const traits = characterTraits(character, stats);
   const fast = character.class?.includes('Barbarian') && character.level >= 5 && !equipment.some(i => i.equipped && i.armorCategory === 'heavy') ? 10 : 0;
   const speed = (stats.values.speed ?? traits.baseSpeed) == null ? null : (stats.values.speed ?? traits.baseSpeed) + fast, maxHp = stats.values.maxHp ?? traits.firstLevelMaxHp;
@@ -27,7 +27,10 @@ function effectiveSnapshot(character, stats, equipment, timedEffects, conditionS
     wearingArmor: equipment.some(i => i.equipped && i.armorCategory && i.armorCategory !== 'shield'),
     equipmentShieldBonus: stats.untrainedShield ? 0 : Number.parseInt(equipment.find(i => i.equipped && i.armorCategory === 'shield')?.armorClass ?? '0', 10) || 0,
   });
-  return { hp: stats.values.hp, maxHp: maxHp == null ? null : maxHp + timedHpBonus(timedEffects), speed: conditionSpeedZero({ hp: stats.values.hp, timedEffects, zoneConditions: conditionState.zoneConditions, conditionSources: conditionState.conditionSources, manualConditions: conditionState.manualConditions }) ? 0 : speed == null ? null : Math.floor(Math.max(0, speed + timedSpeedBonus({ timedEffects }) - 5 * (conditionState.exhaustion ?? 0)) * timedSpeedMultiplier({ timedEffects })), ac };
+  return { hp: stats.values.hp, maxHp: maxHp == null ? null : maxHp + timedHpBonus(timedEffects), speed: conditionSpeedZero({ hp: stats.values.hp, timedEffects, zoneConditions: conditionState.zoneConditions, conditionSources: conditionState.conditionSources, manualConditions: conditionState.manualConditions }) ? 0 : speed == null ? null : Math.floor(Math.max(0, speed + timedSpeedBonus({ timedEffects }) - 5 * (conditionState.exhaustion ?? 0)) * timedSpeedMultiplier({ timedEffects })), ac,
+    showPassivePerception: viewer.role === 'gm',
+    heroicInspirationAvailable: conditionState.heroicInspirationAvailable ?? character.species === 'Człowiek (Human)',
+  };
 }
 
 const emptyArcaneWarrior = () => ({ cantrips: [], ability: '' });
@@ -168,7 +171,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     statistics.values.speed = speedFromEquipment(statistics, equipment, statistics.values.speed);
     if (hasStealthDisadvantage(equipment)) statistics.stealthDisadvantage = true;
     Object.entries(trainingEffects).forEach(([key, value]) => { if (value) statistics[key] = true; });
-    send(200, { statistics, effective: effectiveSnapshot(character, statistics, equipment, activeEffects, { ...resourceState(db, characterId), zoneConditions: characterZoneConditions(db, characterId) }), revision: statisticsRevision(db, character) });
+    send(200, { statistics, effective: effectiveSnapshot(character, statistics, equipment, activeEffects, { ...resourceState(db, characterId, { persistDefault: false }), zoneConditions: characterZoneConditions(db, characterId) }, user), revision: statisticsRevision(db, character) });
   } else if (method === 'POST') {
     if (!validStatistics(body)) { send(400, { error: 'Sprawdź statystyki: cechy 1–30, zakresy liczb i długość notatek (do 1500 znaków).' }); return true; }
     if (typeof body.expectedRevision !== 'string' || !/^[a-f0-9]{64}$/.test(body.expectedRevision)) {
@@ -249,7 +252,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     stats.values.speed = speedFromEquipment(stats, equipment, stats.values.speed);
     if (hasStealthDisadvantage(equipment)) stats.stealthDisadvantage = true;
     Object.entries(outputEffects).forEach(([key, value]) => { if (value) stats[key] = true; });
-    send(200, { statistics: stats, effective: effectiveSnapshot(character, stats, equipment, activeEffects, { ...resourceState(db, characterId), zoneConditions: characterZoneConditions(db, characterId) }), revision: statisticsRevision(db, character) });
+    send(200, { statistics: stats, effective: effectiveSnapshot(character, stats, equipment, activeEffects, { ...resourceState(db, characterId, { persistDefault: false }), zoneConditions: characterZoneConditions(db, characterId) }, user), revision: statisticsRevision(db, character) });
   } else send(405, { error: 'Niedozwolona metoda.' });
   return true;
 }

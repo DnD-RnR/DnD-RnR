@@ -1487,7 +1487,13 @@ test('Exhaustion affects death saves and level six kills without a long rest res
     assert.equal(call('act', { kind: 'death', roll: 12 }).battle.fighters[0].deathFailures, 1);
     call('act', { kind: 'exhaustion', actorId: self, level: 6 }, gm);
     assert.equal(call().battle.fighters[0].deathFailures, 3);
-    call('end', {}, gm); rest('long');
+    call('end', {}, gm);
+    const spent = resourceState(db, 1);
+    spent.spent[0] = 1;
+    saveResources(db, 1, spent);
+    assert.equal(rest('short').restored, 1);
+    assert.equal(rest('long').restored, 1);
+    assert.equal(resourceState(db, 1).spent[0], 1);
     assert.equal(resourceState(db, 1).exhaustion, 6, 'a dead creature cannot complete a long rest');
     const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
     assert.equal(stats.values.hp, 0);
@@ -3279,6 +3285,54 @@ test('long rests restore ordinary slots; short rests only restore Pact Magic, ne
       assert.deepEqual(resourceState(db, 1).arcanum, {});
     } finally { db.close(); }
   }
+});
+
+test('Arcane Recovery restores selected expended slots on one Short Rest per Long Rest', () => {
+  const { db, gm, rest } = setup('wizard', 11);
+  try {
+    const setSpent = () => saveResources(db, 1, { ...resourceState(db, 1), spent: [2, 1, 0, 0, 1, 1, 0, 0, 0] });
+    const recover = (levels, kind = 'short') => {
+      let result;
+      handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', { rest: kind, arcaneRecovery: { 1: levels } }, (status, data) => { result = { status, ...data }; });
+      return result.status;
+    };
+    setSpent();
+    assert.equal(recover([1], 'long'), 400);
+    assert.equal(recover([6]), 409);
+    assert.equal(recover([1, 1, 1]), 409);
+    assert.equal(recover([5, 2]), 409);
+    assert.equal(rest('short').status, 200);
+    assert.equal(recover([5, 1]), 200);
+    assert.deepEqual(resourceState(db, 1).spent, [1, 1, 0, 0, 0, 1, 0, 0, 0]);
+    assert.equal(recover([1]), 409);
+    assert.equal(rest('short').status, 200);
+    assert.equal(recover([1]), 409);
+    assert.equal(rest('long').status, 200);
+    setSpent();
+    assert.equal(recover([2]), 200);
+    assert.equal(resourceState(db, 1).spent[1], 0);
+  } finally { db.close(); }
+});
+
+test('Signature Spells use separate free cast counters and recharge on either rest', () => {
+  const { db, rest } = setup('wizard', 20);
+  try {
+    const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
+    stats.spells.selections.book.push('fireball', 'fly');
+    stats.spells.selections.signature = ['fireball', 'fly'];
+    db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(stats));
+    const cast = (id, level = 3) => spendSpell(db, 1, id, level, 'signature');
+    assert.throws(() => cast('fireball', 4), /Signature Spells/);
+    assert.throws(() => cast('burning-hands', 1), /Signature Spells/);
+    cast('fireball');
+    assert.throws(() => cast('fireball'), /Signature Spells/);
+    cast('fly');
+    assert.equal(resourceState(db, 1).spent[2], 0);
+    assert.equal(rest('short').status, 200);
+    cast('fireball');
+    assert.equal(rest('long').status, 200);
+    cast('fireball');
+  } finally { db.close(); }
 });
 
 test('Human Resourceful grants Heroic Inspiration and restores it on a long rest', () => {

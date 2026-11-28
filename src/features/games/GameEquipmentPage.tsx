@@ -1,11 +1,11 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { api, ApiError, type CatalogItem, type Weapon } from '../../api';
 import { Card } from '../../components/ui/Card';
 import { formatDice } from '../../lib/dice';
 import { watchLive } from '../../lib/live-sync';
 import { formatRationUnits, MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../../../shared/equipment.mjs';
 
-type Member = { characterId: number; name: string; playerName: string };
+type Member = { characterId: number; name: string; playerName: string; participating: number };
 type EquipmentData = {
   game: { name: string };
   members: Member[];
@@ -23,6 +23,7 @@ type CatalogOption = {
   quantityUnit?: string;
 };
 type LootItem = CatalogOption & { quantity: string };
+const maxCatalogResults = 40;
 
 function catalogOptions(data: EquipmentData) {
   const fromItem = (item: CatalogItem): CatalogOption => ({
@@ -51,12 +52,79 @@ function searchText(value: string) {
   return value.toLocaleLowerCase('pl').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ł', 'l');
 }
 
+function CatalogSearch({ data, loot, onAdd }: { data: EquipmentData; loot: LootItem[]; onAdd: (option: CatalogOption) => void }) {
+  const id = useId();
+  const listId = `${id}-results`;
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [highlighted, setHighlighted] = useState(-1);
+  const catalog = useMemo(() => catalogOptions(data).flatMap(group => group.options.map(option => ({
+    option, category: group.label, searchName: searchText(option.name),
+  }))).sort((a, b) => a.option.name.localeCompare(b.option.name, 'pl')), [data]);
+  const search = searchText(query.trim());
+  const terms = search.split(/\s+/);
+  const added = new Set(loot.map(item => item.key));
+  const matches = search ? catalog.filter(item => !added.has(item.option.key) && terms.every(term => item.searchName.includes(term))) : [];
+  const options = matches.slice(0, maxCatalogResults);
+  const activeIndex = Math.min(highlighted, options.length - 1);
+  const visible = open && options.length > 0;
+
+  function choose(option: CatalogOption) {
+    input.current?.focus();
+    onAdd(option);
+    setQuery('');
+    setHighlighted(-1);
+    setOpen(false);
+  }
+
+  function handleKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const choice = visible && (options[activeIndex] ?? (options.length === 1 ? options[0] : undefined));
+      if (choice) choose(choice.option);
+    } else if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      setOpen(false);
+      setHighlighted(-1);
+    } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && search) {
+      event.preventDefault();
+      setOpen(true);
+      if (!options.length) return;
+      const next = event.key === 'ArrowDown' ? Math.min(activeIndex + 1, options.length - 1) : activeIndex < 0 ? options.length - 1 : Math.max(activeIndex - 1, 0);
+      setHighlighted(next);
+      document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  return <div className="equipment-catalog-search" onBlur={event => {
+    if (event.currentTarget.contains(event.relatedTarget)) return;
+    setOpen(false);
+    setHighlighted(-1);
+  }}>
+    <label htmlFor={id}>Szukaj w katalogu</label>
+    <input id={id} ref={input} type="search" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={visible}
+      aria-controls={visible ? listId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+      value={query} placeholder="Wpisz fragment nazwy, np. miecz"
+      onChange={event => { setQuery(event.target.value); setHighlighted(-1); setOpen(true); }}
+      onFocus={() => setOpen(true)} onKeyDown={handleKey} />
+    {open && search && <div className="equipment-catalog-results">
+      {visible ? <div id={listId} role="listbox" aria-label="Pasujące pozycje katalogu">
+        {options.map(({ option, category }, index) => <button type="button" role="option" aria-selected={index === activeIndex}
+          id={`${listId}-${index}`} key={option.key} tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(option)}>
+          <strong>{option.name}</strong><small>{category}{option.details && ` · ${option.details}`}</small>
+        </button>)}
+      </div> : <p role="status">Brak pasujących pozycji.</p>}
+      {matches.length > maxCatalogResults && <p role="status">{matches.length} wyników. Dopisz fragment nazwy, aby zawęzić listę.</p>}
+    </div>}
+  </div>;
+}
+
 export function GameEquipmentPage({ gameId, characterId }: { gameId: number; characterId: number | null }) {
   const [data, setData] = useState<EquipmentData | null>(null);
   const [loadError, setLoadError] = useState('');
-  const [selection, setSelection] = useState<number[] | null>(characterId === null ? null : [characterId]);
-  const [query, setQuery] = useState('');
-  const [choiceKey, setChoiceKey] = useState('');
+  const [selection, setSelection] = useState<number[]>(characterId === null ? [] : [characterId]);
   const [loot, setLoot] = useState<LootItem[]>([]);
   const [goldInput, setGoldInput] = useState('');
   const [pending, setPending] = useState(false);
@@ -80,12 +148,13 @@ export function GameEquipmentPage({ gameId, characterId }: { gameId: number; cha
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = data ? `Ekwipunek drużyny · ${data.game.name} | DnD RnR` : 'Ekwipunek drużyny | DnD RnR';
+    document.title = data ? `Przydziel ekwipunek · ${data.game.name} | DnD RnR` : 'Przydziel ekwipunek | DnD RnR';
     return () => { document.title = previousTitle; };
   }, [data?.game.name]);
 
   const members = data?.members ?? [];
-  const recipients = members.filter(member => selection === null || selection.includes(member.characterId));
+  const recipients = members.filter(member => selection.includes(member.characterId));
+  const participants = members.filter(member => member.participating);
   const allSelected = recipients.length === members.length;
   const maxGold = MAX_ITEM_QUANTITY * recipients.length;
   const gold = Number(goldInput);
@@ -103,28 +172,6 @@ export function GameEquipmentPage({ gameId, characterId }: { gameId: number; cha
   }, 0) : 0;
   const grantCount = positionsPerRecipient * recipients.length + goldRecipients;
   const canAward = !pending && grantCount > 0 && grantCount <= MAX_EQUIPMENT_GRANTS && goldValid && lootValid;
-
-  const added = new Set(loot.map(item => item.key));
-  const search = searchText(query.trim());
-  const groups = data ? catalogOptions(data).map(group => ({
-    ...group,
-    options: group.options.filter(option => !added.has(option.key) && searchText(option.name).includes(search))
-      .sort((first, second) => first.name.localeCompare(second.name, 'pl')),
-  })).filter(group => group.options.length) : [];
-  const options = groups.flatMap(group => group.options);
-  const choice = options.length === 1 ? options[0] : options.find(option => option.key === choiceKey);
-
-  function toggleRecipient(id: number) {
-    const selectedIds = recipients.map(member => member.characterId);
-    setSelection(selectedIds.includes(id) ? selectedIds.filter(selectedId => selectedId !== id) : [...selectedIds, id]);
-  }
-
-  function addChoice() {
-    if (!choice || pending) return;
-    setLoot([...loot, { ...choice, quantity: '1' }]);
-    setChoiceKey('');
-    setQuery('');
-  }
 
   async function award(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,24 +200,29 @@ export function GameEquipmentPage({ gameId, characterId }: { gameId: number; cha
     <header className="page-heading">
       <a className="text-button" href={`?gmGame=${gameId}`}>← Wróć do gry</a>
       {data && <p className="eyebrow">{data.game.name}</p>}
-      <h1>Ekwipunek drużyny</h1>
+      <h1>Przydziel ekwipunek</h1>
     </header>
     {loadError && <p role="alert" className="form-error">{loadError}</p>}
     {!data && !loadError && <p role="status">Wczytywanie drużyny i katalogu…</p>}
     {data && !members.length && <Card title="Brak odbiorców"><p>Przydział ekwipunku jest dostępny, gdy przynajmniej jedna postać zaakceptuje zaproszenie do gry.</p></Card>}
-    {!!members.length && <form className="stack-form game-equipment-form" onSubmit={award}>
+    {data && members.length > 0 && <form className="stack-form game-equipment-form" onSubmit={award}>
       <Card title="Odbiorcy">
         <fieldset disabled={pending} aria-label="Odbiorcy łupu">
           <div className="equipment-recipient-actions">
             <span>Wybrano {recipients.length} z {members.length}</span>
-            <button type="button" className="text-button" onClick={() => setSelection(allSelected ? [] : null)}>
+            <button type="button" className="text-button" onClick={() => setSelection(allSelected ? [] : members.map(member => member.characterId))}>
               {allSelected ? 'Wyczyść wybór' : 'Zaznacz wszystkich'}
             </button>
+            {participants.length > 0 && participants.length < members.length && <button type="button" className="text-button"
+              onClick={() => setSelection(participants.map(member => member.characterId))}>Zaznacz uczestników sesji</button>}
           </div>
           <div className="equipment-recipient-list">
             {members.map(member => <label key={member.characterId}>
-              <input type="checkbox" checked={selection === null || selection.includes(member.characterId)} onChange={() => toggleRecipient(member.characterId)} />
-              <span><strong>{member.name}</strong><small>{member.playerName}</small></span>
+              <input type="checkbox" checked={selection.includes(member.characterId)} onChange={event => {
+                const checked = event.target.checked;
+                setSelection(ids => checked ? [...ids, member.characterId] : ids.filter(id => id !== member.characterId));
+              }} />
+              <span><strong>{member.name}</strong><small>{member.playerName}{Boolean(member.participating) && ' · W sesji'}</small></span>
             </label>)}
           </div>
         </fieldset>
@@ -178,21 +230,7 @@ export function GameEquipmentPage({ gameId, characterId }: { gameId: number; cha
       <div className="equipment-award">
         <Card title="Przedmioty i broń">
           <fieldset disabled={pending} aria-label="Przedmioty do rozdania">
-            <label>Szukaj w katalogu
-              <input type="search" value={query} placeholder="np. długi miecz" onChange={event => { setQuery(event.target.value); setChoiceKey(''); }}
-                onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); addChoice(); } }} />
-            </label>
-            <div className="equipment-catalog-picker">
-              <label>Pozycja z katalogu
-                <select value={choice?.key ?? ''} onChange={event => setChoiceKey(event.target.value)} disabled={!options.length}>
-                  <option value="" disabled>{options.length ? 'Wybierz pozycję' : 'Brak pasujących pozycji'}</option>
-                  {groups.map(group => <optgroup key={group.label} label={group.label}>
-                    {group.options.map(option => <option key={option.key} value={option.key}>{option.name}</option>)}
-                  </optgroup>)}
-                </select>
-              </label>
-              <button type="button" className="equipment-add-button" disabled={!choice} onClick={addChoice}>Dodaj pozycję</button>
-            </div>
+            <CatalogSearch data={data} loot={loot} onAdd={option => setLoot(items => [...items, { ...option, quantity: '1' }])} />
             {!!loot.length && <ul className="equipment-loot-list">
               {loot.map(item => {
                 const label = item.quantityUnit ? `Ilość na postać (${item.quantityUnit})` : item.contents ? 'Zestawów na postać' : 'Sztuk na postać';

@@ -482,6 +482,99 @@ function fixture() {
   return { db, call, start, gm, player, other };
 }
 
+test('initiative rolls add character sheet modifiers before sorting the turn order', () => {
+  const { db, call } = fixture();
+  try {
+    const read = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?');
+    const save = db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?');
+    const hero = JSON.parse(read.get(1).data);
+    hero.values.dex = 18;
+    hero.levelFeats = [{ name: 'Alert', level: 4 }];
+    save.run(JSON.stringify(hero), 1);
+    saveResources(db, 1, { ...resourceState(db, 1), exhaustion: 1 });
+    const other = JSON.parse(read.get(2).data);
+    other.values.dex = 4;
+    save.run(JSON.stringify(other), 2);
+
+    const fighters = [{ memberId: 1, initiativeRoll: 10 }, { memberId: 2, initiativeRoll: 16 }, { enemyId: 'ogre', initiative: 14 }];
+    assert.equal(call('start', { fighters: [{ ...fighters[0], initiativeRoll: 21 }, ...fighters.slice(1)] }).status, 409);
+    const result = call('start', { fighters });
+    assert.equal(result.status, 200, result.error);
+    assert.deepEqual(result.battle.fighters.map(f => [f.name, f.initiative]), [['Hero', 15], ['Ogre', 14], ['Other', 13]]);
+  } finally { db.close(); }
+});
+
+test('a fighter can use a bonus action and move between attacks without losing the remaining attack', () => {
+  const { db, call, start, player } = fixture();
+  try {
+    const { battle } = start();
+    const [hero, enemy] = battle.fighters;
+    assert.equal(call('act', { kind: 'resolve', targetId: hero.id, effect: 'damage', amount: 10, note: 'Test damage' }).status, 200);
+    const attack = { kind: 'attack', slot: 'action', attackId: '1', targetId: enemy.id, roll: 1 };
+    assert.equal(call('act', attack, player).battle.fighters[0].attacksLeft, 1);
+    const wind = call('act', { kind: 'second-wind', slot: 'bonus', roll: 2 }, player);
+    assert.equal(wind.status, 200, wind.error);
+    assert.equal(wind.battle.fighters[0].attacksLeft, 1);
+    assert.equal(call('act', { kind: 'move', feet: 5 }, player).status, 200);
+    assert.equal(call('act', attack, player).battle.fighters[0].attacksLeft, 0);
+    assert.equal(call('act', attack, player).status, 409);
+    assert.equal(call('act', { kind: 'move', feet: 5 }, player).battle.fighters[0].moved, 10);
+  } finally { db.close(); }
+});
+
+test('battle equipment spends the correct turn resource and refreshes attacks and AC atomically', () => {
+  const { db, call, start, player, other } = fixture();
+  try {
+    db.exec(`INSERT INTO character_items (id,character_id,name,quantity,slot,weapon_id,armor_id) VALUES
+      (2,1,'Dagger',1,'backpack','dagger',NULL), (3,1,'Shield',1,'backpack',NULL,'shield'), (4,1,'Plate',1,'backpack',NULL,'plate')`);
+    const b = start().battle, [hero, enemy] = b.fighters;
+    const shield = { kind: 'equipment', mode: 'interact', itemId: 3, change: 'equip' };
+    const dagger = { itemId: 2, change: 'equip', slot: 'off-hand' };
+    const equipped = id => db.prepare('SELECT equipped FROM character_items WHERE id = ?').get(id).equipped;
+    assert.equal(call('act', shield, player).status, 409);
+    assert.equal(call('act', { ...shield, mode: 'utilize', itemId: 4 }, player).status, 409);
+    assert.equal(call('act', { kind: 'equipment', mode: 'interact', ...dagger, slot: 'main-hand' }, player).status, 409);
+    assert.equal(call('act', { kind: 'equipment', mode: 'interact', ...dagger }, other).status, 409);
+    assert.ok(call('equipment-preview', dagger, player).attacks.some(attack => attack.id === '2'));
+    assert.equal(equipped(2), 0);
+    const first = { kind: 'attack', slot: 'action', attackId: '2', targetId: enemy.id, weaponChange: { ...dagger, timing: 'before' } };
+    assert.equal(call('act', { ...first, roll: 21 }, player).status, 409);
+    assert.equal(equipped(2), 0);
+    assert.equal(call('act', { ...first, roll: 15 }, player).battle.pending.attack.id, '2');
+    assert.equal(call('act', { kind: 'damage', rolls: [1] }, player).status, 200);
+    const second = { ...first, attackId: '1', roll: 15, weaponChange: { itemId: 1, change: 'unequip', timing: 'after' } };
+    assert.equal(call('act', second, player).status, 200);
+    assert.equal(equipped(1), 1);
+    const damage = call('act', { kind: 'damage', rolls: [1] }, player);
+    assert.equal(equipped(1), 0);
+    assert.equal(damage.battle.fighters[0].attacks.some(attack => attack.id === '1'), false);
+    assert.equal(damage.battle.fighters[0].objectInteractionUsed, false);
+    assert.equal(call('act', { kind: 'equipment', mode: 'interact', itemId: 2, change: 'unequip' }, player).status, 200);
+    assert.equal(call('act', { kind: 'equipment', mode: 'interact', itemId: 1, change: 'equip' }, player).status, 409);
+    assert.equal(call('act', { ...shield, mode: 'utilize' }, player).status, 409);
+    for (let i = 0; i < b.fighters.length; i++) assert.equal(call('next').status, 200);
+    const ready = call('act', { ...shield, mode: 'utilize' }, player).battle.fighters[0];
+    assert.equal(ready.ac, hero.ac + 2);
+    assert.equal(ready.action, 'Użycie (Utilize)');
+    assert.equal(ready.objectInteractionUsed, false);
+    assert.equal(call('act', { ...shield, mode: 'utilize', change: 'unequip' }, player).status, 409);
+  } finally { db.close(); }
+});
+
+test('Fast Hands can equip a shield using the Thief’s bonus action', () => {
+  const { db, call, start, player } = fixture();
+  try {
+    db.prepare('UPDATE characters SET class = ?, subclass = ?, level = 3 WHERE id = 1').run('Łotrzyk (Rogue)', 'Thief');
+    db.exec("INSERT INTO character_items (id,character_id,name,quantity,slot,armor_id) VALUES (2,1,'Shield',1,'backpack','shield')");
+    start();
+    const equip = { kind: 'equipment', mode: 'fast-hands', itemId: 2, change: 'equip' };
+    const actor = call('act', equip, player).battle.fighters[0];
+    assert.equal(actor.bonus, 'Fast Hands: Użycie');
+    assert.equal(actor.action, '');
+    assert.equal(call('act', { ...equip, change: 'unequip' }, player).status, 409);
+  } finally { db.close(); }
+});
+
 test('shared battle enforces ownership, initiative, versions and action economy', () => {
   const { db, call, start, player, other } = fixture();
   try {
@@ -1049,6 +1142,49 @@ test('Nick requires the chosen mastery and cannot grant an unrestricted extra at
       if (selected) assert.equal(call('act', { kind: 'attack', slot: 'bonus', attackId: '3', targetId, roll: 1 }, player).status, 409);
     } finally { db.close(); }
   }
+});
+
+test('a Nick weapon can be used second from either hand without adding the ability modifier', () => {
+  const { db, call, start, player } = fixture();
+  try {
+    db.exec("UPDATE characters SET level = 1 WHERE id = 1; UPDATE character_items SET weapon_id = 'dagger' WHERE id = 1; INSERT INTO character_items (id,character_id,name,quantity,slot,equipped,weapon_id) VALUES (3,1,'Shortsword',1,'off-hand',1,'shortsword')");
+    db.prepare("UPDATE character_statistics SET data = json_set(data, '$.choices.weaponMastery', json(?)) WHERE character_id = 1").run(JSON.stringify(['dagger']));
+    const targetId = start().battle.fighters[1].id;
+    const attack = { kind: 'attack', slot: 'action', targetId, roll: 20 };
+    assert.equal(call('act', { ...attack, attackId: '3' }, player).battle.pending.attack.damageBonus, 3);
+    assert.equal(call('act', { kind: 'damage', rolls: [1, 1] }, player).status, 200);
+    const nick = call('act', { ...attack, attackId: '1', useNick: true }, player);
+    assert.equal(nick.battle.pending.attack.damageBonus, 0);
+    assert.equal(nick.battle.fighters[0].attacksLeft, 0);
+    assert.equal(nick.battle.fighters[0].bonus, '');
+    assert.equal(call('act', { kind: 'damage', rolls: [1, 1] }, player).status, 200);
+    assert.equal(call('act', { ...attack, slot: 'bonus', attackId: '1' }, player).status, 409);
+  } finally { db.close(); }
+});
+
+test('Sneak Attack checks weapon and positioning, doubles dice on a critical and refreshes on another creature’s turn', () => {
+  const { db, call, start, player } = fixture();
+  try {
+    db.prepare('UPDATE characters SET class = ?, level = 3 WHERE id = 1').run('Łotrzyk (Rogue)');
+    db.exec("UPDATE character_items SET weapon_id = 'shortsword' WHERE id = 1; INSERT INTO character_items (id,character_id,name,quantity,slot,equipped,weapon_id) VALUES (3,1,'Dagger',1,'off-hand',1,'dagger')");
+    const [rogue, enemy, ally] = start().battle.fighters;
+    const hit = { kind: 'attack', slot: 'action', attackId: '1', targetId: enemy.id, roll: 20 };
+    const pending = call('act', hit, player).battle.pending;
+    assert.deepEqual(pending.sneakAttack, { dice: 2, withAdvantage: false, allyIds: [ally.id] });
+    const damage = { kind: 'damage', rolls: [1, 1], sneakAttackAllyId: ally.id, sneakAttackRolls: [2, 2, 2, 2] };
+    assert.equal(call('act', { ...damage, sneakAttackAllyId: enemy.id }, player).status, 409);
+    assert.equal(call('act', { ...damage, sneakAttackRolls: [2, 2] }, player).status, 409);
+    assert.equal(call('act', damage, player).battle.fighters[1].damageTaken, 13);
+    assert.equal(call('act', { ...hit, slot: 'bonus', attackId: '3' }, player).battle.pending.sneakAttack, undefined);
+    assert.equal(call('act', damage, player).status, 409);
+    assert.equal(call('act', { kind: 'damage', rolls: [1, 1] }, player).status, 200);
+    assert.equal(call('next', {}, player).status, 200);
+    const reaction = { ...hit, slot: 'reaction', actorId: rogue.id, opportunityAttack: true, confirmedOpportunity: true, advantage: true, roll: 12, roll2: 16 };
+    assert.equal(call('act', { ...reaction, confirmedOpportunity: false }, player).status, 409);
+    assert.deepEqual(call('act', reaction, player).battle.pending.sneakAttack, { dice: 2, withAdvantage: true, allyIds: [] });
+    assert.equal(call('act', { kind: 'damage', rolls: [1], sneakAttackRolls: [1, 1] }, player).status, 200);
+    assert.equal(call('act', reaction, player).status, 409);
+  } finally { db.close(); }
 });
 
 test('Fighter choice edits require a level gain or one unused long rest', () => {
