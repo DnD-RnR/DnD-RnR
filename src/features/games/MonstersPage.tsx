@@ -57,7 +57,7 @@ export function MonstersPage({ userId, catalog, game }: { userId: number; catalo
 
   function returnToList() {
     setSelectedId(null);
-    requestAnimationFrame(() => search.current?.focus());
+    requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
   }
 
   return <>
@@ -73,20 +73,23 @@ export function MonstersPage({ userId, catalog, game }: { userId: number; catalo
     {message && <p role="status">{message}</p>}
     {showBestiary ? <MonsterBestiary monsters={monsters} canCopy={ready && !pending}
       onCopy={id => void saveChange(() => copyMonster(userId, id), 'Kopia potwora dodana do prywatnego katalogu.')} /> : <>
-      {!draft && !selected && <section className="private-monster-catalog" aria-label="Lista prywatnych potworów">
-        <div className="battle-toolbar">
+      {!draft && !selected && <section className="private-monster-browser" aria-label="Lista prywatnych potworów">
+        <div className="private-monster-tools">
+          <div className="catalog-search private-monster-search">
+            <label htmlFor={searchId}>Wyszukaj potwora</label>
+            <div className="private-monster-search-field">
+              <span aria-hidden="true" className="private-monster-search-icon" />
+              <input ref={search} id={searchId} type="search" autoComplete="off" aria-controls={listId}
+                placeholder="Wpisz fragment nazwy" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && phrase && matches.length) openMonster(matches[0]);
+                }} />
+            </div>
+          </div>
           <button type="button" className="primary-button" disabled={!ready || pending} onClick={() => { setDraft(blankEnemy()); setMessage(''); }}>Dodaj potwora</button>
         </div>
-        <div className="catalog-search">
-          <label htmlFor={searchId}>Wyszukaj potwora</label>
-          <input ref={search} id={searchId} type="search" autoComplete="off" aria-controls={listId}
-            placeholder="Wpisz fragment nazwy" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => {
-              if (e.key === 'Enter' && !e.nativeEvent.isComposing && phrase && matches.length) openMonster(matches[0]);
-            }} />
-        </div>
-        {!ready && !error && <p role="status">Wczytywanie katalogu…</p>}
-        {ready && !monsters.length && <p>Dodaj własnego potwora lub wybierz kartę z bestiariusza.</p>}
-        {ready && monsters.length > 0 && !matches.length && <p role="status">Brak potworów pasujących do wyszukiwania.</p>}
+        {!ready && !error && <p className="private-monster-list-status" role="status">Wczytywanie katalogu…</p>}
+        {ready && !monsters.length && <p className="private-monster-list-status">Dodaj własnego potwora lub wybierz kartę z bestiariusza.</p>}
+        {ready && monsters.length > 0 && !matches.length && <p className="private-monster-list-status" role="status">Brak potworów pasujących do wyszukiwania.</p>}
         <ul id={listId} className="private-monster-list" aria-label={phrase ? 'Pasujące potwory' : 'Wszystkie prywatne potwory'} hidden={!matches.length}>
           {matches.map(monster => <li key={monster.id}>
             <button type="button" onClick={() => openMonster(monster)}>{monster.name}<span aria-hidden="true">›</span></button>

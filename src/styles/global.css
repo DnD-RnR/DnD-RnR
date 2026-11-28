@@ -421,11 +421,28 @@ body:has(.equipment-dialog[open]) { overflow: hidden; }
 .private-monster-catalog { display: grid; gap: 16px; min-width: 0; }
 main:has(> .private-monster-detail) { max-width: none; }
 .private-monster-catalog > .battle-toolbar, .private-monster-detail .card-heading .battle-toolbar { margin-bottom: 0; }
-.private-monster-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.private-monster-browser { --catalog-inset: clamp(16px, 3vw, 28px); min-width: 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.private-monster-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px; padding: 20px var(--catalog-inset); }
+.private-monster-tools .primary-button { min-height: 48px; }
+.private-monster-search label { color: var(--muted); font-size: .875rem; font-weight: 650; }
+.private-monster-search-field { position: relative; }
+.private-monster-search-field input { appearance: none; color-scheme: dark; width: 100%; min-height: 48px; padding: 10px 14px 10px 42px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--text); font: inherit; }
+.private-monster-search-field input::placeholder { color: var(--muted); }
+.private-monster-search-field input:focus { border-color: var(--accent); outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px; }
+.private-monster-search-icon { position: absolute; inset: 50% auto auto 16px; transform: translateY(-58%); width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 50%; color: var(--muted); pointer-events: none; }
+.private-monster-search-icon::after { content: ''; position: absolute; right: -5px; bottom: -2px; width: 6px; height: 1.5px; background: currentColor; transform: rotate(45deg); }
+.private-monster-list, .private-monster-list-status { margin: 0; border-top: 1px solid var(--border); }
+.private-monster-list { padding: 0; list-style: none; }
+.private-monster-list-status { padding: 16px var(--catalog-inset); }
 .private-monster-list li + li { border-top: 1px solid var(--border); }
-.private-monster-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: transparent; color: var(--text); text-align: left; overflow-wrap: anywhere; }
+.private-monster-list button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 54px; padding: 12px var(--catalog-inset); border: 0; background: transparent; color: var(--text); font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.private-monster-list li:last-child button { border-radius: 0 0 11px 11px; }
 .private-monster-list button:hover, .private-monster-list button:focus-visible { background: var(--raised); color: var(--accent); outline-offset: -2px; }
-.private-monster-list button span { color: var(--muted); }
+.private-monster-list button span { color: var(--muted); font-size: 1.3rem; line-height: 1; }
+@media (max-width: 560px) {
+  .private-monster-tools { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .private-monster-tools .primary-button { justify-self: start; }
+}
 .monster-stat-block { margin-top: 20px; overflow-wrap: anywhere; }
 .monster-stat-block h3 { margin: 20px 0 8px; }
 .monster-facts > div + div, .monster-features > li + li { margin-top: 8px; }
