@@ -23,7 +23,6 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
   const [privateLoaded, setPrivateLoaded] = useState(false);
   const [bestiaryLoaded, setBestiaryLoaded] = useState(false);
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState('');
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [highlighted, setHighlighted] = useState(-1);
   const searchId = useId();
@@ -60,12 +59,10 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
   const options = matches.slice(0, suggestionLimit);
   const activeIndex = Math.min(highlighted, options.length - 1);
   const visible = suggestionsOpen && options.length > 0;
-  const selectedEnemy = selected ? catalog.find(({ enemy }) => enemyKey(enemy) === selected)?.enemy : undefined;
   function closeSuggestions() { setSuggestionsOpen(false); setHighlighted(-1); }
-  function selectEnemy(enemy: EnemyChoice) {
-    setSelected(enemyKey(enemy));
-    setQuery(enemy.name);
-    closeSuggestions();
+  function addEnemy(enemy: EnemyChoice) {
+    const fighter: Fighter = { id: randomId(), name: enemy.name, enemy, initiative: '', hp: enemy.hp };
+    setBattle(previous => ({ ...previous, fighters: [...previous.fighters, fighter] }));
   }
   function handleSearchKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
@@ -74,7 +71,7 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
       closeSuggestions();
     } else if (event.key === 'Enter' && visible) {
       event.preventDefault();
-      selectEnemy(options[Math.max(activeIndex, 0)].enemy);
+      if (!event.repeat) addEnemy(options[Math.max(activeIndex, 0)].enemy);
     } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && search) {
       event.preventDefault();
       setSuggestionsOpen(true);
@@ -112,23 +109,21 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
           <input id={searchId} type="search" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={visible}
             aria-controls={visible ? resultsId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? `${resultsId}-${activeIndex}` : undefined}
             value={query} placeholder="Wpisz fragment nazwy, np. ogr" onFocus={() => setSuggestionsOpen(true)} onKeyDown={handleSearchKey}
-            onChange={event => { setQuery(event.target.value); setSelected(''); setHighlighted(-1); setSuggestionsOpen(true); }} />
+            onChange={event => { setQuery(event.target.value); setHighlighted(-1); setSuggestionsOpen(true); }} />
           {suggestionsOpen && search && <div className="catalog-results">
             {visible ? <div id={resultsId} role="listbox" aria-label="Pasujący przeciwnicy">
               {options.map(({ enemy }, index) => <button type="button" role="option" id={`${resultsId}-${index}`} key={enemyKey(enemy)}
-                aria-selected={index === activeIndex} tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => selectEnemy(enemy)}>
+                aria-selected={index === activeIndex} tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => addEnemy(enemy)}>
                 <strong>{enemy.name}</strong>
                 <small>{enemy.source === 'private' ? 'Prywatny katalog GM' : 'Bestiariusz SRD'} · KP {enemy.ac} · PW {enemy.hp}{enemy.statBlock && ` · CR ${enemy.statBlock.challengeRating}`}</small>
               </button>)}
             </div> : <p role="status">{privateLoaded && bestiaryLoaded ? 'Brak wyników. Nazwy w bestiariuszu SRD są po angielsku.' : 'Wczytywanie katalogów…'}</p>}
             {matches.length > suggestionLimit && <p role="status">{matches.length} wyników. Dopisz fragment nazwy, aby zawęzić listę.</p>}
           </div>}
-          {selectedEnemy && <small role="status">Wybrano: {selectedEnemy.name} · {selectedEnemy.source === 'private' ? 'Prywatny katalog GM' : 'Bestiariusz SRD'}</small>}
         </div>
         <a className="text-button" href={`?gmGame=${gameId}&monsters=1`}>Zarządzaj prywatnym katalogiem GM</a>
-        <button className="primary-button" disabled={!selectedEnemy} onClick={() => { if (selectedEnemy) setBattle(b => ({ ...b, fighters: [...b.fighters, { id: randomId(), name: selectedEnemy.name, enemy: selectedEnemy, initiative: '', hp: selectedEnemy.hp }] })); }}>Dodaj przeciwnika do walki</button>
       </div>
-      <ol>{battle.fighters.map((f, index) => <li key={f.id}>{f.name} · #{index + 1} <button className="text-button" onClick={() => setBattle(b => ({ ...b, fighters: b.fighters.filter(v => v.id !== f.id) }))}>Usuń</button></li>)}</ol>
+      <ol aria-live="polite" aria-relevant="additions">{battle.fighters.map((f, index) => <li key={f.id}>{f.name} · #{index + 1} <button className="text-button" onClick={() => setBattle(b => ({ ...b, fighters: b.fighters.filter(v => v.id !== f.id) }))}>Usuń</button></li>)}</ol>
       <button className="primary-button" disabled={!battle.fighters.some(f => f.enemy)} onClick={() => stage('players')}>Dalej: postacie</button>
     </Card>}
     {battle.stage === 'players' && <Card title="2. Postacie z aktywnej sesji"><div className="stack-form">
