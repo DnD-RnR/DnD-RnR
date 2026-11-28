@@ -1,5 +1,5 @@
 import { randomId } from '../../lib/id';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { LiveBattle, useBattle } from './LiveBattle';
 import type { GameMember } from './GameMemberCard';
 import { Card } from '../../components/ui/Card';
@@ -8,6 +8,8 @@ import { bestiaryEnemy, readBestiary, readMonsters, watchMonsterCatalog, type En
 type Fighter = { id: string; name: string; memberId?: number; enemy?: EnemyChoice; initiative: string; initiativeRoll2?: string; hp: number | null; inLair?: boolean };
 type EnemyChoice = Enemy & { source: 'private' | 'srd' };
 const enemyKey = (enemy: EnemyChoice) => `${enemy.source}:${enemy.id}`;
+const searchName = (value: string) => value.toLocaleLowerCase('pl').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ł', 'l');
+const suggestionLimit = 40;
 type Battle = { stage: 'enemies' | 'players' | 'initiative' | 'battle'; fighters: Fighter[]; round: number; turn: number };
 const initial: Battle = { stage: 'enemies', fighters: [], round: 1, turn: 0 };
 
@@ -18,8 +20,14 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
   const [library, setLibrary] = useState<Enemy[]>([]);
   const [bestiary, setBestiary] = useState<Enemy[]>([]);
   const [catalogError, setCatalogError] = useState('');
+  const [privateLoaded, setPrivateLoaded] = useState(false);
+  const [bestiaryLoaded, setBestiaryLoaded] = useState(false);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [highlighted, setHighlighted] = useState(-1);
+  const searchId = useId();
+  const resultsId = `${searchId}-results`;
   const [preparingNew, setPreparingNew] = useState(false);
   const savedBattle = controller.response?.battle;
   const choosingEnemies = Boolean(controller.response && !savedBattle?.active && (!savedBattle || preparingNew) && battle.stage === 'enemies');
@@ -30,23 +38,54 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
     async function load() {
       try { const monsters = await readMonsters(userId); if (current) { setLibrary(monsters); setError(''); } }
       catch { if (current) setError('Nie udało się odczytać prywatnego katalogu potworów.'); }
+      finally { if (current) setPrivateLoaded(true); }
     }
     void load();
     const stop = watchMonsterCatalog(userId, load);
     readBestiary().then(cards => {
       if (current) { setBestiary(cards.map(bestiaryEnemy).sort((a, b) => a.name.localeCompare(b.name, 'en'))); setCatalogError(''); }
-    }).catch(() => { if (current) setCatalogError('Nie udało się wczytać bestiariusza SRD.'); });
+    }).catch(() => { if (current) setCatalogError('Nie udało się wczytać bestiariusza SRD.'); })
+      .finally(() => { if (current) setBestiaryLoaded(true); });
     return () => { current = false; stop(); };
   }, [userId, choosingEnemies]);
-  const search = query.trim().toLocaleLowerCase('pl');
-  const matching = (entries: Enemy[], source: EnemyChoice['source']): EnemyChoice[] => entries
-    .filter(enemy => enemy.name.toLocaleLowerCase('pl').includes(search)).map(enemy => ({ ...enemy, source }));
-  const privateChoices = choosingEnemies ? matching(library, 'private') : [];
-  const standardChoices = choosingEnemies ? matching(bestiary, 'srd') : [];
-  const selectedEnemy = [...privateChoices, ...standardChoices].find(enemy => enemyKey(enemy) === selected);
-  const choices = (entries: EnemyChoice[]) => entries.map(enemy => <option key={enemyKey(enemy)} value={enemyKey(enemy)}>
-    {enemy.name} · KP {enemy.ac} · PW {enemy.hp}{enemy.statBlock && ` · CR ${enemy.statBlock.challengeRating}`}
-  </option>);
+  const catalog = useMemo(() => {
+    const from = (entries: Enemy[], source: EnemyChoice['source']) => entries.map(enemy => ({
+      enemy: { ...enemy, source }, search: searchName(enemy.name),
+    }));
+    return [...from(library, 'private'), ...from(bestiary, 'srd')];
+  }, [library, bestiary]);
+  const search = searchName(query.trim());
+  const terms = search.split(/\s+/);
+  const matches = search ? catalog.filter(item => terms.every(term => item.search.includes(term))) : [];
+  const options = matches.slice(0, suggestionLimit);
+  const activeIndex = Math.min(highlighted, options.length - 1);
+  const visible = suggestionsOpen && options.length > 0;
+  const selectedEnemy = selected ? catalog.find(({ enemy }) => enemyKey(enemy) === selected)?.enemy : undefined;
+  function closeSuggestions() { setSuggestionsOpen(false); setHighlighted(-1); }
+  function selectEnemy(enemy: EnemyChoice) {
+    setSelected(enemyKey(enemy));
+    setQuery(enemy.name);
+    closeSuggestions();
+  }
+  function handleSearchKey(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Escape' && suggestionsOpen) {
+      event.preventDefault();
+      closeSuggestions();
+    } else if (event.key === 'Enter' && visible) {
+      event.preventDefault();
+      selectEnemy(options[Math.max(activeIndex, 0)].enemy);
+    } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && search) {
+      event.preventDefault();
+      setSuggestionsOpen(true);
+      const next = event.key === 'ArrowDown' ? Math.min(activeIndex + 1, options.length - 1)
+        : activeIndex < 0 ? options.length - 1 : Math.max(activeIndex - 1, 0);
+      setHighlighted(next);
+    }
+  }
+  useEffect(() => {
+    if (visible && activeIndex >= 0) document.getElementById(`${resultsId}-${activeIndex}`)?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, resultsId, visible]);
   const participants = members.filter(m => m.participating && m.status === 'accepted');
   const missing = battle.fighters.some(f => f.memberId !== undefined && !participants.some(m => m.id === f.memberId));
   function update(id: string, patch: Partial<Fighter>) { setBattle(b => ({ ...b, fighters: b.fighters.map(f => f.id === id ? { ...f, ...patch } : f) })); }
@@ -67,13 +106,25 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
     {(error || catalogError || controller.error) && <p role="alert" className="form-error">{error || catalogError || controller.error}</p>}
     {missing && <p role="alert" className="form-error">Jedna z wybranych postaci opuściła sesję. Wróć do wyboru postaci i usuń ją z walki.</p>}
     {battle.stage === 'enemies' && <Card title="1. Przeciwnicy">
-      <div className="stack-form"><label>Wyszukaj przeciwnika<input type="search" value={query} onChange={e => { setQuery(e.target.value); setSelected(''); }} /></label>
-        <label>Przeciwnik z katalogu<select value={selectedEnemy ? selected : ''} onChange={e => setSelected(e.target.value)}>
-          <option value="">Wybierz przeciwnika</option>
-          {!!privateChoices.length && <optgroup label="Prywatny katalog GM">{choices(privateChoices)}</optgroup>}
-          {!!standardChoices.length && <optgroup label="Bestiariusz SRD 5.2.1">{choices(standardChoices)}</optgroup>}
-        </select></label>
-        {!!bestiary.length && !privateChoices.length && !standardChoices.length && <p role="status">Brak przeciwników pasujących do wyszukiwania.</p>}
+      <div className="stack-form">
+        <div className="catalog-search" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) closeSuggestions(); }}>
+          <label htmlFor={searchId}>Wyszukaj przeciwnika</label>
+          <input id={searchId} type="search" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={visible}
+            aria-controls={visible ? resultsId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? `${resultsId}-${activeIndex}` : undefined}
+            value={query} placeholder="Wpisz fragment nazwy, np. ogr" onFocus={() => setSuggestionsOpen(true)} onKeyDown={handleSearchKey}
+            onChange={event => { setQuery(event.target.value); setSelected(''); setHighlighted(-1); setSuggestionsOpen(true); }} />
+          {suggestionsOpen && search && <div className="catalog-results">
+            {visible ? <div id={resultsId} role="listbox" aria-label="Pasujący przeciwnicy">
+              {options.map(({ enemy }, index) => <button type="button" role="option" id={`${resultsId}-${index}`} key={enemyKey(enemy)}
+                aria-selected={index === activeIndex} tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => selectEnemy(enemy)}>
+                <strong>{enemy.name}</strong>
+                <small>{enemy.source === 'private' ? 'Prywatny katalog GM' : 'Bestiariusz SRD'} · KP {enemy.ac} · PW {enemy.hp}{enemy.statBlock && ` · CR ${enemy.statBlock.challengeRating}`}</small>
+              </button>)}
+            </div> : <p role="status">{privateLoaded && bestiaryLoaded ? 'Brak wyników. Nazwy w bestiariuszu SRD są po angielsku.' : 'Wczytywanie katalogów…'}</p>}
+            {matches.length > suggestionLimit && <p role="status">{matches.length} wyników. Dopisz fragment nazwy, aby zawęzić listę.</p>}
+          </div>}
+          {selectedEnemy && <small role="status">Wybrano: {selectedEnemy.name} · {selectedEnemy.source === 'private' ? 'Prywatny katalog GM' : 'Bestiariusz SRD'}</small>}
+        </div>
         <a className="text-button" href={`?gmGame=${gameId}&monsters=1`}>Zarządzaj prywatnym katalogiem GM</a>
         <button className="primary-button" disabled={!selectedEnemy} onClick={() => { if (selectedEnemy) setBattle(b => ({ ...b, fighters: [...b.fighters, { id: randomId(), name: selectedEnemy.name, enemy: selectedEnemy, initiative: '', hp: selectedEnemy.hp }] })); }}>Dodaj przeciwnika do walki</button>
       </div>

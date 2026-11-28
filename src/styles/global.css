@@ -221,15 +221,15 @@ button:disabled { cursor: wait; opacity: .6; }
 .equipment-recipient-list input { width: 18px; height: 18px; min-height: 0; flex-shrink: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .equipment-recipient-list span { display: grid; overflow-wrap: anywhere; }
 .equipment-award { display: grid; gap: 16px; min-width: 0; }
-.equipment-catalog-search { display: grid; gap: 6px; }
-.equipment-catalog-results { overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
-.equipment-catalog-results [role="listbox"] { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
-.equipment-catalog-results [role="option"] { display: grid; gap: 2px; width: 100%; padding: 8px 12px; text-align: left; color: var(--text); background: transparent; border: 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
-.equipment-catalog-results [role="option"]:last-child { border-bottom: 0; }
-.equipment-catalog-results [role="option"]:hover, .equipment-catalog-results [aria-selected="true"] { background: var(--raised); color: var(--accent); }
-.equipment-catalog-results small { color: var(--muted); }
-.equipment-catalog-results p { margin: 0; padding: 8px 12px; font-size: .9rem; }
-.equipment-catalog-results [role="listbox"] + p { border-top: 1px solid var(--border); }
+.catalog-search { display: grid; gap: 6px; }
+.catalog-results { overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
+.catalog-results [role="listbox"] { max-height: 16rem; overflow-y: auto; overscroll-behavior: contain; }
+.catalog-results [role="option"] { display: grid; gap: 2px; width: 100%; padding: 8px 12px; text-align: left; color: var(--text); background: transparent; border: 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.catalog-results [role="option"]:last-child { border-bottom: 0; }
+.catalog-results [role="option"]:hover, .catalog-results [aria-selected="true"] { background: var(--raised); color: var(--accent); }
+.catalog-results small { color: var(--muted); }
+.catalog-results p { margin: 0; padding: 8px 12px; font-size: .9rem; }
+.catalog-results [role="listbox"] + p { border-top: 1px solid var(--border); }
 .equipment-loot-list, .equipment-gold-shares { list-style: none; padding: 0; margin: 0; }
 .equipment-loot-list > li { display: grid; grid-template-columns: minmax(0, 1fr) 8rem auto; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
 .equipment-loot-list > li:last-child { padding-bottom: 0; }

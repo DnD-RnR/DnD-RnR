@@ -98,7 +98,7 @@ function CatalogSearch({ data, loot, onAdd }: { data: EquipmentData; loot: LootI
     }
   }
 
-  return <div className="equipment-catalog-search" onBlur={event => {
+  return <div className="catalog-search" onBlur={event => {
     if (event.currentTarget.contains(event.relatedTarget)) return;
     setOpen(false);
     setHighlighted(-1);
@@ -109,7 +109,7 @@ function CatalogSearch({ data, loot, onAdd }: { data: EquipmentData; loot: LootI
       value={query} placeholder="Wpisz fragment nazwy, np. miecz"
       onChange={event => { setQuery(event.target.value); setHighlighted(-1); setOpen(true); }}
       onFocus={() => setOpen(true)} onKeyDown={handleKey} />
-    {open && search && <div className="equipment-catalog-results">
+    {open && search && <div className="catalog-results">
       {visible ? <div id={listId} role="listbox" aria-label="Pasujące pozycje katalogu">
         {options.map(({ option, category }, index) => <button type="button" role="option" aria-selected={index === activeIndex}
           id={`${listId}-${index}`} key={option.key} tabIndex={-1} onMouseDown={event => event.preventDefault()} onClick={() => choose(option)}>
