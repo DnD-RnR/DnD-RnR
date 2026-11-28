@@ -2,10 +2,47 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, hashPassword } from './db.mjs';
 import { createApp } from './index.mjs';
+import { issuePreviewGmLink } from './preview-gm-login.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+test('private preview GM links are scoped, expire and can start only one session', async () => {
+  const db = openDatabase();
+  db.exec("INSERT INTO users (id, username, name, password, role) VALUES (1, 'test-gm', 'Test GM', 'unused', 'gm')");
+  const origin = 'https://example-preview.vercel.app';
+  const preview = createApp(db, origin, { previewGmLogin: true });
+  const normal = createApp(db, origin);
+  await Promise.all([preview, normal].map(app => new Promise(resolve => app.listen(0, '127.0.0.1', resolve))));
+  const rawToken = url => new URLSearchParams(new URL(url).hash.slice(1)).get('preview-login');
+  function exchange(app, token, requestOrigin = origin) {
+    return fetch(`http://127.0.0.1:${app.address().port}/api/preview-login`, {
+      method: 'POST', headers: { Origin: requestOrigin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+  }
+  try {
+    const token = rawToken(issuePreviewGmLink(db, origin));
+    const expired = rawToken(issuePreviewGmLink(db, origin, Date.now() - 25 * 60 * 60 * 1000));
+    const otherPreview = rawToken(issuePreviewGmLink(db, 'https://other-preview.vercel.app'));
+    assert.equal((await exchange(normal, token)).status, 404);
+    assert.equal((await exchange(preview, token, 'https://unrelated.example')).status, 403);
+    assert.equal((await exchange(preview, otherPreview)).status, 401);
+    assert.equal((await exchange(preview, expired)).status, 401);
+    const me = `http://127.0.0.1:${preview.address().port}/api/me`;
+    assert.equal((await fetch(me, { headers: { Cookie: 'session=' + token } })).status, 401);
+    const attempts = await Promise.all([exchange(preview, token), exchange(preview, token)]);
+    assert.deepEqual(attempts.map(response => response.status).sort(), [200, 401]);
+    const success = attempts.find(response => response.ok);
+    assert.deepEqual((await success.json()).user, { id: 1, username: 'test-gm', name: 'Test GM', role: 'gm' });
+    const cookie = success.headers.get('set-cookie').split(';')[0];
+    assert.notEqual(cookie, 'session=' + token);
+    assert.equal((await fetch(me, { headers: { Cookie: cookie } })).status, 200);
+  } finally {
+    await Promise.all([preview, normal].map(app => new Promise(resolve => app.close(resolve))));
+    db.close();
+  }
+});
 
 test('statistics persist, validate values and remain private to the character owner', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'dnd-statistics-'));

@@ -48,7 +48,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   });
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && path !== '/login' && path !== '/me') window.dispatchEvent(new Event('session-expired'));
+    if (response.status === 401 && path !== '/login' && path !== '/preview-login' && path !== '/me') window.dispatchEvent(new Event('session-expired'));
     throw new ApiError(data.error || 'Nie udało się wykonać operacji.', response.status);
   }
   return data;

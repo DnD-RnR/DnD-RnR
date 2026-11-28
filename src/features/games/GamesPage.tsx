@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, type User } from '../../api';
 import { Card } from '../../components/ui/Card';
 
-type Game = { id: number; gm_id: number; name: string; description: string; gmName: string; activeBattleSessionId?: number | null };
+type Game = { id: number; name: string; description: string; gmName: string; activeBattleSessionId?: number | null };
 type Invitation = { id: number; gameName: string; gmName: string; characterName: string };
 
 export function GamesPage({ user }: { user: User }) {
@@ -54,7 +54,6 @@ export function GamesPage({ user }: { user: User }) {
           <strong>{g.name}</strong><p>{g.description}</p><p>GM: {g.gmName}</p>
           {user.role === 'gm' && <div className="admin-actions">
             <button className="text-button" disabled={pending} onClick={() => openGame(g)}>{g.activeBattleSessionId ? 'Wróć do walki' : 'Otwórz grę'}</button>
-            {g.gm_id === user.id && <a className="primary-button gm-equipment-link" href={`?gmGame=${g.id}&equipment=1`}>Przydziel ekwipunek</a>}
             <button className="text-button" disabled={pending} onClick={() => setEditingGameId(g.id)}>Edytuj grę</button>
           </div>}
         </li>)}</ul> : <p>Nie masz jeszcze żadnej gry.</p>}

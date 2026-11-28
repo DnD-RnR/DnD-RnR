@@ -3,7 +3,7 @@ import { GameSessionPage } from '../features/games/GameSessionPage';
 import { GameEquipmentPage } from '../features/games/GameEquipmentPage';
 import { MonstersPage } from '../features/games/MonstersPage';
 import { PlayerGamePage } from '../features/games/PlayerGamePage';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type User, type Character } from '../api';
 import { GamePage } from '../features/game/GamePage';
 import { LoginPage } from '../features/auth/LoginPage';
@@ -12,6 +12,15 @@ import { CreateCharacterPage } from '../features/characters/CreateCharacterPage'
 import type { PageId } from './navigation';
 import { AppLayout } from '../components/layout/AppLayout';
 import { CharactersPage } from '../features/characters/CharactersPage';
+
+function loadInitialUser() {
+  const token = new URLSearchParams(window.location.hash.slice(1)).get('preview-login');
+  if (token) {
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    return api<{ user: User }>('/preview-login', { token }).catch(() => api<{ user: User }>('/me'));
+  }
+  return api<{ user: User }>('/me');
+}
 
 export function App() {
   const [gameWindowId] = useState(() => {
@@ -32,11 +41,18 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [logoutPending, setLogoutPending] = useState(false);
   const [error, setError] = useState('');
+  const initialUser = useRef<ReturnType<typeof loadInitialUser> | null>(null);
   useEffect(() => {
-    api<{ user: User }>('/me').then(data => { setUser(data.user); if (data.user.role === 'gm') setActivePage('games'); }).catch(() => {}).finally(() => setLoading(false));
+    let current = true;
+    initialUser.current ??= loadInitialUser();
+    initialUser.current.then(data => {
+      if (!current) return;
+      setUser(data.user);
+      if (data.user.role === 'gm') setActivePage('games');
+    }).catch(() => {}).finally(() => { if (current) setLoading(false); });
     const expire = () => setUser(null);
     window.addEventListener('session-expired', expire);
-    return () => window.removeEventListener('session-expired', expire);
+    return () => { current = false; window.removeEventListener('session-expired', expire); };
   }, []);
   async function logout() {
     setLogoutPending(true); setError('');

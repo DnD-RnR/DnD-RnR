@@ -21,6 +21,7 @@ import { openFirestoreDatabase } from './firestore.mjs';
 import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
 import { fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
 import { emptyStatistics } from './statistics.mjs';
+import { consumePreviewGmLink } from './preview-gm-login.mjs';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 function characterError(body) {
@@ -32,7 +33,7 @@ function characterError(body) {
   return null;
 }
 const publicUser = ({ id, username, name, role }) => ({ id, username, name, role });
-export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173') {
+export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false } = {}) {
   const metricsInstance = randomBytes(8).toString('hex');
   let requestCount = 0;
   const attempts = new Map();
@@ -62,6 +63,14 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     // Do not report success (or send cookies) until Firestore commits.
     const send = (status, data) => { respond = () => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }; };
     const cookie = (value, age) => res.setHeader('Set-Cookie', `session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
+    const startSession = (account, previousToken, now) => {
+      db.prepare('DELETE FROM sessions WHERE token = ? OR expires <= ?').run(digest(previousToken), now);
+      const session = randomBytes(32).toString('hex');
+      const maxAge = 8 * 60 * 60;
+      db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(session), account.id, now + maxAge * 1000);
+      cookie(session, maxAge);
+      return send(200, { user: publicUser(account) });
+    };
     const execute = async () => {
       respond = undefined;
       res.removeHeader('Set-Cookie');
@@ -97,6 +106,13 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         requestBody = structuredClone(body);
       }
       const token = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('session='))?.slice(8) || '';
+      if (path === '/api/preview-login') {
+        if (!previewGmLogin || req.method !== 'POST') return send(404, { error: 'Nie znaleziono tej strony.' });
+        const now = Date.now();
+        const account = consumePreviewGmLink(db, origin, body.token, now);
+        if (!account) return send(401, { error: 'Link wygasł lub został już użyty.' });
+        return startSession(account, token, now);
+      }
       const user = db.prepare('SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id WHERE token = ? AND expires > ?').get(digest(token), Date.now());
       if (path === '/api/login' && req.method === 'POST') {
         const ip = req.socket.remoteAddress;
@@ -111,11 +127,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         const found = db.prepare('SELECT * FROM users WHERE username = ?').get(body.username.trim().toLowerCase());
         const valid = await verifyPassword(body.password, found?.password || await dummyHash);
         if (!found || !valid) return send(401, { error: 'Nieprawidłowy login lub hasło.' });
-        db.prepare('DELETE FROM sessions WHERE token = ? OR expires <= ?').run(digest(token), now);
-        const session = randomBytes(32).toString('hex');
-        db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(session), found.id, now + 8 * 60 * 60 * 1000);
-        cookie(session, 8 * 60 * 60);
-        return send(200, { user: publicUser(found) });
+        return startSession(found, token, now);
       }
       if (!user) return send(401, { error: 'Zaloguj się, aby kontynuować.' });
       if (path === '/api/sync/events' && req.method === 'GET') {
