@@ -60,6 +60,11 @@ export function MonstersPage({ userId, catalog, game }: { userId: number; catalo
     requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
   }
 
+  async function removeMonster(monster: Enemy) {
+    if (pending || !window.confirm(`Usunąć potwora „${monster.name}” z prywatnego katalogu?`)) return;
+    if (await saveChange(() => saveMonster(userId, 'delete', monster), 'Potwór usunięty.')) returnToList();
+  }
+
   return <>
     <header className="page-heading">
       {game && <><a className="text-button" href={'?gmGame=' + game.id}>← Wróć do gry</a><p className="eyebrow">{game.name} / POTWORY</p></>}
@@ -92,7 +97,9 @@ export function MonstersPage({ userId, catalog, game }: { userId: number; catalo
         {ready && monsters.length > 0 && !matches.length && <p className="private-monster-list-status" role="status">Brak potworów pasujących do wyszukiwania.</p>}
         <ul id={listId} className="private-monster-list" aria-label={phrase ? 'Pasujące potwory' : 'Wszystkie prywatne potwory'} hidden={!matches.length}>
           {matches.map(monster => <li key={monster.id}>
-            <button type="button" onClick={() => openMonster(monster)}>{monster.name}<span aria-hidden="true">›</span></button>
+            <button type="button" className="private-monster-open" onClick={() => openMonster(monster)}>{monster.name}<span aria-hidden="true">›</span></button>
+            <button type="button" className="private-monster-remove" disabled={pending} aria-label={`Usuń potwora ${monster.name}`}
+              title="Usuń potwora" onClick={() => void removeMonster(monster)}><span className="trash-icon" aria-hidden="true" /></button>
           </li>)}
         </ul>
       </section>}
@@ -120,10 +127,7 @@ export function MonstersPage({ userId, catalog, game }: { userId: number; catalo
         <div className="battle-toolbar"><button type="button" className="text-button" onClick={returnToList}>← Wróć do listy potworów</button></div>
         <Card title={selected.name} actions={<div className="battle-toolbar">
           <button type="button" className="text-button" disabled={pending} onClick={() => { setDraft({ ...selected, saves: { ...selected.saves } }); setMessage(''); }}>Edytuj</button>
-          <button type="button" className="text-button danger-button" disabled={pending} onClick={async () => {
-            if (window.confirm('Usunąć potwora „' + selected.name + '” z prywatnego katalogu?')
-              && await saveChange(() => saveMonster(userId, 'delete', selected), 'Potwór usunięty.')) returnToList();
-          }}>Usuń</button>
+          <button type="button" className="text-button danger-button" disabled={pending} onClick={() => void removeMonster(selected)}>Usuń</button>
         </div>}>
           <dl className="gm-vitals"><div><dt>Maksymalne PW</dt><dd>{selected.hp}</dd></div><div><dt>Klasa pancerza</dt><dd>{selected.ac}</dd></div><div><dt>Szybkość (stopy)</dt><dd>{selected.speed}</dd></div></dl>
           {selected.statBlock ? <MonsterStatBlock monster={selected.statBlock} walkingSpeed={selected.speed} saves={selected.saves} />

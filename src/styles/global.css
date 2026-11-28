@@ -434,11 +434,18 @@ main:has(> .private-monster-detail) { max-width: none; }
 .private-monster-list, .private-monster-list-status { margin: 0; border-top: 1px solid var(--border); }
 .private-monster-list { padding: 0; list-style: none; }
 .private-monster-list-status { padding: 16px var(--catalog-inset); }
+.private-monster-list li { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 4px; padding-inline-end: max(6px, calc(var(--catalog-inset) - 12px)); }
 .private-monster-list li + li { border-top: 1px solid var(--border); }
-.private-monster-list button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 54px; padding: 12px var(--catalog-inset); border: 0; background: transparent; color: var(--text); font-weight: 600; text-align: left; overflow-wrap: anywhere; }
-.private-monster-list li:last-child button { border-radius: 0 0 11px 11px; }
-.private-monster-list button:hover, .private-monster-list button:focus-visible { background: var(--raised); color: var(--accent); outline-offset: -2px; }
-.private-monster-list button span { color: var(--muted); font-size: 1.3rem; line-height: 1; }
+.private-monster-open { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 54px; padding: 12px 6px 12px var(--catalog-inset); border: 0; background: transparent; color: var(--text); font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+.private-monster-list li:last-child .private-monster-open { border-bottom-left-radius: 11px; }
+.private-monster-open:hover, .private-monster-open:focus-visible { background: var(--raised); color: var(--accent); outline-offset: -2px; }
+.private-monster-open span { color: var(--muted); font-size: 1.3rem; line-height: 1; }
+.private-monster-remove { display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.private-monster-remove:hover:not(:disabled), .private-monster-remove:focus-visible { background: var(--raised); color: #ffb4ab; outline-offset: -2px; }
+.private-monster-remove:disabled { opacity: .5; cursor: default; }
+.trash-icon { position: relative; width: 11px; height: 12px; margin-top: 4px; border: 1.5px solid currentColor; border-top: 0; border-radius: 0 0 2px 2px; }
+.trash-icon::before { content: ''; position: absolute; top: -2px; left: -3px; right: -3px; border-top: 1.5px solid currentColor; }
+.trash-icon::after { content: ''; position: absolute; top: -5px; left: 2px; right: 2px; height: 3px; border: 1.5px solid currentColor; border-bottom: 0; border-radius: 2px 2px 0 0; }
 @media (max-width: 560px) {
   .private-monster-tools { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .private-monster-tools .primary-button { justify-self: start; }
