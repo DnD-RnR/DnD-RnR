@@ -1,17 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { api, ApiError, type CatalogItem, type Weapon } from '../../api';
+import { api, ApiError, type CatalogItem, type EquipmentCatalog } from '../../api';
 import { Card } from '../../components/ui/Card';
 import { formatDice } from '../../lib/dice';
 import { watchLive } from '../../lib/live-sync';
 import { formatRationUnits, MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../../../shared/equipment.mjs';
 
 type Member = { characterId: number; name: string; playerName: string; participating: number };
-type EquipmentData = {
+type EquipmentData = EquipmentCatalog & {
   game: { name: string };
   members: Member[];
-  items: CatalogItem[];
-  weapons: Weapon[];
-  armors: { id: string; name: string; armorClass: string }[];
 };
 type CatalogOption = {
   key: string;

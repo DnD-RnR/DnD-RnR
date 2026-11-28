@@ -9,6 +9,11 @@ export type Weapon = {
   properties: string[]; mastery: string;
   extraDamage?: { dice: number; sides: number; type: string };
 };
+export type Armor = {
+  id: string; name: string; category: 'light' | 'medium' | 'heavy' | 'shield'; armorClass: string;
+  strength: number | null; stealthDisadvantage: boolean; weight: number | null; cost: string; donTime: number; doffTime: number;
+};
+export type EquipmentCatalog = { items: CatalogItem[]; weapons: Weapon[]; armors: Armor[] };
 export type StatisticsSummary = {
   hp: number | null; maxHp: number | null; tempHp: number | null; ac: number | null;
   speed: number | null; proficiency: number; initiative: number | null; passivePerception: number | null;

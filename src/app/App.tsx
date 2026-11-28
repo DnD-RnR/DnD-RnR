@@ -2,6 +2,7 @@ import { GamesPage } from '../features/games/GamesPage';
 import { GameSessionPage } from '../features/games/GameSessionPage';
 import { GameEquipmentPage } from '../features/games/GameEquipmentPage';
 import { MonstersPage } from '../features/games/MonstersPage';
+import { ItemsCatalogPage } from '../features/games/ItemsCatalogPage';
 import { PlayerGamePage } from '../features/games/PlayerGamePage';
 import { useEffect, useRef, useState } from 'react';
 import { api, type User, type Character } from '../api';
@@ -94,6 +95,7 @@ export function App() {
       {activePage === 'games' && <GamesPage key={user.id} user={user} />}
       {user.role === 'gm' && (activePage === 'private-monsters' || activePage === 'bestiary') &&
         <MonstersPage key={user.id} userId={user.id} catalog={activePage === 'bestiary' ? 'srd' : 'private'} />}
+      {user.role === 'gm' && activePage === 'items' && <ItemsCatalogPage key={user.id} userId={user.id} />}
       {activePage === 'characters' && <CharactersPage onCreate={() => setActivePage('create-character')} onSelect={character => { setSelectedCharacter(character); setActivePage('game'); }} onEnter={(character, sessionId) => window.location.assign(`?playerSession=${sessionId}&character=${character.id}`)} />}
       {activePage === 'game' && selectedCharacter && <GamePage key={`${user.id}-${selectedCharacter.id}`} character={selectedCharacter} onBack={() => setActivePage('characters')} />}
     </AppLayout>

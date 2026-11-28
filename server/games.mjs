@@ -1,11 +1,9 @@
 import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
-import { listArmors } from './armors.mjs';
-import { itemDefinition, listItems, removeItemQuantity } from './items.mjs';
+import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './items.mjs';
 import { longRestPlan } from './rest-food.mjs';
 import { canRest, spellRecovery } from './rest-recovery.mjs';
 import { inActiveCombat } from './inventory-equipment.mjs';
-import { listWeapons } from './weapons.mjs';
 import { MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../shared/equipment.mjs';
 
 const goldSourceId = 'gold-piece';
@@ -172,7 +170,7 @@ export function handleGames(db, user, path, method, body, send) {
         FROM game_members m
         JOIN characters c ON c.id = m.character_id JOIN users u ON u.id = c.user_id
         WHERE m.game_id = ? AND m.status = 'accepted' ORDER BY m.id`).all(game.id);
-      return reply(200, { game: { name: game.name }, members, items: listItems(db), armors: listArmors(db), weapons: listWeapons(db) });
+      return reply(200, { game: { name: game.name }, members, ...listEquipmentCatalog(db) });
     }
     if (route[2] === 'equipment' && method === 'POST') return awardEquipment(db, game.id, user.id, [body.characterId], [body], 0, reply);
     if (route[2] === 'equipment/batch' && method === 'POST') {

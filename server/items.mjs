@@ -1,6 +1,8 @@
 import slots from '../shared/equipment-slots.json' with { type: 'json' };
 import itemCatalog from '../shared/item-catalog.json' with { type: 'json' };
 import { MAX_ITEM_QUANTITY, RATION_UNITS_PER_RATION } from '../shared/equipment.mjs';
+import { listArmors } from './armors.mjs';
+import { listWeapons } from './weapons.mjs';
 
 const itemsBySourceId = new Map(itemCatalog.map(item => [item.id, item]));
 export const itemDefinition = sourceId => itemsBySourceId.get(sourceId);
@@ -20,12 +22,21 @@ export function removeItemQuantity(db, item, quantity) {
   else db.prepare('UPDATE character_items SET quantity = quantity - ? WHERE id = ?').run(quantity, item.id);
 }
 
+export function listEquipmentCatalog(db) {
+  return { items: listItems(db), armors: listArmors(db), weapons: listWeapons(db) };
+}
+
 const validRationUnits = units => Number.isSafeInteger(units) && units >= 0 && units <= MAX_ITEM_QUANTITY * RATION_UNITS_PER_RATION;
 
 export function handleItems(db, user, path, method, body, send) {
   const ration = path.match(/^\/api\/items\/([1-9]\d*)\/rations$/);
-  if (path !== '/api/items' && !ration) return false;
+  if (path !== '/api/items' && path !== '/api/equipment-catalog' && !ration) return false;
   const reply = (status, data) => { send(status, data); return true; };
+  if (path === '/api/equipment-catalog') {
+    if (user.role !== 'gm') return reply(403, { error: 'Katalog ekwipunku jest dostępny dla GM.' });
+    if (method !== 'GET') return reply(405, { error: 'Niedozwolona metoda.' });
+    return reply(200, listEquipmentCatalog(db));
+  }
   if (ration) {
     if (method !== 'POST') return reply(405, { error: 'Niedozwolona metoda.' });
     if (user.role !== 'admin') return reply(403, { error: 'Tylko administrator może ustalać wartość racji w katalogu.' });

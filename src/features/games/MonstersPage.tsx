@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Card } from '../../components/ui/Card';
+import { CatalogBrowser } from '../../components/ui/CatalogBrowser';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 import { blankEnemy, copyMonster, monsterSearchName, saveMonster, readMonsters, watchMonsterCatalog, type Enemy } from './monster-library';
 import { MonsterBestiary } from './MonsterBestiary';
@@ -21,8 +22,6 @@ export function MonstersPage({ userId, catalog, game }: { userId: number; catalo
   const selected = monsters.find(monster => monster.id === selectedId);
   const search = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const listId = useId();
-  const searchId = listId + '-search';
   const panelId = !showBestiary && !draft ? selected?.id : undefined;
   const phrase = monsterSearchName(query.trim());
   const matches = phrase ? monsters.filter(monster => monsterSearchName(monster.name).includes(phrase)) : monsters;
@@ -78,31 +77,14 @@ export function MonstersPage({ userId, catalog, game }: { userId: number; catalo
     {message && <p role="status">{message}</p>}
     {showBestiary ? <MonsterBestiary monsters={monsters} canCopy={ready && !pending}
       onCopy={id => void saveChange(() => copyMonster(userId, id), 'Kopia potwora dodana do prywatnego katalogu.')} /> : <>
-      {!draft && !selected && <section className="private-monster-browser" aria-label="Lista prywatnych potworów">
-        <div className="private-monster-tools">
-          <div className="catalog-search private-monster-search">
-            <label htmlFor={searchId}>Wyszukaj potwora</label>
-            <div className="private-monster-search-field">
-              <span aria-hidden="true" className="private-monster-search-icon" />
-              <input ref={search} id={searchId} type="search" autoComplete="off" aria-controls={listId}
-                placeholder="Wpisz fragment nazwy" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && phrase && matches.length) openMonster(matches[0]);
-                }} />
-            </div>
-          </div>
-          <button type="button" className="primary-button" disabled={!ready || pending} onClick={() => { setDraft(blankEnemy()); setMessage(''); }}>Dodaj potwora</button>
-        </div>
-        {!ready && !error && <p className="private-monster-list-status" role="status">Wczytywanie katalogu…</p>}
-        {ready && !monsters.length && <p className="private-monster-list-status">Dodaj własnego potwora lub wybierz kartę z bestiariusza.</p>}
-        {ready && monsters.length > 0 && !matches.length && <p className="private-monster-list-status" role="status">Brak potworów pasujących do wyszukiwania.</p>}
-        <ul id={listId} className="private-monster-list" aria-label={phrase ? 'Pasujące potwory' : 'Wszystkie prywatne potwory'} hidden={!matches.length}>
-          {matches.map(monster => <li key={monster.id}>
-            <button type="button" className="private-monster-open" onClick={() => openMonster(monster)}>{monster.name}<span aria-hidden="true">›</span></button>
-            <button type="button" className="private-monster-remove" disabled={pending} aria-label={`Usuń potwora ${monster.name}`}
-              title="Usuń potwora" onClick={() => void removeMonster(monster)}><span className="trash-icon" aria-hidden="true" /></button>
-          </li>)}
-        </ul>
-      </section>}
+      {!draft && !selected && <CatalogBrowser label="Lista prywatnych potworów" searchLabel="Wyszukaj potwora"
+        searchRef={search} query={query} entries={matches} onQuery={setQuery} onOpen={openMonster}
+        status={!ready && !error ? 'Wczytywanie katalogu…' : ready && !monsters.length ? 'Dodaj własnego potwora lub wybierz kartę z bestiariusza.'
+          : ready && !matches.length ? 'Brak potworów pasujących do wyszukiwania.' : undefined}
+        toolbarAction={<button type="button" className="primary-button" disabled={!ready || pending}
+          onClick={() => { setDraft(blankEnemy()); setMessage(''); }}>Dodaj potwora</button>}
+        rowAction={monster => <button type="button" className="private-monster-remove" disabled={pending} aria-label={'Usuń potwora ' + monster.name}
+          title="Usuń potwora" onClick={() => void removeMonster(monster)}><span className="trash-icon" aria-hidden="true" /></button>} />}
 
       {draft && <Card title={selectedId === draft.id ? 'Edytuj potwora' : 'Nowy potwór'}><form className="stack-form" onSubmit={async e => {
         e.preventDefault();

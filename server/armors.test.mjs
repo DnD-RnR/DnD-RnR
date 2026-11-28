@@ -4,6 +4,26 @@ import { openDatabase, hashPassword } from './db.mjs';
 import { createApp } from './index.mjs';
 import { armorClassFromEquipment, armorTrainingEffects, equipmentAcBonus, hasStealthDisadvantage, speedFromEquipment } from './armor-class.mjs';
 import { timedAc } from '../shared/timed-effects.mjs';
+import { handleItems } from './items.mjs';
+
+test('the GM equipment browser reads the combined catalog and rejects writes and player access', () => {
+  const db = openDatabase();
+  const request = (role, method) => {
+    let result;
+    assert.equal(handleItems(db, { role }, '/api/equipment-catalog', method, {}, (status, data) => { result = { status, ...data }; }), true);
+    return result;
+  };
+  try {
+    db.exec("INSERT INTO item_catalog (name, slot) VALUES ('Shared test item', 'backpack')");
+    const catalog = request('gm', 'GET');
+    assert.equal(catalog.status, 200);
+    assert.ok(catalog.items.some(item => item.name === 'Shared test item'));
+    assert.ok(catalog.armors.some(armor => armor.id === 'plate'));
+    assert.ok(catalog.weapons.some(weapon => weapon.id === 'longsword'));
+    assert.equal(request('gm', 'POST').status, 405);
+    assert.equal(request('player', 'GET').status, 403);
+  } finally { db.close(); }
+});
 
 test('AC is derived from one base, abilities and equipped armor rather than stored AC', () => {
   const stats = { values: { ac: 99, dex: 16, con: 14, wis: 18 } };
