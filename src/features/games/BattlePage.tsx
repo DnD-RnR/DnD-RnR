@@ -4,8 +4,10 @@ import { LiveBattle, useBattle } from './LiveBattle';
 import type { GameMember } from './GameMemberCard';
 import { Card } from '../../components/ui/Card';
 
-import { readMonsters, type Enemy } from './monster-library';
-type Fighter = { id: string; name: string; memberId?: number; enemy?: Enemy; initiative: string; initiativeRoll2?: string; hp: number | null; inLair?: boolean };
+import { bestiaryEnemy, readBestiary, readMonsters, watchMonsterCatalog, type Enemy } from './monster-library';
+type Fighter = { id: string; name: string; memberId?: number; enemy?: EnemyChoice; initiative: string; initiativeRoll2?: string; hp: number | null; inLair?: boolean };
+type EnemyChoice = Enemy & { source: 'private' | 'srd' };
+const enemyKey = (enemy: EnemyChoice) => `${enemy.source}:${enemy.id}`;
 type Battle = { stage: 'enemies' | 'players' | 'initiative' | 'battle'; fighters: Fighter[]; round: number; turn: number };
 const initial: Battle = { stage: 'enemies', fighters: [], round: 1, turn: 0 };
 
@@ -14,6 +16,8 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
   const [error, setError] = useState('');
   const [battle, setBattle] = useState<Battle>(initial);
   const [library, setLibrary] = useState<Enemy[]>([]);
+  const [bestiary, setBestiary] = useState<Enemy[]>([]);
+  const [catalogError, setCatalogError] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
   const [preparingNew, setPreparingNew] = useState(false);
@@ -24,14 +28,25 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
     if (!choosingEnemies) return;
     let current = true;
     async function load() {
-      try { const monsters = await readMonsters(userId, gameId); if (current) setLibrary(monsters); }
-      catch { if (current) setError('Nie udało się odczytać katalogu potworów.'); }
+      try { const monsters = await readMonsters(userId); if (current) { setLibrary(monsters); setError(''); } }
+      catch { if (current) setError('Nie udało się odczytać prywatnego katalogu potworów.'); }
     }
-    load();
-    window.addEventListener('focus', load);
-    window.addEventListener('storage', load);
-    return () => { current = false; window.removeEventListener('focus', load); window.removeEventListener('storage', load); };
-  }, [userId, gameId, choosingEnemies]);
+    void load();
+    const stop = watchMonsterCatalog(userId, load);
+    readBestiary().then(cards => {
+      if (current) { setBestiary(cards.map(bestiaryEnemy).sort((a, b) => a.name.localeCompare(b.name, 'en'))); setCatalogError(''); }
+    }).catch(() => { if (current) setCatalogError('Nie udało się wczytać bestiariusza SRD.'); });
+    return () => { current = false; stop(); };
+  }, [userId, choosingEnemies]);
+  const search = query.trim().toLocaleLowerCase('pl');
+  const matching = (entries: Enemy[], source: EnemyChoice['source']): EnemyChoice[] => entries
+    .filter(enemy => enemy.name.toLocaleLowerCase('pl').includes(search)).map(enemy => ({ ...enemy, source }));
+  const privateChoices = choosingEnemies ? matching(library, 'private') : [];
+  const standardChoices = choosingEnemies ? matching(bestiary, 'srd') : [];
+  const selectedEnemy = [...privateChoices, ...standardChoices].find(enemy => enemyKey(enemy) === selected);
+  const choices = (entries: EnemyChoice[]) => entries.map(enemy => <option key={enemyKey(enemy)} value={enemyKey(enemy)}>
+    {enemy.name} · KP {enemy.ac} · PW {enemy.hp}{enemy.statBlock && ` · CR ${enemy.statBlock.challengeRating}`}
+  </option>);
   const participants = members.filter(m => m.participating && m.status === 'accepted');
   const missing = battle.fighters.some(f => f.memberId !== undefined && !participants.some(m => m.id === f.memberId));
   function update(id: string, patch: Partial<Fighter>) { setBattle(b => ({ ...b, fighters: b.fighters.map(f => f.id === id ? { ...f, ...patch } : f) })); }
@@ -49,19 +64,18 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
     <header className="page-heading"><a className="text-button" href={`?gmGame=${gameId}`}>← Wróć do sesji</a><p className="eyebrow">PANEL GM / WALKA</p><h1>{battle.stage === 'battle' ? `Bitwa · Runda ${battle.round}` : 'Przygotowanie walki'}</h1>
       <p>Walka jest zapisywana w Firebase. Możesz wrócić do niej po odświeżeniu lub opuszczeniu strony.</p>
     </header>
-    {(error || controller.error) && <p role="alert" className="form-error">{error || controller.error}</p>}
+    {(error || catalogError || controller.error) && <p role="alert" className="form-error">{error || catalogError || controller.error}</p>}
     {missing && <p role="alert" className="form-error">Jedna z wybranych postaci opuściła sesję. Wróć do wyboru postaci i usuń ją z walki.</p>}
     {battle.stage === 'enemies' && <Card title="1. Przeciwnicy">
       <div className="stack-form"><label>Wyszukaj przeciwnika<input type="search" value={query} onChange={e => { setQuery(e.target.value); setSelected(''); }} /></label>
-        <label>Przeciwnik z katalogu<select value={selected} onChange={e => setSelected(e.target.value)}>
+        <label>Przeciwnik z katalogu<select value={selectedEnemy ? selected : ''} onChange={e => setSelected(e.target.value)}>
           <option value="">Wybierz przeciwnika</option>
-          {library.filter(e => e.name.toLocaleLowerCase('pl').includes(query.toLocaleLowerCase('pl'))).map(e => <option key={e.id} value={e.id}>
-            {e.name} · KP {e.ac} · PW {e.hp}{e.statBlock && ` · CR ${e.statBlock.challengeRating}`}
-          </option>)}
+          {!!privateChoices.length && <optgroup label="Prywatny katalog GM">{choices(privateChoices)}</optgroup>}
+          {!!standardChoices.length && <optgroup label="Bestiariusz SRD 5.2.1">{choices(standardChoices)}</optgroup>}
         </select></label>
-        {!library.length && <p>Ta gra nie ma jeszcze potworów. Dodaj je na podstronie „Potwory”.</p>}
-        <a className="text-button" href={`?gmGame=${gameId}&monsters=1`}>Zarządzaj potworami tej gry</a>
-        <button className="primary-button" disabled={!selected} onClick={() => { const enemy = library.find(e => e.id === selected); if (enemy) setBattle(b => ({ ...b, fighters: [...b.fighters, { id: randomId(), name: enemy.name, enemy, initiative: '', hp: enemy.hp }] })); }}>Dodaj przeciwnika do walki</button>
+        {!!bestiary.length && !privateChoices.length && !standardChoices.length && <p role="status">Brak przeciwników pasujących do wyszukiwania.</p>}
+        <a className="text-button" href={`?gmGame=${gameId}&monsters=1`}>Zarządzaj prywatnym katalogiem GM</a>
+        <button className="primary-button" disabled={!selectedEnemy} onClick={() => { if (selectedEnemy) setBattle(b => ({ ...b, fighters: [...b.fighters, { id: randomId(), name: selectedEnemy.name, enemy: selectedEnemy, initiative: '', hp: selectedEnemy.hp }] })); }}>Dodaj przeciwnika do walki</button>
       </div>
       <ol>{battle.fighters.map((f, index) => <li key={f.id}>{f.name} · #{index + 1} <button className="text-button" onClick={() => setBattle(b => ({ ...b, fighters: b.fighters.filter(v => v.id !== f.id) }))}>Usuń</button></li>)}</ol>
       <button className="primary-button" disabled={!battle.fighters.some(f => f.enemy)} onClick={() => stage('players')}>Dalej: postacie</button>
@@ -77,7 +91,7 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
       if (missing) return;
       const fighters = battle.fighters.map(f => f.memberId !== undefined
         ? { memberId: f.memberId, initiativeRoll: Number(f.initiative), initiativeRoll2: f.initiativeRoll2 ? Number(f.initiativeRoll2) : undefined }
-        : { enemyId: f.enemy?.id, initiative: Number(f.initiative), inLair: f.inLair });
+        : { enemyId: f.enemy?.id, enemySource: f.enemy?.source, initiative: Number(f.initiative), inLair: f.inLair });
       if (await controller.mutate('start', { fighters })) setBattle(initial);
     }}>
       <p>Postaciom wpisz wynik k20. Aplikacja doliczy modyfikator z karty postaci i odejmie 2 za każdy poziom wyczerpania. Jeśli widzisz jedno pole przy rzucie z ułatwieniem lub utrudnieniem, wpisz wynik wybranej kości. Potworom wpisz wynik końcowy. Przy remisie decyduje kolejność dodawania.</p>

@@ -16,6 +16,7 @@ import { timedSize, timedFlySpeed, weaponSizeModifier } from '../shared/timed-ef
 import { prepareHasteAction, finishHasteAction, temporalSnapshot, validateSlowActions } from './temporal-actions.mjs';
 import { hasTimedModifier } from '../shared/timed-effects.mjs';
 import { bindConditionSources, syncSourceConditions, handleSourceConditions } from './source-conditions.mjs';
+import { battleMonsterCatalog } from './monsters.mjs';
 import { cannotHarm, conditionSourcesOf, exhaustionPenalty } from '../shared/conditions.mjs';
 import { canSeeConditionTarget, conditionsOf, conditionAttackModifiers, conditionSpeedZero, hasCondition, isIncapacitated } from '../shared/conditions.mjs';
 import { persistConditionState, endCondition, syncConditionConsequences } from './conditions.mjs';
@@ -407,8 +408,7 @@ export function handleBattles(db, user, path, method, body, send) {
       requireValue(Array.isArray(body.fighters) && body.fighters.length >= 2 && body.fighters.length <= 50, 'Wybierz od 2 do 50 uczestników.');
       const seen = new Set();
       const monsterStatBlocks = {};
-      const findMonster = db.prepare(`SELECT m.*, s.stat_block FROM game_monster_entries m
-        LEFT JOIN game_monster_stat_blocks s USING (game_id, id) WHERE m.game_id = ? AND m.id = ?`);
+      const findMonster = battleMonsterCatalog(db, user.id, gameId);
       const fighters = body.fighters.map(entry => {
         if (entry.initiativeRoll == null) requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
         let f;
@@ -419,14 +419,15 @@ export function handleBattles(db, user, path, method, body, send) {
           f = character.fighter;
           initiativeModifier = character.initiativeModifier;
         } else {
-          const m = findMonster.get(gameId, entry.enemyId);
-          requireValue(m, 'Nie znaleziono potwora w katalogu gry.');
-          f = fresh({ id: randomUUID(), name: m.name, hp: m.hp, maxHp: m.hp, tempHp: 0, ac: m.ac, speed: m.speed, saves: JSON.parse(m.saves), notes: m.notes, attacks: [], maxAttacks: 1, deathSuccesses: 0, deathFailures: 0 });
-          if (m.stat_block) {
-            monsterStatBlocks[m.id] ??= JSON.parse(m.stat_block);
-            f.monsterStatBlockId = m.id;
+          const m = findMonster(entry.enemyId, entry.enemySource);
+          requireValue(m, 'Nie znaleziono potwora w bestiariuszu ani katalogu GM.');
+          f = fresh({ id: randomUUID(), name: m.name, hp: m.hp, maxHp: m.hp, tempHp: 0, ac: m.ac, speed: m.speed, saves: m.saves, notes: m.notes, attacks: [], maxAttacks: 1, deathSuccesses: 0, deathFailures: 0 });
+          if (m.statBlock) {
+            const statBlockId = entry.enemySource === 'srd' ? `srd:${m.id}` : m.id;
+            monsterStatBlocks[statBlockId] ??= m.statBlock;
+            f.monsterStatBlockId = statBlockId;
             f.monsterInLair = entry.inLair === true;
-            initiativeModifier = monsterStatBlocks[m.id].initiativeModifier ?? 0;
+            initiativeModifier = m.statBlock.initiativeModifier ?? 0;
           }
         }
         if (entry.initiativeRoll != null) {

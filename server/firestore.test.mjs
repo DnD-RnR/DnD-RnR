@@ -116,11 +116,13 @@ test('monster catalogs commit to Firestore, survive reopening and roll back fail
     return result;
   });
   try {
+    const beforeRead = db.metrics();
     const first = await request(db);
     assert.equal(first.monsters.length, 0);
+    assert.equal(db.metrics().documentReads - beforeRead.documentReads, 1);
+    assert.equal(db.metrics().documentWrites - beforeRead.documentWrites, 0);
     for (const sample of samples) await request(db, 'create', { monster: sample });
-    assert.ok(firestore.data.has('dnd_rnr/main/game_monsters/1'));
-    assert.equal([...firestore.data.keys()].filter(key => key.startsWith('dnd_rnr/main/game_monster_entries/')).length, 5);
+    assert.equal([...firestore.data.keys()].filter(key => key.startsWith('dnd_rnr/main/gm_monsters/1~')).length, 5);
     const monster = { ...(await request(db)).monsters[0], hp: 77 };
     firestore.failNextCommit();
     await assert.rejects(request(db, 'update', { monster }), /Cloud unavailable/);
@@ -128,7 +130,7 @@ test('monster catalogs commit to Firestore, survive reopening and roll back fail
     const before = new Map([...firestore.data].map(([key, value]) => [key, JSON.stringify(value)]));
     await request(db, 'update', { monster });
     const changed = [...firestore.data].filter(([key, value]) => before.get(key) !== JSON.stringify(value)).map(([key]) => key).sort();
-    assert.deepEqual(changed, ['dnd_rnr/main', `dnd_rnr/main/game_monster_entries/1~${monster.id}`]);
+    assert.deepEqual(changed, ['dnd_rnr/main', `dnd_rnr/main/gm_monsters/1~${monster.id}`]);
     const reopened = await openFirestoreDatabase(firestore);
     try {
       assert.equal((await request(reopened)).monsters[0].hp, 77);

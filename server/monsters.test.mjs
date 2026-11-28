@@ -69,7 +69,7 @@ test('SRD monster actions spend per-instance uses, check recharge once and enfor
   } finally { db.close(); }
 });
 
-test('game monster catalogs isolate games, validate changes, and survive persistence', () => {
+test('private monster catalogs share an owner’s games, isolate other GMs and survive persistence', () => {
   const db = openDatabase(':memory:');
   db.exec(`INSERT INTO users VALUES (1, 'gm', 'GM', 'unused', 'gm'), (2, 'other', 'Other', 'unused', 'gm');
     INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'First'), (2, 2, 'Second'), (3, 1, 'Third');`);
@@ -85,20 +85,22 @@ test('game monster catalogs isolate games, validate changes, and survive persist
     for (const sample of samples) assert.equal(call(1, 'create', { monster: sample }).status, 200);
     const monster = { ...call(1).monsters[0], id: 'custom', name: 'Custom' };
     const sample = { ...call(1).monsters[0], hp: 33 };
-    assert.equal(call(1, 'import', { monster: sample }).monsters[0].hp, 33);
-    assert.equal(call(1, 'import', { monster: { ...sample, hp: 34 } }).monsters[0].hp, 33);
+    const importedId = `legacy:1:${sample.id}`;
+    assert.equal(call(1, 'import', { monster: sample }).monsters.find(m => m.id === importedId).hp, 33);
+    assert.equal(call(1, 'import', { monster: { ...sample, hp: 34 } }).monsters.find(m => m.id === importedId).hp, 33);
     assert.equal(call(1, 'create', { monster: { ...monster, hp: -1 } }).status, 400);
     assert.equal(call(1, 'create', { monster: { ...monster, saves: {} } }).status, 400);
-    assert.equal(call(1, 'create', { monster }).monsters.length, 6);
-    assert.equal(call(3).monsters.length, 0);
+    assert.equal(call(1, 'create', { monster }).monsters.length, 7);
+    assert.deepEqual(call(3).monsters, call(1).monsters);
+    assert.deepEqual(call(2, '', {}, { id: 2, role: 'gm' }).monsters, []);
     assert.equal(call(1, 'create', { monster }).status, 409);
     const edited = { ...monster, hp: 44 };
     assert.equal(call(1, 'update', { monster: edited }).monsters.find(m => m.id === 'custom').hp, 44);
-    assert.equal(call(1, 'import', { monster }).monsters.find(m => m.id === 'custom').hp, 44);
+    assert.equal(call(3).monsters.find(m => m.id === 'custom').hp, 44);
     const rows = exportRows(db);
-    assert.equal(rowId('game_monster_entries', rows.game_monster_entries.find(m => m.id === 'custom')), '1~custom');
+    assert.equal(rowId('gm_monsters', rows.gm_monsters.find(m => m.id === 'custom')), '1~custom');
     const restored = hydrate(rows);
-    try { assert.equal(restored.prepare("SELECT hp FROM game_monster_entries WHERE game_id = 1 AND id = 'custom'").get().hp, 44); }
+    try { assert.equal(JSON.parse(restored.prepare("SELECT data FROM gm_monsters WHERE gm_id = 1 AND id = 'custom'").get().data).hp, 44); }
     finally { restored.close(); }
     for (const m of call(1).monsters) assert.equal(call(1, 'delete', { id: m.id }).status, 200);
     assert.equal(call(1).monsters.length, 0);
@@ -107,24 +109,28 @@ test('game monster catalogs isolate games, validate changes, and survive persist
   } finally { db.close(); }
 });
 
-test('legacy catalogs migrate once, preserve empty games and keep the same monster IDs', () => {
+test('legacy catalogs preserve colliding IDs across games and move ownership to the GM', () => {
   const db = openDatabase(':memory:');
   db.exec(`INSERT INTO users VALUES (1, 'gm', 'GM', 'unused', 'gm');
     INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Legacy'), (2, 1, 'Empty');`);
   const monster = { id: 'legacy', name: 'Legacy monster', hp: 33, ac: 12, speed: 30, notes: 'Notes', saves: { str: 1, dex: 2, con: 0, int: -1, wis: 0, cha: 0 } };
   db.prepare('INSERT INTO game_monsters VALUES (?, ?)').run(1, JSON.stringify([monster]));
   db.prepare('INSERT INTO game_monsters VALUES (?, ?)').run(2, '[]');
+  db.prepare('INSERT INTO game_monster_entries VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(2, monster.id, monster.name, 76, monster.ac, monster.speed, monster.notes, JSON.stringify(monster.saves));
   const load = id => {
     let result;
     handleMonsters(db, { id: 1, role: 'gm' }, `/api/games/${id}/monsters`, 'GET', {}, (status, data) => { assert.equal(status, 200); result = data.monsters; });
     return result;
   };
   try {
-    assert.deepEqual(load(1), [monster]);
-    assert.deepEqual(load(1), [monster]);
-    assert.deepEqual(load(2), []);
-    assert.equal(db.prepare('SELECT data FROM game_monsters WHERE game_id = 1').get().data, '[]');
-    assert.equal(db.prepare('SELECT count(*) AS n FROM game_monster_entries').get().n, 1);
+    const expected = [{ ...monster, id: 'legacy:1:legacy' }, { ...monster, id: 'legacy:2:legacy', hp: 76 }];
+    assert.deepEqual(load(1), expected);
+    assert.deepEqual(load(2), expected);
+    db.prepare('DELETE FROM games WHERE id = 1').run();
+    assert.deepEqual(load(2), expected);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM game_monster_entries').get().n, 0);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM gm_monsters').get().n, 2);
   } finally { db.close(); }
 });
 
@@ -144,7 +150,7 @@ test('SRD generator allows movement without walking and rejects data from other 
   assert.throws(() => convertMonsters([flier]), /Oczekiwano 330/);
 });
 
-test('SRD stat blocks are read-only and copy into a selected campaign with their full rules', () => {
+test('public SRD and editable private copies work side by side in the same fight', () => {
   const db = openDatabase(':memory:');
   const gm = { id: 1, role: 'gm' };
   const player = { id: 2, role: 'player' };
@@ -175,11 +181,18 @@ test('SRD stat blocks are read-only and copy into a selected campaign with their
     assert.deepEqual(index.find(monster => monster.id === 'srd521-knight'), {
       id: 'srd521-knight', name: 'Knight', size: 'Medium or Small', type: 'Humanoid', challengeRating: '3',
     });
-    assert.equal(call(catalog, { user: player }).status, 404);
+    assert.equal(call(catalog, { user: player }).status, 200);
+    assert.equal(call('/monsters/private', { user: player }).status, 404);
     assert.equal(update(catalog, {}).status, 405);
     assert.equal(update('/games/3/monsters/copy', { id }).status, 404);
     assert.equal(update(`${campaign}/copy`, { id: 'srd521-missing' }).status, 404);
     assert.deepEqual(call(campaign).monsters, []);
+    const foreign = { ...samples[0], id: 'foreign-private-monster' };
+    assert.equal(call('/monsters/private/create', { user: { id: 3, role: 'gm' }, method: 'POST', body: { monster: foreign } }).status, 200);
+    assert.equal(fight('/start', gm, { sessionId: 1, version: 0, fighters: [
+      { enemyId: foreign.id, enemySource: 'private', initiative: 17 },
+      { enemyId: id, enemySource: 'srd', initiative: 12 },
+    ] }).status, 409);
 
     const { monster: aboleth } = call(`${catalog}/${id}`);
     assert.deepEqual([aboleth.hp, aboleth.ac, aboleth.challengeRating, aboleth.xp, aboleth.xpInLair], [150, 17, '10', 5900, 7200]);
@@ -190,7 +203,7 @@ test('SRD stat blocks are read-only and copy into a selected campaign with their
     const { monsters: [copied] } = update(`${campaign}/copy`, { id, monster: { hp: 3 } });
     assert.deepEqual(copied.statBlock.actions, aboleth.actions);
     assert.deepEqual([copied.id, copied.hp, copied.speed, copied.statBlock.source, copied.statBlock.rulesVersion], [id, 150, 10, 'SRD 5.2.1', '2024/2025']);
-    assert.deepEqual(call('/games/2/monsters').monsters, []);
+    assert.deepEqual(call('/games/2/monsters').monsters, [copied]);
     const { statBlock, ...base } = copied;
     const edited = update(`${campaign}/update`, { monster: { ...base, hp: 125, notes: 'GM note' } }).monsters[0];
     assert.deepEqual(edited.statBlock, statBlock);
@@ -199,21 +212,21 @@ test('SRD stat blocks are read-only and copy into a selected campaign with their
     const rows = exportRows(db);
     const restored = hydrate(rows);
     try {
-      assert.equal(rowId('game_monster_stat_blocks', rows.game_monster_stat_blocks[0]), `1~${id}`);
+      assert.equal(rowId('gm_monsters', rows.gm_monsters.find(row => row.gm_id === gm.id)), `1~${id}`);
       assert.deepEqual(call(campaign, { database: restored }).monsters, [edited]);
     } finally { restored.close(); }
 
     const { battle } = fight('/start', gm, { sessionId: 1, version: 0, fighters: [
-      { enemyId: id, initiative: 0, initiativeRoll: 10 },
-      { enemyId: id, initiative: 12 },
+      { enemyId: id, enemySource: 'private', initiative: 0, initiativeRoll: 10 },
+      { enemyId: id, enemySource: 'srd', initiative: 12 },
     ] });
-    assert.deepEqual(battle.fighters.map(f => [f.initiative, f.hp, f.monsterStatBlockId]), [[17, 125, id], [12, 125, id]]);
-    assert.deepEqual(battle.monsterStatBlocks, { [id]: statBlock });
+    assert.deepEqual(battle.fighters.map(f => [f.initiative, f.hp, f.monsterStatBlockId]), [[17, 125, id], [12, 150, `srd:${id}`]]);
+    assert.deepEqual(battle.monsterStatBlocks, { [id]: statBlock, [`srd:${id}`]: statBlock });
     assert.equal(fight('', player).battle.monsterStatBlocks, undefined);
     assert.ok(fight('', player).battle.fighters.every(f => f.hidden && !f.monsterStatBlockId));
     assert.deepEqual(update(`${campaign}/delete`, { id }).monsters, []);
-    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM game_monster_stat_blocks').get().count, 0);
-    assert.deepEqual(fight('').battle.monsterStatBlocks, { [id]: statBlock });
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM gm_monsters WHERE gm_id = ?').get(gm.id).count, 0);
+    assert.deepEqual(fight('').battle.monsterStatBlocks, battle.monsterStatBlocks);
     assert.equal(call(`${catalog}/${id}`).monster.hp, 150);
   } finally { db.close(); }
 });

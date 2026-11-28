@@ -58,23 +58,19 @@ Jedynym trwałym źródłem danych aplikacji jest Cloud Firestore w projekcie
 ekwipunek, gry i sesje znajdują się w kolekcjach pod `dnd_rnr/main`.
 Dotychczasowe loginy i hasła pozostają ważne; nie używamy Firebase Authentication.
 
-Każdy potwór jest osobnym dokumentem w kolekcji
-`dnd_rnr/main/game_monster_entries/{gameId}~{monsterId}`. Dokument zawiera `game_id`,
-`id`, `name`, `hp`, `ac`, `speed`, `notes` i `saves` (rzuty obronne jako JSON).
-Kopie z bestiariusza mają też kartę zasad w `game_monster_stat_blocks/{gameId}~{monsterId}`.
-Edycja potwora aktualizuje tylko jego dokument. Dokument
-`dnd_rnr/main/game_monsters/{gameId}` oznacza zainicjalizowany katalog; pole `data`
-po migracji zawiera pustą listę. Dawne katalogi z listą potworów w jednym dokumencie
-są automatycznie rozdzielane przy pierwszym odczycie w transakcji Firestore.
-Serwer udostępnia katalog wyłącznie GM prowadzącemu daną grę
-przez `/api/games/{gameId}/monsters`. Dodawanie, edycja i usuwanie są zatwierdzane
-dopiero po zapisie transakcji Firestore. Nowa gra ma pusty katalog potworów.
-Pięć potworów testowych dodano wyłącznie do pierwotnej gry testowej;
-nie są automatycznie kopiowane do nowych gier.
-Istniejący katalog z `localStorage` tej gry jest automatycznie importowany po
-otwarciu podstrony potworów lub przygotowania walki, a lokalna kopia pozostaje
-jako kopia zapasowa. Nie trzeba ponownie uruchamiać migracji całej bazy;
-nowa kolekcja powstaje przy pierwszym zapisie przez zaktualizowane API.
+Prywatny katalog GM działa we wszystkich jego grach. Każdy potwór jest osobnym
+dokumentem w `dnd_rnr/main/gm_monsters/{gmId}~{monsterId}`. API
+`/api/monsters/private` sprawdza konto GM, a zapis zmienia dokument potwora i rewizję.
+Poprzednie katalogi kampanii przenoszą się partiami podczas wczytywania katalogu GM.
+Przejściowo API pokazuje też wpisy oczekujące na przeniesienie. Identyfikatory tych
+wpisów uwzględniają dawną kampanię, dzięki czemu kolidujące identyfikatory są zachowane.
+Przeglądarka nadal może zaimportować lokalne katalogi z dawnych gier należących do GM.
+
+Przy wyborze przeciwników aplikacja pokazuje prywatny katalog GM i wspólny
+bestiariusz SRD 5.2.1. Wspólny katalog jest częścią aplikacji i wczytuje się
+bez Firestore. Wyszukiwanie odbywa się w przeglądarce, a prywatny katalog
+pozostaje w pamięci przez minutę. Zapis od razu aktualizuje tę pamięć i informuje
+pozostałe karty przeglądarki. Kopię karty SRD można niezależnie edytować w katalogu GM.
 
 Przed uruchomieniem API skopiuj `.env.example` do `.env` i ustaw
 `GOOGLE_APPLICATION_CREDENTIALS` na pełną ścieżkę do pliku konta serwisowego
