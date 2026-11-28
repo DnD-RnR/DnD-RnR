@@ -113,7 +113,7 @@ export function MonstersPage({ userId, catalog, game }: { userId: number; catalo
         </div>
       </form></Card>}
 
-      {!draft && selected && <div ref={panel} tabIndex={-1} role="region" aria-label={selected.name} className="private-monster-catalog">
+      {!draft && selected && <div ref={panel} tabIndex={-1} role="region" aria-label={selected.name} className="private-monster-catalog private-monster-detail">
         <div className="battle-toolbar"><button type="button" className="text-button" onClick={returnToList}>← Wróć do listy potworów</button></div>
         <Card title={selected.name} actions={<div className="battle-toolbar">
           <button type="button" className="text-button" disabled={pending} onClick={() => { setDraft({ ...selected, saves: { ...selected.saves } }); setMessage(''); }}>Edytuj</button>

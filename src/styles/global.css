@@ -419,6 +419,8 @@ body:has(.equipment-dialog[open]) { overflow: hidden; }
 .battle-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .monster-bestiary { display: grid; gap: 20px; }
 .private-monster-catalog { display: grid; gap: 16px; min-width: 0; }
+main:has(> .private-monster-detail) { max-width: none; }
+.private-monster-catalog > .battle-toolbar, .private-monster-detail .card-heading .battle-toolbar { margin-bottom: 0; }
 .private-monster-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .private-monster-list li + li { border-top: 1px solid var(--border); }
 .private-monster-list button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 12px 16px; border: 0; background: transparent; color: var(--text); text-align: left; overflow-wrap: anywhere; }
