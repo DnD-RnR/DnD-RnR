@@ -1,119 +1,167 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Character, type CharacterStatistics } from '../../api';
 import { weaponMasteryCount, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
-import { fightingStyleCount, fightingStyles } from '../../../shared/fighting-style.mjs';
-import { wizardCantrips } from '../../../shared/fighting-style.mjs';
+import { arcaneWarriorChoicesValid, fightingStyleCount, fightingStyles, selectedFightingStyles, wizardCantrips } from '../../../shared/fighting-style.mjs';
+import { formatDice } from '../../lib/dice';
+
+type Choices = CharacterStatistics['choices'];
+type ChoicesData = {
+  choices: Choices;
+  abilityScores: Record<string, number | null>;
+  hasCrafter: boolean;
+  fastCraftingOptions: { value: string; name: string; toolLabel: string }[];
+};
+
+const castingAbilities = [
+  { id: 'int', label: 'Inteligencja' },
+  { id: 'wis', label: 'Mądrość' },
+  { id: 'cha', label: 'Charyzma' },
+];
 
 export function ChoicesTab({ character, active }: { character: Character; active: boolean }) {
-  const [abilityScores, setAbilityScores] = useState<Record<string, number | null>>({});
-  const [choices, setChoices] = useState<string[]>([]);
-  const [fightingStyle, setFightingStyle] = useState('');
-  const [fastCrafting, setFastCrafting] = useState('');
-  const [fastCraftingOptions, setFastCraftingOptions] = useState<{ value: string; name: string; toolLabel: string }[]>([]);
-  const [hasCrafter, setHasCrafter] = useState(false);
-  const [draftFightingStyle, setDraftFightingStyle] = useState('');
-  const [draftArcaneWarrior, setDraftArcaneWarrior] = useState({ cantrips: ['', ''], ability: '' });
-  const [draft, setDraft] = useState<string[]>([]);
+  const [data, setData] = useState<ChoicesData | null>(null);
+  const [draft, setDraft] = useState<Partial<Choices>>({});
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const count = weaponMasteryCount(character);
   const hasFightingStyle = fightingStyleCount(character) > 0;
+  const route = '/characters/' + character.id + '/choices';
+
   useEffect(() => {
     if (!active) return;
-    setHasCrafter(character.background === 'Rzemieślnik (Artisan)');
-    api<{ statistics: CharacterStatistics }>(`/characters/${character.id}/statistics`)
-      .then(({ statistics }) => {
-        setAbilityScores(statistics.values);
-        setChoices(statistics.choices?.weaponMastery ?? []);
-        setFightingStyle(statistics.choices?.fightingStyle ?? '');
-        setFastCrafting(statistics.choices?.fastCrafting ?? '');
-        const savedArcaneWarrior = statistics.choices?.arcaneWarrior ?? { cantrips: [], ability: '' };
-        setDraftArcaneWarrior({ cantrips: [savedArcaneWarrior.cantrips[0] ?? '', savedArcaneWarrior.cantrips[1] ?? ''], ability: savedArcaneWarrior.ability });
-        setDraftFightingStyle('');
-        setFastCraftingOptions([]);
-        void api<{ choices: CharacterStatistics['choices']; fastCraftingOptions?: { value: string; name: string; toolLabel: string }[]; hasCrafter?: boolean }>(`/characters/${character.id}/choices`)
-          .then(data => {
-            setFastCraftingOptions(data.fastCraftingOptions ?? []);
-            setHasCrafter(data.hasCrafter === true);
-          })
-          .catch(e => setError(e instanceof Error ? e.message : 'Nie udało się wczytać tabeli Szybkie wytwarzanie.'));
-        setError('');
-      })
-      .catch(e => setError(e instanceof Error ? e.message : 'Nie udało się wczytać wyborów.'));
-  }, [character.id, active]);
-  function update(index: number, value: string) {
-    setDraft(previous => {
-      const next = [...(previous.length ? previous : choices)];
-      next[index] = value;
-      return next;
+    let current = true;
+    api<ChoicesData>(route).then(result => {
+      if (current) { setData(result); setError(''); }
+    }).catch(e => {
+      if (current) setError(e instanceof Error ? e.message : 'Nie udało się wczytać wyborów.');
     });
+    return () => { current = false; };
+  }, [route, active, loadAttempt]);
+
+  function change(patch: Partial<Choices>) {
+    setDraft(previous => ({ ...previous, ...patch }));
+    setError('');
+    setMessage('');
   }
-  async function save() {
-    const values = (draft.length ? draft : choices).filter(Boolean);
-    if (new Set(values).size !== values.length) { setError('Każda broń może być wybrana tylko raz.'); return; }
+
+  if (!data) return <section className="choices-panel">
+    <h2>Wybory</h2>
+    {error ? <><p className="form-error" role="alert">{error}</p><button type="button" className="text-button" onClick={() => {
+      setError('');
+      setLoadAttempt(attempt => attempt + 1);
+    }}>Ponów wczytanie</button></> : <p role="status">Wczytywanie wyborów…</p>}
+  </section>;
+
+  const { choices: saved, hasCrafter, fastCraftingOptions, abilityScores } = data;
+  if (!count && !hasFightingStyle && !hasCrafter) return <section className="choices-panel">
+    <h2>Wybory</h2><p>Ta postać nie ma obecnie wyborów zależnych od odpoczynku ani awansu.</p>
+  </section>;
+
+  const selected = { ...saved, ...draft };
+  const values = selected.weaponMastery;
+  const style = fightingStyles.find(entry => entry.id === selected.fightingStyle);
+  const hasArcaneWarrior = selectedFightingStyles(selected).includes('arcane-warrior');
+  const arcane = selected.arcaneWarrior ?? { cantrips: [], ability: '' };
+  const needsArcaneWarrior = hasArcaneWarrior && !arcaneWarriorChoicesValid(arcane);
+  const dirty = JSON.stringify(saved) !== JSON.stringify({ ...selected, weaponMastery: values.filter(Boolean) });
+  const eligibleWeapons = weaponsSortedByName.filter(weapon => !character.class.includes('Barbarian') || weapon.type !== 'dystansowa');
+
+  function setWeapon(index: number, value: string) {
+    const next = Array.from({ length: count }, (_, slot) => slot === index ? value : values[slot] ?? '');
+    change({ weaponMastery: next });
+  }
+
+  function setCantrip(index: number, value: string) {
+    const cantrips = [arcane.cantrips[0] ?? '', arcane.cantrips[1] ?? ''];
+    cantrips[index] = value;
+    change({ arcaneWarrior: { ...arcane, cantrips } });
+  }
+
+  function abilityLabel(id: string, label: string) {
+    const score = abilityScores[id];
+    if (score == null) return label;
+    const modifier = Math.floor((score - 10) / 2);
+    return label + ' · ' + score + ' (' + (modifier >= 0 ? '+' : '') + modifier + ')';
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || !dirty || needsArcaneWarrior) return;
+    const weaponMastery = values.filter(Boolean);
+    if (new Set(weaponMastery).size !== weaponMastery.length) { setError('Każda broń może być wybrana tylko raz.'); return; }
     setPending(true); setError(''); setMessage('');
     try {
-      const selectedStyle = draftFightingStyle || fightingStyle;
-      const selectedArcaneWarrior = draftArcaneWarrior;
-      if (selectedStyle === 'arcane-warrior' && (selectedArcaneWarrior.cantrips.some(value => !value) || new Set(selectedArcaneWarrior.cantrips).size !== 2 || !selectedArcaneWarrior.ability)) {
-        setError('Wybierz dwie różne sztuczki i cechę czarowania dla Arcane Warrior.'); return;
-      }
-      await api(`/characters/${character.id}/choices`, { weaponMastery: values, fightingStyle: selectedStyle, arcaneWarrior: selectedArcaneWarrior, fastCrafting });
-      setChoices(values); setDraft([]); setFightingStyle(selectedStyle); setDraftFightingStyle(''); setDraftArcaneWarrior(selectedArcaneWarrior); setMessage('Wybory zapisane.');
+      const result = await api<{ choices: Choices }>(route, { ...selected, weaponMastery });
+      setData(previous => previous && ({ ...previous, choices: result.choices }));
+      setDraft({});
+      setMessage('Wybory zapisane.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się zapisać wyborów.'); }
     finally { setPending(false); }
   }
-  const hasFastCrafting = hasCrafter;
-  if (!count && !hasFightingStyle && !hasFastCrafting) return <Cardless heading="Wybory"><p className="statistics-help">Ta postać nie ma obecnie wyborów zależnych od odpoczynku ani awansu.</p></Cardless>;
-  const values = draft.length ? draft : choices;
-  const selectedStyle = fightingStyles.find(style => style.id === (draftFightingStyle || fightingStyle));
-  const selectedStyleId = draftFightingStyle || fightingStyle;
-  const modifier = (ability: string) => {
-    const score = abilityScores[ability];
-    return score == null ? '—' : `${score} (${score >= 10 ? '+' : ''}${Math.floor((score - 10) / 2)})`;
-  };
-  const updateArcaneCantrip = (index: number, value: string) => setDraftArcaneWarrior(previous => {
-    const cantrips = [...previous.cantrips];
-    cantrips[index] = value;
-    return { ...previous, cantrips };
-  });
-  return <section className="statistics-tab">
-    <div className="inventory-section-heading"><div><p className="eyebrow">ODNAWIANE PODCZAS ODPOCZYNKU</p><h2>Wybory</h2></div></div>
-    {error && <p className="form-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
-    {hasFightingStyle && <section className="card"><h3>Co level up</h3><p className="statistics-help">Wybierz atut Fighting Style. Przy kolejnym poziomie wojownika możesz zastąpić go innym atutem Fighting Style.</p>
-      <label>Fighting Style<select value={draftFightingStyle || fightingStyle} disabled={pending} onChange={event => setDraftFightingStyle(event.target.value)}><option value="">Nie wybrano</option>{fightingStyles.map(style => <option key={style.id} value={style.id}>{style.name}</option>)}</select></label>
-      {selectedStyle && <p className="statistics-help"><strong>{selectedStyle.name}</strong>: {selectedStyle.description}</p>}
-      {selectedStyleId === 'arcane-warrior' && <div className="statistics-fields">
-        {draftArcaneWarrior.cantrips.map((cantripId, index) => {
-          const cantrip = wizardCantrips.find(spell => spell.id === cantripId);
-          return <div key={index}><label>Sztuczka {index + 1}<select value={cantripId} disabled={pending} onChange={event => updateArcaneCantrip(index, event.target.value)}>
-            <option value="">Wybierz sztuczkę…</option>
-            {wizardCantrips.map(spell => <option key={spell.id} value={spell.id} disabled={draftArcaneWarrior.cantrips.includes(spell.id) && cantripId !== spell.id}>{spell.name}</option>)}
-          </select></label>{cantrip && <p className="statistics-help">{cantrip.description}</p>}</div>;
-        })}
-        <label>Cecha czarowania<select value={draftArcaneWarrior.ability} disabled={pending} onChange={event => setDraftArcaneWarrior(previous => ({ ...previous, ability: event.target.value }))}>
-          <option value="">Wybierz cechę…</option>
-          <option value="int">Inteligencja ({modifier('int')})</option>
-          <option value="wis">Mądrość ({modifier('wis')})</option>
-          <option value="cha">Charyzma ({modifier('cha')})</option>
-        </select></label>
-      </div>}
-      <button className="primary-button" disabled={pending || !(draftFightingStyle || fightingStyle)} onClick={() => void save()}>{pending ? 'Zapisywanie…' : 'Zapisz wybory'}</button>
-    </section>}
-    {count > 0 && <section className="card"><h3>Co Long Rest</h3><p className="statistics-help">Po długim odpoczynku możesz zmienić jedną z wybranych broni. Wybierz do {count} broni z katalogu.</p>
-      <div className="statistics-fields">{Array.from({ length: count }, (_, index) => <label key={index}>Broń {index + 1}<select value={values[index] ?? ''} disabled={pending} onChange={event => update(index, event.target.value)}><option value="">Nie wybrano</option>{weaponsSortedByName.filter(w => !character.class.includes('Barbarian') || w.type !== 'dystansowa').map(weapon => <option key={weapon.id} value={weapon.id} disabled={values.includes(weapon.id) && values[index] !== weapon.id}>{weapon.name} — {weapon.mastery}</option>)}</select></label>)}</div>
-      <button className="primary-button" disabled={pending} onClick={() => void save()}>{pending ? 'Zapisywanie…' : 'Zapisz wybory'}</button>
-    </section>}
-    {count > 0 && <section className="card"><h3>Co Short Rest</h3><p className="statistics-help">Brak wyborów zależnych od krótkiego odpoczynku dla tej postaci.</p></section>}
-    {hasFastCrafting && <section className="card"><h3>Co Long Rest</h3><p className="statistics-help">Wybierz jeden przedmiot, który wytworzysz po długim odpoczynku. Przedmiot zostanie dodany do plecaka przy zapisie wyboru.</p>
-      {fastCraftingOptions.length ? <label>Szybkie wytwarzanie<select value={fastCrafting} disabled={pending} onChange={event => setFastCrafting(event.target.value)}><option value="">Nie wytwarzaj</option>{fastCraftingOptions.map(option => <option key={option.value} value={option.value}>{option.name} — {option.toolLabel}</option>)}</select></label>
-        : <p className="statistics-help">Wybierz najpierw narzędzia w sekcji Crafter albo dodaj odpowiednie narzędzie do plecaka.</p>}
-      <button className="primary-button" disabled={pending || !fastCraftingOptions.length} onClick={() => void save()}>{pending ? 'Zapisywanie…' : 'Zapisz wybory'}</button>
-    </section>}
-  </section>;
-}
 
-function Cardless({ heading, children }: { heading: string; children: ReactNode }) {
-  return <section className="statistics-tab"><h2>{heading}</h2>{children}</section>;
+  return <section className="choices-panel">
+    <h2>Wybory</h2>
+    <form className="stack-form choices-form" onSubmit={save}>
+      <fieldset disabled={pending} aria-label="Wybory postaci" className="choices-grid">
+        {hasFightingStyle && <section className="card choices-card" aria-labelledby="choices-style-heading">
+          <div className="choices-card-heading"><h3 id="choices-style-heading">Styl walki</h3>
+            {character.class.includes('Fighter') && <span className="choices-timing-advancement">Awans wojownika</span>}
+          </div>
+          <label>Fighting Style<select value={selected.fightingStyle} onChange={event => change({ fightingStyle: event.target.value })}>
+            <option value="">Nie wybrano</option>
+            {fightingStyles.map(entry => <option key={entry.id} value={entry.id} disabled={entry.id === selected.additionalFightingStyle}>{entry.name}</option>)}
+          </select></label>
+          {style && <p className="choices-help">{style.description}</p>}
+          {hasArcaneWarrior && <section className="choices-arcane" aria-label="Arcane Warrior">
+            <h4>Arcane Warrior</h4>
+            <p className="choices-help">Wybierz dwie różne sztuczki czarodzieja i cechę czarowania.</p>
+            <div className="choices-slots">
+              {[0, 1].map(index => {
+                const cantrip = wizardCantrips.find(spell => spell.id === arcane.cantrips[index]);
+                return <div key={index}><label>Sztuczka {index + 1}<select value={arcane.cantrips[index] ?? ''} onChange={event => setCantrip(index, event.target.value)}>
+                  <option value="">Wybierz sztuczkę…</option>
+                  {wizardCantrips.map(spell => <option key={spell.id} value={spell.id} disabled={spell.id === arcane.cantrips[1 - index]}>{spell.name}</option>)}
+                </select></label>{cantrip?.description && <details><summary>Opis sztuczki</summary><p className="choices-help">{formatDice(cantrip.description)}</p></details>}</div>;
+              })}
+            </div>
+            <label>Cecha czarowania<select value={arcane.ability} onChange={event => change({ arcaneWarrior: { ...arcane, ability: event.target.value } })}>
+              <option value="">Wybierz cechę…</option>
+              {castingAbilities.map(ability => <option key={ability.id} value={ability.id}>{abilityLabel(ability.id, ability.label)}</option>)}
+            </select></label>
+          </section>}
+        </section>}
+
+        {count > 0 && <section className="card choices-card" aria-labelledby="choices-mastery-heading">
+          <div className="choices-card-heading"><h3 id="choices-mastery-heading">Mistrzostwo broni</h3><span>Długi odpoczynek</span></div>
+          <p className="choices-help">Wybierz do {count} broni. Po długim odpoczynku możesz wymienić jedną z nich.</p>
+          <div className="choices-slots">{Array.from({ length: count }, (_, index) => <label key={index}>Broń {index + 1}
+            <select value={values[index] ?? ''} onChange={event => setWeapon(index, event.target.value)}>
+              <option value="">Nie wybrano</option>
+              {eligibleWeapons.map(weapon => <option key={weapon.id} value={weapon.id} disabled={values.includes(weapon.id) && values[index] !== weapon.id}>
+                {weapon.name} · {weapon.mastery}
+              </option>)}
+            </select>
+          </label>)}</div>
+        </section>}
+
+        {hasCrafter && <section className="card choices-card" aria-labelledby="choices-crafting-heading">
+          <div className="choices-card-heading"><h3 id="choices-crafting-heading">Szybkie wytwarzanie</h3><span>Długi odpoczynek</span></div>
+          {fastCraftingOptions.length ? <>
+            <p className="choices-help">Wybrany przedmiot trafi do plecaka po zapisaniu.</p>
+            <label>Przedmiot do wytworzenia<select value={selected.fastCrafting ?? ''} onChange={event => change({ fastCrafting: event.target.value })}>
+              <option value="">Nie wytwarzaj</option>
+              {fastCraftingOptions.map(option => <option key={option.value} value={option.value}>{option.name} · {option.toolLabel}</option>)}
+            </select></label>
+          </> : <p className="choices-help">Wybierz narzędzia w sekcji Crafter albo dodaj odpowiednie narzędzie do plecaka.</p>}
+        </section>}
+      </fieldset>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="choices-footer">
+        <span role="status">{needsArcaneWarrior ? 'Uzupełnij sztuczki i cechę czarowania.' : dirty ? 'Niezapisane zmiany' : message}</span>
+        <button type="submit" className="primary-button" disabled={pending || !dirty || needsArcaneWarrior}>{pending ? 'Zapisywanie…' : 'Zapisz wybory'}</button>
+      </div>
+    </form>
+  </section>;
 }

@@ -83,8 +83,8 @@ export function handleStatistics(db, user, path, method, body, send) {
   if (match[2] === 'choices') {
     if (method === 'GET') {
       const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(characterId);
-      const choices = stored ? JSON.parse(stored.data).choices ?? {} : {};
       const currentStats = stored ? JSON.parse(stored.data) : emptyStatistics();
+      const choices = currentStats.choices ?? {};
       const craftingProfile = characterTraits(character, currentStats);
       const ownedTools = new Set(db.prepare('SELECT name FROM character_items WHERE character_id = ?').all(characterId).map(item => item.name));
       const craftingOptions = craftingProfile.feats.includes('Crafter') ? fastCraftingOptions([...new Set([...craftingProfile.tools, ...ownedTools])]).map(option => {
@@ -100,7 +100,7 @@ export function handleStatistics(db, user, path, method, body, send) {
         ...(choices.additionalFightingStyle ? { additionalFightingStyle: choices.additionalFightingStyle } : {}),
         arcaneWarrior: choices.arcaneWarrior ?? emptyArcaneWarrior(),
         fastCrafting: choices.fastCrafting ?? '',
-      }, fastCraftingOptions: craftingOptions });
+      }, abilityScores: Object.fromEntries(['int', 'wis', 'cha'].map(id => [id, currentStats.values?.[id] ?? null])), fastCraftingOptions: craftingOptions });
     } else if (method === 'POST') {
       const arcaneWarrior = body?.arcaneWarrior;
       const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(characterId);

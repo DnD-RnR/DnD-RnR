@@ -282,6 +282,28 @@ button:disabled { cursor: wait; opacity: .6; }
 .game-tab.is-active { border-bottom-color: var(--accent); color: var(--accent); }
 .game-tab:hover { color: var(--text); }
 .statistics-tab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.choices-panel { min-width: 0; overflow-wrap: anywhere; }
+.choices-panel > h2 { margin-bottom: 16px; }
+.choices-panel .choices-form { gap: 14px; margin-top: 0; }
+.choices-form .choices-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.choices-card { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 18px; }
+.choices-card:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.choices-card-heading, .choices-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; }
+.choices-card-heading > h3, .choices-help { margin: 0; }
+.choices-card-heading > h3 { font-size: 1.1rem; }
+.choices-card-heading > span { padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--background); color: var(--muted); font-size: .75rem; }
+.choices-card-heading > .choices-timing-advancement { color: #cfc8ed; }
+.choices-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.choices-arcane { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
+.choices-arcane h4 { margin: 0; }
+.choices-arcane details { margin-top: 6px; color: var(--muted); font-size: .85rem; }
+.choices-arcane details summary { cursor: pointer; }
+.choices-help { color: var(--muted); font-size: .85rem; }
+.choices-footer { padding-top: 12px; border-top: 1px solid var(--border); }
+.choices-footer > span { color: var(--muted); font-size: .85rem; }
+.choices-footer button { margin-inline-start: auto; }
+@media (max-width: 760px) { .choices-form .choices-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .choices-slots { grid-template-columns: minmax(0, 1fr); } }
 .statistics-tab > .inventory-section-heading { margin-bottom: 0; }
 .statistics-tab select { max-width: 100%; }
 .statistics-help { font-size: .85rem; margin: 0; }
