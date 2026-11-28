@@ -5,7 +5,9 @@ import { blankEnemy, copyMonster, saveMonster, readMonsters, watchMonsterCatalog
 import { MonsterBestiary } from './MonsterBestiary';
 import { MonsterStatBlock } from './MonsterStatBlock';
 
-export function MonstersPage({ gameId, userId, gameName }: { gameId: number; userId: number; gameName: string }) {
+type MonsterCatalog = 'private' | 'srd';
+
+export function MonstersPage({ userId, catalog, game }: { userId: number; catalog?: MonsterCatalog; game?: { id: number; name: string } }) {
   const [monsters, setMonsters] = useState<Enemy[]>([]);
   const [draft, setDraft] = useState<Enemy | null>(null);
   const [query, setQuery] = useState('');
@@ -13,7 +15,8 @@ export function MonstersPage({ gameId, userId, gameName }: { gameId: number; use
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
-  const [showBestiary, setShowBestiary] = useState(false);
+  const [gameCatalog, setGameCatalog] = useState<MonsterCatalog>('private');
+  const showBestiary = (catalog ?? gameCatalog) === 'srd';
   useEffect(() => {
     let current = true;
     async function load() {
@@ -34,11 +37,14 @@ export function MonstersPage({ gameId, userId, gameName }: { gameId: number; use
     finally { setPending(false); }
   }
   return <>
-    <header className="page-heading"><a className="text-button" href={`?gmGame=${gameId}`}>← Wróć do gry</a><p className="eyebrow">{gameName} / POTWORY</p><h1>Katalogi potworów</h1></header>
-    <nav className="game-tabs" aria-label="Katalogi potworów">
-      <button type="button" className={`game-tab${showBestiary ? '' : ' is-active'}`} aria-current={showBestiary ? undefined : 'page'} onClick={() => setShowBestiary(false)}>Prywatny katalog GM</button>
-      <button type="button" className={`game-tab${showBestiary ? ' is-active' : ''}`} aria-current={showBestiary ? 'page' : undefined} onClick={() => setShowBestiary(true)}>Bestiariusz SRD 5.2.1</button>
-    </nav>
+    <header className="page-heading">
+      {game && <><a className="text-button" href={`?gmGame=${game.id}`}>← Wróć do gry</a><p className="eyebrow">{game.name} / POTWORY</p></>}
+      <h1>{game ? 'Katalogi potworów' : showBestiary ? 'Bestiariusz SRD' : 'Prywatne potwory'}</h1>
+    </header>
+    {game && <nav className="game-tabs" aria-label="Katalogi potworów">
+      <button type="button" className={`game-tab${showBestiary ? '' : ' is-active'}`} aria-current={showBestiary ? undefined : 'page'} onClick={() => setGameCatalog('private')}>Prywatny katalog GM</button>
+      <button type="button" className={`game-tab${showBestiary ? ' is-active' : ''}`} aria-current={showBestiary ? 'page' : undefined} onClick={() => setGameCatalog('srd')}>Bestiariusz SRD 5.2.1</button>
+    </nav>}
     {error && <p className="form-error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     {showBestiary ? <MonsterBestiary monsters={monsters} canCopy={ready && !pending}

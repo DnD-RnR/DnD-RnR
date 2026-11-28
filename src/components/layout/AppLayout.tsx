@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { navigation, type PageId } from '../../app/navigation';
+import { gmNavigation, navigation, type PageId } from '../../app/navigation';
 import type { User } from '../../api';
 
 type AppLayoutProps = {
@@ -28,7 +28,7 @@ export function AppLayout({ activePage, onNavigate, children, user, onLogout, lo
         <div className="desktop-brand brand">◈ DnD <span>RnR</span></div>
         <p className="sidebar-label">PRZESTRZEŃ DRUŻYNY</p>
         <nav id="navigation" aria-label="Nawigacja główna">
-          {[...navigation, ...(user.role === 'admin' ? [{ id: 'admin' as const, label: 'Administracja', symbol: '⚙' }] : [])].map(({ id, label, symbol }) => (
+          {[...navigation, ...(user.role === 'gm' ? gmNavigation : []), ...(user.role === 'admin' ? [{ id: 'admin' as const, label: 'Administracja', symbol: '⚙' }] : [])].map(({ id, label, symbol }) => (
             <button key={id} className={`nav-item ${navigationPage === id ? 'is-active' : ''}`} aria-current={navigationPage === id ? 'page' : undefined} onClick={() => { onNavigate(id); setMenuOpen(false); }}>
               <span aria-hidden="true">{symbol}</span>{label}
             </button>

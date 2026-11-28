@@ -70,7 +70,7 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
   const members = session?.members.filter(m => m.status === 'accepted') ?? [];
   const participants = members.filter(m => m.participating);
   const absent = members.filter(m => !m.participating);
-  if (new URLSearchParams(window.location.search).get('monsters') === '1' && session) return <MonstersPage key={gameId} gameId={gameId} userId={userId} gameName={session.game.name} />;
+  if (new URLSearchParams(window.location.search).get('monsters') === '1' && session) return <MonstersPage key={gameId} userId={userId} game={session.game} />;
   if (new URLSearchParams(window.location.search).get('levelUp') === '1' && session) return <>
     <header className="page-heading"><a className="text-button" href={`?gmGame=${gameId}`}>← Wróć do gry</a><p className="eyebrow">{session.game.name} / ROZWÓJ POSTACI</p><h1>Lvl up</h1></header>
     {error && <p role="alert" className="form-error">{error}</p>}
