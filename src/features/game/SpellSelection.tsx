@@ -2,9 +2,9 @@ import { formatDice } from '../../lib/dice';
 import type { Character } from '../../api';
 import { emptySpellSelection, spellById, spellcastingProfile, validateSpellSelection, type SpellSelection as Selection } from '../../../shared/spellcasting.mjs';
 
-type Props = { character: Character; value: Selection; traits?: Record<string, string[]>; onChange?: (value: Selection) => void; legacyNotes?: string };
+type Props = { character: Character; value: Selection; traits?: Record<string, string[]>; onChange?: (value: Selection) => void; legacyNotes?: string; compact?: boolean };
 
-export function SpellSelection({ character, value, traits, onChange, legacyNotes }: Props) {
+export function SpellSelection({ character, value, traits, onChange, legacyNotes, compact = false }: Props) {
   const profile = spellcastingProfile(character, value, traits);
   const error = validateSpellSelection(character, value);
   const chosen = value.selections;
@@ -15,12 +15,14 @@ export function SpellSelection({ character, value, traits, onChange, legacyNotes
     if (groupId === 'book') for (const group of profile.groups.filter(group => group.fromBook)) selections[group.id] = (selections[group.id] ?? []).filter(value => value !== id);
     onChange?.({ ...value, selections });
   }
-  return <section className="spell-selection" aria-labelledby="spell-selection-heading">
-    <div className="inventory-section-heading"><div><p className="eyebrow">MAGIA KLASY · PHB 2024</p><h3 id="spell-selection-heading">Sztuczki i czary</h3></div><a className="text-button" href={profile.source} target="_blank" rel="noreferrer">Zasady klasy ↗</a></div>
-    <p className="statistics-help">{profile.groups.length ? 'Listy i limity wynikają z klasy, podklasy i poziomu. Czary przyznane przez zdolności są pokazane osobno i nie zużywają limitu wyboru.' : 'Ta klasa i podklasa nie przyznają obecnie wyboru czarów klasowych.'}</p>
+  return <section className="spell-selection" aria-labelledby={compact ? undefined : 'spell-selection-heading'} aria-label={compact ? 'Sztuczki i czary' : undefined}>
+    {!compact && <>
+      <div className="inventory-section-heading"><div><p className="eyebrow">MAGIA KLASY · PHB 2024</p><h3 id="spell-selection-heading">Sztuczki i czary</h3></div><a className="text-button" href={profile.source} target="_blank" rel="noreferrer">Zasady klasy ↗</a></div>
+      <p className="statistics-help">{profile.groups.length ? 'Listy i limity wynikają z klasy, podklasy i poziomu. Czary przyznane przez zdolności są pokazane osobno i nie zużywają limitu wyboru.' : 'Ta klasa i podklasa nie przyznają obecnie wyboru czarów klasowych.'}</p>
+    </>}
     {error && <div className="form-error" role="alert"><p>{error}</p>{onChange && <button type="button" className="text-button" onClick={() => onChange(emptySpellSelection())}>Wyczyść wybór czarów i dostosuj go do obecnej klasy</button>}</div>}
     {profile.choices.length > 0 && <div className="statistics-fields">{profile.choices.map(choice => onChange ? <label key={choice.id}>{choice.label}<select value={value.choices[choice.id] ?? ''} onChange={event => onChange({ ...value, choices: { ...value.choices, [choice.id]: event.target.value } })}>{choice.options.map(option => <option value={option.id} key={option.id}>{option.label}</option>)}</select></label> : <p key={choice.id}>{choice.label}: <strong>{choice.options.find(option => option.id === value.choices[choice.id])?.label ?? 'Nie wybrano'}</strong></p>)}</div>}
-    {prepared && <div className="spell-limits">
+    {prepared && !compact && <div className="spell-limits">
       <p><strong>Czary przygotowane: {preparedCount} / {prepared.limit}</strong><br />To łączny limit wybranych czarów ze wszystkich dostępnych kręgów.</p>
       <div className="spell-slots"><span>{profile.pactSlotLevel ? 'Komórki do rzucania — magia paktu:' : 'Maksymalne komórki do rzucania czarów:'}</span>{profile.slots.map((count, index) => count > 0 && <span className="spell-count" key={index}><b>{count}</b> {count === 1 ? 'komórka' : count >= 2 && count <= 4 ? 'komórki' : 'komórek'} {profile.pactSlotLevel || index + 1}. kręgu</span>)}</div>
       <p className="statistics-help">Komórki wydajesz na rzucanie czarów. Ich liczba nie ogranicza liczby różnych czarów danego kręgu na liście przygotowanych.</p>
@@ -43,7 +45,7 @@ export function SpellSelection({ character, value, traits, onChange, legacyNotes
         })}</select></label>}
       </div>;
     })}</div>
-    <p className="statistics-help">Limity dotyczą wyboru, nie liczby rzuceń. Zmiany przygotowania i poznawania czarów wykonuj przy odpoczynku lub awansie zgodnie z zasadami klasy. Magia z gatunku, atutów, inwokacji i przedmiotów nie jest częścią tego wyboru klasowego.</p>
+    {!compact && <p className="statistics-help">Limity dotyczą wyboru, nie liczby rzuceń. Zmiany przygotowania i poznawania czarów wykonuj przy odpoczynku lub awansie zgodnie z zasadami klasy. Magia z gatunku, atutów, inwokacji i przedmiotów nie jest częścią tego wyboru klasowego.</p>}
     {legacyNotes && <details><summary>Poprzednie notatki o czarach</summary><p className="statistics-note">{formatDice(legacyNotes)}</p></details>}
   </section>;
 }

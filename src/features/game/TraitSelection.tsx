@@ -3,8 +3,8 @@ import { characterTraits, emptyTraitSelection, validateTraitSelection, type Trai
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 import { formatDice } from '../../lib/dice';
 
-type Props = { character: Character; statistics: CharacterStatistics; onChange?: (value: Selection) => void };
-export function TraitSelection({ character, statistics, onChange }: Props) {
+type Props = { character: Character; statistics: CharacterStatistics; onChange?: (value: Selection) => void; compact?: boolean };
+export function TraitSelection({ character, statistics, onChange, compact = false }: Props) {
   const profile = characterTraits(character, statistics);
   const selected = Object.fromEntries(profile.groups
     .filter(group => Array.isArray(statistics.traits[group.id]))
@@ -17,7 +17,8 @@ export function TraitSelection({ character, statistics, onChange }: Props) {
       .map(group => [group.id, value[group.id]])));
   };
   const incomplete = profile.groups.filter(group => (selected[group.id]?.length ?? 0) < group.limit);
-  return <section className="trait-selection" aria-labelledby="automatic-traits-heading">
+  return <section className="trait-selection" aria-labelledby={compact ? undefined : 'automatic-traits-heading'} aria-label={compact ? 'Biegłości i inne wybory' : undefined}>
+    {!compact && <>
     <div className="inventory-section-heading"><div><p className="eyebrow">Z KLASY, GATUNKU I POCHODZENIA</p><h3 id="automatic-traits-heading">Automatyczne wpisy na karcie</h3></div><a href={profile.source} target="_blank" rel="noreferrer" className="text-button">Zasady klasy ↗</a></div>
     <dl className="trait-summary">
       <div><dt>Kości wytrzymałości — łączna pula</dt><dd>{profile.hitDie ? `${profile.hitDiceTotal}k${profile.hitDie}` : '—'}</dd></div>
@@ -53,6 +54,7 @@ export function TraitSelection({ character, statistics, onChange }: Props) {
         {entry.spells.length > 0 && <ul>{entry.spells.map(spell => <li key={spell.id}><a href={spell.url} target="_blank" rel="noreferrer">{spell.name}</a> · {spell.level === 0 ? 'sztuczka' : `${spell.level}. krąg`}</li>)}</ul>}
       </article>)}
     </section>}
+    </>}
     {error && <div className="form-error" role="alert"><p>{error}</p>{onChange && <button className="text-button" type="button" onClick={() => onChange(emptyTraitSelection())}>Wyczyść wybory i dostosuj je do obecnej postaci</button>}</div>}
     {incomplete.length > 0 && <p className="statistics-help">Do uzupełnienia: {incomplete.map(group => `${group.label} (${selected[group.id]?.length ?? 0}/${group.limit})`).join(' · ')}{!onChange && '. Otwórz edycję, aby dokonać wyborów.'}</p>}
     {onChange && <div className="trait-choice-grid">{profile.groups.map(group => {
@@ -63,8 +65,10 @@ export function TraitSelection({ character, statistics, onChange }: Props) {
         <label>Wybierz: {group.label.toLowerCase()}<select value="" disabled={values.length >= group.limit || !available.length} onChange={event => { if (event.target.value) updateSelection({ ...selected, [group.id]: [...values, event.target.value] }); }}><option value="">{values.length >= group.limit ? 'Wybrano komplet' : 'Wybierz…'}</option>{available.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}</select></label>
       </div>;
     })}</div>}
+    {!compact && <>
     {profile.resources.length > 0 && <details className="trait-details"><summary>Zasoby i parametry klasy na poziomie {character.level}</summary><dl className="trait-summary">{profile.resources.map(resource => <div key={resource.name}><dt>{resource.name}</dt><dd>{formatDice(resource.value)}</dd></div>)}</dl><p className="statistics-help">Wartości z tabeli klasy. Zużycie i odzyskiwanie zasobów zapisuj osobno.</p></details>}
     <details className="trait-details"><summary>Zdolności klasy, podklasy i gatunku ({profile.features.length})</summary><ul className="trait-feature-list">{profile.features.map(feature => <li key={`${feature.source}-${feature.name}`}><a href={feature.url} target="_blank" rel="noreferrer">{feature.name} ↗</a>{feature.description && <p>{feature.description}</p>}<small>{feature.source} · od {feature.level}. poziomu</small></li>)}</ul></details>
     <p className="statistics-help">Wpisy z zasad przeliczają się po zmianie klasy, gatunku lub poziomu. Zachowane ręczne dopiski służą dodatkowym atutom i ustaleniom z MG. Pozostałe warianty gatunku, wybory atutów przy awansie i warunkowe efekty zdolności wymagają osobnego uzupełnienia.</p>
+    </>}
   </section>;
 }
