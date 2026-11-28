@@ -26,6 +26,7 @@ export type MonsterStatBlock = {
 
 export type SrdMonster = MonsterStatBlock & { id: string; name: string; hp: number; ac: number; savingThrows: Record<string, number> };
 export type Enemy = { id: string; name: string; hp: number; ac: number; speed: number; notes: string; saves: Record<string, number>; statBlock?: MonsterStatBlock };
+export const monsterSearchName = (value: string) => value.toLocaleLowerCase('pl').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ł', 'l');
 export const blankEnemy = (): Enemy => ({ id: randomId(), name: '', hp: 1, ac: 10, speed: 30, notes: '', saves: Object.fromEntries(definitions.abilities.map(a => [a.id, 0])) });
 
 export const readBestiary = () => import('../../../shared/monsters_extended_srd521.json').then(({ default: cards }) => cards as unknown as SrdMonster[]);

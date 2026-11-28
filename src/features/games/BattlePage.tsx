@@ -4,11 +4,10 @@ import { LiveBattle, useBattle } from './LiveBattle';
 import type { GameMember } from './GameMemberCard';
 import { Card } from '../../components/ui/Card';
 
-import { bestiaryEnemy, readBestiary, readMonsters, watchMonsterCatalog, type Enemy } from './monster-library';
+import { bestiaryEnemy, monsterSearchName, readBestiary, readMonsters, watchMonsterCatalog, type Enemy } from './monster-library';
 type Fighter = { id: string; name: string; memberId?: number; enemy?: EnemyChoice; initiative: string; initiativeRoll2?: string; hp: number | null; inLair?: boolean };
 type EnemyChoice = Enemy & { source: 'private' | 'srd' };
 const enemyKey = (enemy: EnemyChoice) => `${enemy.source}:${enemy.id}`;
-const searchName = (value: string) => value.toLocaleLowerCase('pl').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ł', 'l');
 const suggestionLimit = 40;
 type Battle = { stage: 'enemies' | 'players' | 'initiative' | 'battle'; fighters: Fighter[]; round: number; turn: number };
 const initial: Battle = { stage: 'enemies', fighters: [], round: 1, turn: 0 };
@@ -49,11 +48,11 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
   }, [userId, choosingEnemies]);
   const catalog = useMemo(() => {
     const from = (entries: Enemy[], source: EnemyChoice['source']) => entries.map(enemy => ({
-      enemy: { ...enemy, source }, search: searchName(enemy.name),
+      enemy: { ...enemy, source }, search: monsterSearchName(enemy.name),
     }));
     return [...from(library, 'private'), ...from(bestiary, 'srd')];
   }, [library, bestiary]);
-  const search = searchName(query.trim());
+  const search = monsterSearchName(query.trim());
   const terms = search.split(/\s+/);
   const matches = search ? catalog.filter(item => terms.every(term => item.search.includes(term))) : [];
   const options = matches.slice(0, suggestionLimit);
