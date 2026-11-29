@@ -43,7 +43,13 @@ export function bondAdvantage(actor, target) {
 export function hexDisadvantage(b, target, ability, saving = true) {
   return b.fighters.some(f => f.hex?.targetId === target.id && f.hex.ability === ability && (!saving || f.hex.eldritch) && f.hex.expiresAt > Date.now() && f.concentration === f.hex.name);
 }
-export const damageTypeName = type => ({ Acid: 'kwas', Cold: 'zimno', Fire: 'ogień', Lightning: 'błyskawice', Poison: 'trucizna', Necrotic: 'nekrotyczne', Radiant: 'promieniste', Psychic: 'psychiczne', Force: 'moc', Thunder: 'grom', Bludgeoning: 'obuchowe', Piercing: 'kłute', Slashing: 'cięte' }[type] ?? type);
+const damageTypes = new Map(Object.entries({ acid: 'kwas', cold: 'zimno', fire: 'ogień', lightning: 'błyskawice', poison: 'trucizna', necrotic: 'nekrotyczne', radiant: 'promieniste', psychic: 'psychiczne', force: 'moc', thunder: 'grom', bludgeoning: 'obuchowe', piercing: 'kłute', slashing: 'cięte' }));
+const polishDamageTypes = new Set(damageTypes.values());
+export const damageTypeName = type => {
+  if (typeof type !== 'string') return type;
+  const key = type.trim().toLowerCase();
+  return damageTypes.get(key) ?? (polishDamageTypes.has(key) ? key : type);
+};
 export function warlockResistance(f, type) {
   type = damageTypeName(type);
   return type && (f.warlockResistance === type || type === 'psychiczne' && f.thoughtShield);

@@ -1,8 +1,6 @@
-import { hasTimedModifier, timedResistance } from '../shared/timed-effects.mjs';
-import { isIncapacitated, hasCondition } from '../shared/conditions.mjs';
-import { barbarianResistance } from '../shared/barbarian.mjs';
-import { warlockResistance } from '../shared/warlock.mjs';
-import { defendSpellDamage } from '../shared/spell-damage.mjs';
+import { hasTimedModifier } from '../shared/timed-effects.mjs';
+import { isIncapacitated } from '../shared/conditions.mjs';
+import { resolveDamageParts } from './damage-defenses.mjs';
 import { hasSpellCondition } from './spell-conditions.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { persistConditionState } from './conditions.mjs';
@@ -56,8 +54,8 @@ export function handleFalling(context) {
   const count = protectedFall ? 0 : Math.min(20, Math.floor(body.feet / 10));
   check(Array.isArray(body.rolls) && body.rolls.length === count && body.rolls.every(n => Number.isInteger(n) && n >= 1 && n <= 6), `Podaj ${count} wyników k6 upadku.`);
   const raw = body.rolls.reduce((sum, n) => sum + n, 0);
-  const resistant = body.resistant === true || hasCondition(f, 'petrified') || timedResistance(f, 'obuchowe') || f.damageResistance === 'obuchowe' || warlockResistance(f, 'obuchowe') || barbarianResistance(f, 'obuchowe');
-  const amount = defendSpellDamage([{ type: 'obuchowe', amount: raw }], f.fallWaterSuccess === true, true, { obuchowe: { immune: body.immune === true, resistant, vulnerable: body.vulnerable === true } })[0].amount;
+  const manual = { obuchowe: { immune: body.immune === true, resistant: body.resistant === true, vulnerable: body.vulnerable === true } };
+  const [{ amount }] = resolveDamageParts(f, [{ type: 'obuchowe', amount: raw }], { saved: f.fallWaterSuccess === true, half: true, manual });
   // Defenses use the shared order: half damage, resistance, vulnerability.
   // The shared damage event handles temporary HP, death and concentration.
   damage(db, f, amount, false, 'obuchowe', true);

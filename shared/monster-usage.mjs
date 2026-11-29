@@ -1,3 +1,6 @@
+export const draconicOriginDamageTypes = ['kwas', 'zimno', 'ogień', 'błyskawice', 'trucizna'];
+export const hasDraconicOrigin = block => Boolean(block?.damageResistances?.includes('Damage type chosen for the Draconic Origin trait below'));
+
 export function monsterFeatures(block) {
   const groups = [
     ['action', block.actions], ['bonus', block.bonusActions], ['reaction', block.reactions],

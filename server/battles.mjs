@@ -3,8 +3,7 @@ import { bardResources, handleBard, restoreInitiativeInspiration } from './bard.
 import { defensiveEquipment, equipmentAcBonus } from './armor-class.mjs';
 import { itemDefinition } from './items.mjs';
 import { handleEpicBoons, endEpicInvisible } from './epic-boons.mjs';
-import { rageDamageTypes } from '../shared/barbarian.mjs';
-import { handleBarbarianFeatures, syncBarbarianFeatures, barbarianHit } from './barbarian-features.mjs';
+import { handleBarbarianFeatures, syncBarbarianFeatures, barbarianDamageParts, barbarianHit } from './barbarian-features.mjs';
 import { lionDisadvantage, mindlessImmune } from '../shared/barbarian.mjs';
 import { handleSpecies, syncSpecies, speciesHit, endSpeciesTurn, bindSpecies, releaseSpecies, endSpeciesHide } from './species.mjs';
 import { speciesD20 } from '../shared/species.mjs';
@@ -21,19 +20,19 @@ import { cannotHarm, conditionSourcesOf, exhaustionPenalty } from '../shared/con
 import { canSeeConditionTarget, conditionsOf, conditionAttackModifiers, conditionSpeedZero, hasCondition, isIncapacitated } from '../shared/conditions.mjs';
 import { persistConditionState, endCondition, syncConditionConsequences } from './conditions.mjs';
 import { strongestEffects } from '../shared/timed-effects.mjs';
-import { timedDarkvision, timedAc, timedHpBonus, timedResistance, timedRollModifier } from '../shared/timed-effects.mjs';
+import { timedDarkvision, timedAc, timedHpBonus, timedRollModifier } from '../shared/timed-effects.mjs';
 import { bindTimedEffects, characterTimedEffects, releaseTimedEffects, syncTimedEffects } from './timed-effects.mjs';
 import { endConcentration } from './concentration.mjs';
 import { spellSpeed, spellFlySpeed, spellClimbSpeed, enfeeblementReduction, consumeSpellAttack, endSpellTurn, startSpellTurn, syncSpellConditions, hasSpellCondition, healingBlocked, spellDisadvantage } from './spell-conditions.mjs';
 import { handleWarlock, syncHex, reflectThoughtShield, luckBonus } from './warlock-features.mjs';
-import { warlockProfile, warlockResistance, bondAdvantage, hexActive, damageTypeName } from '../shared/warlock.mjs';
+import { warlockProfile, bondAdvantage, hexActive, damageTypeName } from '../shared/warlock.mjs';
 import { psiResources, handlePsi, psionicStrike } from './psi-warrior.mjs';
 import { handlePaladin, syncDivineSense, activateVow, syncVows, vowAttackAdvantage } from './paladin.mjs';
 import { handleDruid, syncWildShapes, applyWildShape, restoreEvergreen, syncNatureSanctuary, wildShapeUses } from './druid.mjs';
 import { handleFiend, recordFiendDefeats } from './warlock.mjs';
 import { druidProfile, druidForms, eligibleDruidForms, landWard, isDruid, isMoonDruid } from '../shared/druid.mjs';
 import { handleFighter, prepareSurgeAction, finishSurgeAction, fighterIndomitable, fighterProfile, fighterShift, startFighterTurn, endFighterTurn, studiedAdvantage, studiedResult, selectMastery, masteryAttackFlags, consumeMasteryAttack, clearMasterySource, applyWeaponMastery } from './fighter.mjs';
-import { rageProfile, barbarianResistance, barbarianAttackAdvantage, wolfAttackAdvantage, frenzyDice } from '../shared/barbarian.mjs';
+import { rageProfile, barbarianAttackAdvantage, wolfAttackAdvantage, frenzyDice } from '../shared/barbarian.mjs';
 import { handleBarbarian, syncRage, extendRage, endRage, rageAttackDamage, rageEnemy, recordAttackRoll } from './barbarian.mjs';
 import { randomUUID } from 'node:crypto';
 import { statisticsSummary } from './statistics-summary.mjs';
@@ -50,6 +49,8 @@ import { dueStartZoneEvents, beginStartZoneEvent, beginZoneDamage, dueZoneDamage
 import { handleRepeatSpell, restoreRepeatSpells, syncRepeatSpells } from './repeat-spells.mjs';
 import { log, readBattleLog, reconcileAttackMiss, saveBattleLog } from './battle-log.mjs';
 import { attackSequenceProfile, isMonk, martialArtsDie } from './attack-sequences.mjs';
+import { applyMonsterDefenses, defenseFromMultiplier, resolveDamageParts, weaponDamageContext } from './damage-defenses.mjs';
+import { draconicOriginDamageTypes, hasDraconicOrigin } from '../shared/monster-usage.mjs';
 
 const int = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 const requireValue = (ok, message) => { if (!ok) throw new Error(message); };
@@ -204,13 +205,6 @@ function persistVitals(db, f) {
   db.prepare(`INSERT INTO character_statistics (character_id, data) VALUES (?, ?)
     ON CONFLICT(character_id) DO UPDATE SET data = excluded.data`).run(f.characterId, JSON.stringify(stats));
 }
-function resistedDamage(f, amount, type, resistanceResolved = false) {
-  const petrified = hasCondition(f, 'petrified');
-  return !resistanceResolved && (petrified || type && (timedResistance(f, type) || f.damageResistance === type ||
-    f.damageResistances?.includes(type) || f.natureSanctuaryResistances?.includes(type) || warlockResistance(f, type) || barbarianResistance(f, type)))
-    ? Math.floor(amount / 2) : amount;
-}
-
 function catalogAttacks(battle, fighter) {
   return monsterAttacks(battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
 }
@@ -225,25 +219,16 @@ function spendMonsterAttack(actor, attackId) {
   group.count--;
 }
 
-function damage(db, f, amount, critical = false, damageType = null, resistanceResolved = false, extraDamage = null) {
+function damage(db, f, amount, critical = false, damageType = null, alreadyResolved = false, extraDamage = null, defenseContext = {}) {
   damageType = damageTypeName(damageType);
-  const reduction = (f.psiReduction ?? 0) + (f.speciesReduction ?? 0);
-  f.psiReduction = 0;
-  f.speciesReduction = 0;
-  const primary = { type: damageType, amount: Math.max(0, amount), resistanceResolved };
-  const parts = [primary];
+  const rawParts = [{ type: damageType, amount: Math.max(0, amount) }];
   for (const extra of extraDamage ?? []) {
     const type = damageTypeName(extra.type);
-    const existing = parts.find(part => part.type === type);
+    const existing = rawParts.find(part => part.type === type);
     if (existing) existing.amount += extra.amount;
-    else parts.push({ type, amount: extra.amount, resistanceResolved: false });
+    else rawParts.push({ type, amount: extra.amount });
   }
-  let reductionLeft = reduction;
-  for (const part of parts) {
-    const used = Math.min(part.amount, reductionLeft);
-    reductionLeft -= used;
-    part.amount = resistedDamage(f, part.amount - used, part.type, part.resistanceResolved);
-  }
+  const parts = resolveDamageParts(f, rawParts, { alreadyResolved, ...defenseContext });
   amount = parts.reduce((total, part) => total + part.amount, 0);
   if (amount > 0) f.conditionSources = (f.conditionSources ?? []).filter(effect => !effect.turnUndead);
   f.damageTaken = (f.damageTaken ?? Math.max(0, f.maxHp - f.hp)) + amount;
@@ -345,6 +330,9 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
   if (battle) {
     battle.reactionsEnabled = reactionsEnabled;
     battle.log = readBattleLog(db, battle);
+    for (const fighter of battle.fighters) if (!fighter.characterId) {
+      applyMonsterDefenses(fighter, battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
+    }
   }
   if (battle?.active) for (const f of battle.fighters) if (f.characterId) {
     if (f.sneakAttackDice == null || f.fastHands == null) {
@@ -485,6 +473,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
             const statBlockId = entry.enemySource === 'srd' ? `srd:${m.id}` : m.id;
             monsterStatBlocks[statBlockId] ??= m.statBlock;
             f.monsterStatBlockId = statBlockId;
+            applyMonsterDefenses(f, m.statBlock);
             f.monsterInLair = entry.inLair === true;
             initiativeModifier = m.statBlock.initiativeModifier ?? 0;
           }
@@ -590,7 +579,14 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         if (acting && hasTimedModifier(acting, 'slow') && ['action-surge'].includes(kind)) throw new Error('Slow blokuje dodatkowe akcje.');
         const hasteState = prepareHasteAction(b, body, canControl);
         const surgeState = prepareSurgeAction(b, body, canControl);
-        if (handleMonsterUsage(b, body, gm, log)) {
+        if (kind === 'monster-damage-origin') {
+          const block = acting && !acting.characterId && b.monsterStatBlocks?.[acting.monsterStatBlockId];
+          const type = damageTypeName(body.damageType);
+          requireValue(gm && !b.pending && hasDraconicOrigin(block) && draconicOriginDamageTypes.includes(type),
+            'Wybierz typ smoczego pochodzenia potwora poza rozstrzyganiem działania.');
+          acting.draconicDamageType = type;
+          applyMonsterDefenses(acting, block);
+        } else if (handleMonsterUsage(b, body, gm, log)) {
           // The feature spends its use before the GM resolves its effect.
         } else if (handleFalling({ db, b, body, gm, canControl, activeMember, damage, log, persistVitals })) {
           // Landing is confirmed by the GM; falling geometry stays manual.
@@ -644,10 +640,13 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
               log(b, `${target.name}: ${killed ? 'natychmiastowa śmierć bez obrażeń' : 'Death Ward neguje śmierć i kończy się'}.`);
               outcome = ' (efekt śmierci bez obrażeń)';
             } else if (effect === 'damage') {
+              requireValue(body.multiplier == null || [0, 0.5, 1, 2].includes(body.multiplier), 'Wybierz poprawny modyfikator obrażeń.');
               const rageBonus = strengthAttack ? rageAttackDamage(source, 'str') : 0;
-              const damageType = body.damageType || (pendingBefore?.breathWeapon ? source?.breathWeaponType : null);
+              const damageType = damageTypeName(body.damageType || (pendingBefore?.breathWeapon ? source?.breathWeaponType : null));
               if (source) damageSourceId = source.id;
-              damage(db, target, body.amount + rageBonus, false, damageType);
+              damage(db, target, body.amount + rageBonus, false, damageType, false, null, {
+                manual: { [damageType]: defenseFromMultiplier(body.multiplier) }, ignorePhysicalResistance: source?.epicOffense,
+              });
               const appliedDamage = target.lastDamage.amount;
               outcome = ` (obrażenia: ${appliedDamage}${rageBonus ? `, premia Szału +${rageBonus}` : ''})`;
               if (target.thoughtShield && damageTypeName(damageType) === 'psychiczne' && appliedDamage > 0) {
@@ -763,9 +762,18 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                   extraDamage.push({ amount: body.improvedLunarRolls.reduce((sum, roll) => sum + roll, 0), type: 'Radiant' });
                 }
               }
+              extraDamage.push(...barbarianDamageParts(actor, p, body, attackType));
+              if (hexActive(actor, target)) {
+                const hexCount = p.critical ? 2 : 1;
+                requireValue(validDice(body.hexRolls, hexCount, 6), 'Hex: podaj dodatkowe k6 (dwie przy trafieniu krytycznym).');
+                extraDamage.push({
+                  amount: Math.max(0, body.hexRolls.reduce((sum, roll) => sum + roll, 0) - enfeeblementReduction(actor, body.hexEnfeeblementRoll)),
+                  type: actor.hex.damageType ?? 'nekrotyczne',
+                });
+              }
               queueRetaliations(b, target, actor, p.hit);
               if (amount > 0) endProtectiveSpell(db, actor, 'sanctuary');
-              const damageParts = damage(db, target, Math.max(0, amount + (p.epicOverwhelming ? actor.epicOffenseScore ?? 0 : 0) - (p.cuttingWordsReduction ?? 0)), p.critical, attackType, Boolean(actor.epicOffense && rageDamageTypes.includes(attackType?.toLowerCase())), extraDamage);
+              const damageParts = damage(db, target, Math.max(0, amount + (p.epicOverwhelming ? actor.epicOffenseScore ?? 0 : 0) - (p.cuttingWordsReduction ?? 0)), p.critical, attackType, false, extraDamage, weaponDamageContext(actor, p.attack));
               const dealt = target.lastDamage.amount;
               const types = damageParts.length === 1 ? damageParts[0].type : damageParts.map(part => `${part.amount} ${part.type}`).join(' + ');
               const result = p.critical ? 'trafienie krytyczne' : 'trafienie';
@@ -773,13 +781,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
               log(b, `${actor.name} → ${target.name}: ${result}, ${dealt} obrażeń${types ? ` (${types})` : ''}${attackRoll}.`);
               const psychicDamage = damageParts.find(part => part.type === 'psychiczne')?.amount;
               if (psychicDamage) reflectThoughtShield(db, b, target, actor, 'psychiczne', psychicDamage, damage, log);
-              if (hexActive(actor, target)) {
-                const hexCount = p.critical ? 2 : 1;
-                requireValue(Array.isArray(body.hexRolls) && body.hexRolls.length === hexCount && body.hexRolls.every(n => int(n, 1, 6)), 'Hex: podaj dodatkowe k6 (dwie przy trafieniu krytycznym).');
-                damage(db, target, Math.max(0, body.hexRolls.reduce((sum, n) => sum + n, 0) - enfeeblementReduction(actor, body.hexEnfeeblementRoll)), false, actor.hex.damageType ?? 'nekrotyczne');
-                reflectThoughtShield(db, b, target, actor, actor.hex.damageType ?? 'nekrotyczne', target.lastDamage.amount, damage, log);
-              }
-              barbarianHit({ db, b, actor, target, p, body, damage, persistVitals, log });
+              barbarianHit({ db, b, actor, target, p, body, log });
               speciesHit({ db, b, actor, target, body, damage, log, attackRoll: true, critical: p.critical, dealt: target.lastDamage?.amount ?? amount });
               if (body.criticalMoveFeet != null) {
                 requireValue(actor.fighter?.athlete && p.critical && body.confirmedMovement === true, 'Remarkable Athlete requires a critical hit and confirmed movement.');
@@ -996,7 +998,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 if (hit) b.pending = attackPending;
                 else if (attack.mastery === 'Graze' && body.graze === true) {
                   const modifier = Math.max(0, actor.attackAbilityModifiers?.[attack.ability] ?? 0);
-                  damage(db, target, modifier, false, attack.type);
+                  damage(db, target, modifier, false, attack.type, false, null, weaponDamageContext(actor, attack));
                   b.lastRoll = null;
                   log(b, `${missMessage.slice(0, -1)}, Graze zadaje ${target.lastDamage.amount} obrażeń.`);
                 }

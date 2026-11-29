@@ -290,6 +290,96 @@ test('Rage resistance halves physical damage once and does not affect fire', () 
   } finally { db.close(); }
 });
 
+test('catalog defenses apply to individual weapon damage types and manual damage in an existing fight', () => {
+  const { db, call, player } = fixture({});
+  try {
+    db.exec("UPDATE character_items SET weapon_id = 'dagger', source_id = 'dagger-of-gleaming' WHERE id = 1");
+    const { battle } = call('start', { fighters: [
+      { memberId: 1, initiative: 20 },
+      { enemyId: 'srd521-fire-elemental', enemySource: 'srd', initiative: 10 },
+    ] });
+    const [, elemental] = battle.fighters;
+    const stored = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data);
+    const oldFighter = stored.fighters[1];
+    delete oldFighter.damageResistances;
+    delete oldFighter.damageImmunities;
+    delete oldFighter.damageVulnerabilities;
+    db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(stored));
+
+    const attack = call('act', { kind: 'attack', slot: 'action', attackId: '1', targetId: elemental.id, roll: 15 }, player);
+    assert.equal(attack.status, 200, attack.error);
+    const hit = call('act', { kind: 'damage', rolls: [2], extraDamageRolls: [2, 4] }, player);
+    assert.equal(hit.status, 200, hit.error);
+    assert.equal(call().battle.fighters[1].lastDamage.amount, 8);
+    assert.match(hit.battle.log.at(-1), /2 kłute \+ 6 promieniste/);
+
+    const fire = call('act', { kind: 'resolve', note: 'Ogień', targetId: elemental.id, effect: 'damage',
+      amount: 9, damageType: ' FIRE ', multiplier: 2 });
+    assert.equal(fire.battle.fighters[1].lastDamage.amount, 0);
+    assert.equal(fire.battle.fighters[1].hp, elemental.hp - 8);
+    assert.equal(call('', {}, player).battle.fighters[1].damageImmunities, undefined);
+  } finally { db.close(); }
+});
+
+test('existing player resistance and manual resistance do not stack, and falling applies catalog vulnerability', () => {
+  const { db, call } = fixture({});
+  try {
+    db.exec("UPDATE characters SET species = 'Aasimar' WHERE id = 1");
+    const { battle } = call('start', { fighters: [
+      { memberId: 1, initiative: 20 }, { enemyId: 'srd521-skeleton', enemySource: 'srd', initiative: 10 },
+    ] });
+    const [hero, skeleton] = battle.fighters;
+    const damage = call('act', { kind: 'resolve', note: 'Światło', targetId: hero.id, effect: 'damage',
+      amount: 9, damageType: 'RADIANT', multiplier: 0.5 });
+    assert.equal(damage.battle.fighters[0].lastDamage.amount, 4);
+    assert.equal(call('act', { kind: 'fall-start', targetIds: [skeleton.id] }).status, 200);
+    const fall = call('act', { kind: 'fall-land', actorId: skeleton.id, feet: 10, rolls: [5], vulnerable: true });
+    assert.equal(fall.status, 200, fall.error);
+    assert.equal(fall.battle.fighters[1].lastDamage.amount, 10);
+  } finally { db.close(); }
+});
+
+test('GM can set an individual Half-Dragon resistance in an active fight', () => {
+  const { db, call, player } = fixture({});
+  try {
+    const { battle } = call('start', { fighters: [
+      { memberId: 1, initiative: 20 },
+      { enemyId: 'srd521-half-dragon', enemySource: 'srd', initiative: 10 },
+      { enemyId: 'srd521-half-dragon', enemySource: 'srd', initiative: 5 },
+    ] });
+    const [, dragon, other] = battle.fighters;
+    const choice = { kind: 'monster-damage-origin', actorId: dragon.id, damageType: 'Fire' };
+    assert.equal(call('act', choice, player).status, 409);
+    assert.equal(call('act', { ...choice, damageType: 'Radiant' }).status, 409);
+    assert.equal(call('act', choice).status, 200);
+    const fire = { kind: 'resolve', note: 'Ogień', effect: 'damage', damageType: 'ogień', amount: 9 };
+    assert.equal(call('act', { ...fire, targetId: dragon.id }).battle.fighters[1].lastDamage.amount, 4);
+    assert.equal(call('act', { ...fire, targetId: other.id }).battle.fighters[2].lastDamage.amount, 9);
+  } finally { db.close(); }
+});
+
+test('ignoring physical resistance still respects catalog immunity and vulnerability', () => {
+  const { db, call, player } = barbarianFixture(19);
+  try {
+    db.exec(`UPDATE character_statistics SET data = json_set(data, '$.levelFeats',
+      json('[{"name":"Boon of Irresistible Offense","level":19,"ability":"str"}]')) WHERE character_id = 1`);
+    const { battle } = call('start', { fighters: [
+      { memberId: 1, initiative: 20 },
+      { enemyId: 'srd521-black-pudding', enemySource: 'srd', initiative: 10 },
+      { enemyId: 'srd521-skeleton', enemySource: 'srd', initiative: 5 },
+    ] });
+    const [hero, pudding, skeleton] = battle.fighters;
+    assert.equal(hero.epicOffense, true);
+    const attack = { kind: 'attack', slot: 'action', roll: 15 };
+    assert.equal(call('act', { ...attack, attackId: '1', targetId: pudding.id }, player).status, 200);
+    assert.equal(call('act', { kind: 'damage', rolls: [5] }, player).status, 200);
+    assert.equal(call().battle.fighters[1].lastDamage.amount, 0);
+    assert.equal(call('act', { ...attack, attackId: 'unarmed', targetId: skeleton.id }, player).status, 200);
+    assert.equal(call('act', { kind: 'damage', rolls: [] }, player).status, 200);
+    assert.equal(call().battle.fighters[2].lastDamage.amount, 8);
+  } finally { db.close(); }
+});
+
 test('Rage expires at the end of the next turn; a missed attack and bonus action extend it', () => {
   const { db, call, start, player } = barbarianFixture();
   try {

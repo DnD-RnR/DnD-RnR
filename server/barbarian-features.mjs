@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { endCondition, persistConditionState } from './conditions.mjs';
 import { isIncapacitated, exhaustionPenalty, conditionSaveAdvantage, conditionSaveDisadvantage, automaticSaveFailure } from '../shared/conditions.mjs';
-import { mindlessImmune, barbarianSaveAdvantage, brutalSaveDisadvantage, consumeBrutalSave, indomitableTotal, rageDamageTypes } from '../shared/barbarian.mjs';
+import { mindlessImmune, barbarianSaveAdvantage, brutalSaveDisadvantage, consumeBrutalSave, indomitableTotal } from '../shared/barbarian.mjs';
 import { speciesD20, speciesSaveAdvantage } from '../shared/species.mjs';
 import { timedSaveModifier, timedRollModifier, timedSize } from '../shared/timed-effects.mjs';
 import { spellSpeed, healingBlocked, consumeSavePenalty } from './spell-conditions.mjs';
@@ -70,14 +70,26 @@ export function syncBarbarianFeatures(db, b, persistVitals) {
     f.barbarianFears = (f.barbarianFears ?? []).filter(e => (f.conditionSources ?? []).some(s => s.id === e.id));
   }
 }
-export function barbarianHit({ db, b, actor, target, p, body, damage, persistVitals, log }) {
+export function barbarianDamageParts(actor, p, body, attackType) {
+  const parts = [];
   const extraDice = (count, sides, values, message) => { check(Array.isArray(values) && values.length === count && values.every(n => die(n, sides)), message); return values.reduce((a, n) => a + n, 0); };
+  if (p.brutal) {
+    const amount = extraDice(actor.rageProfile.brutalDice * (p.critical ? 2 : 1), 10, body.brutalRolls, 'Podaj kości k10 Brutal Strike.');
+    parts.push({ amount, type: attackType });
+  }
+  if (p.divineFury) {
+    check(['nekrotyczne', 'promieniste'].includes(body.divineType), 'Wybierz Necrotic albo Radiant dla Divine Fury.');
+    const amount = extraDice(p.critical ? 2 : 1, 6, body.divineRolls, 'Podaj k6 Divine Fury.') + Math.floor(actor.level / 2);
+    parts.push({ amount, type: body.divineType });
+  }
+  return parts;
+}
+
+export function barbarianHit({ db, b, actor, target, p, body, log }) {
   if (p.brutal) {
     const choices = body.brutalEffects ?? [];
     const allowed = ['forceful', 'hamstring', ...(actor.level >= 13 ? ['staggering', 'sundering'] : [])];
     check(Array.isArray(choices) && choices.length <= actor.rageProfile.brutalEffects && new Set(choices).size === choices.length && choices.every(e => allowed.includes(e)), 'Wybierz dostępne, różne efekty Brutal Strike.');
-    const amount = extraDice(actor.rageProfile.brutalDice * (p.critical ? 2 : 1), 10, body.brutalRolls, 'Podaj kości k10 Brutal Strike.');
-    damage(db, target, amount, false, p.attack.type, Boolean(actor.epicOffense && rageDamageTypes.includes(p.attack.type?.toLowerCase())));
     for (const choice of choices) {
       const add = kind => { target.brutalEffects ??= []; target.brutalEffects = target.brutalEffects.filter(e => e.kind !== kind); target.brutalEffects.push({ kind, sourceId: actor.id, endRound: untilNext(b, actor) }); };
       if (choice === 'forceful') {
@@ -88,11 +100,6 @@ export function barbarianHit({ db, b, actor, target, p, body, damage, persistVit
       if (choice === 'staggering') { add('stagger-save'); add('no-opportunity'); }
       if (choice === 'sundering') add('sundering');
     }
-  }
-  if (p.divineFury) {
-    check(['nekrotyczne', 'promieniste'].includes(body.divineType), 'Wybierz Necrotic albo Radiant dla Divine Fury.');
-    const amount = extraDice(p.critical ? 2 : 1, 6, body.divineRolls, 'Podaj k6 Divine Fury.') + Math.floor(actor.level / 2);
-    damage(db, target, amount, false, body.divineType);
   }
   if (actor.rage?.power === 'ram' && p.attack.melee && body.ram) {
     check(['Tiny', 'Small', 'Medium', 'Large'].includes(timedSize(target)), 'Ram wymaga celu Large lub mniejszego.'); target.prone = true; persistConditionState(db, target);

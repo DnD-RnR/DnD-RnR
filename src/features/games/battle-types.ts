@@ -21,6 +21,7 @@ export type Combatant = { swimSpeed?: number; brutalEffects?: { kind: string; so
   attackSpellLevel?: number | null; attackSpellWizard?: boolean; attackSpellsUsed?: number[];
   canBondPact?: boolean; pactAttackOnly?: string; monkMartialArts?: boolean; monkFocus?: number; monkFocusMax?: number; monkFlurryAttacks?: number; monkBonusAttacksLeft?: number;
   monsterMultiattack?: { description: string; groups: AttackGroup[] | null } | null;
+  draconicDamageType?: string;
   multiattack?: { groups: AttackGroup[] | null; manual: number };
   id: string; name: string; memberId?: number; characterId?: number; ownerId?: number;
   initiative: number; level?: number; hp: number; maxHp: number; tempHp: number; ac: number | null; speed: number;

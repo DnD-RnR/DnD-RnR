@@ -2221,6 +2221,8 @@ test('typed spell damage rounds resistance before vulnerability and applies redu
   assert.deepEqual(parts, [{ type: 'Fire', amount: 7 }, { type: 'Cold', amount: 5 }]);
   assert.deepEqual(defendSpellDamage(parts, false, true, { Fire: { resistant: true, vulnerable: true }, Cold: { immune: true } }), [{ type: 'Fire', amount: 6 }, { type: 'Cold', amount: 0 }]);
   assert.deepEqual(defendSpellDamage(parts, true, true, {}, 4), [{ type: 'Fire', amount: 0 }, { type: 'Cold', amount: 1 }]);
+  assert.deepEqual(defendSpellDamage(parts, false, false, { Fire: { immune: true } }, 4), [{ type: 'Fire', amount: 0 }, { type: 'Cold', amount: 1 }]);
+  assert.deepEqual(spellDamageParts(spec, [7, 8, 4, 5], 0, true), [{ type: 'Fire', amount: 15 }, { type: 'Cold', amount: 9 }]);
   assert.deepEqual(spellDamageParts({ ...spec, components: spec.components.map(c => ({ ...c, type: 'Psychic' })) }, [9, 5]), [{ type: 'Psychic', amount: 14 }]);
 });
 
@@ -3238,6 +3240,48 @@ function setup(classId = 'bard', level = 3) {
   };
   return { db, gm, player, ally, call, start, rest };
 }
+
+test('GM can use the target data for a spell and a catalog immunity is applied automatically', () => {
+  const { db, call, gm, player } = setup('wizard', 5);
+  try {
+    const started = call('start', { fighters: [
+      { memberId: 1, initiative: 20 }, { enemyId: 'srd521-fire-elemental', enemySource: 'srd', initiative: 10 },
+    ] }, gm, {});
+    const [, elemental] = started.battle.fighters;
+    const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'fire-bolt', level: 0,
+      source: 'cantrip', targetIds: [elemental.id] }, player, {});
+    assert.equal(cast.status, 200, cast.error);
+    const hit = call('act', { kind: 'spell-attack', roll: 18 }, player, {});
+    assert.equal(hit.battle.pending.stage, 'effect');
+    assert.equal(call('act', { kind: 'spell-defense', targetId: elemental.id, multiplier: 1 }, gm, {}).status, 200);
+    const result = call('act', { kind: 'spell-effect', rolls: [5, 6] }, player, {});
+    assert.equal(result.status, 200, result.error);
+    assert.equal(call('next', {}, gm, {}).battle.fighters[1].hp, elemental.hp);
+    assert.match(result.battle.log.at(-1), /trafienie, 0 obrażeń/);
+  } finally { db.close(); }
+});
+
+test('spell damage uses the current Rage resistance when the dice are resolved', () => {
+  const { db, start, call, gm, player, ally } = setup('wizard', 5);
+  try {
+    db.prepare('UPDATE characters SET class = ?, subclass = ?, level = 5 WHERE id = 2')
+      .run('Barbarzyńca (Barbarian)', 'Path of the Wild Heart');
+    const targetId = start().battle.fighters[2].id;
+    call('next', {}, gm); call('next', {}, gm);
+    assert.equal(call('act', { kind: 'rage', animal: 'bear' }, ally).status, 200);
+    call('next', {}, ally);
+    assert.equal(call('act', { kind: 'cast', slot: 'action', spellId: 'fire-bolt', level: 0,
+      source: 'cantrip', targetIds: [targetId] }, player).status, 200);
+    assert.equal(call('act', { kind: 'spell-attack', roll: 18 }, player).status, 200);
+    assert.equal(call('act', { kind: 'spell-defense', targetId, multiplier: 1 }, gm).status, 200);
+    const saved = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data);
+    saved.fighters[2].rage = null;
+    db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(saved));
+    const result = call('act', { kind: 'spell-effect', rolls: [5, 6] }, player);
+    assert.equal(result.status, 200, result.error);
+    assert.equal(result.battle.fighters[2].lastDamage.amount, 11);
+  } finally { db.close(); }
+});
 
 test('only available spells can be cast; healing/upcasting, one slot per turn, cantrips and persistence work together', () => {
   const { db, call, start, gm } = setup();

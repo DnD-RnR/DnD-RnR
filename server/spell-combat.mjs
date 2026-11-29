@@ -2,7 +2,6 @@ import { consumeMasteryAttack, fighterIndomitable, masteryAttackFlags, studiedAd
 import { persistConditionState } from './conditions.mjs';
 import { applyTurnUndead, clericResources, healTarget } from './cleric.mjs';
 import { isBard } from './bard.mjs';
-import { rageDamageTypes } from '../shared/barbarian.mjs';
 import { applyBarbarianSaveEffect, barbarianSaveTotal } from './barbarian-features.mjs';
 import { brutalSaveDisadvantage, consumeBrutalSave, indomitableTotal, lionDisadvantage, mindlessImmune } from '../shared/barbarian.mjs';
 import { speciesD20, speciesSaveAdvantage } from '../shared/species.mjs';
@@ -14,20 +13,21 @@ import { beginDispel, resolveDispel } from './dispel-magic.mjs';
 import { hasTimedModifier, timedSaveModifier } from '../shared/timed-effects.mjs';
 import { exhaustionPenalty, cannotHarm, canSeeConditionTarget } from '../shared/conditions.mjs';
 import { luckBonus, reflectThoughtShield } from './warlock-features.mjs';
-import { warlockProfile, warlockResistance, bondAdvantage, hexDisadvantage, hexActive, damageTypeName } from '../shared/warlock.mjs';
+import { warlockProfile, bondAdvantage, hexDisadvantage, hexActive } from '../shared/warlock.mjs';
 import { spendSpell, resourceState, saveResources } from './spell-resources.mjs';
-import { barbarianResistance, barbarianSaveAdvantage, barbarianAttackAdvantage, wolfAttackAdvantage } from '../shared/barbarian.mjs';
+import { barbarianSaveAdvantage, barbarianAttackAdvantage, wolfAttackAdvantage } from '../shared/barbarian.mjs';
 import { recordAttackRoll } from './barbarian.mjs';
 import { vowAttackAdvantage } from './paladin.mjs';
 import { consumeSavePenalty, enfeeblementReduction, addSpellCondition, consumeSpellAttack, hasSpellCondition, healingBlocked, spellDisadvantage } from './spell-conditions.mjs';
-import { timedAc, timedResistance, timedRollModifier, timedSpellDefinitions } from '../shared/timed-effects.mjs';
+import { timedAc, timedRollModifier, timedSpellDefinitions } from '../shared/timed-effects.mjs';
 import { applyTimedEffect, dismissTimedEffect } from './timed-effects.mjs';
 import { endConcentration, startConcentration } from './concentration.mjs';
 import { randomUUID } from 'node:crypto';
 import { strongestEffects } from '../shared/timed-effects.mjs';
 import { automaticSaveFailure, conditionAttackModifiers, conditionSaveDisadvantage, conditionSaveAdvantage, hasCondition, isIncapacitated } from '../shared/conditions.mjs';
 import { endCondition, endTimedCondition } from './conditions.mjs';
-import { spellDamageDice, spellDamageParts, defendSpellDamage } from '../shared/spell-damage.mjs';
+import { spellDamageDice, spellDamageParts } from '../shared/spell-damage.mjs';
+import { defenseFromMultiplier, resolveDamageParts } from './damage-defenses.mjs';
 import { beginDelayedSpellDamage, scheduleSpellDamage } from './delayed-spells.mjs';
 import { beginZoneDamage, createSpellZone, syncSpellZones } from './spell-zones.mjs';
 import { endWildShape } from './druid.mjs';
@@ -334,10 +334,9 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const types = [...new Set((p.spec.components ?? [p.spec]).map(c => c.type))];
     const type = p.spec.components ? body.damageType : p.spec.type;
     check(types.includes(type), 'Wybierz typ obrażeń tego czaru.');
-    const resistance = hasCondition(fighter, 'petrified') || timedResistance(fighter, damageTypeName(type)) || barbarianResistance(fighter, type) || warlockResistance(fighter, type) || fighter.damageResistance === damageTypeName(type) || fighter.damageResistances?.includes(damageTypeName(type)) || fighter.natureSanctuaryResistances?.includes(damageTypeName(type));
     target.defenses ??= {};
-    target.defenses[type] = { immune: body.multiplier === 0, resistant: Boolean(resistance || body.multiplier === 0.5), vulnerable: body.multiplier === 2 };
-    target.multiplier = resistance && body.multiplier !== 0.5 ? body.multiplier * 0.5 : body.multiplier;
+    target.defenses[type] = defenseFromMultiplier(body.multiplier);
+    target.multiplier = body.multiplier;
     target.defenseReady = types.every(type => Object.hasOwn(target.defenses, type));
     target.conditionImmune = body.conditionImmune === true || mindlessImmune(fighter, p.conditionChoice ?? p.spec.rider);
     target.shapeShifted = p.spec.rider === 'moonbeam' && body.shapeShifted === true;
@@ -439,8 +438,8 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       }
       if (p.spec.turnUndead) {
         if (!t.saved) {
-          const [sear] = defendSpellDamage([{ type: 'Radiant', amount: p.spec.searDamage }], false, false, t.defenses ?? {});
-          const amount = sear.amount;
+          const amount = p.spec.searDamage > 0 ? resolveDamageParts(target, [{ type: 'Radiant', amount: p.spec.searDamage }],
+            { manual: t.defenses })[0].amount : 0;
           if (amount > 0) damage(db, target, amount, false, 'Radiant', true);
           if (target.deathFailures < 3) applyTurnUndead(b, actor, target, t.conditionImmune);
           log(b, `${target.name}: Turn Undead ? pora?ka, cel ma oddala? si? od kleryka${amount ? `, Sear Undead ${amount} obra?e?` : ''}.`);
@@ -463,12 +462,11 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       if (target.hp > 0) { target.deathFailures = 0; target.deathSuccesses = 0; }
       persistVitals(db, target); log(b, `${p.spellName} → ${target.name}: odzyskano ${restored} PW.`);
     } else {
-      const rawParts = p.spec.components ? spellDamageParts(p.spec, body.rolls, hasSpellCondition(actor, 'enfeebled') ? body.enfeeblementRoll : 0) : [{ type: p.spec.type, amount: total }];
+      const spellReduction = (p.cuttingWordsReduction ?? 0) + (hasSpellCondition(actor, 'enfeebled') ? body.enfeeblementRoll : 0);
+      const rawParts = p.spec.components ? spellDamageParts(p.spec, body.rolls, spellReduction, p.critical) : [{ type: p.spec.type, amount: total }];
       // Legacy pending actions can predate typed defenses.
-      const defenses = t.defenses ?? { [p.spec.type]: { immune: t.multiplier === 0, resistant: t.multiplier === 0.5, vulnerable: t.multiplier === 2 } };
-      if (actor.epicOffense) for (const part of rawParts) if (rageDamageTypes.includes(part.type?.toLowerCase())) defenses[part.type] = { ...defenses[part.type], resistant: false };
-      const parts = defendSpellDamage(rawParts, t.saved, p.spec.half, defenses, (target.psiReduction ?? 0) + (target.speciesReduction ?? 0));
-      target.psiReduction = 0; target.speciesReduction = 0;
+      const manual = t.defenses ?? { [p.spec.type]: defenseFromMultiplier(t.multiplier) };
+      const parts = resolveDamageParts(target, rawParts, { saved: t.saved, half: p.spec.half, manual, ignorePhysicalResistance: actor.epicOffense });
       const amount = parts.reduce((sum, part) => sum + part.amount, 0);
       queueRetaliations(b, target, actor, p.hit);
       if (amount > 0) endProtectiveSpell(db, actor, 'sanctuary');

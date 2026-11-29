@@ -26,6 +26,7 @@ import { api } from '../../api';
 import { Card } from '../../components/ui/Card';
 import { MonsterStatBlock } from './MonsterStatBlock';
 import { MonsterUsageControls } from './MonsterUsageControls';
+import { draconicOriginDamageTypes, hasDraconicOrigin } from '../../../shared/monster-usage.mjs';
 import { CombatEquipmentFields, CombatEquipmentForm, equipmentActions, type EquipmentChange } from './CombatEquipment';
 import type { Attack, Combatant, CombatResponse } from './battle-types';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
@@ -137,6 +138,13 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       {f.dodge && <p>Unik: utrudnienie ataków.</p>}{f.action === 'Atak' && f.attacksLeft > 0 && <p>Pozostałe ataki: {f.attacksLeft}</p>}
       {f.concentration && <p>Koncentracja: {f.concentration}</p>}
       {statBlock && <details className="trait-details"><summary>Karta {statBlock.source} · CR {statBlock.challengeRating}</summary>
+        {response.gm && hasDraconicOrigin(statBlock) && <label>Odporność ze smoczego pochodzenia
+          <select value={f.draconicDamageType ?? ''} disabled={pending || Boolean(battle.pending)}
+            onChange={event => void mutate('act', { kind: 'monster-damage-origin', actorId: f.id, damageType: event.target.value })}>
+            <option disabled value="">Wybierz typ obrażeń</option>
+            {draconicOriginDamageTypes.map(type => <option key={type}>{type}</option>)}
+          </select>
+        </label>}
         <MonsterStatBlock monster={statBlock} saves={f.saves} walkingSpeed={f.speed} />
       </details>}
       {f.notes && <details><summary>Ataki i zdolności</summary><p className="item-description">{f.notes}</p></details>}
@@ -553,6 +561,7 @@ function ResolveForm({ controller }: { controller: Controller }) {
   const [effect, setEffect] = useState('damage');
   const [amount, setAmount] = useState('');
   const [damageType, setDamageType] = useState('');
+  const [multiplier, setMultiplier] = useState('1');
   const [sourceId, setSourceId] = useState('');
   const [rageTrigger, setRageTrigger] = useState('');
   const [continueFeature, setContinueFeature] = useState(false);
@@ -568,16 +577,17 @@ function ResolveForm({ controller }: { controller: Controller }) {
     const saved = await controller.mutate('act', {
       kind: 'resolve', sourceId: source?.id, note, targetId, effect, amount: Number(amount),
       damageType: effect === 'damage' && selectedType !== 'unspecified' ? selectedType : '',
+      ...(effect === 'damage' && { multiplier: Number(multiplier) }),
       rageTrigger: canConfirmRage ? rageTrigger : '',
       continueMonsterFeature: Boolean(feature && targetId && continueFeature),
     });
     if (saved) {
-      setNote(feature ?? ''); setAmount(''); setDamageType(''); setTargetId('');
+      setNote(feature ?? ''); setAmount(''); setDamageType(''); setMultiplier('1'); setTargetId('');
       setEffect('damage'); setSourceId(''); setRageTrigger(''); setContinueFeature(false);
     }
   }}>
     <label>Opis rozstrzygnięcia<textarea required maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
-    <label>Cel<select value={targetId} onChange={e => { setTargetId(e.target.value); setRageTrigger(''); }}>
+    <label>Cel<select value={targetId} onChange={e => { setTargetId(e.target.value); setRageTrigger(''); setMultiplier('1'); }}>
       <option value="">Bez wskazywania celu</option>
       {fighters.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
     </select></label>
@@ -586,12 +596,17 @@ function ResolveForm({ controller }: { controller: Controller }) {
         <option value="damage">Obrażenia</option><option value="heal">Leczenie</option>
         <option value="none">Bez zmiany PW</option><option value="instant-death">Natychmiastowa śmierć bez obrażeń</option>
       </select></label>
-      {effect === 'damage' && <label>Typ obrażeń<select required={Boolean(target.rage)} value={selectedType} onChange={e => setDamageType(e.target.value)}>
+      {effect === 'damage' && <label>Typ obrażeń<select required={Boolean(target.rage)} value={selectedType} onChange={e => { setDamageType(e.target.value); setMultiplier('1'); }}>
         <option value="">Wybierz typ obrażeń</option>
         {combatDamageTypes.map(type => <option key={type}>{type}</option>)}
         <option value="unspecified">Typ nieokreślony</option>
       </select></label>}
-      {effect === 'damage' && target.rage && <small>Szał zmniejsza obrażenia obuchowe, kłute i cięte o połowę po wybraniu typu.</small>}
+      {effect === 'damage' && <label>Dodatkowa obrona ustalona przez MG
+        <select value={multiplier} onChange={event => setMultiplier(event.target.value)}>
+          <option value="1">Według danych celu</option><option value="0.5">Uwzględnij odporność</option>
+          <option value="0">Uwzględnij niewrażliwość</option><option value="2">Uwzględnij podatność</option>
+        </select>
+      </label>}
       {chooseSource && <label>{needsPsychicSource ? 'Sprawca obrażeń (Thought Shield)' : 'Sprawca efektu'}
         <select required={needsPsychicSource} value={source?.id === target.id ? '' : source?.id ?? ''} onChange={e => { setSourceId(e.target.value); setRageTrigger(''); }}>
           <option value="">Wybierz sprawcę</option>
