@@ -48,6 +48,7 @@ import { handleCombatSpell } from './spell-combat.mjs';
 import { beginDelayedSpellDamage, dueSpellDamage, syncDelayedSpellDamage } from './delayed-spells.mjs';
 import { dueStartZoneEvents, beginStartZoneEvent, beginZoneDamage, dueZoneDamage, handleSpellZone, restoreSpellZones, syncSpellZones, zoneMovementDue } from './spell-zones.mjs';
 import { handleRepeatSpell, restoreRepeatSpells, syncRepeatSpells } from './repeat-spells.mjs';
+import { log, readBattleLog, reconcileAttackMiss, saveBattleLog } from './battle-log.mjs';
 
 const int = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 const requireValue = (ok, message) => { if (!ok) throw new Error(message); };
@@ -64,7 +65,6 @@ const clearProtection = (b, protectorId) => b.fighters.forEach(f => {
     f.attackDisadvantage = f.protectedBy.length > 0;
   }
 });
-const log = (b, message) => { b.log = [...b.log, message].slice(-100); };
 const decode = row => row ? JSON.parse(row.data) : null;
 const statsFor = (db, id) => decode(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)) ?? emptyStatistics();
 function combatGear(db, c, stats) {
@@ -309,6 +309,7 @@ export function handleBattles(db, user, path, method, body, send) {
   if (!gm && !participating) return reply(404, { error: 'Nie masz dostępu do tej walki.' });
   if ((!action && method !== 'GET') || (action && method !== 'POST')) return reply(405, { error: 'Niedozwolona metoda.' });
   let battle = decode(db.prepare('SELECT data FROM session_battles WHERE session_id = ?').get(session.id));
+  if (battle) battle.log = readBattleLog(db, battle);
   if (battle?.active) for (const f of battle.fighters) if (f.characterId) {
     if (f.sneakAttackDice == null || f.fastHands == null) {
       const character = db.prepare('SELECT class, subclass, level FROM characters WHERE id = ?').get(f.characterId);
@@ -367,6 +368,16 @@ export function handleBattles(db, user, path, method, body, send) {
     } catch (error) { return reply(409, { error: error.message }); }
     finally { db.exec('ROLLBACK TO preview_equipment; RELEASE preview_equipment'); }
   }
+  const publicLog = () => {
+    const monsterPrefixes = gm ? [] : [...battle.fighters.filter(f => !f.characterId), ...(battle.defeatedMonsters ?? [])]
+      .map(f => `${f.name} → `);
+    return battle.log.filter(entry => !entry.endsWith(': Pominięto.') || entry.startsWith('GM: ')).map(entry => {
+      const clean = entry.replace(/ vs KP -?\d+/g, '');
+      return monsterPrefixes.some(prefix => clean.startsWith(prefix))
+        ? clean.replace(/: \d+ \+ -?\d+:/, ':').replace(/ · wynik ataku -?\d+\.$/, '.')
+        : clean;
+    });
+  };
   const response = () => ({
     battle: battle ? { ...battle,
       monsterStatBlocks: gm ? battle.monsterStatBlocks : undefined,
@@ -382,14 +393,7 @@ export function handleBattles(db, user, path, method, body, send) {
           ? { ...battle.pending, targets: battle.pending.targets.map(({ multiplier, ...target }) => target) } : battle.pending,
       bardRoll: battle.lastRoll && { kind: battle.lastRoll.kind, actorId: battle.lastRoll.actorId, targetId: battle.lastRoll.targetId, failed: battle.lastRoll.hit === undefined ? Number.isFinite(battle.lastRoll.dc) && battle.lastRoll.total < battle.lastRoll.dc : !battle.lastRoll.hit },
       lastRoll: undefined, suspendedAction: undefined, retaliations: undefined, retaliationSuspended: undefined, weaponAfterAttack: undefined,
-      // Also hide armor classes in log entries saved by earlier versions.
-      log: battle.log.map(entry => {
-        const clean = entry.replace(/ vs KP -?\d+/g, '');
-        if (!gm && [...battle.fighters.filter(f => !f.characterId), ...(battle.defeatedMonsters ?? [])].some(f => clean.startsWith(`${f.name} → `))) {
-          return clean.replace(/: \d+ \+ -?\d+:/, ':');
-        }
-        return clean;
-      }),
+      logOffset: undefined, log: publicLog(),
     } : null,
     gm: Boolean(gm), controlledIds: battle?.fighters.filter(f => activeMember(db, session.id, f) && canControl(f)).map(f => f.id) ?? [],
   });
@@ -647,11 +651,10 @@ export function handleBattles(db, user, path, method, body, send) {
               const target = b.fighters.find(f => f.id === p.targetId);
               const extraDamage = [];
               const itemDamage = p.attack.extraDamage;
-              let itemDamageAmount = 0;
               if (itemDamage) {
                 const dice = itemDamage.dice * (p.critical ? 2 : 1);
                 requireValue(validDice(body.extraDamageRolls, dice, itemDamage.sides), `${p.attack.name}: podaj wyniki wszystkich ${dice}k${itemDamage.sides} obrażeń (${itemDamage.type}).`);
-                itemDamageAmount = Math.max(0, body.extraDamageRolls.reduce((sum, roll) => sum + roll, itemDamage.modifier ?? 0));
+                const itemDamageAmount = Math.max(0, body.extraDamageRolls.reduce((sum, roll) => sum + roll, itemDamage.modifier ?? 0));
                 extraDamage.push({ amount: itemDamageAmount, type: itemDamage.type });
               }
               if (body.divineStrikeRolls != null) {
@@ -691,6 +694,11 @@ export function handleBattles(db, user, path, method, body, send) {
               queueRetaliations(b, target, actor, p.hit);
               if (amount > 0) endProtectiveSpell(db, actor, 'sanctuary');
               const damageParts = damage(db, target, Math.max(0, amount + (p.epicOverwhelming ? actor.epicOffenseScore ?? 0 : 0) - (p.cuttingWordsReduction ?? 0)), p.critical, attackType, Boolean(actor.epicOffense && rageDamageTypes.includes(attackType?.toLowerCase())), extraDamage);
+              const dealt = target.lastDamage.amount;
+              const types = damageParts.length === 1 ? damageParts[0].type : damageParts.map(part => `${part.amount} ${part.type}`).join(' + ');
+              const result = p.critical ? 'trafienie krytyczne' : 'trafienie';
+              const attackRoll = p.attackTotal == null ? '' : ` · wynik ataku ${p.attackTotal}`;
+              log(b, `${actor.name} → ${target.name}: ${result}, ${dealt} obrażeń${types ? ` (${types})` : ''}${attackRoll}.`);
               const psychicDamage = damageParts.find(part => part.type === 'psychiczne')?.amount;
               if (psychicDamage) reflectThoughtShield(db, b, target, actor, 'psychiczne', psychicDamage, damage, log);
               if (hexActive(actor, target)) {
@@ -709,8 +717,6 @@ export function handleBattles(db, user, path, method, body, send) {
               if (p.attack.mastery === 'Cleave' && p.hit?.melee && actor.id === current.id && actor.cleaveTurn !== `${b.round}:${current.id}`)
                 b.cleave = { actorId: actor.id, attackId: p.attack.id, targetId: target.id };
               psionicStrike(db, b, actor, body, amount, damage, target, log);
-              const itemDamageLog = itemDamage ? ` + ${itemDamageAmount} (${itemDamage.type})` : '';
-              log(b, `${actor.name} → ${target.name}: ${amount} obrażeń (${p.attack.type})${itemDamageLog}.`);
               b.pending = masteryPending;
             } else {
               requireValue(!b.pending, 'Najpierw rozstrzygnij rozpoczęte działanie.');
@@ -848,7 +854,7 @@ export function handleBattles(db, user, path, method, body, send) {
                 const critThreshold = attack.id === 'unarmed' || !attack.id?.startsWith('beast:') ? actor.fighter?.criticalThreshold ?? 20 : 20;
                 const naturalCritical = roll >= critThreshold;
                 const hit = roll !== 1 && (naturalCritical || roll + attack.bonus + attackModifier - exhaustionPenalty(actor) >= timedAc(target));
-                log(b, `${actor.name} → ${target.name}: ${roll} + ${attack.bonus}: ${hit ? naturalCritical ? 'trafienie krytyczne' : 'trafienie' : 'pudło'}.`);
+                const missMessage = `${actor.name} → ${target.name}: ${roll} + ${attack.bonus}: pudło.`;
                 const frenzy = hit ? frenzyDice(b, actor, attack.ability) : 0;
                 if (frenzy) actor.frenzyUsed = true;
                 const divineFury = hit && actor.rageProfile?.zealot && actor.rage && !actor.divineFuryUsed && actor.id === current.id;
@@ -861,14 +867,14 @@ export function handleBattles(db, user, path, method, body, send) {
                     ally.characterId && activeMember(db, session.id, ally) && ally.hp > 0 && !isIncapacitated(ally)).map(ally => ally.id) : [];
                   if (withAdvantage || allyIds.length) attackPending.sneakAttack = { dice: actor.sneakAttackDice, withAdvantage, allyIds };
                 }
-                b.lastRoll = { kind: 'attack', actorId: actor.id, targetId: target.id, natural: roll, total: roll + attack.bonus + attackModifier - exhaustionPenalty(actor), dc: timedAc(target), hit, critThreshold, pending: attackPending };
+                b.lastRoll = { kind: 'attack', actorId: actor.id, targetId: target.id, natural: roll, total: attackPending.attackTotal, dc: timedAc(target), hit, critThreshold, pending: attackPending, missMessage };
                 studiedResult(b, actor, target, hit);
                 if (hit) b.pending = attackPending;
                 else if (attack.mastery === 'Graze' && body.graze === true) {
                   const modifier = Math.max(0, actor.attackAbilityModifiers?.[attack.ability] ?? 0);
                   damage(db, target, modifier, false, attack.type);
                   b.lastRoll = null;
-                  log(b, `${actor.name}: Graze, ${target.lastDamage.amount} obrazen.`);
+                  log(b, `${missMessage.slice(0, -1)}, Graze zadaje ${target.lastDamage.amount} obrażeń.`);
                 }
                 }
               } else if (kind === 'second-wind') {
@@ -946,7 +952,7 @@ export function handleBattles(db, user, path, method, body, send) {
                 if (kind === 'dash') { actor.extraMove += spellSpeed(actor); actor.extraFlyMove = (actor.extraFlyMove ?? 0) + spellFlySpeed(actor); actor.extraClimbMove = (actor.extraClimbMove ?? 0) + spellClimbSpeed(actor); }
                 if (kind === 'dodge') actor.dodge = true;
                 if (kind === 'disengage') actor.disengaged = true;
-                log(b, `${actor.name}: ${labels[kind]}.`);
+                if (kind !== 'skip') log(b, `${actor.name}: ${labels[kind]}.`);
               }
             }
           }
@@ -1012,8 +1018,11 @@ export function handleBattles(db, user, path, method, body, send) {
       remainingMonsterCount: battle.fighters.filter(f => !f.characterId).length,
     };
     if (!battle.pending) battle.fighters.forEach(f => { f.psiReduction = 0; });
+    reconcileAttackMiss(battle);
     battle.version++;
-    db.prepare(`INSERT INTO session_battles (session_id, data) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET data = excluded.data`).run(session.id, JSON.stringify(battle));
+    const battleState = { ...battle, log: undefined };
+    db.prepare(`INSERT INTO session_battles (session_id, data) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET data = excluded.data`).run(session.id, JSON.stringify(battleState));
+    saveBattleLog(db, battle);
     db.exec('RELEASE battle_action');
     return reply(200, response());
   } catch (e) { db.exec('ROLLBACK TO battle_action; RELEASE battle_action'); return reply(409, { error: e.message }); }

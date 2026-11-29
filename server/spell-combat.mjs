@@ -385,11 +385,11 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (sundering) target.brutalEffects = target.brutalEffects.filter(e => e !== sundering);
     const hit = roll !== 1 && (roll === 20 || roll - exhaustionPenalty(actor) + p.attackBonus + attackModifier >= timedAc(target));
     studiedResult(b, actor, target, hit);
-    log(b, `${actor.name} → ${target.name}: ${p.spellName} — ${hit ? roll === 20 ? 'trafienie krytyczne' : 'trafienie' : 'pudło'}.`);
+    const missMessage = p.spec.missHalf ? undefined : `${actor.name} → ${target.name}: ${p.spellName} — pudło.`;
     const hitSnapshot = structuredClone(p);
     Object.assign(hitSnapshot, { stage: 'effect', attackTotal: roll - exhaustionPenalty(actor) + p.attackBonus + attackModifier, missed: false, critical: roll === 20 || conditions.criticalOnHit, hexDice: hexActive(actor, target) ? (roll === 20 || conditions.criticalOnHit ? 2 : 1) : 0 });
     hitSnapshot.targets[0].saved = undefined;
-    b.lastRoll = { kind: 'spell-attack', actorId: actor.id, targetId: target.id, natural: roll, total: roll - exhaustionPenalty(actor) + p.attackBonus + attackModifier, dc: timedAc(target), hit, pending: hitSnapshot };
+    b.lastRoll = { kind: 'spell-attack', actorId: actor.id, targetId: target.id, natural: roll, total: hitSnapshot.attackTotal, dc: timedAc(target), hit, pending: hitSnapshot, missMessage };
     if (!hit && p.spec.missHalf) { p.missed = true; p.targets[0].saved = true; p.stage = 'effect'; p.critical = false; p.hexDice = 0; }
     else if (!hit) advanceProjectile(b, p);
     else { p.stage = 'effect'; p.critical = roll === 20 || conditions.criticalOnHit; p.hit = { melee: body.attackRange === 'melee' || body.attackRange !== 'ranged' && ['chill-touch','shocking-grasp','thorn-whip','spiritual-weapon'].includes(p.spellId), within5Feet: body.within5Feet === true }; p.attackTotal = roll - exhaustionPenalty(actor) + p.attackBonus + attackModifier; p.hexDice = hexActive(actor, target) ? (p.critical ? 2 : 1) : 0; }
@@ -492,7 +492,11 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
         target.reaction = 'Dissonant Whispers — ruch';
         log(b, `${target.name}: zużywa reakcję na oddalenie się najbezpieczniejszą trasą — trasę ustala GM.`);
       }
-      log(b, `${p.spellName} → ${target.name}: ${amount} obrażeń (${parts.map(part => `${part.amount} ${part.type}`).join(' + ')}).`);
+      const attack = p.spec.mode === 'attack' && (p.missed || p.attackTotal != null);
+      const result = p.missed ? 'pudło' : p.critical ? 'trafienie krytyczne' : 'trafienie';
+      const heading = attack ? `${actor.name} → ${target.name}: ${p.spellName} — ${result},` : `${p.spellName} → ${target.name}:`;
+      const types = parts.length === 1 ? parts[0].type : parts.map(part => `${part.amount} ${part.type}`).join(' + ');
+      log(b, `${heading} ${amount} obrażeń${types ? ` (${types})` : ''}.`);
     }
   }
   if (p.spec.landAidHealing) {

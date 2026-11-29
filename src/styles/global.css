@@ -451,6 +451,8 @@ body:has(.equipment-dialog[open]) { overflow: hidden; }
 .battle-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-bottom: 20px; }
 .battle-page-toolbar { justify-content: space-between; }
 .battle-toolbar p { margin: 0; }
+.battle-log { padding-inline-start: 2.75rem; }
+.battle-log li + li { margin-block-start: 0.4rem; }
 .battle-current > .card { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .battle-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .monster-bestiary { display: grid; gap: 20px; }

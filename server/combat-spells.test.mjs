@@ -1988,6 +1988,9 @@ test('Acid Arrow miss deals only half initial upcast damage and never schedules 
     const result = call('act', { kind: 'spell-effect', rolls: [3, 3, 3, 3, 3] });
     assert.equal(result.status, 200);
     assert.equal(result.battle.fighters[1].damageTaken, 7);
+    const acidArrowLog = result.battle.log.filter(entry => /Acid Arrow.*(?:pudło|obrażeń)/.test(entry));
+    assert.equal(acidArrowLog.length, 1);
+    assert.match(acidArrowLog[0], /pudło, 7 obrażeń/);
     assert.deepEqual(result.battle.delayedSpellDamage, []);
     assert.equal(resourceState(db, 1).spent[2], 1);
   } finally { db.close(); }
@@ -2003,6 +2006,9 @@ test('Acid Arrow critical doubles initial dice only; aftermath survives its cast
     call('act', { kind: 'spell-defense', targetId: enemy, multiplier: 1 }, gm);
     const initial = call('act', { kind: 'spell-effect', rolls: Array(12).fill(1) });
     assert.equal(initial.battle.fighters[1].damageTaken, 12);
+    const attackLog = initial.battle.log.filter(entry => /Acid Arrow.*(?:trafienie|obrażeń)/.test(entry));
+    assert.equal(attackLog.length, 1);
+    assert.match(attackLog[0], /trafienie krytyczne, 12 obrażeń/);
     assert.equal(initial.battle.delayedSpellDamage[0].dice, 4);
     assert.equal(initial.battle.delayedSpellDamage[0].round, 1);
     assert.equal(call('end', {}, gm).status, 409);

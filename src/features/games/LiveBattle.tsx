@@ -142,8 +142,29 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       </>}
     </Card></div>;
     })}</div>
-    <details open><summary>Dziennik walki</summary><ol className="battle-log">{battle.log.map((entry, index) => <li key={index}>{entry}</li>)}</ol></details>
+    <BattleLog key={battle.startedAt} entries={battle.log} />
   </section>;
+}
+
+function BattleLog({ entries }: { entries: string[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const visibleCount = 12;
+  const oldestVisible = Math.max(0, entries.length - visibleCount);
+  const recent = entries.slice(oldestVisible).reverse();
+  return <details open>
+    <summary>Dziennik walki</summary>
+    <ol className="battle-log" reversed start={entries.length}>
+      {recent.map((entry, index) => <li key={entries.length - index}>{entry}</li>)}
+    </ol>
+    {oldestVisible > 0 && <>
+      <button type="button" className="text-button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+        {expanded ? 'Zwiń starsze wpisy' : `Pokaż starsze wpisy (${oldestVisible})`}
+      </button>
+      {expanded && <ol className="battle-log" reversed start={oldestVisible}>
+        {entries.slice(0, oldestVisible).reverse().map((entry, index) => <li key={oldestVisible - index}>{entry}</li>)}
+      </ol>}
+    </>}
+  </details>;
 }
 
 function EndBattlePrompt({ controller }: { controller: Controller }) {
@@ -161,7 +182,7 @@ function BattleSummary({ controller, onReturnToExploration }: { controller: Cont
     <dl className="gm-vitals"><div><dt>Liczba rund</dt><dd>{b.summary?.rounds ?? b.round}</dd></div><div><dt>Pokonane potwory</dt><dd>{b.summary?.defeatedMonsterCount ?? defeated.length}</dd></div><div><dt>Potwory pozostałe na polu bitwy</dt><dd>{b.summary?.remainingMonsterCount ?? b.fighters.filter(f => f.hidden || !f.characterId).length}</dd></div></dl>
     <Card title="Postacie po walce"><ul>{b.fighters.filter(f => f.characterId).map(f => <li key={f.id}><strong>{f.name}</strong> · {f.hp}/{f.maxHp} PW{f.deathFailures >= 3 ? ' · Śmierć' : f.hp === 0 ? ' · Nieprzytomność' : ''}</li>)}</ul></Card>
     {!!defeated.length && <Card title="Pokonane potwory"><ul>{defeated.map(f => <li key={f.id}>{f.name}{f.damageTaken == null ? '' : ` · ${f.damageTaken} otrzymanych obrażeń`}</li>)}</ul></Card>}
-    <details open><summary>Dziennik walki</summary><ol className="battle-log">{b.log.map((entry, i) => <li key={i}>{entry}</li>)}</ol></details>
+    <BattleLog key={b.startedAt} entries={b.log} />
   </section>;
 }
 

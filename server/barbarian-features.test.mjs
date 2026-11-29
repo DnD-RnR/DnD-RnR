@@ -253,8 +253,12 @@ test('Combat Prowess converts a miss and Irresistible Offense ignores physical r
     f.stats.levelFeats = [{ name: 'Boon of Combat Prowess', level: 19 }, { name: 'Boon of Irresistible Offense', level: 19, ability: 'str' }];
     f.db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(f.stats));
     f.ok(f.start()); f.ok(f.hit({ roll: 1 }));
+    assert.match(f.call().battle.log.at(-1), /pudło\.$/);
     f.ok(f.act('epic-prowess')); f.mutate(b => { b.fighters[1].damageResistance = 'cięte'; });
     f.ok(f.act('damage', { rolls: [3] })); assert.equal(f.call().battle.fighters[1].hp, 94);
+    const attackLog = f.call().battle.log.filter(entry => /pudło|trafienie/.test(entry));
+    assert.equal(attackLog.length, 1);
+    assert.match(attackLog[0], /trafienie, 6 obrażeń/);
     f.ok(f.hit({ roll: 1 })); assert.equal(f.act('epic-prowess').status, 409);
   } finally { f.db.close(); }
 });

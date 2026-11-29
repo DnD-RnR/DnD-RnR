@@ -7,6 +7,7 @@ import { handleMonsters } from './monsters.mjs';
 import { handleAdvancement } from './advancement.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import { handleBattles } from './battles.mjs';
+import { saveBattleLog } from './battle-log.mjs';
 import { emptyStatistics, handleStatistics } from './statistics.mjs';
 import samples from '../shared/sample-monsters.json' with { type: 'json' };
 import { createHash } from 'node:crypto';
@@ -54,6 +55,42 @@ test('HTTP battle end retries an aborted transaction without consuming its body 
     const stored = JSON.parse(firestore.data.get('dnd_rnr/main/session_battles/1').data);
     assert.deepEqual(stored.summary, result.battle.summary);
   } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
+});
+
+test('battle history keeps the newest 2000 entries across Firestore documents and restarts', async () => {
+  const firestore = cloud();
+  const db = await openFirestoreDatabase(firestore);
+  const entries = Array.from({ length: 2000 }, (_, i) => `Wpis ${i}: ${'ż'.repeat(600)}`);
+  const state = { sessionId: 1, active: true, version: 1, round: 1, turn: 0, fighters: [], pending: null };
+  const request = (connection, action = '') => connection.run(() => {
+    let result;
+    handleBattles(connection, { id: 1, role: 'gm' }, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET',
+      { sessionId: 1, version: 1 }, (status, data) => { result = { status, ...data }; });
+    return result;
+  });
+  try {
+    await db.run(() => {
+      db.exec(`UPDATE users SET role = 'gm' WHERE id = 1;
+        INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Long battle');
+        INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);`);
+      db.prepare('INSERT INTO session_battles VALUES (1, ?)').run(JSON.stringify(state));
+      saveBattleLog(db, { ...state, log: entries });
+    });
+
+    assert.ok(Buffer.byteLength(JSON.stringify(entries)) > 1024 * 1024);
+    const ended = await request(db, 'end');
+    assert.equal(ended.status, 200);
+    const expected = [...entries.slice(1), 'GM zakończył walkę.'];
+    assert.deepEqual(ended.battle.log, expected);
+    const chunks = [...firestore.data].filter(([key]) => key.startsWith('dnd_rnr/main/session_battle_logs/'));
+    assert.equal(chunks.length, 21);
+    assert.ok(chunks.every(([, row]) => Buffer.byteLength(row.data) < 1024 * 1024));
+
+    const reopened = await openFirestoreDatabase(firestore);
+    try {
+      assert.deepEqual((await request(reopened)).battle.log, expected);
+    } finally { reopened.close(); }
+  } finally { db.close(); }
 });
 
 test('battle and character damage commit atomically to Firestore and survive reopening', async () => {

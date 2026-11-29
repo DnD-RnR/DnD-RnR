@@ -505,6 +505,7 @@ test('GM can use saved monster attacks and resolve each damage type on a critica
     assert.equal(result.battle.pending.attack.type, 'cięte');
     assert.equal(result.battle.pending.attackTotal, 31);
     assert.equal(result.battle.pending.hit.melee, true);
+    assert.equal(result.battle.log.some(entry => entry.includes('trafienie')), false);
     assert.equal(call('', {}, player).battle.pending.kind, 'waiting');
 
     const damage = { kind: 'damage', rolls: [2, 2, 2, 2] };
@@ -512,6 +513,10 @@ test('GM can use saved monster attacks and resolve each damage type on a critica
     const hit = call('act', { ...damage, extraDamageRolls: [8, 8] });
     assert.equal(hit.status, 200);
     assert.equal(hit.battle.fighters[0].lastDamage.amount, 23); // Rage halves the 14 slashing, fire still deals 16.
+    assert.deepEqual(hit.battle.log.filter(entry => entry.includes(' → ')), [
+      `${dragon.name} → ${hero.name}: trafienie krytyczne, 23 obrażeń (7 cięte + 16 ogień) · wynik ataku 31.`,
+    ]);
+    assert.equal(call('', {}, player).battle.log.at(-1), `${dragon.name} → ${hero.name}: trafienie krytyczne, 23 obrażeń (7 cięte + 16 ogień).`);
   } finally { db.close(); }
 });
 
@@ -937,7 +942,10 @@ test('turn steps can skip remaining Extra Attacks and persist skipped actions', 
     assert.equal(call('act', { kind: 'skip', slot: 'action' }, player).battle.fighters[0].attacksLeft, 0);
     assert.equal(call('act', { kind: 'attack', slot: 'action', attackId: '1', targetId, roll: 20 }, player).status, 409);
     assert.equal(call('act', { kind: 'skip', slot: 'bonus' }, player).status, 200);
-    assert.equal(call('act', { kind: 'skip', slot: 'reaction' }, player).status, 200);
+    const skipped = call('act', { kind: 'skip', slot: 'reaction' }, player);
+    assert.equal(skipped.status, 200);
+    assert.equal(skipped.battle.log.some(entry => entry.includes('Pominięto')), false);
+    assert.match(skipped.battle.log.at(-1), /pudło\.$/);
     const fighter = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data).fighters[0];
     assert.equal(fighter.action, 'Pominięto');
     assert.equal(fighter.bonus, 'Pominięto');
@@ -956,9 +964,9 @@ test('player responses hide monster armor class, including legacy combat logs', 
     assert.equal(playerView.battle.fighters[1].ac, undefined);
     assert.equal(playerView.battle.fighters[0].ac, 11);
     const stored = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data);
-    stored.log.push('Hero → Ogre: 15 + 6 vs KP 12: trafienie.');
+    stored.log = [...started.battle.log, 'Hero → Ogre: 15 + 6 vs KP 12: trafienie.', 'Hero: Pominięto.'];
     db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(stored));
-    assert.equal(call('', {}, player).battle.log.some(entry => entry.includes('KP')), false);
+    assert.deepEqual(call('', {}, player).battle.log.slice(started.battle.log.length), ['Hero → Ogre: 15 + 6: trafienie.']);
     const attack = call('act', { kind: 'attack', slot: 'action', attackId: '1', targetId: stored.fighters[1].id, roll: 15 }, player);
     assert.equal(attack.status, 200);
     assert.equal(attack.battle.pending.kind, 'damage');

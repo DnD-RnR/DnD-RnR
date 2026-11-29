@@ -89,6 +89,12 @@ export function initializeDatabase(db) {
     session_id INTEGER PRIMARY KEY REFERENCES game_sessions(id) ON DELETE CASCADE,
     data TEXT NOT NULL CHECK(json_valid(data))
   );`);
+  db.exec(`CREATE TABLE IF NOT EXISTS session_battle_logs (
+    session_id INTEGER NOT NULL REFERENCES session_battles(session_id) ON DELETE CASCADE,
+    chunk INTEGER NOT NULL,
+    data TEXT NOT NULL CHECK(json_valid(data) AND json_type(data) = 'array'),
+    PRIMARY KEY (session_id, chunk)
+  );`);
   db.exec(`CREATE TABLE IF NOT EXISTS character_spell_resources (
     character_id INTEGER PRIMARY KEY REFERENCES characters(id) ON DELETE CASCADE,
     data TEXT NOT NULL CHECK(json_valid(data))
