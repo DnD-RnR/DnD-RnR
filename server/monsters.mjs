@@ -1,5 +1,6 @@
 import samples from '../shared/sample-monsters.json' with { type: 'json' };
 import bestiary from '../shared/monsters_extended_srd521.json' with { type: 'json' };
+import { damageTypeName } from '../shared/warlock.mjs';
 
 const bestiaryById = new Map(bestiary.map(card => [card.id, card]));
 const bestiaryIndex = bestiary.map(({ id, name, size, type, challengeRating }) => ({ id, name, size, type, challengeRating }))
@@ -15,6 +16,31 @@ const valid = m => m && typeof m === 'object' && typeof m.id === 'string'
 const validId = id => /^[a-zA-Z0-9-]{1,80}$/.test(id);
 const clean = m => ({ id: m.id, name: m.name.trim(), hp: m.hp, ac: m.ac, speed: m.speed, notes: m.notes,
   saves: Object.fromEntries(['str', 'dex', 'con', 'int', 'wis', 'cha'].map(a => [a, m.saves[a]])) });
+
+export function monsterAttacks(block) {
+  return (block?.actions ?? []).flatMap(({ name, description, attack, damage, recharge, uses_per_day }, index) => {
+    if (!attack || !damage?.length || damage.length > 2 || recharge || uses_per_day) return [];
+    const [attackText, hitText] = description.split('Hit: ');
+    const hit = hitText?.split(/[.;]/, 1)[0] ?? '';
+    // Some catalog damage entries describe alternatives or conditional riders.
+    // Only prefill a second component if it is an unconditional part of the hit.
+    if (/\bdamage\W+or\b|\bdamage of the type\b|\binstead of dealing damage\b/i.test(description) ||
+        damage.length === 2 && (!/\bdamage plus\b/i.test(hit) || /\bif\b/i.test(hit))) return [];
+    const [base, extra] = damage;
+    const damageType = ({ damage_type: type }) => damageTypeName(type[0].toUpperCase() + type.slice(1));
+    const reach = attackText.match(/\breach (\d+)/i);
+    const range = attackText.match(/\brange (\d+)(?:\/(\d+))?/i);
+    return [{
+      id: `monster:${index}`, name, description, bonus: attack.bonus,
+      melee: attack.type !== 'ranged_weapon_attack', reach: attack.reach ?? (reach && Number(reach[1])) ?? undefined,
+      range: attack.range_normal ?? (range && Number(range[1])) ?? undefined,
+      longRange: attack.range_long ?? (range?.[2] ? Number(range[2]) : undefined),
+      chooseRange: attack.type === 'melee_or_ranged_weapon_attack',
+      dice: base.dice_count, sides: base.dice_type, damageBonus: base.modifier, type: damageType(base), light: false,
+      ...(extra && { extraDamage: { dice: extra.dice_count, sides: extra.dice_type, modifier: extra.modifier, type: damageType(extra) } }),
+    }];
+  });
+}
 
 function srdMonster(id) {
   const card = bestiaryById.get(id);

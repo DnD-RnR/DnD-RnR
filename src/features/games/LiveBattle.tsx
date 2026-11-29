@@ -78,6 +78,8 @@ export function useBattle(gameId: number, sessionId: number) {
 }
 type Controller = ReturnType<typeof useBattle>;
 const signed = (n: number) => n >= 0 ? `+${n}` : String(n);
+const attackDamageLabel = (dice: number, sides: number, modifier: number) =>
+  dice ? `${dice}k${sides}${modifier ? ` ${signed(modifier)}` : ''}` : String(modifier);
 
 export function LiveBattle({ controller, onReturnToExploration }: { controller: Controller; onReturnToExploration?: () => void }) {
   const { response, error, pending, mutate } = controller;
@@ -240,7 +242,11 @@ function TurnActionForm({ controller, slot, opportunityActor }: { controller: Co
   const [timedRolls, setTimedRolls] = useState<Record<string, number>>({});
   const [monsterAttack, setMonsterAttack] = useState<Attack>({ id: 'monster', name: 'Atak potwora', bonus: 0, dice: 1, sides: 6, damageBonus: 0, type: '', light: false });
   const drawnAttack = weaponPickerOpen && weaponTiming === 'before' && weaponChange?.change === 'equip' ? availableAttacks.find(a => a.id === String(weaponChange.itemId)) : undefined;
-  const attack = actor.characterId ? availableAttacks.find(a => a.id === chosenAttackId) ?? drawnAttack ?? availableAttacks[0] : monsterAttack;
+  const monsterPreset = !actor.characterId && chosenAttackId !== monsterAttack.id
+    ? availableAttacks.find(a => a.id === chosenAttackId) ?? availableAttacks[0]
+    : undefined;
+  const attack = actor.characterId ? availableAttacks.find(a => a.id === chosenAttackId) ?? drawnAttack ?? availableAttacks[0] : monsterPreset ?? monsterAttack;
+  const showAttackRange = Boolean(actor.characterId || !monsterPreset || monsterPreset.chooseRange);
   const attackId = attack?.id ?? '';
   const nickAvailable = slot === 'action' && actor.action === 'Atak' && attack?.nick && canMakeLightAttack(actor, attack);
   const useNick = Boolean(nickAvailable && (onlyNick || preferNick));
@@ -273,7 +279,7 @@ function TurnActionForm({ controller, slot, opportunityActor }: { controller: Co
     {kind === 'spell' ? <SpellCastForm controller={controller} actor={actor} slot={slot} /> : kind === 'protection' ? <ProtectionReactionForm controller={controller} actorId={actor.id} inline /> : kind && <form className="stack-form" onSubmit={async e => {
     e.preventDefault();
     if (kind === 'attack' && previewKey && !currentPreview?.attacks) return;
-    const ok = await mutate('act', { kind, slot, attackId, brutal, useNick, ...halflingFields(e.currentTarget), reckless: !opportunityActor && kind === 'attack' && selectedReckless, ...(useStrength && attack?.finesse ? { ability: 'str' } : {}), targetId, attackRange: opportunityActor ? 'melee' : attackRange, within5Feet, ...timedRolls, roll: roll ? Number(roll) : null, roll2: roll2 ? Number(roll2) : null, advantage, disadvantage: manualDisadvantage, description, sizeWeaponConfirmed, ...(opportunityActor && { actorId: actor.id, opportunityAttack: true, confirmedOpportunity }), ...(!actor.characterId ? { attack: monsterAttack } : {}), ...(kind === 'attack' && slot === 'action' && weaponPickerOpen && weaponChange ? { weaponChange: { ...weaponChange, timing: weaponTiming } } : {}) });
+    const ok = await mutate('act', { kind, slot, attackId, brutal, useNick, ...halflingFields(e.currentTarget), reckless: !opportunityActor && kind === 'attack' && selectedReckless, ...(useStrength && attack?.finesse ? { ability: 'str' } : {}), targetId, attackRange: opportunityActor ? 'melee' : attackRange, within5Feet, ...timedRolls, roll: roll ? Number(roll) : null, roll2: roll2 ? Number(roll2) : null, advantage, disadvantage: manualDisadvantage, description, sizeWeaponConfirmed, ...(opportunityActor && { actorId: actor.id, opportunityAttack: true, confirmedOpportunity }), ...(kind === 'attack' && !actor.characterId && !monsterPreset ? { attack: monsterAttack } : {}), ...(kind === 'attack' && slot === 'action' && weaponPickerOpen && weaponChange ? { weaponChange: { ...weaponChange, timing: weaponTiming } } : {}) });
     if (ok) { setRoll(''); setRoll2(''); setDescription(''); setWeaponChange(null); setWeaponPickerOpen(false); }
   }}>
     {kind === 'attack' && <>
@@ -291,12 +297,28 @@ function TurnActionForm({ controller, slot, opportunityActor }: { controller: Co
       {!!actor.rageProfile?.brutalDice && <label><input type="checkbox" checked={brutal} onChange={e => setBrutal(e.target.checked)} />Brutal Strike: zrezygnuj z u?atwienia jednego ataku STR (Reckless Attack, bez utrudnienia).</label>}
       {canReckless && <label className="battle-check"><input type="checkbox" checked={reckless} onChange={e => setReckless(e.target.checked)} />Reckless Attack — wybór przy pierwszym rzucie na atak. Ataki z Siły i ataki przeciwko tobie mają ułatwienie do początku twojej następnej tury.</label>}
       {automaticAdvantage && <p>Reckless Attack: automatyczne ułatwienie tego ataku.</p>}
-      {!actor.characterId && <label>Typ obrażeń<select value={monsterAttack.type} onChange={e => setMonsterAttack({ ...monsterAttack, type: e.target.value })}><option value="">Według opisu (rozstrzyga GM)</option>{['obuchowe', 'kłute', 'cięte', 'ogień', 'zimno', 'kwas', 'błyskawice', 'trucizna', 'nekrotyczne', 'promieniste', 'psychiczne', 'moc', 'grom'].map(type => <option key={type}>{type}</option>)}</select></label>}
-      {kind === 'attack' && attack?.melee && <p>Zasięg broni: {attack.reach ?? 5} stóp (MG potwierdza położenie celu).</p>}
+      {!actor.characterId && availableAttacks.length > 0 && <label>Atak potwora
+        <select value={attackId} onChange={e => { setAttackId(e.target.value); setAttackRange(''); }}>
+          {availableAttacks.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+          <option value={monsterAttack.id}>Wpisz atak ręcznie</option>
+        </select>
+      </label>}
+      {monsterPreset && <div>
+        <p>{signed(monsterPreset.bonus)} do trafienia · {attackDamageLabel(monsterPreset.dice, monsterPreset.sides, monsterPreset.damageBonus)} ({monsterPreset.type})
+          {monsterPreset.extraDamage && ` + ${attackDamageLabel(monsterPreset.extraDamage.dice, monsterPreset.extraDamage.sides, monsterPreset.extraDamage.modifier ?? 0)} (${monsterPreset.extraDamage.type})`}
+        </p>
+        <details><summary>Opis ataku z karty</summary><p>{monsterPreset.description}</p></details>
+      </div>}
+      {attack?.melee && (!attack.chooseRange || attackRange !== 'ranged') && <p>{monsterPreset ? 'Zasięg wręcz' : 'Zasięg broni'}: {attack.reach ?? 5} stóp (MG potwierdza położenie celu).</p>}
+      {monsterPreset?.range && (!monsterPreset.chooseRange || attackRange !== 'melee') && <p>Zasięg dystansowy: {monsterPreset.range}{monsterPreset.longRange && `/${monsterPreset.longRange}`} stóp.</p>}
       {attack?.finesse && <label><input type="checkbox" checked={useStrength} onChange={e => setUseStrength(e.target.checked)} />Użyj Siły (atak {signed(attack.strengthBonus ?? 0)}, obrażenia {signed((lightAttack ? attack.strengthLightDamageBonus : undefined) ?? attack.strengthDamageBonus ?? 0)})</label>}
       {nickAvailable && !onlyNick && <label><input type="checkbox" checked={preferNick} onChange={e => setPreferNick(e.target.checked)} />Użyj dodatkowego ataku Nick</label>}
       {actor.rage && <p>Szał: +{actor.rageProfile?.damage} do obrażeń, jeśli atak używa Siły (serwer doliczy premię).</p>}
-      {actor.characterId ? <label>Broń<select required value={attackId} onChange={e => setAttackId(e.target.value)}>{availableAttacks.map(a => <option key={a.id} value={a.id}>{a.name} · atak {signed(a.bonus)} · {a.dice ? `${a.dice}k${a.sides}` : ''}{signed((lightAttack ? a.lightDamageBonus : undefined) ?? a.damageBonus)}</option>)}</select></label> : <><p>Wpisz parametry ataku z opisu potwora. Zdolności specjalne rozstrzygnij przez panel zdolności lub „inne”.</p><label>Nazwa ataku<input required maxLength={80} value={monsterAttack.name} onChange={e => setMonsterAttack({ ...monsterAttack, name: e.target.value })} /></label><div className="battle-fields">{(['bonus', 'dice', 'sides', 'damageBonus'] as const).map(field => <label key={field}>{({ bonus: 'Premia ataku', dice: 'Liczba kości', sides: 'Ściany kości', damageBonus: 'Premia obrażeń' })[field]}<input required type="number" min={field === 'dice' || field === 'sides' ? 0 : -30} max={field === 'bonus' ? 40 : field === 'dice' ? 20 : 100} value={monsterAttack[field]} onChange={e => setMonsterAttack({ ...monsterAttack, [field]: Number(e.target.value) })} /></label>)}</div></>}
+      {actor.characterId ? <label>Broń<select required value={attackId} onChange={e => setAttackId(e.target.value)}>{availableAttacks.map(a => <option key={a.id} value={a.id}>{a.name} · atak {signed(a.bonus)} · {a.dice ? `${a.dice}k${a.sides}` : ''}{signed((lightAttack ? a.lightDamageBonus : undefined) ?? a.damageBonus)}</option>)}</select></label> : !monsterPreset && <>
+        <label>Nazwa ataku<input required maxLength={80} value={monsterAttack.name} onChange={e => setMonsterAttack({ ...monsterAttack, name: e.target.value })} /></label>
+        <div className="battle-fields">{(['bonus', 'dice', 'sides', 'damageBonus'] as const).map(field => <label key={field}>{({ bonus: 'Premia ataku', dice: 'Liczba kości', sides: 'Ściany kości', damageBonus: 'Premia obrażeń' })[field]}<input required type="number" min={field === 'dice' || field === 'sides' ? 0 : -30} max={field === 'bonus' ? 40 : field === 'dice' ? 20 : 100} value={monsterAttack[field]} onChange={e => setMonsterAttack({ ...monsterAttack, [field]: Number(e.target.value) })} /></label>)}</div>
+        <label>Typ obrażeń<select value={monsterAttack.type} onChange={e => setMonsterAttack({ ...monsterAttack, type: e.target.value })}><option value="">Według opisu (rozstrzyga GM)</option>{['obuchowe', 'kłute', 'cięte', 'ogień', 'zimno', 'kwas', 'błyskawice', 'trucizna', 'nekrotyczne', 'promieniste', 'psychiczne', 'moc', 'grom'].map(type => <option key={type}>{type}</option>)}</select></label>
+      </>}
       {opportunityActor ? <label><input type="checkbox" required checked={confirmedOpportunity} onChange={e => setConfirmedOpportunity(e.target.checked)} />MG potwierdza, że widzisz {current.name}, a istota opuszcza zasięg własnym ruchem bez Wycofania.</label>
         : <label>Cel<select required value={targetId} onChange={e => setTargetId(e.target.value)}><option value="">Wybierz cel</option>{b.fighters.filter(f => f.id !== actor.id && (f.hidden || f.deathFailures < 3)).map(f => <option key={f.id} value={f.id}>{f.name} · KP {f.ac}</option>)}</select></label>}
       <label>Wynik k20 (bez premii)<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
@@ -310,7 +332,7 @@ function TurnActionForm({ controller, slot, opportunityActor }: { controller: Co
     {kind === 'adrenaline-rush' && <p>Wykonujesz Zryw i zyskujesz tymczasowe PW równe premii z biegłości. Pozostałe użycia: {actor.adrenalineRushUses ?? 0} / {actor.adrenalineRushMax}.</p>}
     {kind === 'breath-weapon' && <p>Obrażenia: {actor.breathWeaponDamage}k10 ({actor.breathWeaponType}), ST rzutu: {actor.breathWeaponDC ?? '—'}. Pozostałe użycia: {actor.breathWeaponUses ?? 0} / {actor.breathWeaponMax}. GM rozstrzygnie obszar i rzuty obronne.</p>}
     {kind === 'draconic-flight' && <p>Zyskujesz szybkość lotu {actor.speed} stóp na 10 minut. Możesz użyć tej cechy raz na długi odpoczynek.</p>}
-    {kind === 'attack' && <label>Typ ataku dla osłon<select required value={attackRange} onChange={e => setAttackRange(e.target.value)}><option value="">MG: wybierz typ</option>{actor.characterId && <option value="auto">Według broni</option>}<option value="melee">Atak wręcz (potwierdza MG)</option><option value="ranged">Atak dystansowy / rzut bronią</option></select></label>}{kind === 'attack' && weaponSizeModifier(actor) !== 0 && <label><input type="checkbox" checked={sizeWeaponConfirmed} onChange={e => setSizeWeaponConfirmed(e.target.checked)} />MG potwierdza powiększoną/pomniejszoną broń lub Unarmed Strike (dla bestii i potworów).</label>}{kind === 'request' && <><label>Opis czaru / zdolności, cel i oczekiwany efekt<textarea required maxLength={1000} value={description} onChange={e => setDescription(e.target.value)} /></label><label>Wynik k20 (jeśli GM wymaga rzutu)<input type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></>}
+    {kind === 'attack' && showAttackRange && <label>Typ ataku dla osłon<select required value={attackRange} onChange={e => setAttackRange(e.target.value)}><option value="">MG: wybierz typ</option>{actor.characterId && <option value="auto">Według broni</option>}<option value="melee">Atak wręcz (potwierdza MG)</option><option value="ranged">Atak dystansowy / rzut bronią</option></select></label>}{kind === 'attack' && weaponSizeModifier(actor) !== 0 && <label><input type="checkbox" checked={sizeWeaponConfirmed} onChange={e => setSizeWeaponConfirmed(e.target.checked)} />MG potwierdza powiększoną/pomniejszoną broń lub Unarmed Strike (dla bestii i potworów).</label>}{kind === 'request' && <><label>Opis czaru / zdolności, cel i oczekiwany efekt<textarea required maxLength={1000} value={description} onChange={e => setDescription(e.target.value)} /></label><label>Wynik k20 (jeśli GM wymaga rzutu)<input type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></>}
     {slot === 'bonus' && <p>Akcja bonusowa wymaga odpowiedniej zdolności. Atak inną lekką bronią jest dostępny po ataku lekką bronią w tej turze.</p>}
     <div className="battle-toolbar"><button className="primary-button" disabled={pending || (kind === 'attack' && (!attack || Boolean(previewKey && !currentPreview?.attacks)))}>Użyj wybranej opcji</button>{continuingAttack && !onlyNick && <button type="button" className="text-button" disabled={pending} onClick={() => void mutate('act', { kind: 'skip', slot })}>Zakończ zwykłe ataki</button>}</div>
   </form>}</>;
@@ -403,13 +425,13 @@ function DamageForm({ controller }: { controller: Controller }) {
     {hexActive(actor, b.fighters.find(f => f.id === p.targetId)!) && <label>Redukcja obrażeń Hex: k8<input required type="number" min={1} max={8} value={hexEnfeeblementRoll} onChange={e => setHexEnfeeblementRoll(e.target.value)} /></label>}
     {psiRoll && <label>Redukcja Psionic Strike: k8<input required type="number" min={1} max={8} value={psiEnfeeblementRoll} onChange={e => setPsiEnfeeblementRoll(e.target.value)} /></label>}
     </>}
-    <p>{p.attack.name}: {count ? `${count}k${p.attack.sides}` : 'Stałe obrażenia'} {signed(p.attack.damageBonus)}. Podaj same wyniki kości; premia zostanie dodana automatycznie.</p>
+    <p>{p.attack.name}: {attackDamageLabel(count, p.attack.sides, p.attack.damageBonus)} ({p.attack.type}).{count > 0 && ' Podaj same wyniki kości.'}</p>
     {Boolean(p.sizeModifier) && <fieldset><legend>{p.sizeModifier! > 0 ? 'Enlarge: dodatkowe k4' : 'Reduce: odejmij k4 (minimum 1 przed odpornościami)'}</legend>{Array.from({ length: p.sizeModifier! > 0 && p.critical ? 2 : 1 }, (_, i) => <label key={i}>k4<input required type="number" min={1} max={4} value={sizeRolls[i] ?? ''} onChange={e => setSizeRolls(old => { const next = [...old]; next[i] = e.target.value; return next; })} /></label>)}</fieldset>}
     {!!actor.psiMax && !actor.psiStrikeUsed && !!actor.psiUses && p.attack.id !== 'unarmed' && <fieldset><legend>Psionic Strike (opcjonalnie)</legend><p>Raz na twoją turę: dodatkowe k{actor.psiSides} + INT obrażeń mocy.</p><label>Wynik kości<input type="number" min={1} max={actor.psiSides} value={psiRoll} onChange={e => setPsiRoll(e.target.value)} /></label>{psiRoll && <label><input required type="checkbox" checked={psiConfirmed} onChange={e => setPsiConfirmed(e.target.checked)} />Cel jest w 30 stopach, a broń zadaje mu obrażenia.</label>}</fieldset>}
     {hexActive(actor, controller.response!.battle!.fighters.find(f => f.id === p.targetId)!) && <div>{Array.from({ length: p.critical ? 2 : 1 }, (_, i) => <label key={i}>Hex k6<input required type="number" min={1} max={6} value={hexRolls[i] ?? ''} onChange={e => setHexRolls(prev => { const next = [...prev]; next[i] = e.target.value; return next; })} /></label>)}</div>}
     {actor.spellConditions?.some(e => e.kind === 'enfeebled') && <label>Ray of Enfeeblement: odejmij k8<input required type="number" min={1} max={8} value={enfeeblementRoll} onChange={e => setEnfeeblementRoll(e.target.value)} /></label>}
     <div className="battle-fields">{Array.from({ length: count }, (_, i) => <label key={i}>Kość {i + 1} (k{p.attack.sides})<input required type="number" min={1} max={p.attack.sides} value={rolls[i] ?? ''} onChange={e => setRolls(previous => { const next = [...previous]; next[i] = e.target.value; return next; })} /></label>)}</div>
-    {extraDamage && <fieldset><legend>Dodatkowe obrażenia ({extraDamage.type})</legend>
+    {extraDamage && <fieldset><legend>Dodatkowe obrażenia: {attackDamageLabel(extraCount, extraDamage.sides, extraDamage.modifier ?? 0)} ({extraDamage.type})</legend>
       <div className="battle-fields">{Array.from({ length: extraCount }, (_, i) => <label key={i}>Kość {i + 1} (k{extraDamage.sides})<input required type="number" min={1} max={extraDamage.sides} value={extraDamageRolls[i] ?? ''} onChange={e => setExtraDamageRolls(previous => { const next = [...previous]; next[i] = e.target.value; return next; })} /></label>)}</div>
     </fieldset>}
     <button className="primary-button" disabled={controller.pending}>Zastosuj obrażenia</button>

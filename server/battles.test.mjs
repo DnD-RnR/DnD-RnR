@@ -482,6 +482,57 @@ function fixture() {
   return { db, call, start, gm, player, other };
 }
 
+test('GM can use saved monster attacks and resolve each damage type on a critical hit', () => {
+  const { db, call, player } = barbarianFixture();
+  try {
+    const { battle } = call('start', { fighters: [
+      { memberId: 1, initiative: 20 },
+      { enemyId: 'srd521-adult-brass-dragon', enemySource: 'srd', initiative: 10 },
+    ] });
+    const [hero, dragon] = battle.fighters;
+    const rend = dragon.attacks.find(attack => attack.name === 'Rend');
+    assert.deepEqual([rend.bonus, rend.dice, rend.sides, rend.damageBonus, rend.type, rend.reach], [11, 2, 10, 6, 'cięte', 10]);
+    assert.deepEqual(rend.extraDamage, { dice: 1, sides: 8, modifier: 0, type: 'ogień' });
+    assert.equal(call('', {}, player).battle.fighters[1].attacks, undefined);
+    assert.equal(call('act', { kind: 'rage' }, player).status, 200);
+    assert.ok(call('next', {}, player).battle.legendaryWindow);
+    assert.equal(call('next').battle.fighters[1].id, dragon.id);
+
+    const attack = { kind: 'attack', slot: 'action', targetId: hero.id, roll: 20 };
+    assert.equal(call('act', { ...attack, attackId: 'monster:900' }).status, 409);
+    const result = call('act', { ...attack, attackId: rend.id, attackRange: 'ranged', attack: { bonus: 99, type: 'kwas' } });
+    assert.equal(result.status, 200, result.error);
+    assert.equal(result.battle.pending.attack.type, 'cięte');
+    assert.equal(result.battle.pending.attackTotal, 31);
+    assert.equal(result.battle.pending.hit.melee, true);
+    assert.equal(call('', {}, player).battle.pending.kind, 'waiting');
+
+    const damage = { kind: 'damage', rolls: [2, 2, 2, 2] };
+    assert.equal(call('act', { ...damage, extraDamageRolls: [8] }).status, 409);
+    const hit = call('act', { ...damage, extraDamageRolls: [8, 8] });
+    assert.equal(hit.status, 200);
+    assert.equal(hit.battle.fighters[0].lastDamage.amount, 23); // Rage halves the 14 slashing, fire still deals 16.
+  } finally { db.close(); }
+});
+
+test('a monster attack that can be thrown requires choosing the range mode', () => {
+  const { db, call } = fixture();
+  try {
+    const { battle } = call('start', { fighters: [
+      { enemyId: 'srd521-bugbear-warrior', enemySource: 'srd', initiative: 20 },
+      { memberId: 1, initiative: 10 },
+    ] });
+    const [bugbear, target] = battle.fighters;
+    const hammer = bugbear.attacks.find(attack => attack.name === 'Light Hammer');
+    assert.deepEqual([hammer.reach, hammer.range, hammer.longRange], [10, 20, 60]);
+    const attack = { kind: 'attack', slot: 'action', attackId: hammer.id, targetId: target.id, roll: 20 };
+    assert.equal(call('act', attack).status, 409);
+    const thrown = call('act', { ...attack, attackRange: 'ranged' });
+    assert.equal(thrown.status, 200);
+    assert.equal(thrown.battle.pending.hit.melee, false);
+  } finally { db.close(); }
+});
+
 test('initiative rolls add character sheet modifiers before sorting the turn order', () => {
   const { db, call } = fixture();
   try {
