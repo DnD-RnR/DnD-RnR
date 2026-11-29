@@ -184,7 +184,7 @@ export function spendSpell(db, id, spellId, level, source, options = {}) {
     divineIntervention(c.character, c.state, original, level, options.interventionRolls);
     const spell = { ...original, components: original.components.split(',').map(part => part.trim()).filter(part => part !== 'M').join(', '), action: 'action', effect: spellEffects[spellId] ?? null };
     saveResources(db, id, c.state);
-    return { ...c, spell };
+    return { ...c, spell, castingLevel: level };
   }
   const spell = c.spells.find(s => s.id === spellId);
   if (c.state.wildShape?.expiresAt > Date.now() && !canCastInWildShape(c.character, spell)) throw new Error('This spell cannot be cast in Wild Shape.');
@@ -228,12 +228,14 @@ export function spendSpell(db, id, spellId, level, source, options = {}) {
     if (!spell.arcanum || !spell.arcanumRemaining || level !== spell.level) throw new Error('Mystic Arcanum jest niedostępne.');
     c.state.arcanum[spell.id] = true; saveResources(db, id, c.state);
   } else {
-    const slot = c.slots.find(s => s.level === level && s.source === source && s.remaining > 0);
-    if (!slot || level < spell.level) throw new Error('Brak miejsca na czar odpowiedniego kręgu.');
+    // Pact Magic has a single pool whose level is set by the class progression.
+    const slot = c.slots.find(s => s.source === source && s.remaining > 0 && (source === 'pact' || s.level === level));
+    if (!slot || slot.level < spell.level) throw new Error('Brak miejsca na czar odpowiedniego kręgu.');
+    level = slot.level;
     if (source === 'pact') c.state.pactSpent++; else c.state.spent[level - 1] = (c.state.spent[level - 1] ?? 0) + 1;
     saveResources(db, id, c.state);
   }
-  return { ...c, ability: spell.ability, attack: spell.attack, dc: spell.dc, spell };
+  return { ...c, ability: spell.ability, attack: spell.attack, dc: spell.dc, spell, castingLevel: level };
 }
 export function handleSpellResources(db, user, path, method, body, send) {
   const own = path.match(/^\/api\/characters\/([1-9]\d*)\/spell-resources$/);
@@ -318,14 +320,14 @@ export function handleSpellResources(db, user, path, method, body, send) {
         if (/Koncentracja|Concentration/i.test(cast.spell.duration)) startConcentration(db, source, cast.spell);
         else if (!cast.spell.action || body.source === 'ritual') endConcentration(db, source);
         const latest = resourceState(db, id);
-        const record = { spellId: cast.spell.id, name: cast.spell.name, level: body.level, source: body.source, castAt: Date.now(), ritual: body.source === 'ritual', resolution: 'Efekty poza walką rozstrzyga MG na podstawie opisu czaru.' };
+        const record = { spellId: cast.spell.id, name: cast.spell.name, level: cast.castingLevel, source: body.source, castAt: Date.now(), ritual: body.source === 'ritual', resolution: 'Efekty poza walką rozstrzyga MG na podstawie opisu czaru.' };
         latest.castHistory = [...(latest.castHistory ?? []), record].slice(-50);
         saveResources(db, id, latest);
         const definition = timedSpellDefinitions[cast.spell.id];
         if (definition && !definition.save && !definition.hostile) {
           if (definition.ward && cast.dc == null) throw new Error('Uzupełnij ST Sanctuary.');
           if (definition.mageArmor && (cast.stats.values.dex == null || cast.equipment.some(item => item.equipped && item.armorCategory && item.armorCategory !== 'shield'))) throw new Error('Mage Armor wymaga celu bez pancerza i znanego DEX.');
-          applyTimedEffect(db, { round: 0, sessionId: null, startedAt: null }, source, source, cast.spell, body.level, randomUUID(), { effectChoice: body.effectChoice, dc: cast.dc });
+          applyTimedEffect(db, { round: 0, sessionId: null, startedAt: null }, source, source, cast.spell, cast.castingLevel, randomUUID(), { effectChoice: body.effectChoice, dc: cast.dc });
           record.resolution = 'Aktywny efekt zastosowany do własnej postaci.';
         }
         db.exec('RELEASE outside_spell');

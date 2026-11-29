@@ -86,17 +86,21 @@ export function SpellCastForm({ controller, actor, slot, replaceAttack = false, 
     ...(spell?.legacyFreeCast ? [{ key: `legacy:${spell.level}`, label: 'Czary gatunku — bez slotu / długi odpoczynek' }] : []),
     ...(spell?.signatureFreeCast ? [{ key: `signature:${spell.level}`, label: 'Signature Spells — jedno użycie na krótki lub długi odpoczynek' }] : []),
     ...(spell?.naturalRecoveryFreeCast ? [{ key: `natural-recovery:${spell.level}`, label: 'Natural Recovery — jedno użycie na długi odpoczynek' }] : []),
-    ...c.slots.filter(s => s.remaining > 0 && s.level >= (spell?.level ?? 10) && (!replaceAttack || s.level <= (actor.attackSpellLevel ?? 0))).map(s => ({ key: `${s.source}:${s.level}`, label: `${s.level}. krąg · ${s.remaining}/${s.total}${s.source === 'pact' ? ' · Pact Magic' : ''}` })),
+    ...c.slots.filter(s => s.remaining > 0 && s.level >= (spell?.level ?? 10) && (!replaceAttack || s.level <= (actor.attackSpellLevel ?? 0))).map(s => ({
+      key: `${s.source}:${s.level}`,
+      label: s.source === 'pact' ? `Magia Paktu · rzucenie z ${s.level}. kręgu · ${s.remaining}/${s.total} miejsc` : `${s.level}. krąg · ${s.remaining}/${s.total}`,
+    })),
     ...(spell?.arcanumRemaining ? [{ key: `arcanum:${spell.level}`, label: 'Mystic Arcanum — 1 użycie / długi odpoczynek' }] : []),
     ...(spell?.originFreeCast ? [{ key: `origin:${spell.level}`, label: 'Atut Origin — bez miejsca / długi odpoczynek' }] : []),
   ];
   const selectedResource = resources.find(r => r.key === resource)?.key ?? resources[0]?.key ?? '';
   const [source, level] = selectedResource.split(':');
+  const onlyPactResource = resources.length === 1 && source === 'pact';
   const projectileCount = spell?.effect?.cantripBeams ? (actor.level ?? 1) >= 17 ? 4 : (actor.level ?? 1) >= 11 ? 3 : (actor.level ?? 1) >= 5 ? 2 : 1 : spell?.effect?.projectiles ? spell.effect.projectiles + (Number(level) - spell.level) * (spell.effect.projectilesPerLevel ?? 0) : 0;
   const slotUsed = (b.slotCasters ?? []).includes(actor.id) && ['slot', 'pact'].includes(source);
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
-    void controller.mutate('act', { kind: 'cast', actorId: actor.id, slot, replaceAttack, useActionSurge, spellId, castingId: casting?.kind === 'casting' ? casting.id : undefined, confirmedCounterspell: spellId === 'counterspell' && confirmed, source, level: Number(level), targetIds: spell?.effect?.mode === 'dispel' && dispelZoneId ? [] : targetIds, dispelZoneId: spell?.effect?.mode === 'dispel' ? dispelZoneId : undefined, psychic, hexAbility, confirmedHumanoid, confirmedFalling: spellId === 'feather-fall' && confirmed, conditionChoice, excludedIds, zoneMemberIds, damageTypeChoice, wallShape, wallSide, objectName, confirmedMetal, requiresSight, slowRoll: Number(slowRoll), effectChoice, willing, objectTarget, confirmedUnwornUncarried, webAnchored });
+    void controller.mutate('act', { kind: 'cast', actorId: actor.id, slot, replaceAttack, useActionSurge, spellId, castingId: casting?.kind === 'casting' ? casting.id : undefined, confirmedCounterspell: spellId === 'counterspell' && confirmed, source, level: source === 'pact' ? undefined : Number(level), targetIds: spell?.effect?.mode === 'dispel' && dispelZoneId ? [] : targetIds, dispelZoneId: spell?.effect?.mode === 'dispel' ? dispelZoneId : undefined, psychic, hexAbility, confirmedHumanoid, confirmedFalling: spellId === 'feather-fall' && confirmed, conditionChoice, excludedIds, zoneMemberIds, damageTypeChoice, wallShape, wallSide, objectName, confirmedMetal, requiresSight, slowRoll: Number(slowRoll), effectChoice, willing, objectTarget, confirmedUnwornUncarried, webAnchored });
   }}>
     <p>Miejsca na czary: {c.slots.map(s => `${s.level}. krąg: ${s.remaining}/${s.total}${s.source === 'pact' ? ' (Pact)' : ''}`).join(' · ') || 'Brak'}</p>
     {c.error && <p className="form-error" role="alert">{c.error}</p>}
@@ -128,7 +132,7 @@ export function SpellCastForm({ controller, actor, slot, replaceAttack = false, 
       {spell.effect?.conditionOptions && <label>Stan<select required value={conditionChoice} onChange={e => setConditionChoice(e.target.value)}>{spell.effect.conditionOptions.map(id => <option key={id} value={id}>{conditionDefinitions[id]?.label ?? id}</option>)}</select></label>}
       {spell.effect?.humanoid && <label><input required type="checkbox" checked={confirmedHumanoid} onChange={e => setConfirmedHumanoid(e.target.checked)} />MG potwierdza, że wybrane cele są Humanoidami.</label>}
       <p>Cecha czarowania: {spell.spellcastingAbility?.toUpperCase() || '—'} · Atak {spell.attack === null ? '—' : `${spell.attack >= 0 ? '+' : ''}${spell.attack}`} · ST {spell.dc ?? '—'}</p>
-      <label>Miejsce na czar / źródło<select required value={selectedResource} onChange={e => setResource(e.target.value)}>{!resources.length && <option value="">Brak dostępnego zasobu</option>}{resources.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</select></label>
+      {onlyPactResource ? <p>{resources[0].label}</p> : <label>Miejsce na czar / źródło<select required value={selectedResource} onChange={e => setResource(e.target.value)}>{!resources.length && <option value="">Brak dostępnego zasobu</option>}{resources.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}</select></label>}
       {c.warlock?.greatOldOne && <><label><input type="checkbox" checked={psychic} onChange={e => setPsychic(e.target.checked)} />Psychic Spells: zamień obrażenia czaru Warlocka na psychiczne</label><p>Enchantment i Illusion możesz rzucać bez V i S. Komponenty M nadal obowiązują.</p></>}
       {spell.id === 'hex' && <label>Hex: cecha<select value={hexAbility} onChange={e => setHexAbility(e.target.value)}>{['str','dex','con','int','wis','cha'].map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}</select></label>}
       {spell.effect?.gmNote && <p>{spell.effect.gmNote}</p>}

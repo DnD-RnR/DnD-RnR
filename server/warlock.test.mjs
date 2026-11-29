@@ -285,6 +285,39 @@ test('both patrons match every progression threshold through ten and grant spell
   assert.equal(warlockProfile({ ...hero(10), subclass: 'Great Old One Patron' }, null).telepathyMiles, null);
 });
 
+test('Pact Magic uses the slot level for combat effects when the request gives the spell level', () => {
+  const { db, start, call } = patronSetup('Fiend Patron', 5);
+  try {
+    const battle = start().battle;
+    const result = call('act', { kind: 'cast', slot: 'action', spellId: 'burning-hands', source: 'pact', level: 1, targetIds: [battle.fighters[1].id] });
+    assert.equal(result.status, 200, result.error);
+    assert.equal(result.battle.pending.spellLevel, 1);
+    assert.equal(result.battle.pending.castingLevel, 3);
+    assert.equal(result.battle.pending.spec.dice, 5);
+    assert.deepEqual(result.battle.fighters[0].spellcasting.slots, [{ source: 'pact', level: 3, total: 2, remaining: 1 }]);
+  } finally { db.close(); }
+});
+
+test('outside combat Pact Magic uses its current level and spends one slot per cast', () => {
+  const { db, own } = patronSetup('Fiend Patron', 5);
+  try {
+    const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
+    stats.spells.selections.prepared.push('armor-of-agathys');
+    db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(stats));
+    const request = { kind: 'cast-outside-combat', spellId: 'armor-of-agathys', source: 'pact', confirmed: true };
+    const cast = own(request);
+    assert.equal(cast.status, 200, cast.error);
+    assert.equal(cast.cast.level, 3);
+    assert.equal(cast.spellcasting.activeEffects.find(effect => effect.spellId === 'armor-of-agathys').modifiers.retaliationAmount, 15);
+    assert.equal(cast.spellcasting.slots[0].remaining, 1);
+    const next = own({ ...request, level: 3 });
+    assert.equal(next.status, 200, next.error);
+    assert.equal(next.spellcasting.slots[0].remaining, 0);
+    assert.equal(own(request).status, 409);
+    assert.deepEqual(resourceState(db, 1).castHistory.map(cast => cast.level), [3, 3]);
+  } finally { db.close(); }
+});
+
 test('outside combat features enforce ownership, optimistic versions, resource limits and rest choices', () => {
   const { db, own, ally, start } = patronSetup('Fiend Patron');
   try {

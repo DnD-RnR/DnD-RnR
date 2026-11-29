@@ -16,21 +16,32 @@ export function OutsideCombatSpells({ characterId, state, onChange }: { characte
     ...(spell.signatureFreeCast ? [{ key: `signature:${spell.level}`, label: 'Signature Spells — bez slotu' }] : []),
     ...(spell.naturalRecoveryFreeCast ? [{ key: `natural-recovery:${spell.level}`, label: 'Natural Recovery — bez slotu' }] : []),
     ...(spell.arcanumRemaining ? [{ key: `arcanum:${spell.level}`, label: 'Mystic Arcanum' }] : []),
-    ...(!spell.ritualOnly && spell.level > 0 ? state.slots.filter(s => s.remaining > 0 && s.level >= spell.level).map(s => ({ key: `${s.source}:${s.level}`, label: `${s.level}. krąg (${s.remaining}/${s.total})${s.source === 'pact' ? ' — Pact Magic' : ''}` })) : []),
+    ...(!spell.ritualOnly && spell.level > 0 ? state.slots.filter(s => s.remaining > 0 && s.level >= spell.level).map(s => ({
+      key: `${s.source}:${s.level}`,
+      label: s.source === 'pact' ? `Magia Paktu · rzucenie z ${s.level}. kręgu · ${s.remaining}/${s.total} miejsc` : `${s.level}. krąg (${s.remaining}/${s.total})`,
+    })) : []),
   ] : [];
   const selected = options.some(o => o.key === resource) ? resource : options[0]?.key ?? '';
+  const [source, level] = selected.split(':');
+  const onlyPactResource = options.length === 1 && source === 'pact';
   return <details><summary>Rzuć czar poza walką / wykonaj rytuał</summary><form className="stack-form" onSubmit={async e => {
     e.preventDefault(); if (pending || !spell || !selected) return;
     setPending(true); setError(''); setMessage('');
-    const [source, level] = selected.split(':');
     try {
-      const data = await api<{ spellcasting: SpellcastingState; cast: { resolution: string } }>(`/characters/${characterId}/spell-resources`, { kind: 'cast-outside-combat', version: state.resourceVersion, spellId: id, source, level: Number(level), confirmed, effectChoice: effectChoice || spell.effect?.effectOptions?.[0] });
-      onChange(data.spellcasting); setMessage(`${spell.name}: zapisano rzucenie. ${data.cast.resolution}`); setConfirmed(false);
+      const data = await api<{ spellcasting: SpellcastingState; cast: { level: number; resolution: string } }>(`/characters/${characterId}/spell-resources`, { kind: 'cast-outside-combat', version: state.resourceVersion, spellId: id, source, level: source === 'pact' ? undefined : Number(level), confirmed, effectChoice: effectChoice || spell.effect?.effectOptions?.[0] });
+      onChange(data.spellcasting);
+      setMessage(`Zapisano rzucenie ${spell.name}${data.cast.level ? ` z ${data.cast.level}. kręgu` : ''}. ${data.cast.resolution}`);
+      setConfirmed(false);
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się rzucić czaru.'); }
     finally { setPending(false); }
   }}>
     <label>Czar<select required value={id} onChange={e => { setId(e.target.value); setEffectChoice(''); setResource(''); setConfirmed(false); }}><option value="">Wybierz czar</option>{state.spells.map(s => <option key={s.id} value={s.id}>{s.name} — {s.level}. krąg</option>)}</select></label>
-    {spell && <><p>{spell.castingTime} · {spell.range} · {spell.duration}</p><p className="item-description">{spell.description}</p>{spell.upgrade && <p>{spell.upgrade}</p>}<label>Źródło<select required value={selected} onChange={e => setResource(e.target.value)}>{!options.length && <option value="">Brak dostępnego zasobu</option>}{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label><label><input required type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Potwierdzam z MG pełny czas rzucania, komponenty i warunki czaru. Efekty poza walką rozstrzyga MG.</label><button disabled={pending || !selected}>Zapisz rzucenie czaru</button></>}
+    {spell && <>
+      <p>{spell.castingTime} · {spell.range} · {spell.duration}</p><p className="item-description">{spell.description}</p>{spell.upgrade && <p>{spell.upgrade}</p>}
+      {onlyPactResource ? <p>{options[0].label}</p> : <label>Źródło<select required value={selected} onChange={e => setResource(e.target.value)}>{!options.length && <option value="">Brak dostępnego zasobu</option>}{options.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}</select></label>}
+      <label><input required type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Potwierdzam z MG pełny czas rzucania, komponenty i warunki czaru. Efekty poza walką rozstrzyga MG.</label>
+      <button disabled={pending || !selected}>Zapisz rzucenie czaru</button>
+    </>}
     {spell?.effect?.effectOptions && <label>Wariant efektu<select value={effectChoice || spell.effect.effectOptions[0]} onChange={e => setEffectChoice(e.target.value)}>{spell.effect.effectOptions.map(choice => <option key={choice} value={choice}>{choice}</option>)}</select></label>}
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
   </form></details>;

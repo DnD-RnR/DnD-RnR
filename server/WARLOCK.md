@@ -4,12 +4,15 @@
 - https://dnd2024.wikidot.com/warlock:main
 - https://dnd2024.wikidot.com/warlock:great-old-one-patron
 - https://dnd2024.wikidot.com/warlock:fiend-patron
+- [SRD 5.2.1, Warlock — Pact Magic](https://media.dndbeyond.com/compendium-images/srd/5.2/SRD_CC_v5.2.1.pdf#page=71)
 
 Klasa w danych: `Czarnoksiężnik (Warlock)`. Podklasy: `Great Old One Patron` albo `Fiend Patron` od poziomu 3.
 
 ## Wspólna klasa
 
 Dotychczasowa progresja limitów czarów, inwokacji i miejsc Pact Magic obejmuje wszystkie poziomy. Testy sprawdzają każdy poziom 1–10. Historia wyborów nadal ogranicza wymiany przy awansie. Czary patronów, Contact Other Plane (9) i Hex z Eldritch Hex (10) są zawsze przygotowane poza zwykłym limitem. Czar, który zostaje automatyczny, można usunąć z listy bez zużycia wymiany.
+
+Sloty Magii Paktu mają wspólny krąg wynikający z poziomu Warlocka. Wybór tej puli automatycznie rzuca przygotowany czar w kręgu slotu. Warlock 5. poziomu zużywa jedno miejsce 3. kręgu, gdy rzuca czar 1. kręgu, a efekty rozlicza jak przy rzuceniu z 3. kręgu.
 
 Magical Cunning (2) odnawia połowę maksymalnych miejsc Pact Magic w górę, raz na długi odpoczynek. Obrzęd trwa minutę i jest obsługiwany poza walką. Contact Patron (9) zużywa osobne użycie na długi odpoczynek, daje darmowe Contact Other Plane do kontaktu z patronem i automatyczny sukces rzutu obronnego. GM rozstrzyga kontakt i potwierdza czas rzucania oraz komponenty.
 

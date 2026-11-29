@@ -119,6 +119,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     'Działanie zostało już wykorzystane lub nie pozwala zastąpić ataku czarem.');
     check(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.');
     c = spendSpell(db, caster.characterId, body.spellId, body.level, body.source, { interventionRolls: body.interventionRolls });
+    body = { ...body, level: c.castingLevel };
     if (/\bV\b/.test(c.spell.components ?? '')) endSpeciesHide(db, caster);
     check(c.spell.action === body.slot, 'Czas rzucania czaru nie pasuje do tego kroku tury.');
     caster.epicBlinkReady = body.slot === 'action';
@@ -140,7 +141,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (c.spell.duration?.includes('Koncentracja')) {
       startConcentration(db, caster, c.spell, b);
     }
-    const spellSource = { signature: 'Signature Spells', 'natural-recovery': 'Natural Recovery', 'divine-intervention': 'Divine Intervention', 'paladin-smite': 'Paladin Smite', arcanum: 'Mystic Arcanum', legacy: c.species.tieflingLegacy ? 'Fiendish Legacy — bez miejsca' : 'Czary gatunku — bez miejsca', origin: 'atut Origin' };
+    const spellSource = { pact: 'Magia Paktu', signature: 'Signature Spells', 'natural-recovery': 'Natural Recovery', 'divine-intervention': 'Divine Intervention', 'paladin-smite': 'Paladin Smite', arcanum: 'Mystic Arcanum', legacy: c.species.tieflingLegacy ? 'Fiendish Legacy — bez miejsca' : 'Czary gatunku — bez miejsca', origin: 'atut Origin' };
     log(b, `${caster.name}: ${c.spell.name}${c.spell.level ? ` (${body.level}. krąg, ${spellSource[body.source] ?? 'zużyto miejsce'})` : ' (sztuczka)'}.`);
     if (hasTimedModifier(caster, 'slow') && !(warlockProfile(c.character, c.stats.values.cha, c.state).greatOldOne && ['Enchantment', 'Illusion'].includes(c.spell.school)) && /(^|,|\s)S(,|\s|$)/.test(c.spell.components)) {
       check(die(body.slowRoll, 4), 'Slow: podaj k4 sprawdzające 25% szansy niepowodzenia komponentu S.');
@@ -152,7 +153,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       // battle mutations from this validation are discarded, including random IDs.
       if (c.spell.id !== 'counterspell') {
         db.exec('SAVEPOINT casting_validation');
-        try { handleCombatSpell({ ...context, b: structuredClone(b), resumingCast: { cast: c } }); }
+        try { handleCombatSpell({ ...context, b: structuredClone(b), body, resumingCast: { cast: c } }); }
         finally { db.exec('ROLLBACK TO casting_validation; RELEASE casting_validation'); }
       }
       const resume = advanceCasting(db, b, log);
@@ -174,7 +175,8 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       return true;
     }
     if (!c.spell.effect) {
-      b.pending = { kind: 'request', actorId: caster.id, slot: body.slot, description: `${c.spell.name}${body.psychic ? ' (Psychic Spells: obrażenia psychiczne)' : ''} — ${c.spell.description ?? ''}\n${c.spell.upgrade ?? ''}\nZasięg i komponenty oraz efekty specjalne rozstrzyga GM. Zasób został już zużyty.` };
+      const pactLevel = body.source === 'pact' ? ` (${body.level}. krąg, Magia Paktu)` : '';
+      b.pending = { kind: 'request', actorId: caster.id, slot: body.slot, description: `${c.spell.name}${pactLevel}${body.psychic ? ' (Psychic Spells: obrażenia psychiczne)' : ''} — ${c.spell.description ?? ''}\n${c.spell.upgrade ?? ''}\nZasięg i komponenty oraz efekty specjalne rozstrzyga GM. Zasób został już zużyty.` };
       return true;
     }
     const spec = { ...c.spell.effect };
