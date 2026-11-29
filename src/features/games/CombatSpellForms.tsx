@@ -11,7 +11,7 @@ import { LuckInput } from './LuckInput';
 import { bondAdvantage, hexDisadvantage } from '../../../shared/warlock.mjs';
 import { useState } from 'react';
 import { barbarianSaveAdvantage, barbarianAttackAdvantage } from '../../../shared/barbarian.mjs';
-import type { Combatant } from './battle-types';
+import type { Combatant, SpellChoice } from './battle-types';
 import type { useBattle } from './LiveBattle';
 type Controller = ReturnType<typeof useBattle>;
 
@@ -50,11 +50,22 @@ export function SpellConditionControls({ controller, actor }: { controller: Cont
   </>;
 }
 
-export function SpellCastForm({ controller, actor, slot }: { controller: Controller; actor: Combatant; slot: 'action' | 'bonus' | 'reaction' }) {
+export function canReplaceAttackWithSpell(actor: Combatant, spell: SpellChoice) {
+  const cost = spell.level ? 2 : 1;
+  const available = actor.action === 'Atak' ? actor.attacksLeft : hasTimedModifier(actor, 'slow') ? 1 : actor.maxAttacks ?? 1;
+  return spell.action === 'action' && actor.attackSpellLevel != null && spell.level <= actor.attackSpellLevel
+    && !actor.rage && !actor.wildShape && (!actor.action || actor.action === 'Atak') && available >= cost
+    && !actor.attackSpellsUsed?.includes(cost) && (!actor.attackSpellWizard || spell.classes?.includes('wizard'));
+}
+
+export function SpellCastForm({ controller, actor, slot, replaceAttack = false, useActionSurge = false }: {
+  controller: Controller; actor: Combatant; slot: 'action' | 'bonus' | 'reaction'; replaceAttack?: boolean; useActionSurge?: boolean;
+}) {
   const c = actor.spellcasting!;
   const casting = controller.response!.battle!.pending;
   const counterWindow = casting?.kind === 'casting' && casting.stage === 'window';
-  const spells = c.spells.filter(s => s.action === slot && (counterWindow ? s.id === 'counterspell' : s.id !== 'counterspell'));
+  const spells = c.spells.filter(s => s.action === slot && (counterWindow ? s.id === 'counterspell' : s.id !== 'counterspell')
+    && (!replaceAttack || canReplaceAttackWithSpell(actor, s)));
   const [psychic, setPsychic] = useState(false), [hexAbility, setHexAbility] = useState('str');
   const [spellId, setSpellId] = useState('');
   const [dispelZoneId, setDispelZoneId] = useState('');
@@ -75,7 +86,7 @@ export function SpellCastForm({ controller, actor, slot }: { controller: Control
     ...(spell?.legacyFreeCast ? [{ key: `legacy:${spell.level}`, label: 'Czary gatunku — bez slotu / długi odpoczynek' }] : []),
     ...(spell?.signatureFreeCast ? [{ key: `signature:${spell.level}`, label: 'Signature Spells — jedno użycie na krótki lub długi odpoczynek' }] : []),
     ...(spell?.naturalRecoveryFreeCast ? [{ key: `natural-recovery:${spell.level}`, label: 'Natural Recovery — jedno użycie na długi odpoczynek' }] : []),
-    ...c.slots.filter(s => s.remaining > 0 && s.level >= (spell?.level ?? 10)).map(s => ({ key: `${s.source}:${s.level}`, label: `${s.level}. krąg · ${s.remaining}/${s.total}${s.source === 'pact' ? ' · Pact Magic' : ''}` })),
+    ...c.slots.filter(s => s.remaining > 0 && s.level >= (spell?.level ?? 10) && (!replaceAttack || s.level <= (actor.attackSpellLevel ?? 0))).map(s => ({ key: `${s.source}:${s.level}`, label: `${s.level}. krąg · ${s.remaining}/${s.total}${s.source === 'pact' ? ' · Pact Magic' : ''}` })),
     ...(spell?.arcanumRemaining ? [{ key: `arcanum:${spell.level}`, label: 'Mystic Arcanum — 1 użycie / długi odpoczynek' }] : []),
     ...(spell?.originFreeCast ? [{ key: `origin:${spell.level}`, label: 'Atut Origin — bez miejsca / długi odpoczynek' }] : []),
   ];
@@ -85,7 +96,7 @@ export function SpellCastForm({ controller, actor, slot }: { controller: Control
   const slotUsed = (b.slotCasters ?? []).includes(actor.id) && ['slot', 'pact'].includes(source);
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
-    void controller.mutate('act', { kind: 'cast', actorId: actor.id, slot, spellId, castingId: casting?.kind === 'casting' ? casting.id : undefined, confirmedCounterspell: spellId === 'counterspell' && confirmed, source, level: Number(level), targetIds: spell?.effect?.mode === 'dispel' && dispelZoneId ? [] : targetIds, dispelZoneId: spell?.effect?.mode === 'dispel' ? dispelZoneId : undefined, psychic, hexAbility, confirmedHumanoid, confirmedFalling: spellId === 'feather-fall' && confirmed, conditionChoice, excludedIds, zoneMemberIds, damageTypeChoice, wallShape, wallSide, objectName, confirmedMetal, requiresSight, slowRoll: Number(slowRoll), effectChoice, willing, objectTarget, confirmedUnwornUncarried, webAnchored });
+    void controller.mutate('act', { kind: 'cast', actorId: actor.id, slot, replaceAttack, useActionSurge, spellId, castingId: casting?.kind === 'casting' ? casting.id : undefined, confirmedCounterspell: spellId === 'counterspell' && confirmed, source, level: Number(level), targetIds: spell?.effect?.mode === 'dispel' && dispelZoneId ? [] : targetIds, dispelZoneId: spell?.effect?.mode === 'dispel' ? dispelZoneId : undefined, psychic, hexAbility, confirmedHumanoid, confirmedFalling: spellId === 'feather-fall' && confirmed, conditionChoice, excludedIds, zoneMemberIds, damageTypeChoice, wallShape, wallSide, objectName, confirmedMetal, requiresSight, slowRoll: Number(slowRoll), effectChoice, willing, objectTarget, confirmedUnwornUncarried, webAnchored });
   }}>
     <p>Miejsca na czary: {c.slots.map(s => `${s.level}. krąg: ${s.remaining}/${s.total}${s.source === 'pact' ? ' (Pact)' : ''}`).join(' · ') || 'Brak'}</p>
     {c.error && <p className="form-error" role="alert">{c.error}</p>}

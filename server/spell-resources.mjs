@@ -428,6 +428,7 @@ function partyRest(db, gameId, body) {
   for (const character of resting) {
     const { id } = character;
     const state = resourceState(db, id);
+    if (character.class?.includes('Monk')) state.monkFocusSpent = 0;
     if (isBard(character) && (body.rest === 'long' || character.level >= 5)) state.bardicSpent = 0;
     delete state.bardicInspiration;
     restWarlock(state, body.rest);

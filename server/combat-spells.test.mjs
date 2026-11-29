@@ -496,6 +496,24 @@ test('reactions off bypasses Counterspell windows and lets the caster resume a s
   }
 });
 
+test('Valor bard can replace one of two attacks with an action cantrip', () => {
+  const { db, start, call, player } = setup('bard', 6);
+  try {
+    db.exec("UPDATE characters SET subclass = 'College of Valor' WHERE id = 1");
+    const { battle } = start();
+    const [caster, target] = battle.fighters;
+    assert.equal(caster.maxAttacks, 2);
+    const first = call('act', { kind: 'attack', slot: 'action', attackId: 'unarmed', roll: 1, targetId: target.id }, player, {});
+    assert.equal(first.battle.fighters[0].attacksLeft, 1);
+    const spell = call('act', { kind: 'cast', slot: 'action', replaceAttack: true, level: 0,
+      source: 'cantrip', spellId: 'vicious-mockery', targetIds: [target.id] }, player, {});
+    assert.equal(spell.status, 200, spell.error);
+    assert.equal(spell.battle.pending.spellName, 'Vicious Mockery');
+    assert.equal(spell.battle.fighters[0].attacksLeft, 0);
+    assert.equal(spell.battle.fighters[0].action, 'Atak');
+  } finally { db.close(); }
+});
+
 test('Counterspell interrupts before effects, refunds only the interrupted slot and blocks skipping the window', () => {
   const { db, start, call, gm, ally } = counterspellDuel();
   try {

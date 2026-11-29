@@ -113,7 +113,10 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       b.suspendedAction = b.pending; b.pending = null;
     }
     check(caster.id === b.fighters[b.turn].id || body.slot === 'reaction', 'Poza własną turą dostępne są tylko reakcje.');
-    check(!caster[body.slot] && ['action', 'bonus', 'reaction'].includes(body.slot), 'Działanie zostało już wykorzystane.');
+    const replaceAttack = body.replaceAttack === true;
+    check(replaceAttack ? body.slot === 'action' && caster.attackSpellLevel != null && !caster.wildShape && !caster.pactAttackOnly
+      && (!caster.action || caster.action === 'Atak') : !caster[body.slot] && ['action', 'bonus', 'reaction'].includes(body.slot),
+    'Działanie zostało już wykorzystane lub nie pozwala zastąpić ataku czarem.');
     check(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.');
     c = spendSpell(db, caster.characterId, body.spellId, body.level, body.source, { interventionRolls: body.interventionRolls });
     if (/\bV\b/.test(c.spell.components ?? '')) endSpeciesHide(db, caster);
@@ -123,7 +126,16 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const spentSlot = c.spell.level > 0 && ['slot', 'pact'].includes(body.source);
     check(!spentSlot || !(b.slotCasters ?? []).includes(caster.id), 'W tej turze wykorzystano już miejsce na czar.');
     if (spentSlot) b.slotCasters = [...(b.slotCasters ?? []), caster.id];
-    caster[body.slot] = `Czar: ${c.spell.name}`;
+    if (replaceAttack) {
+      const cost = c.spell.level === 0 ? 1 : 2;
+      const remaining = caster.action === 'Atak' ? caster.attacksLeft : hasTimedModifier(caster, 'slow') ? 1 : caster.maxAttacks;
+      const used = caster.attackSpellsUsed ?? [];
+      check(c.spell.level <= caster.attackSpellLevel && body.level <= caster.attackSpellLevel && !used.includes(cost) && remaining >= cost
+        && (!caster.attackSpellWizard || c.spell.classes.includes('wizard')), 'Ten czar nie może zastąpić pozostałych ataków.');
+      caster.attackSpellsUsed = [...used, cost];
+      caster.attacksLeft = remaining - cost;
+      caster.action = 'Atak';
+    } else caster[body.slot] = `Czar: ${c.spell.name}`;
     endProtectiveSpell(db, caster, 'sanctuary');
     if (c.spell.duration?.includes('Koncentracja')) {
       startConcentration(db, caster, c.spell, b);
@@ -132,7 +144,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     log(b, `${caster.name}: ${c.spell.name}${c.spell.level ? ` (${body.level}. krąg, ${spellSource[body.source] ?? 'zużyto miejsce'})` : ' (sztuczka)'}.`);
     if (hasTimedModifier(caster, 'slow') && !(warlockProfile(c.character, c.stats.values.cha, c.state).greatOldOne && ['Enchantment', 'Illusion'].includes(c.spell.school)) && /(^|,|\s)S(,|\s|$)/.test(c.spell.components)) {
       check(die(body.slowRoll, 4), 'Slow: podaj k4 sprawdzające 25% szansy niepowodzenia komponentu S.');
-      if (body.slowRoll === 1) { if (c.spell.duration?.includes('Koncentracja')) endConcentration(db, caster); caster[body.slot] = `Slow: ${c.spell.name} nie powiódł się`; log(b, `${caster.name}: Slow — czar nie powiódł się, miejsce i działanie zużyte.`); return true; }
+      if (body.slowRoll === 1) { if (c.spell.duration?.includes('Koncentracja')) endConcentration(db, caster); if (!replaceAttack) caster[body.slot] = `Slow: ${c.spell.name} nie powiódł się`; log(b, `${caster.name}: Slow — czar nie powiódł się, miejsce i działanie zużyte.`); return true; }
     }
     if (body.sanctuaryLost) { if (c.spell.duration?.includes('Koncentracja')) endConcentration(db, caster); log(b, `${caster.name}: Sanctuary — traci czar; slot i działanie zużyte.`); return true; }
     if (beginCasting(db, b, caster, c, body, spentSlot, parent)) {

@@ -572,6 +572,102 @@ test('the battle default rejects player and monster reactions and still advances
   } finally { db.close(); }
 });
 
+test('catalog Multiattack enforces one bite and one claw, including after a miss', () => {
+  const { db, call } = fixture({});
+  try {
+    const { battle } = call('start', { fighters: [
+      { enemyId: 'srd521-brown-bear', enemySource: 'srd', initiative: 20 },
+      { memberId: 1, initiative: 10 },
+    ] });
+    const [bear, target] = battle.fighters;
+    const [bite, claw] = bear.attacks;
+    assert.equal(call('act', { kind: 'monster-multiattack' }).battle.fighters[0].attacksLeft, 2);
+    const attack = { kind: 'attack', slot: 'action', targetId: target.id, roll: 1 };
+    assert.equal(call('act', { ...attack, attackId: bite.id }).battle.fighters[0].attacksLeft, 1);
+    assert.equal(call('act', { ...attack, attackId: bite.id }).status, 409);
+    assert.equal(call('act', { ...attack, attackId: claw.id }).battle.fighters[0].attacksLeft, 0);
+    assert.equal(call('act', { ...attack, attackId: claw.id }).status, 409);
+  } finally { db.close(); }
+});
+
+test('variable Multiattack uses the GM count and resolves manual effects one component at a time', () => {
+  const { db, call } = fixture({});
+  try {
+    const { battle } = call('start', { fighters: [
+      { enemyId: 'srd521-hydra', enemySource: 'srd', initiative: 20 }, { memberId: 1, initiative: 10 },
+    ] });
+    const [hydra, target] = battle.fighters;
+    assert.equal(call('act', { kind: 'monster-multiattack' }).status, 409);
+    assert.equal(call('act', { kind: 'monster-multiattack', count: 5 }).battle.fighters[0].attacksLeft, 5);
+    const component = call('act', { kind: 'monster-multiattack-step', description: 'Ręczne rozliczenie ugryzienia.' });
+    assert.equal(component.battle.pending.kind, 'request');
+    assert.equal(component.battle.fighters[0].attacksLeft, 4);
+    assert.equal(call('act', { kind: 'resolve', note: 'Rozliczone', targetId: target.id, effect: 'none' }).status, 200);
+    const hit = call('act', { kind: 'attack', slot: 'action', attackId: hydra.attacks[0].id, targetId: target.id, roll: 1 });
+    assert.equal(hit.battle.fighters[0].attacksLeft, 3);
+    assert.equal(call('next').status, 200);
+    assert.equal(call('next', {}, { id: 2, role: 'player' }).battle.fighters[0].multiattack, undefined);
+  } finally { db.close(); }
+});
+
+test('a dragon can replace one Rend in Multiattack and still resolve the other two', () => {
+  const { db, call } = fixture({});
+  try {
+    const { battle } = call('start', { fighters: [
+      { enemyId: 'srd521-adult-brass-dragon', enemySource: 'srd', initiative: 20 }, { memberId: 1, initiative: 10 },
+    ] });
+    const [dragon, target] = battle.fighters;
+    assert.equal(call('act', { kind: 'monster-multiattack' }).battle.fighters[0].attacksLeft, 3);
+    const breath = { kind: 'monster-multiattack-step', description: 'Sleep Breath' };
+    assert.equal(call('act', breath).battle.fighters[0].attacksLeft, 2);
+    assert.equal(call('act', { kind: 'resolve', note: 'Sleep Breath resolved' }).status, 200);
+    assert.equal(call('act', breath).status, 409);
+    const rend = { kind: 'attack', slot: 'action', attackId: dragon.attacks[0].id, targetId: target.id, roll: 1 };
+    assert.equal(call('act', rend).battle.fighters[0].attacksLeft, 1);
+    assert.equal(call('act', rend).battle.fighters[0].attacksLeft, 0);
+    assert.equal(call('act', rend).status, 409);
+  } finally { db.close(); }
+});
+
+test('Devouring Blade adds two attacks with the same bonded weapon and no other weapon', () => {
+  const { db, call, start, player } = fixture({});
+  try {
+    db.exec(`UPDATE characters SET class = 'Warlock', level = 12 WHERE id = 1;
+      UPDATE character_statistics SET data = json_set(data, '$.traits.invocations', json('["pact-of-the-blade","thirsting-blade","devouring-blade"]')) WHERE character_id = 1;`);
+    const [actor, target] = start().battle.fighters;
+    assert.equal(actor.pactAttackLimit, 3);
+    assert.equal(call('act', { kind: 'pact-weapon', slot: 'bonus', attackId: '1', confirmedPact: true }, player).status, 200);
+    const attack = { kind: 'attack', slot: 'action', attackId: '1', targetId: target.id, roll: 1 };
+    assert.equal(call('act', attack, player).battle.fighters[0].attacksLeft, 2);
+    assert.equal(call('act', { ...attack, attackId: 'unarmed' }, player).status, 409);
+    assert.equal(call('act', attack, player).battle.fighters[0].attacksLeft, 1);
+    assert.equal(call('act', attack, player).battle.fighters[0].attacksLeft, 0);
+    assert.equal(call('act', attack, player).status, 409);
+    assert.equal(resourceState(db, 1).pactWeaponId, '1');
+  } finally { db.close(); }
+});
+
+test('Monk Flurry spends one Focus Point on three unarmed attacks without using the Attack action', () => {
+  const { db, call, start, player } = fixture({});
+  try {
+    db.exec(`UPDATE characters SET class = 'Monk', level = 10 WHERE id = 1;
+      UPDATE character_items SET weapon_id = 'dagger' WHERE id = 1;
+      UPDATE character_statistics SET data = json_set(data, '$.values.dex', 18) WHERE character_id = 1;`);
+    const [actor, target] = start().battle.fighters;
+    const unarmed = actor.attacks.find(a => a.id === 'unarmed');
+    assert.deepEqual([unarmed.ability, unarmed.sides, unarmed.damageBonus], ['dex', 8, 4]);
+    const bonus = call('act', { kind: 'monk-bonus-attacks', slot: 'bonus', mode: 'flurry' }, player);
+    assert.equal(bonus.battle.fighters[0].monkBonusAttacksLeft, 3);
+    const attack = { kind: 'attack', slot: 'bonus', attackId: 'unarmed', targetId: target.id, roll: 1 };
+    assert.equal(call('act', { ...attack, attackId: '1' }, player).status, 409);
+    for (let left = 2; left >= 0; left--) assert.equal(call('act', attack, player).battle.fighters[0].monkBonusAttacksLeft, left);
+    assert.equal(call('act', attack, player).status, 409);
+    const regular = call('act', { ...attack, slot: 'action' }, player);
+    assert.equal(regular.battle.fighters[0].attacksLeft, 1);
+    assert.equal(resourceState(db, 1).monkFocusSpent, 1);
+  } finally { db.close(); }
+});
+
 test('GM can use saved monster attacks and resolve each damage type on a critical hit', () => {
   const { db, call, player } = barbarianFixture();
   try {
@@ -1588,9 +1684,18 @@ test('Fighter 17 has two Action Surges, with one activation per turn', () => {
   const { db, call, start, player } = fixture();
   try {
     db.exec('UPDATE characters SET level = 17 WHERE id = 1');
-    assert.equal(start().battle.fighters[0].actionSurgeUses, 2);
+    const [fighter, target] = start().battle.fighters;
+    assert.equal(fighter.actionSurgeUses, 2);
     assert.equal(call('act', { kind: 'action-surge' }, player).battle.fighters[0].actionSurgeUses, 1);
     assert.equal(call('act', { kind: 'action-surge' }, player).status, 409);
+    const attack = { kind: 'attack', slot: 'action', attackId: 'unarmed', targetId: target.id, roll: 1, roll2: 1 };
+    assert.equal(call('act', attack, player).battle.fighters[0].attacksLeft, 2);
+    for (let left = 2; left >= 0; left--) {
+      const result = call('act', { ...attack, useActionSurge: true }, player);
+      assert.equal(result.battle.fighters[0].surgeAttacksLeft, left);
+      assert.equal(result.battle.fighters[0].attacksLeft, 2);
+    }
+    assert.equal(call('act', { ...attack, useActionSurge: true }, player).status, 409);
     for (let i = 0; i < 3; i++) assert.equal(call('next').status, 200);
     assert.equal(call('act', { kind: 'action-surge' }, player).battle.fighters[0].actionSurgeUses, 0);
   } finally { db.close(); }

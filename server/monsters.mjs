@@ -42,6 +42,26 @@ export function monsterAttacks(block) {
   });
 }
 
+const attackCounts = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+
+export function monsterMultiattack(block) {
+  const feature = block?.actions?.find(action => /^Multiattack\b/i.test(action.name));
+  if (!feature) return null;
+  const profile = { description: feature.description, groups: null, manual: 0 };
+  const attacks = new Map(monsterAttacks(block).map(attack => [attack.name, attack.id]));
+  const sentence = feature.description.match(/^The .+? makes (.+?)\.(?: It can replace one attack with (.+)\.)?$/);
+  if (!sentence) return profile;
+  const combination = sentence[1].match(/^(\w+) attacks, using (.+) in any combination$/);
+  const groups = combination
+    ? [{ count: attackCounts[combination[1]], ids: combination[2].split(/ (?:or|and) /).map(name => attacks.get(name)) }]
+    : sentence[1].split(/, (?:and )?| and /).map(part => {
+      const match = part.match(/^(\w+) (.+?) attacks?$/);
+      return match && { count: attackCounts[match[1]], ids: match[2].split(' or ').map(name => attacks.get(name)) };
+    });
+  if (groups.some(group => !group?.count || group.ids.some(id => !id))) return profile;
+  return { ...profile, groups, manual: sentence[2] ? 1 : 0 };
+}
+
 function srdMonster(id) {
   const card = bestiaryById.get(id);
   if (!card) return;

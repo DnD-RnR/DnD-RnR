@@ -12,12 +12,15 @@ export function prepareSurgeAction(b, body, canControl) {
   const f = b.fighters[b.turn];
   check(canControl(f) && !b.pending && f.surgeAction !== null && f.surgeAction !== undefined,
     'Najpierw aktywuj Action Surge w swojej turze.');
-  check(['attack', 'dash', 'dodge', 'disengage', 'help', 'skip'].includes(body.kind)
-    && (!['attack', 'skip'].includes(body.kind) || body.slot === 'action') || body.kind === 'equipment' && body.mode === 'utilize' && body.slot === 'action',
+  check(['attack', 'breath-weapon', 'dash', 'dodge', 'disengage', 'help', 'skip'].includes(body.kind)
+    && (!['attack', 'breath-weapon', 'skip'].includes(body.kind) || body.slot === 'action')
+    || body.kind === 'equipment' && body.mode === 'utilize' && body.slot === 'action'
+    || body.kind === 'cast' && body.replaceAttack === true && body.slot === 'action',
   'Dodatkowa akcja Action Surge nie pozwala na akcję Magic ani akcje bonusowe i reakcje.');
-  const original = { action: f.action, attacksLeft: f.attacksLeft };
+  const original = { action: f.action, attacksLeft: f.attacksLeft, attackSpellsUsed: f.attackSpellsUsed };
   f.action = f.surgeAction;
   f.attacksLeft = f.surgeAttacksLeft;
+  f.attackSpellsUsed = f.surgeAttackSpellsUsed;
   return original;
 }
 
@@ -25,6 +28,7 @@ export function finishSurgeAction(f, original) {
   if (!original) return;
   f.surgeAction = f.action;
   f.surgeAttacksLeft = f.attacksLeft;
+  f.surgeAttackSpellsUsed = f.attackSpellsUsed;
   Object.assign(f, original);
 }
 
