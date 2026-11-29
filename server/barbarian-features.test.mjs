@@ -28,7 +28,7 @@ function fixture(subclass = 'Path of the Berserker', level = 14, traits = {}) {
   for (const id of [1, 2]) db.prepare('INSERT INTO character_statistics VALUES (?, ?)').run(id, JSON.stringify(stats));
   const gm = { id: 1, role: 'gm' }, player = { id: 2, role: 'player' }, ally = { id: 3, role: 'player' }; let version = 0;
   const call = (action = '', body = {}, user = gm) => {
-    let result; handleBattles(db, user, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; });
+    let result; handleBattles(db, user, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; }, { reactionsEnabled: true });
     if (result.battle) version = result.battle.version; return result;
   };
   const start = (extra = {}) => call('start', { fighters: [{ memberId: 1, initiative: 20, ...extra }, { enemyId: 'ogre', initiative: 10 }, { memberId: 2, initiative: 5 }] });

@@ -119,11 +119,11 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     <DelayedSpellControls controller={controller} />
     <PsiWarriorControls controller={controller} />
     <SpeciesControls controller={controller} /><BarbarianControls controller={controller} /><BarbarianFeatures controller={controller} /><WarlockControls controller={controller} />
-    <SpellReactions controller={controller} />
+    {battle.reactionsEnabled && <SpellReactions controller={controller} />}
     {battle.pending?.kind === 'request' && !battle.pending.warlockBond && <Card title="Rozstrzygnięcie GM"><p>{battle.fighters.find(f => f.id === battle.pending?.actorId)?.name}: {battle.pending.description}</p>{battle.pending.roll && <p>Wynik k20: {battle.pending.roll}</p>}{response.gm ? <ResolveForm controller={controller} /> : <p>GM rozstrzyga działanie.</p>}</Card>}
     {canShowTurn && (actor.hp > 0 ? <TurnForm key={`${actor.id}-${battle.round}`} controller={controller} blocked={turnBlocked} /> : !turnBlocked && (actor.characterId && actor.deathFailures < 3 && actor.deathSuccesses < 3 && !actor.action ? <DeathForm controller={controller} /> : <p>Uczestnik jest {actor.deathFailures >= 3 ? 'martwy' : actor.deathSuccesses >= 3 ? 'ustabilizowany' : 'niezdolny do działania'}. Możesz zakończyć turę.</p>))}
-    {!turnBlocked && <ProtectionReactionForm controller={controller} excludeActorId={actor.id} />}
-    {!turnBlocked && response.controlledIds.some(id => id !== actor.id && battle.fighters.some(f => f.id === id && f.hp > 0 && !f.reaction)) && <ReactionForm controller={controller} />}
+    {battle.reactionsEnabled && !turnBlocked && <ProtectionReactionForm controller={controller} excludeActorId={actor.id} />}
+    {battle.reactionsEnabled && !turnBlocked && response.controlledIds.some(id => id !== actor.id && battle.fighters.some(f => f.id === id && f.hp > 0 && !f.reaction)) && <ReactionForm controller={controller} />}
     {response.gm && !battle.pending && <details><summary>Rozstrzygnięcie GM: obrażenia lub leczenie</summary><ResolveForm controller={controller} /></details>}
     <div className="session-characters gm-character-row">{battle.fighters.map((f, index) => {
       const statBlock = f.monsterStatBlockId && battle.monsterStatBlocks?.[f.monsterStatBlockId];
@@ -132,7 +132,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       <ConditionControls controller={controller} actor={f} /><SpellConditionControls controller={controller} actor={f} /><TimedEffectControls controller={controller} actor={f} />
       {f.creatureType && <p>Typ stworzenia: {f.creatureType}</p>}
       <dl className="gm-vitals">{[['PW', `${f.hp} / ${f.maxHp}`], ...(f.ac === null ? [] : [['KP', f.ac]]), ['Tymczasowe PW', f.tempHp], ['Ruch', `${f.moved} / ${f.speed + f.extraMove}`]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-      <dl className="gm-secondary"><div><dt>Akcja</dt><dd>{f.action || 'Dostępna'}</dd></div><div><dt>Bonusowa</dt><dd>{f.bonus || 'Dostępna'}</dd></div><div><dt>Reakcja</dt><dd>{f.reaction || 'Dostępna'}</dd></div>{f.characterId && f.hp === 0 && <div><dt>Rzuty przeciw śmierci</dt><dd>{f.deathSuccesses} sukcesy / {f.deathFailures} porażki</dd></div>}</dl>
+      <dl className="gm-secondary"><div><dt>Akcja</dt><dd>{f.action || 'Dostępna'}</dd></div><div><dt>Bonusowa</dt><dd>{f.bonus || 'Dostępna'}</dd></div>{battle.reactionsEnabled && <div><dt>Reakcja</dt><dd>{f.reaction || 'Dostępna'}</dd></div>}{f.characterId && f.hp === 0 && <div><dt>Rzuty przeciw śmierci</dt><dd>{f.deathSuccesses} sukcesy / {f.deathFailures} porażki</dd></div>}</dl>
       <dl className="gm-secondary gm-exploration">{definitions.abilities.map(a => <div key={a.id}><dt>Rzut obronny: {a.short}</dt><dd>{f.saves[a.id] == null ? '—' : signed(f.saves[a.id]!)}</dd></div>)}</dl>
       {f.dodge && <p>Unik: utrudnienie ataków.</p>}{f.action === 'Atak' && f.attacksLeft > 0 && <p>Pozostałe ataki: {f.attacksLeft}</p>}
       {f.concentration && <p>Koncentracja: {f.concentration}</p>}
@@ -205,7 +205,7 @@ function TurnForm({ controller, blocked }: { controller: Controller; blocked: bo
     { id: 'action', label: 'Akcja', enabled: (!actor.action || attacksRemaining) && !actionBlocked, status: !actor.attacksLeft && nickAvailable ? 'Dostępny atak Nick' : attacksRemaining ? `Pozostałe ataki: ${actor.attacksLeft}` : actor.action || (actionBlocked ? 'Zablokowana przez Slow' : 'Dostępna') },
     { id: 'bonus', label: 'Akcja dodatkowa', enabled: !actor.bonus && !bonusBlocked, status: actor.bonus || (bonusBlocked ? 'Zablokowana przez Slow' : 'Dostępna') },
     { id: 'move', label: 'Ruch', enabled: movementLeft > 0, status: movementLeft > 0 ? `Pozostało ${movementLeft} stóp` : 'Brak ruchu' },
-    { id: 'reaction', label: 'Reakcja', enabled: !slow && !actor.reaction && !actor.reactionDeferred, status: actor.reaction || (slow ? 'Zablokowana przez Slow' : actor.reactionDeferred ? 'Odłożona' : 'Po wyzwalaczu') },
+    ...(b.reactionsEnabled ? [{ id: 'reaction' as const, label: 'Reakcja', enabled: !slow && !actor.reaction && !actor.reactionDeferred, status: actor.reaction || (slow ? 'Zablokowana przez Slow' : actor.reactionDeferred ? 'Odłożona' : 'Po wyzwalaczu') }] : []),
     ...(actor.characterId && !actor.wildShape ? [{ id: 'equipment' as const, label: 'Ekwipunek', enabled: equipment.length > 0, status: equipment[0]?.label ?? 'Wykorzystano' }] : []),
   ] as const;
 

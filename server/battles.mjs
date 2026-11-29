@@ -52,6 +52,10 @@ import { log, readBattleLog, reconcileAttackMiss, saveBattleLog } from './battle
 
 const int = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 const requireValue = (ok, message) => { if (!ok) throw new Error(message); };
+const reactionActions = new Set([
+  'protection', 'protective-field', 'barb-branches', 'barb-revivification', 'species-stone', 'species-storm',
+  'fall-water', 'bard-cutting', 'bard-countercharm', 'casting-pass', 'monster-counterspell-config',
+]);
 const fresh = f => {
   if (f.monsterStatBlockId) { f.monsterLegendarySpent = 0; f.monsterRechargeChecked = []; }
   if (f.shieldAC) { f.ac -= f.shieldAC; f.shieldAC = 0; }
@@ -295,7 +299,7 @@ function beginNextTurn(db, b) {
   log(b, `Runda ${b.round}: tura ${next.name}.`);
 }
 
-export function handleBattles(db, user, path, method, body, send) {
+export function handleBattles(db, user, path, method, body, send, { reactionsEnabled = false } = {}) {
   const route = path.match(/^\/api\/games\/([1-9]\d*)\/battle(?:\/(start|act|next|end|equipment-preview))?$/);
   if (!route) return false;
   const reply = (status, data) => { send(status, data); return true; };
@@ -309,7 +313,10 @@ export function handleBattles(db, user, path, method, body, send) {
   if (!gm && !participating) return reply(404, { error: 'Nie masz dostępu do tej walki.' });
   if ((!action && method !== 'GET') || (action && method !== 'POST')) return reply(405, { error: 'Niedozwolona metoda.' });
   let battle = decode(db.prepare('SELECT data FROM session_battles WHERE session_id = ?').get(session.id));
-  if (battle) battle.log = readBattleLog(db, battle);
+  if (battle) {
+    battle.reactionsEnabled = reactionsEnabled;
+    battle.log = readBattleLog(db, battle);
+  }
   if (battle?.active) for (const f of battle.fighters) if (f.characterId) {
     if (f.sneakAttackDice == null || f.fastHands == null) {
       const character = db.prepare('SELECT class, subclass, level FROM characters WHERE id = ?').get(f.characterId);
@@ -452,7 +459,7 @@ export function handleBattles(db, user, path, method, body, send) {
         }
         return { ...f, initiative: entry.initiative };
       }).sort((a, b) => b.initiative - a.initiative);
-      battle = { sessionId: session.id, startedAt: Date.now(), version: battle?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: ['Walka rozpoczęta.'] };
+      battle = { sessionId: session.id, startedAt: Date.now(), version: battle?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: ['Walka rozpoczęta.'], reactionsEnabled };
       if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
       for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; restoreInitiativeInspiration(f, state);
         const character = db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId);
@@ -523,6 +530,7 @@ export function handleBattles(db, user, path, method, body, send) {
           if (!openLegendaryWindow(b, current)) beginNextTurn(db, b);
         }
       } else {
+        requireValue(reactionsEnabled || body.slot !== 'reaction' && !reactionActions.has(body.kind), 'Reakcje są tymczasowo wyłączone.');
         requireValue(!b.legendaryWindow || ['monster-feature', 'resolve', 'concentration', 'condition', 'condition-source'].includes(body.kind), 'Najpierw rozstrzygnij akcje legendarne.');
         const ward = interceptSanctuary({ db, b, body, canControl, activeMember, log });
         if (!ward.waiting) {
@@ -1048,7 +1056,7 @@ export function handleBattles(db, user, path, method, body, send) {
     if (!battle.pending) battle.fighters.forEach(f => { f.psiReduction = 0; });
     reconcileAttackMiss(battle);
     battle.version++;
-    const battleState = { ...battle, log: undefined };
+    const battleState = { ...battle, log: undefined, reactionsEnabled: undefined };
     db.prepare(`INSERT INTO session_battles (session_id, data) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET data = excluded.data`).run(session.id, JSON.stringify(battleState));
     saveBattleLog(db, battle);
     db.exec('RELEASE battle_action');

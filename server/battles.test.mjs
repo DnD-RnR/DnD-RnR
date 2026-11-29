@@ -523,7 +523,7 @@ test('Fiend blessing preserves higher temporary HP and is unavailable below leve
   }
 });
 
-function fixture() {
+function fixture(options = { reactionsEnabled: true }) {
   const db = openDatabase(':memory:');
   db.exec(`INSERT INTO users VALUES (1,'gm','GM','unused','gm'), (2,'hero','Hero','unused','player'), (3,'other','Other','unused','player'), (4,'gm2','GM2','unused','gm');
     INSERT INTO games (id,gm_id,name) VALUES (1,1,'Game'), (2,4,'Other game');
@@ -541,13 +541,36 @@ function fixture() {
   let version = 0;
   const call = (action = '', body = {}, user = gm) => {
     let result;
-    assert.equal(handleBattles(db, user, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; }), true);
+    assert.equal(handleBattles(db, user, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; }, options), true);
     if (result.battle) version = result.battle.version;
     return result;
   };
   const start = () => call('start', { fighters: [{ memberId: 1, initiative: 20 }, { enemyId: 'ogre', initiative: 10 }, { memberId: 2, initiative: 5 }] });
   return { db, call, start, gm, player, other };
 }
+
+test('the battle default rejects player and monster reactions and still advances normal turns', () => {
+  const { db, call, player } = fixture({});
+  try {
+    const started = call('start', { fighters: [
+      { memberId: 1, initiative: 20 },
+      { enemyId: 'srd521-goblin-boss', enemySource: 'srd', initiative: 10 },
+    ] });
+    assert.equal(started.status, 200, started.error);
+    const [hero, monster] = started.battle.fighters;
+    assert.equal(started.battle.reactionsEnabled, false);
+    const reaction = call('act', { kind: 'request', slot: 'reaction', actorId: hero.id, description: 'Ochrona' }, player);
+    assert.match(reaction.error, /wyłączone/);
+    const feature = call('act', { kind: 'monster-feature', featureId: 'reaction:0', actorId: monster.id, confirmedTrigger: true });
+    assert.match(feature.error, /wyłączone/);
+    assert.equal(call('act', { kind: 'dodge' }, player).status, 200);
+    assert.equal(call('next', {}, player).battle.turn, 1);
+    const opportunity = call('act', { kind: 'attack', slot: 'reaction', actorId: hero.id,
+      targetId: monster.id, roll: 20, attackId: '1', opportunityAttack: true, confirmedOpportunity: true }, player);
+    assert.match(opportunity.error, /wyłączone/);
+    assert.equal(call().battle.pending, null);
+  } finally { db.close(); }
+});
 
 test('GM can use saved monster attacks and resolve each damage type on a critical hit', () => {
   const { db, call, player } = barbarianFixture();
@@ -727,7 +750,7 @@ test('shared battle enforces ownership, initiative, versions and action economy'
 });
 
 test('GM can discover and reopen the same persisted battle after navigating away', () => {
-  const { db, call, start, gm } = fixture();
+  const { db, call, start, gm } = fixture({});
   let restored;
   const gameView = (connection, path) => {
     let result;

@@ -15,7 +15,7 @@ import { endProtectiveSpell } from './protective-spells.mjs';
 
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 export function counterspellReady(db, b, f, target) {
-  if (!f || !target) return false;
+  if (b.reactionsEnabled === false || !f || !target) return false;
   if (f.id === target.id || f.hp <= 0 || f.deathFailures >= 3 || f.reaction || f.rage || f.wildShape || isIncapacitated(f) || hasTimedModifier(f, 'slow') || hasSpellCondition(f, 'no-reactions') || !canSeeConditionTarget(f, target) || cannotHarm(f, target)) return false;
   if (!f.characterId) return Number.isInteger(f.counterspellDC);
   const c = casterData(db, f.characterId), spell = c.spells.find(s => s.id === 'counterspell');
@@ -30,6 +30,7 @@ export function castingProjection(p) {
   return { kind: 'casting', id: p.id, actorId: p.actorId, spellName: p.cast.spell.name, stage: p.stage, components: p.components, responders: p.responders, passed: p.passed, counterDC: p.counterDC, counterBy: p.counterBy };
 }
 export function beginCasting(db, b, caster, c, body, spentSlot, parent = null) {
+  if (b.reactionsEnabled === false) return false;
   const actualComponents = components(c);
   const responders = /(^|,\s*)[VSM]\b/.test(actualComponents) ? b.fighters.filter(f => counterspellReady(db, b, f, caster)).map(f => f.id) : [];
   if (!responders.length && c.spell.id !== 'counterspell') return false;
@@ -54,7 +55,7 @@ function finishFrame(db, b, frame, log) {
   return frame;
 }
 function monsterEffect(b, actorId, spell, slot) {
-  b.pending = { kind: 'request', actorId, slot, description: `${spell.name}: ${spell.description ?? ''}\nCzar potwora przeszedł okno reakcji. Efekty oraz zasoby potwora rozlicza MG.` };
+  b.pending = { kind: 'request', actorId, slot, description: `${spell.name}: ${spell.description ?? ''}\nEfekty oraz zasoby potwora rozlicza MG.` };
 }
 export function handleMonsterCasting({ db, b, body, gm, log }) {
   if (!['monster-cast', 'monster-counterspell-config'].includes(body.kind)) return false;
@@ -113,7 +114,7 @@ export function handleCasting({ db, b, body, gm, canControl, activeMember, log }
     return { resume: advanceCasting(db, b, log) };
   }
   if (body.kind === 'casting-continue') {
-    check(gm && p.stage === 'window', 'Tylko MG potwierdza brak dalszych reakcji.');
+    check(p.stage === 'window' && (gm || b.reactionsEnabled === false && controlled(caster)), 'Tylko MG potwierdza brak dalszych reakcji.');
     p.passed = [...p.responders];
     return { resume: finishFrame(db, b, p, log) };
   }

@@ -16,6 +16,7 @@ export function MonsterUsageControls({ controller }: { controller: ReturnType<ty
     const ownTurn = current.id === actor.id;
     const features = monsterFeatures(block).flatMap(feature => {
       const { slot } = feature;
+      if (slot === 'reaction' && !battle.reactionsEnabled) return [];
       const status = monsterFeatureRemaining(feature, actor, block);
       if (battle.legendaryWindow ? slot !== 'legendary' || ownTurn : slot === 'legendary' || !ownTurn && !['trait', 'reaction'].includes(slot)) return [];
       const recharge = !battle.legendaryWindow && status.needsRecharge && ownTurn && !actor.action && !actor.bonus && !actor.moved &&

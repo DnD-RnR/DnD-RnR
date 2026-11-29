@@ -30,6 +30,7 @@ export type Combatant = { swimSpeed?: number; brutalEffects?: { kind: string; so
 export type SpellZone = { restrainedIds?: string[]; startMemberIds?: string[]; startFireEligible?: boolean; fireTriggered?: string; webAnchored?: boolean; fires?: Array<{ id: string; label: string; memberIds: string[]; endRound: number; expired?: boolean }>; excludedIds?: string[]; wallIds?: string[]; wallShape?: string; wallSide?: string; id: string; spellId: string; name: string; sourceId: string; sourceName: string; level: number; dc: number; spec: SpellEffect; memberIds: string[]; lastMovedRound: number; createdRound?: number; moveReady?: string | null; shapeLockedIds?: string[]; needsPlacement?: boolean; triggered: Record<string, string> };
 export type RepeatSpell = { id: string; sourceId: string; spellId: string; name: string; createdRound: number; spec: SpellEffect; contactIds: string[]; objectName?: string; targetName?: string; needsConfirmation?: boolean };
 export type Combat = {
+  reactionsEnabled?: boolean;
   monsterStatBlocks?: Record<string, MonsterStatBlock>;
   legendaryWindow?: { usedIds: string[] } | null;
   repeatSpells?: RepeatSpell[];

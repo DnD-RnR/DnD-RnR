@@ -10,16 +10,16 @@ export function FallingControls({ controller }: { controller: Controller }) {
   const r = controller.response!, b = r.battle!;
   if (b.pending) return null;
   return <>
-    {r.gm && <details><summary>Ogłoś spadanie — przed lądowaniem</summary><form className="stack-form" onSubmit={async e => { e.preventDefault(); if (await controller.mutate('act', { kind: 'fall-start', targetIds: ids, liquid })) setIds([]); }}>
-      <p>MG ustala pozycje i wysokość. Ogłoszenie spadania daje czas na Feather Fall; obrażenia rozlicz przy lądowaniu.</p>
+    {r.gm && <details><summary>Ogłoś spadanie — przed lądowaniem</summary><form className="stack-form" onSubmit={async e => { e.preventDefault(); if (await controller.mutate('act', { kind: 'fall-start', targetIds: ids, liquid: Boolean(b.reactionsEnabled && liquid) })) setIds([]); }}>
+      <p>MG ustala pozycje i wysokość. {b.reactionsEnabled && 'Ogłoszenie spadania daje czas na Feather Fall. '}Obrażenia rozlicz przy lądowaniu.</p>
       {b.fighters.filter(f => !f.falling).map(f => <label key={f.id}><input type="checkbox" checked={ids.includes(f.id)} onChange={e => setIds(e.target.checked ? [...ids, f.id] : ids.filter(id => id !== f.id))} />{f.name}</label>)}
-      <label><input type="checkbox" checked={liquid} onChange={e => setLiquid(e.target.checked)} />Upadek do wody lub innej cieczy — możliwy test z reakcją</label>
+      {b.reactionsEnabled && <label><input type="checkbox" checked={liquid} onChange={e => setLiquid(e.target.checked)} />Upadek do wody lub innej cieczy — możliwy test z reakcją</label>}
       <button disabled={controller.pending || !ids.length}>Ogłoś spadanie</button>
     </form></details>}
     {b.fighters.filter(f => f.falling).map(f => <section className="card" key={f.id}><h2>Spadanie — {f.name}</h2>
       {hasTimedModifier(f, 'fallProtection') && <p>Feather Fall: opadanie 60 stóp na rundę. Lądowanie przed końcem czaru: bez obrażeń, koniec ochrony dla tego celu.</p>}
       {f.fallWaterSuccess && <p>Udany test wejścia do cieczy: połowa obrażeń upadku.</p>}
-      {r.controlledIds.includes(f.id) && f.fallLiquid && !f.fallWaterTried && !f.reaction && <WaterEntryForm controller={controller} actor={f} />}
+      {b.reactionsEnabled && r.controlledIds.includes(f.id) && f.fallLiquid && !f.fallWaterTried && !f.reaction && <WaterEntryForm controller={controller} actor={f} />}
       {r.gm && <><LandingForm key={`${f.id}:${hasTimedModifier(f, 'fallProtection')}`} controller={controller} actor={f} />
         <button disabled={controller.pending} onClick={() => void controller.mutate('act', { kind: 'fall-stop', actorId: f.id })}>MG: spadanie zatrzymane przed lądowaniem</button></>}
     </section>)}

@@ -488,7 +488,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       if (!t.saved && p.spec.rider === 'push') log(b, `${target.name}: odepchnięcie 10 stóp — położenie ustala GM.`);
       if (!t.saved && p.spec.rider === 'pull') log(b, `${target.name}: Thorn Whip — można przyciągnąć do 10 stóp, jeśli cel jest Large lub mniejszy; potwierdza MG.`);
       if (p.spec.repelling) log(b, `${target.name}: Repelling Blast — można odepchnąć do 10 stóp, jeśli cel jest Large lub mniejszy; potwierdza MG.`);
-      if (!t.saved && p.spec.rider === 'flee' && !hasTimedModifier(target, 'slow') && !target.reaction && target.hp > 0) {
+      if (!t.saved && p.spec.rider === 'flee' && b.reactionsEnabled !== false && !hasTimedModifier(target, 'slow') && !target.reaction && target.hp > 0) {
         target.reaction = 'Dissonant Whispers — ruch';
         log(b, `${target.name}: zużywa reakcję na oddalenie się najbezpieczniejszą trasą — trasę ustala GM.`);
       }

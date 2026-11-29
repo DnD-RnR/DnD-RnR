@@ -22,6 +22,7 @@ export function handleMonsterUsage(b, body, gm, log) {
   check(block && actor.hp > 0, 'Wybierz żywego potwora z kartą bestiariusza.');
   const feature = monsterFeatures(block).find(feature => feature.id === body.featureId);
   check(feature, 'Wybierz zdolność z karty potwora.');
+  check(b.reactionsEnabled !== false || feature.slot !== 'reaction', 'Reakcje są tymczasowo wyłączone.');
   const current = b.fighters[b.turn];
   const usage = monsterFeatureRemaining(feature, actor, block);
   actor.monsterFeatureUses ??= {};

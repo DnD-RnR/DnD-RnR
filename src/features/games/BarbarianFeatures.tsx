@@ -28,19 +28,19 @@ function FeatureForm({ actor: f, controller }: { actor: Combatant; controller: C
     if (f.epicBoons?.includes('Boon of Dimensional Travel')) options.push(['epic-blink', 'Blink Steps: teleportacja po akcji']);
     if (f.epicBoons?.includes('Boon of Fate')) options.push(['epic-fate', 'Improve Fate: zmień ostatni test k20'], ['epic-fate-manual', 'Improve Fate: inny test rozstrzygany przez MG']);
     if (f.epicBoons?.includes('Boon of the Night Spirit')) options.push(['epic-light', 'MG: warunki oświetlenia'], ['epic-shadows', 'Merge with Shadows: Invisible']);
-    if (p?.berserker && level >= 10) options.push(['retaliation', 'Retaliation — reakcja po otrzymaniu obrażeń']);
+    if (b.reactionsEnabled && p?.berserker && level >= 10) options.push(['retaliation', 'Retaliation — reakcja po otrzymaniu obrażeń']);
     if (p?.berserker && level >= 14) options.push(['barb-intimidating', 'Intimidating Presence — akcja dodatkowa']);
     if (p?.wildHeart && f.rage?.animal === 'eagle') options.push(['eagle-flight', 'Eagle — Dash i Disengage (akcja dodatkowa)']);
     if (p?.worldTree) {
       options.push(['barb-life-gift', 'Life-Giving Force — początek tury']);
-      if (level >= 6) options.push(['barb-branches', 'Branches of the Tree — reakcja na początek tury']);
+      if (b.reactionsEnabled && level >= 6) options.push(['barb-branches', 'Branches of the Tree — reakcja na początek tury']);
       if (level >= 14) options.push(['barb-travel', 'Travel along the Tree — teleportacja']);
     }
     if (p?.zealot) {
       if (level >= 6 && f.rage && !f.rage.fanaticalUsed) options.push(['barb-fanatical-check', 'Fanatical Focus: ostatni zwykły rzut obronny']);
       options.push(['barb-heal', `Warrior of the Gods — k12 leczenia (zużyto ${f.zealotDiceSpent ?? 0})`]);
       if (level >= 10) options.push(['barb-zealous', 'Zealous Presence — akcja dodatkowa']);
-      if (level >= 14) options.push(['barb-revivification', 'Revivification — reakcja w boskiej formie']);
+      if (b.reactionsEnabled && level >= 14) options.push(['barb-revivification', 'Revivification — reakcja w boskiej formie']);
     }
     if (b.pending?.kind === 'spell' && b.pending.fanaticalTargetId === f.id) options.unshift(['barb-fanatical', 'Fanatical Focus — przerzut nieudanego rzutu']);
     if (f.barbarianFears?.length) options.unshift(['barb-fear-save', 'Intimidating Presence — powtórz WIS na koniec tury']);
@@ -50,7 +50,7 @@ function FeatureForm({ actor: f, controller }: { actor: Combatant; controller: C
   if (!options.length) return null;
   const selected = options.some(([id]) => id === kind) ? kind : options[0][0];
   return <details className="combat-reactions"><summary>{f.name} — cechy podklasy</summary><form className="stack-form" onSubmit={e => {
-    e.preventDefault(); void controller.mutate('act', { kind: selected === 'retaliation' ? 'attack' : selected, actorId: f.id, slot: 'reaction', attackId, within5Feet: confirmed, targetId: selected === 'retaliation' ? f.barbarianDamageEvent?.sourceId : targetId, targetIds, ...halflingFields(e.currentTarget), ...timed, roll: Number(roll), roll2: Number(roll2), rolls: rolls.split(/[ ,;]+/).filter(Boolean).map(Number), originalTotal: Number(originalTotal), dc: Number(dc), effectId: effectId || f.barbarianFears?.[0]?.id, confirmed, restore, extended, hold, advantage, disadvantage, dim, sign });
+    e.preventDefault(); void controller.mutate('act', { kind: selected === 'retaliation' ? 'attack' : selected, actorId: f.id, slot: ['retaliation', 'barb-branches', 'barb-revivification'].includes(selected) ? 'reaction' : undefined, attackId, within5Feet: confirmed, targetId: selected === 'retaliation' ? f.barbarianDamageEvent?.sourceId : targetId, targetIds, ...halflingFields(e.currentTarget), ...timed, roll: Number(roll), roll2: Number(roll2), rolls: rolls.split(/[ ,;]+/).filter(Boolean).map(Number), originalTotal: Number(originalTotal), dc: Number(dc), effectId: effectId || f.barbarianFears?.[0]?.id, confirmed, restore, extended, hold, advantage, disadvantage, dim, sign });
   }}>
     <label>Zdolność<select value={selected} onChange={e => setKind(e.target.value)}>{options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
     {selected === 'barb-life-gift' || selected === 'barb-revivification' ? <label>Cel<select required value={targetId} onChange={e => setTargetId(e.target.value)}><option value="">Wybierz...</option>{b.fighters.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label> : null}

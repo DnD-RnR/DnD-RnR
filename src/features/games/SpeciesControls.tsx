@@ -37,8 +37,8 @@ function SpeciesForm({ actor, controller }: { actor: Combatant; controller: Cont
   if (actor.species === 'Człowiek (Human)') options.push(['species-inspiration', 'Heroic Inspiration — zużyj inspirację']);
   if (actor.species === 'Niziołek (Halfling)') options.push(['species-hide', 'Naturally Stealthy — Hide']);
   if (actor.goliathAncestry?.id === 'cloud') options.push(['species-cloud', 'Cloud’s Jaunt — akcja dodatkowa']);
-  if (actor.goliathAncestry?.id === 'stone') options.push(['species-stone', 'Stone’s Endurance — reakcja na oczekujące obrażenia']);
-  if (actor.goliathAncestry?.id === 'storm') options.push(['species-storm', 'Storm’s Thunder — reakcja po otrzymaniu obrażeń']);
+  if (b.reactionsEnabled && actor.goliathAncestry?.id === 'stone') options.push(['species-stone', 'Stone’s Endurance — reakcja na oczekujące obrażenia']);
+  if (b.reactionsEnabled && actor.goliathAncestry?.id === 'storm') options.push(['species-storm', 'Storm’s Thunder — reakcja po otrzymaniu obrażeń']);
   if (actor.species === 'Goliat (Goliath)' && (actor.level ?? 1) >= 5) options.push(['species-large', 'Large Form — akcja dodatkowa']);
   if (Object.keys(actor.speciesEffects ?? {}).length) options.push(['species-end', 'Zakończ przemianę / lot — bez akcji']);
   if (!options.length) return <p>Pasywne cechy są dostępne na karcie postaci. Efekty przy trafieniu wybierz przy rozliczaniu obrażeń.</p>;

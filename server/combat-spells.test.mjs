@@ -466,6 +466,36 @@ function counterspellDuel(classId = 'wizard') {
   return env;
 }
 
+test('reactions off bypasses Counterspell windows and lets the caster resume a saved window', () => {
+  for (const savedWindow of [false, true]) {
+    const { db, start, call, player, ally } = counterspellDuel();
+    try {
+      const { battle } = start();
+      const [caster, , responder] = battle.fighters;
+      const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot',
+        level: 1, targetIds: [caster.id] }, player, savedWindow ? { reactionsEnabled: true } : {});
+      assert.equal(cast.status, 200, cast.error);
+      let resolved = cast;
+      if (savedWindow) {
+        const castingId = cast.battle.pending.id;
+        assert.equal(cast.battle.pending.kind, 'casting');
+        const counter = call('act', { kind: 'cast', actorId: responder.id, slot: 'reaction', spellId: 'counterspell',
+          source: 'slot', level: 3, castingId, confirmedCounterspell: true }, ally, {});
+        assert.equal(counter.status, 409);
+        assert.match(counter.error, /wyłączone/);
+        resolved = call('act', { kind: 'casting-continue', castingId }, player, {});
+      }
+      assert.equal(resolved.status, 200, resolved.error);
+      assert.equal(resolved.battle.reactionsEnabled, false);
+      assert.equal(resolved.battle.pending, null);
+      assert.equal(resolved.battle.fighters[0].timedEffects[0].spellId, 'mage-armor');
+      assert.equal(resourceState(db, 1).spent[0], 1);
+      assert.equal(resourceState(db, 2).spent[2], 0);
+      assert.equal(call('next', {}, player, {}).battle.turn, 1);
+    } finally { db.close(); }
+  }
+});
+
 test('Counterspell interrupts before effects, refunds only the interrupted slot and blocks skipping the window', () => {
   const { db, start, call, gm, ally } = counterspellDuel();
   try {
@@ -3176,9 +3206,9 @@ function setup(classId = 'bard', level = 3) {
   db.prepare('INSERT INTO character_statistics VALUES (2, ?)').run(JSON.stringify({ ...s, spells: emptyStatistics().spells }));
   const gm = { id: 1, role: 'gm' }, player = { id: 2, role: 'player' }, ally = { id: 3, role: 'player' };
   let version = 0;
-  const call = (action = '', body = {}, user = player) => {
+  const call = (action = '', body = {}, user = player, options = { reactionsEnabled: true }) => {
     let result;
-    handleBattles(db, user, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; });
+    handleBattles(db, user, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; }, options);
     if (result.battle) version = result.battle.version;
     return result;
   };
