@@ -192,6 +192,56 @@ test('Rage scales at class level thresholds and is absent for other classes', ()
   assert.equal(rageProfile({ class: 'Fighter', level: 20 }).max, 0);
 });
 
+test('manual Strength hits apply the Rage bonus and enemy rolls extend Rage without spending a use', () => {
+  const { db, call, start, player } = barbarianFixture(9);
+  try {
+    const [hero, enemy] = start().battle.fighters;
+    const active = call('act', { kind: 'rage' }, player);
+    const uses = active.battle.fighters[0].rageUses;
+    const advanceRound = () => { call('next', {}, player); call('next'); call('next'); };
+    advanceRound();
+    assert.equal(call('act', { kind: 'request', slot: 'action', description: 'Atak toporem poza formularzem' }, player).status, 200);
+    const resolved = call('act', { kind: 'resolve', note: 'Trafienie', targetId: enemy.id, effect: 'damage',
+      amount: 9, damageType: 'cięte', rageTrigger: 'strength-attack' });
+    assert.equal(resolved.status, 200, resolved.error);
+    assert.equal(resolved.battle.fighters[1].lastDamage.amount, 12);
+    assert.match(resolved.battle.log.at(-1), /obrażenia: 12, premia Szału \+3/);
+    assert.equal(resolved.battle.fighters[0].rage.expiresRound, 3);
+
+    const received = call('act', { kind: 'resolve', note: 'Cios wroga', targetId: hero.id, effect: 'damage',
+      sourceId: enemy.id, amount: 11, damageType: 'Slashing' });
+    assert.equal(received.battle.fighters[0].lastDamage.amount, 5);
+    assert.match(received.battle.log.at(-1), /obrażenia: 5/);
+    advanceRound();
+
+    const miss = call('act', { kind: 'resolve', note: 'Pudło', targetId: enemy.id, effect: 'none',
+      sourceId: hero.id, rageTrigger: 'attack' });
+    assert.equal(miss.status, 200, miss.error);
+    assert.equal(miss.battle.fighters[1].damageTaken, 12);
+    assert.equal(miss.battle.fighters[0].rage.expiresRound, 4);
+    assert.equal(miss.battle.fighters[0].rageUses, uses);
+  } finally { db.close(); }
+});
+
+test('Rage extends when a creature is forced to save against Breath Weapon, after the GM selects targets', () => {
+  const { db, call, start, player } = barbarianFixture(5);
+  try {
+    db.prepare('UPDATE characters SET species = ? WHERE id = 1').run('Smokowiec (Dragonborn)');
+    const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
+    stats.traits.dragonbornAncestry = ['red'];
+    db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(stats));
+    const [hero, enemy] = start().battle.fighters;
+    call('act', { kind: 'rage' }, player);
+    call('next', {}, player); call('next'); call('next');
+    const declared = call('act', { kind: 'breath-weapon', slot: 'action' }, player);
+    assert.equal(declared.status, 200, declared.error);
+    assert.equal(declared.battle.fighters[0].rage.expiresRound, 2);
+    const forced = call('act', { kind: 'species-breath-targets', actorId: hero.id, targetIds: [enemy.id], confirmed: true });
+    assert.equal(forced.status, 200, forced.error);
+    assert.equal(forced.battle.fighters[0].rage.expiresRound, 3);
+  } finally { db.close(); }
+});
+
 test('Rage consumes the bonus action, breaks concentration, persists uses and adds damage once on a critical', () => {
   const { db, call, start, player } = barbarianFixture(9);
   try {

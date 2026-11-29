@@ -18,7 +18,7 @@ import { statisticsSummary } from './statistics-summary.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
 
 const check = (ok, message) => { if (!ok) throw new Error(message); };
-export function recordAttackRoll(b, actor, body, log) {
+export function recordAttackRoll(b, actor, target, body, log) {
   const ownTurn = b.fighters[b.turn].id === actor.id;
   if (body.reckless === true) {
     check(ownTurn && actor.rageProfile?.recklessAttack && !actor.attackRollMade, 'Reckless Attack wybierasz tylko przy pierwszym rzucie na atak we własnej turze od 2. poziomu barbarzyńcy.');
@@ -26,10 +26,16 @@ export function recordAttackRoll(b, actor, body, log) {
     log(b, `${actor.name}: Reckless Attack — ataki z Siły oraz ataki przeciw tej postaci mają ułatwienie do początku jej następnej tury.`);
   }
   if (ownTurn) actor.attackRollMade = true;
+  if (rageEnemy(actor, target)) extendRage(b, actor);
 }
 export function endRage(f) { f.rage = null; }
+export const rageEnemy = (actor, target) => target && Boolean(actor.characterId) !== Boolean(target.characterId);
+export const rageAttackDamage = (actor, ability) => actor?.rage && ability === 'str' ? actor.rageProfile.damage : 0;
+
 export function extendRage(b, f) {
-  if (f.rage && !f.rageProfile.persistent) f.rage.expiresRound = Math.min(f.rage.maxRound, b.round + 1);
+  if (!f.rage || f.rageProfile.persistent) return;
+  const nextOwnTurn = b.round + Number(b.fighters.indexOf(f) <= b.turn);
+  f.rage.expiresRound = Math.max(f.rage.expiresRound, Math.min(f.rage.maxRound, nextOwnTurn));
 }
 export function syncRage(db, b) {
   for (const f of b.fighters) {
@@ -157,7 +163,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     check(f.id === b.fighters[b.turn].id && !b.pending, 'Wymagana własna tura i brak oczekującego działania.');
     if (body.kind === 'rage-force-save') {
       const target = b.fighters.find(t => t.id === body.targetId);
-      check(f.rage && target && target.id !== f.id && Boolean(target.characterId) !== Boolean(f.characterId) && target.hp > 0, 'Wybierz wroga zmuszonego do rzutu obronnego.');
+      check(f.rage && rageEnemy(f, target) && target.hp > 0, 'Wybierz wroga zmuszonego do rzutu obronnego.');
       check(gm, 'Wymuszenie rzutu obronnego potwierdza GM.'); extendRage(b, f);
       log(b, `${f.name}: wymuszenie rzutu obronnego na wrogu przedłuża Szał.`); return true;
     }

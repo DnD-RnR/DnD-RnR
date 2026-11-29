@@ -34,7 +34,7 @@ import { handleFiend, recordFiendDefeats } from './warlock.mjs';
 import { druidProfile, druidForms, eligibleDruidForms, landWard, isDruid, isMoonDruid } from '../shared/druid.mjs';
 import { handleFighter, prepareSurgeAction, finishSurgeAction, fighterIndomitable, fighterProfile, fighterShift, startFighterTurn, endFighterTurn, studiedAdvantage, studiedResult, selectMastery, masteryAttackFlags, consumeMasteryAttack, clearMasterySource, applyWeaponMastery } from './fighter.mjs';
 import { rageProfile, barbarianResistance, barbarianAttackAdvantage, wolfAttackAdvantage, frenzyDice } from '../shared/barbarian.mjs';
-import { handleBarbarian, syncRage, extendRage, endRage, recordAttackRoll } from './barbarian.mjs';
+import { handleBarbarian, syncRage, extendRage, endRage, rageAttackDamage, rageEnemy, recordAttackRoll } from './barbarian.mjs';
 import { randomUUID } from 'node:crypto';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { canMakeLightAttack } from '../shared/light-attack.mjs';
@@ -409,7 +409,9 @@ export function handleBattles(db, user, path, method, body, send) {
     if (battle && (action === 'next' || action === 'act' && !(body.kind === 'attack' && body.slot === 'reaction') && !['concentration', 'relentless-rage', 'barb-fanatical', 'barb-fanatical-check'].includes(body.kind))) battle.fighters.forEach(f => { f.barbarianDamageEvent = null; });
     const temporalBefore = battle ? temporalSnapshot(battle) : new Map();
     const hpBefore = new Map((battle?.fighters ?? []).map(f => [f.id, f.hp]));
-    const damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? battle?.pending?.sourceId ?? battle?.pending?.actorId ?? null : null;
+    const pendingBefore = battle?.pending;
+    const pendingStageBefore = pendingBefore?.stage;
+    let damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? pendingBefore?.sourceId ?? pendingBefore?.actorId ?? null : null;
     requireValue(body.sessionId === session.id, 'Sesja zmieniła się. Odśwież widok.');
     requireValue(body.version === (battle?.version ?? 0), 'Walka została zaktualizowana. Odświeżono widok; powtórz wybór.');
     if (battle && ['next', 'end'].includes(action)) delete battle.weaponAfterAttack;
@@ -574,24 +576,46 @@ export function handleBattles(db, user, path, method, body, send) {
         } else if (kind === 'resolve') {
           requireValue(gm && (!b.pending || b.pending.kind === 'request' && !b.pending.warlockBond), 'Najpierw rozlicz trafienie.');
           requireValue(typeof body.note === 'string' && body.note.trim() && body.note.length <= 1000, 'Opisz rozstrzygnięcie.');
+          requireValue(!body.rageTrigger || body.targetId, 'Wybierz cel rzutu podtrzymującego Szał.');
+          let outcome = '';
           if (body.targetId) {
             const target = b.fighters.find(f => f.id === body.targetId);
-            requireValue(target && (body.effect === 'instant-death' || int(body.amount, 0, 9999)) && ['damage', 'heal', 'instant-death'].includes(body.effect), 'Wybierz cel, efekt i wartość.');
-            if (body.effect === 'instant-death') {
+            const { effect } = body;
+            requireValue(target && ['none', 'damage', 'heal', 'instant-death'].includes(effect)
+              && (!['damage', 'heal'].includes(effect) || int(body.amount, 0, 9999)), 'Wybierz cel, efekt i wartość.');
+            const source = b.fighters.find(f => f.id === (body.sourceId || pendingBefore?.actorId));
+            const strengthAttack = body.rageTrigger === 'strength-attack';
+            if (body.rageTrigger) {
+              requireValue(source?.rage && source.id !== target.id && ['attack', 'strength-attack', 'save'].includes(body.rageTrigger)
+                && (strengthAttack ? effect === 'damage' : ['none', 'damage'].includes(effect)), 'Potwierdź rzut barbarzyńcy w Szale i jego cel.');
+              if (rageEnemy(source, target)) extendRage(b, source);
+            }
+            if (effect === 'instant-death') {
               requireValue(target.deathFailures < 3, 'Cel już nie żyje.');
               const killed = instantDeath(db, target, persistVitals);
               log(b, `${target.name}: ${killed ? 'natychmiastowa śmierć bez obrażeń' : 'Death Ward neguje śmierć i kończy się'}.`);
-            } else if (body.effect === 'damage') {
-              damage(db, target, body.amount, false, body.damageType ?? null);
-              if (target.thoughtShield && damageTypeName(body.damageType) === 'psychiczne' && target.lastDamage.amount > 0) {
-                const source = b.fighters.find(f => f.id === body.sourceId);
+              outcome = ' (efekt śmierci bez obrażeń)';
+            } else if (effect === 'damage') {
+              const rageBonus = strengthAttack ? rageAttackDamage(source, 'str') : 0;
+              const damageType = body.damageType || (pendingBefore?.breathWeapon ? source?.breathWeaponType : null);
+              if (source) damageSourceId = source.id;
+              damage(db, target, body.amount + rageBonus, false, damageType);
+              const appliedDamage = target.lastDamage.amount;
+              outcome = ` (obrażenia: ${appliedDamage}${rageBonus ? `, premia Szału +${rageBonus}` : ''})`;
+              if (target.thoughtShield && damageTypeName(damageType) === 'psychiczne' && appliedDamage > 0) {
                 requireValue(source && source.id !== target.id, 'Thought Shield: wskaż sprawcę obrażeń psychicznych.');
-                reflectThoughtShield(db, b, target, source, body.damageType, target.lastDamage.amount, damage, log);
+                reflectThoughtShield(db, b, target, source, damageType, appliedDamage, damage, log);
               }
+            } else if (effect === 'heal') {
+              requireValue(!healingBlocked(target), 'Cel nie może teraz odzyskiwać PW.');
+              requireValue(target.deathFailures < 3, 'Zwykłe leczenie nie przywraca życia.');
+              target.hp = Math.min(target.maxHp, target.hp + body.amount);
+              if (target.hp > 0) { target.deathFailures = 0; target.deathSuccesses = 0; }
+              persistVitals(db, target);
+              outcome = ` (leczenie: ${body.amount})`;
             }
-            else { requireValue(!healingBlocked(target), 'Cel nie może odzyskiwać PW.'); requireValue(target.deathFailures < 3, 'Zwykłe leczenie nie przywraca życia.'); target.hp = Math.min(target.maxHp, target.hp + body.amount); if (target.hp > 0) { target.deathFailures = 0; target.deathSuccesses = 0; } persistVitals(db, target); }
           }
-          log(b, `GM: ${body.note}${body.targetId ? body.effect === 'instant-death' ? ' (efekt śmierci bez obrażeń)' : ` (${body.effect === 'damage' ? 'obrażenia' : 'leczenie'}: ${body.amount})` : ''}`);
+          log(b, `GM: ${body.note}${outcome}`);
           if (!(body.continueMonsterFeature === true && body.targetId && b.pending?.monsterFeature)) b.pending = null;
         } else {
           const actor = kind === 'damage' ? b.fighters.find(f => f.id === b.pending?.actorId) : (kind === 'request' && body.slot === 'reaction' || kind === 'protection' || kind === 'attack' && body.slot === 'reaction') ? b.fighters.find(f => f.id === body.actorId) : current;
@@ -830,14 +854,14 @@ export function handleBattles(db, user, path, method, body, send) {
                   activateVow(db, b, actor, body.vowTargetId);
                   log(b, `${actor.name}: Vow of Enmity (1 minuta; zasięg i widoczność potwierdza GM).`);
                 }
-                if (actor.rage && attack.ability === 'str') attack = { ...attack, damageBonus: attack.damageBonus + actor.rageProfile.damage };
-                if (Boolean(actor.characterId) !== Boolean(target.characterId)) extendRage(b, actor);
+                const rageBonus = rageAttackDamage(actor, attack.ability);
+                if (rageBonus) attack = { ...attack, damageBonus: attack.damageBonus + rageBonus };
                 if (body.sanctuaryLost) { log(b, `${actor.name}: Sanctuary — traci ten atak.`); } else {
                 const conditionModifiers = conditionAttackModifiers(actor, target, body);
                 const master = masteryAttackFlags(actor, target);
                 const disadvantage = Boolean(master.disadvantage || conditionModifiers.disadvantage || spellDisadvantage(actor, attack.ability) || attack.disadvantage || bondAdvantage(target, actor) || target.dodge || target.attackDisadvantage || body.disadvantage || lionDisadvantage(b, actor, target) || actor.mockery);
                 endProtectiveSpell(db, actor, 'sanctuary');
-                recordAttackRoll(b, actor, body, log); endSpeciesHide(db, actor);
+                recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
                 let advantage = Boolean(master.advantage || studiedAdvantage(actor, target) || actor.id === current.id && actor.moonlightStepAdvantage || conditionModifiers.advantage || body.advantage || hasSpellCondition(target, 'guiding-bolt') || hasSpellCondition(target, 'paralyzed') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target, attack.ability) || wolfAttackAdvantage(b, actor, target));
                 if (body.brutal) { requireValue(actor.rageProfile?.brutalDice && actor.recklessActive && attack.ability === 'str' && actor.id === current.id && !actor.brutalStrikeUsed && advantage && !disadvantage, 'Brutal Strike wymaga Reckless Attack, ataku STR z u?atwieniem, bez utrudnienia; raz na tur?.'); advantage = false; actor.brutalStrikeUsed = true; }
                 requireValue(int(body.roll, 1, 20) && (disadvantage === advantage || int(body.roll2, 1, 20)), 'Podaj wynik k20; przy ułatwieniu lub utrudnieniu podaj dwie kości.');
@@ -916,7 +940,6 @@ export function handleBattles(db, user, path, method, body, send) {
                 requireValue(actor.breathWeaponUses > 0, 'Brak dostępnych użyć Broni Oddechowej.');
                 if (!actor.action) { actor.epicBlinkReady = true; actor.attacksLeft = hasTimedModifier(actor, 'slow') ? 1 : actor.maxAttacks; }
                 actor.action = 'Atak'; actor.attacksLeft--;
-                extendRage(b, actor);
                 actor.breathWeaponUses--;
                 const state = resourceState(db, actor.characterId);
                 state.breathWeaponUses = actor.breathWeaponUses;
@@ -977,6 +1000,11 @@ export function handleBattles(db, user, path, method, body, send) {
       battle.suspendedAction = null;
     }
     if (action === 'act') validateSlowActions(battle, temporalBefore, body);
+    const save = battle.pending;
+    if (save?.kind === 'spell' && save.stage === 'save' && (save !== pendingBefore || pendingStageBefore !== 'save')) {
+      const source = battle.fighters.find(f => f.id === (save.sourceId ?? save.actorId));
+      if (source?.rage && save.targets.some(t => rageEnemy(source, battle.fighters.find(f => f.id === t.id)))) extendRage(battle, source);
+    }
     syncFallingChecks(battle);
     syncSourceConditions(db, battle);
     syncRage(db, battle);

@@ -80,6 +80,7 @@ type Controller = ReturnType<typeof useBattle>;
 const signed = (n: number) => n >= 0 ? `+${n}` : String(n);
 const attackDamageLabel = (dice: number, sides: number, modifier: number) =>
   dice ? `${dice}k${sides}${modifier ? ` ${signed(modifier)}` : ''}` : String(modifier);
+const combatDamageTypes = ['obuchowe', 'kłute', 'cięte', 'kwas', 'zimno', 'ogień', 'błyskawice', 'trucizna', 'nekrotyczne', 'promieniste', 'psychiczne', 'moc', 'grom'];
 
 export function LiveBattle({ controller, onReturnToExploration }: { controller: Controller; onReturnToExploration?: () => void }) {
   const { response, error, pending, mutate } = controller;
@@ -334,11 +335,18 @@ function TurnActionForm({ controller, slot, opportunityActor }: { controller: Co
       {monsterPreset?.range && (!monsterPreset.chooseRange || attackRange !== 'melee') && <p>Zasięg dystansowy: {monsterPreset.range}{monsterPreset.longRange && `/${monsterPreset.longRange}`} stóp.</p>}
       {attack?.finesse && <label><input type="checkbox" checked={useStrength} onChange={e => setUseStrength(e.target.checked)} />Użyj Siły (atak {signed(attack.strengthBonus ?? 0)}, obrażenia {signed((lightAttack ? attack.strengthLightDamageBonus : undefined) ?? attack.strengthDamageBonus ?? 0)})</label>}
       {nickAvailable && !onlyNick && <label><input type="checkbox" checked={preferNick} onChange={e => setPreferNick(e.target.checked)} />Użyj dodatkowego ataku Nick</label>}
-      {actor.rage && <p>Szał: +{actor.rageProfile?.damage} do obrażeń, jeśli atak używa Siły (serwer doliczy premię).</p>}
+      {actor.rage && attack && <p>{effectiveAbility === 'str'
+        ? `Szał doliczy +${actor.rageProfile?.damage} do obrażeń przy trafieniu.`
+        : 'Premia Szału dotyczy ataków bronią lub bez broni opartych na Sile.'}</p>}
       {actor.characterId ? <label>Broń<select required value={attackId} onChange={e => setAttackId(e.target.value)}>{availableAttacks.map(a => <option key={a.id} value={a.id}>{a.name} · atak {signed(a.bonus)} · {a.dice ? `${a.dice}k${a.sides}` : ''}{signed((lightAttack ? a.lightDamageBonus : undefined) ?? a.damageBonus)}</option>)}</select></label> : !monsterPreset && <>
         <label>Nazwa ataku<input required maxLength={80} value={monsterAttack.name} onChange={e => setMonsterAttack({ ...monsterAttack, name: e.target.value })} /></label>
         <div className="battle-fields">{(['bonus', 'dice', 'sides', 'damageBonus'] as const).map(field => <label key={field}>{({ bonus: 'Premia ataku', dice: 'Liczba kości', sides: 'Ściany kości', damageBonus: 'Premia obrażeń' })[field]}<input required type="number" min={field === 'dice' || field === 'sides' ? 0 : -30} max={field === 'bonus' ? 40 : field === 'dice' ? 20 : 100} value={monsterAttack[field]} onChange={e => setMonsterAttack({ ...monsterAttack, [field]: Number(e.target.value) })} /></label>)}</div>
-        <label>Typ obrażeń<select value={monsterAttack.type} onChange={e => setMonsterAttack({ ...monsterAttack, type: e.target.value })}><option value="">Według opisu (rozstrzyga GM)</option>{['obuchowe', 'kłute', 'cięte', 'ogień', 'zimno', 'kwas', 'błyskawice', 'trucizna', 'nekrotyczne', 'promieniste', 'psychiczne', 'moc', 'grom'].map(type => <option key={type}>{type}</option>)}</select></label>
+        <label>Typ obrażeń<select required={Boolean(target?.rage)} value={monsterAttack.type} onChange={e => setMonsterAttack({ ...monsterAttack, type: e.target.value })}>
+          <option value="">Wybierz typ obrażeń</option>
+          {combatDamageTypes.map(type => <option key={type}>{type}</option>)}
+          <option value="wg opisu potwora">Typ nieokreślony</option>
+        </select></label>
+        {target?.rage && <small>Szał zmniejsza obrażenia obuchowe, kłute i cięte o połowę po wybraniu typu.</small>}
       </>}
       {opportunityActor ? <label><input type="checkbox" required checked={confirmedOpportunity} onChange={e => setConfirmedOpportunity(e.target.checked)} />MG potwierdza, że widzisz {current.name}, a istota opuszcza zasięg własnym ruchem bez Wycofania.</label>
         : <label>Cel<select required value={targetId} onChange={e => setTargetId(e.target.value)}><option value="">Wybierz cel</option>{b.fighters.filter(f => f.id !== actor.id && (f.hidden || f.deathFailures < 3)).map(f => <option key={f.id} value={f.id}>{f.name} · KP {f.ac}</option>)}</select></label>}
@@ -459,26 +467,72 @@ function DamageForm({ controller }: { controller: Controller }) {
   </form>;
 }
 function ResolveForm({ controller }: { controller: Controller }) {
-  const pending = controller.response!.battle!.pending;
-  const feature = pending?.kind === 'request' ? pending.monsterFeature : undefined;
+  const { fighters, pending } = controller.response!.battle!;
+  const request = pending?.kind === 'request' ? pending : undefined;
+  const feature = request?.monsterFeature;
   const [note, setNote] = useState(feature ?? '');
   const [targetId, setTargetId] = useState('');
   const [effect, setEffect] = useState('damage');
   const [amount, setAmount] = useState('');
   const [damageType, setDamageType] = useState('');
   const [sourceId, setSourceId] = useState('');
+  const [rageTrigger, setRageTrigger] = useState('');
   const [continueFeature, setContinueFeature] = useState(false);
+  const target = fighters.find(f => f.id === targetId);
+  const source = fighters.find(f => f.id === (sourceId || request?.actorId));
+  const canConfirmRage = target && source?.rage && source.id !== target.id && ['damage', 'none'].includes(effect);
+  const strengthHit = canConfirmRage && rageTrigger === 'strength-attack' && effect === 'damage';
+  const selectedType = damageType || (request?.breathWeapon ? source?.breathWeaponType ?? '' : '');
+  const needsPsychicSource = effect === 'damage' && selectedType === 'psychiczne' && Boolean(target?.thoughtShield);
+  const chooseSource = target && (needsPsychicSource || (!request && fighters.some(f => f.rage && f.id !== target.id)));
   return <form className="stack-form" onSubmit={async e => {
     e.preventDefault();
-    if (await controller.mutate('act', { kind: 'resolve', sourceId, note, targetId, effect, amount: Number(amount), damageType: effect === 'damage' ? damageType : '', continueMonsterFeature: Boolean(feature && targetId && continueFeature) })) {
-      setNote(feature ?? ''); setAmount(''); setDamageType(''); setTargetId(''); setContinueFeature(false);
+    const saved = await controller.mutate('act', {
+      kind: 'resolve', sourceId: source?.id, note, targetId, effect, amount: Number(amount),
+      damageType: effect === 'damage' && selectedType !== 'unspecified' ? selectedType : '',
+      rageTrigger: canConfirmRage ? rageTrigger : '',
+      continueMonsterFeature: Boolean(feature && targetId && continueFeature),
+    });
+    if (saved) {
+      setNote(feature ?? ''); setAmount(''); setDamageType(''); setTargetId('');
+      setEffect('damage'); setSourceId(''); setRageTrigger(''); setContinueFeature(false);
     }
   }}>
-    <label>Rozstrzygnięcie (uwzględnij rzuty obronne, odporności i zdolności)<textarea required maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
-    <label>Cel zmiany PW<select value={targetId} onChange={e => setTargetId(e.target.value)}><option value="">Bez zmiany PW</option>{controller.response!.battle!.fighters.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
-    {targetId && <><label>Efekt<select value={effect} onChange={e => setEffect(e.target.value)}><option value="damage">Obrażenia</option><option value="heal">Leczenie</option><option value="instant-death">Natychmiastowa śmierć bez obrażeń</option></select></label>{effect === 'damage' && <label>Typ obrażeń<select value={damageType} onChange={e => setDamageType(e.target.value)}><option value="">Nie określono</option>{['obuchowe', 'kłute', 'cięte', 'kwas', 'zimno', 'ogień', 'błyskawice', 'trucizna', 'nekrotyczne', 'promieniste', 'psychiczne', 'moc', 'grom'].map(type => <option key={type} value={type}>{type}</option>)}</select></label>}{effect !== 'instant-death' && <label>Obrażenia przed odpornością (typ obrażeń pozwala zastosować ją automatycznie) / wartość leczenia<input required type="number" min={0} max={9999} value={amount} onChange={e => setAmount(e.target.value)} /></label>}</>}
-    {effect === 'damage' && damageType === 'psychiczne' && controller.response!.battle!.fighters.find(f => f.id === targetId)?.thoughtShield && <label>Sprawca obrażeń (Thought Shield)<select required value={sourceId} onChange={e => setSourceId(e.target.value)}><option value="">Wybierz sprawcę</option>{controller.response!.battle!.fighters.filter(f => f.id !== targetId).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
-    {feature && targetId && <label><input type="checkbox" checked={continueFeature} onChange={e => setContinueFeature(e.target.checked)} />Pozostaw zdolność otwartą, aby rozliczyć kolejny cel.</label>}
+    <label>Opis rozstrzygnięcia<textarea required maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
+    <label>Cel<select value={targetId} onChange={e => { setTargetId(e.target.value); setRageTrigger(''); }}>
+      <option value="">Bez wskazywania celu</option>
+      {fighters.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+    </select></label>
+    {target && <>
+      <label>Efekt<select value={effect} onChange={e => { setEffect(e.target.value); setRageTrigger(''); }}>
+        <option value="damage">Obrażenia</option><option value="heal">Leczenie</option>
+        <option value="none">Bez zmiany PW</option><option value="instant-death">Natychmiastowa śmierć bez obrażeń</option>
+      </select></label>
+      {effect === 'damage' && <label>Typ obrażeń<select required={Boolean(target.rage)} value={selectedType} onChange={e => setDamageType(e.target.value)}>
+        <option value="">Wybierz typ obrażeń</option>
+        {combatDamageTypes.map(type => <option key={type}>{type}</option>)}
+        <option value="unspecified">Typ nieokreślony</option>
+      </select></label>}
+      {effect === 'damage' && target.rage && <small>Szał zmniejsza obrażenia obuchowe, kłute i cięte o połowę po wybraniu typu.</small>}
+      {chooseSource && <label>{needsPsychicSource ? 'Sprawca obrażeń (Thought Shield)' : 'Sprawca efektu'}
+        <select required={needsPsychicSource} value={source?.id === target.id ? '' : source?.id ?? ''} onChange={e => { setSourceId(e.target.value); setRageTrigger(''); }}>
+          <option value="">Wybierz sprawcę</option>
+          {fighters.filter(f => f.id !== target.id).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+      </label>}
+      {canConfirmRage && <label>Co zrobił barbarzyńca w Szale?
+        <select value={rageTrigger} onChange={e => setRageTrigger(e.target.value)}>
+          <option value="">Bez podtrzymania Szału</option>
+          {effect === 'damage' && <option value="strength-attack">Trafił bronią lub bez broni, używając Siły (+{source?.rageProfile?.damage} obrażeń)</option>}
+          <option value="attack">Wykonał inny rzut na atak</option>
+          <option value="save">Wymusił rzut obronny</option>
+        </select>
+      </label>}
+      {['damage', 'heal'].includes(effect) && <label>{effect === 'heal' ? 'Leczenie' : strengthHit ? 'Obrażenia przed premią Szału i odpornością' : 'Obrażenia przed odpornością'}
+        <input required type="number" min={0} max={9999} value={amount} onChange={e => setAmount(e.target.value)} />
+      </label>}
+    </>}
+    {feature && target && <label><input type="checkbox" checked={continueFeature} onChange={e => setContinueFeature(e.target.checked)} />Pozostaw zdolność otwartą, aby rozliczyć kolejny cel.</label>}
     <button className="primary-button" disabled={controller.pending}>Zastosuj rozstrzygnięcie</button>
   </form>;
 }

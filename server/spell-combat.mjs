@@ -373,7 +373,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const conditions = conditionAttackModifiers(actor, target, body);
     const master = masteryAttackFlags(actor, target);
     endProtectiveSpell(db, actor, 'sanctuary');
-    recordAttackRoll(b, actor, body, log); endSpeciesHide(db, actor);
+    recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
     const roll = d20({ ...body, speciesSubject: actor, advantage: body.advantage || master.advantage || studiedAdvantage(actor, target) || actor.id === b.fighters[b.turn].id && actor.moonlightStepAdvantage || conditions.advantage || hasSpellCondition(target, 'guiding-bolt') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target) }, master.disadvantage || conditions.disadvantage || spellDisadvantage(actor) || bondAdvantage(target, actor) || target.dodge || target.attackDisadvantage || lionDisadvantage(b, actor, target) || Boolean(actor.mockery));
     if (actor.id === b.fighters[b.turn].id) actor.moonlightStepAdvantage = false;
     target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'guiding-bolt');
