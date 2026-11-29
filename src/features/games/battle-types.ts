@@ -10,7 +10,7 @@ export type Combatant = { swimSpeed?: number; brutalEffects?: { kind: string; so
   hex?: { targetId: string; ability: string; eldritch: boolean; expiresAt: number; name: string };
   psiMax?: number; psiUses?: number; psiSides?: number; psiInt?: number | null; psiStrikeUsed?: boolean; telekineticMovementAvailable?: boolean;
   attackRollMade?: boolean; recklessActive?: boolean;
-  rageProfile?: RageProfile; rageUses?: number; rage?: { fanaticalUsed?: boolean; animal?: string; power?: string; expiresRound: number; maxRound: number } | null; rageRecoveryOffered?: boolean; relentlessRagePending?: { dc: number } | null; incapacitated?: boolean; unconscious?: boolean;
+  rageProfile?: RageProfile; rageUses?: number; rage?: { fanaticalUsed?: boolean; animal?: string; power?: string; expiresRound: number } | null; rageRecoveryOffered?: boolean; relentlessRagePending?: { dc: number } | null; incapacitated?: boolean; unconscious?: boolean;
   spellcasting?: SpellcastingState; concentration?: string | null; concentrationDC?: number | null; concentrationChecks?: number[]; reactionDeferred?: boolean;
   mockery?: { expiresRound: number } | null; protectionAvailable?: boolean; protectedBy?: string[];
   hidden?: boolean; damageTaken?: number; attackDisadvantage?: boolean;

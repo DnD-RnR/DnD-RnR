@@ -152,7 +152,7 @@ test('typed monster attacks automatically apply Rage resistance and Incapacitate
   } finally { db.close(); }
 });
 
-test('Persistent Rage needs no extensions but expires after 100 rounds, and its initiative recovery does not reset next battle', () => {
+test('Persistent Rage continues beyond 100 rounds and its initiative recovery does not reset next battle', () => {
   const { db, call, start, player } = barbarianFixture(15);
   try {
     const id = start().battle.fighters[0].id;
@@ -163,11 +163,28 @@ test('Persistent Rage needs no extensions but expires after 100 rounds, and its 
       assert.ok(call().battle.fighters[0].rage);
       call('next', {}, player); call('next'); call('next');
     }
-    assert.equal(call().battle.fighters[0].rage, null);
-    call('end');
+    assert.ok(call().battle.fighters[0].rage);
+    assert.equal(call('end').battle.fighters[0].rage, null);
     const next = start();
     assert.equal(next.battle.fighters[0].rageUses, 4);
     assert.equal(next.battle.fighters[0].rageRecoveryOffered, false);
+  } finally { db.close(); }
+});
+
+test('an ongoing Rage can be extended past the limit in an older battle save', () => {
+  const { db, call, start, player } = barbarianFixture();
+  try {
+    start();
+    call('act', { kind: 'rage' }, player);
+    const battle = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data);
+    battle.round = 101;
+    Object.assign(battle.fighters[0].rage, { maxRound: 101, expiresRound: 101 });
+    battle.fighters[0].bonus = '';
+    db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(battle));
+
+    const extended = call('act', { kind: 'rage-extend' }, player);
+    assert.equal(extended.status, 200, extended.error);
+    assert.equal(extended.battle.fighters[0].rage.expiresRound, 102);
   } finally { db.close(); }
 });
 

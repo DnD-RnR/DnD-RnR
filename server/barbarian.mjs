@@ -35,15 +35,14 @@ export const rageAttackDamage = (actor, ability) => actor?.rage && ability === '
 export function extendRage(b, f) {
   if (!f.rage || f.rageProfile.persistent) return;
   const nextOwnTurn = b.round + Number(b.fighters.indexOf(f) <= b.turn);
-  f.rage.expiresRound = Math.max(f.rage.expiresRound, Math.min(f.rage.maxRound, nextOwnTurn));
+  f.rage.expiresRound = Math.max(f.rage.expiresRound, nextOwnTurn);
 }
 export function syncRage(db, b) {
   for (const f of b.fighters) {
     if (!f.rage) continue;
     const heavy = db.prepare(`SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id
       WHERE i.character_id = ? AND i.equipped = 1 AND a.category = 'heavy'`).get(f.characterId);
-    const reachedLimit = b.round > f.rage.maxRound || b.round === f.rage.maxRound && b.turn >= b.fighters.indexOf(f);
-    if (heavy || f.unconscious || (f.hp === 0 && !f.relentlessRagePending) || (!f.rageProfile.persistent && f.incapacitated) || reachedLimit) endRage(f);
+    if (heavy || f.unconscious || (f.hp === 0 && !f.relentlessRagePending) || (!f.rageProfile.persistent && f.incapacitated)) endRage(f);
   }
 }
 export function handleBarbarian({ db, b, body, gm, canControl, activeMember, persistVitals, log }) {
@@ -174,7 +173,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
       check(!db.prepare(`SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id WHERE i.character_id = ? AND i.equipped = 1 AND a.category = 'heavy'`).get(f.characterId), 'Ciężka zbroja uniemożliwia Szał.');
       check(p.wildHeart ? wildHeartAnimals.includes(body.animal) : body.animal == null, 'Wild Heart wymaga wyboru bear, eagle lub wolf przy aktywacji Szału.');
       f.rageUses--; state.rageUses = f.rageUses;
-      f.rage = { expiresRound: b.round + 1, maxRound: b.round + 100, activationTurn: `${b.round}:${b.turn}` };
+      f.rage = { expiresRound: b.round + 1, activationTurn: `${b.round}:${b.turn}` };
       barbarianRageStarted(db, b, f, body, persistVitals);
       if (p.wildHeart) {
         f.rage.animal = body.animal;

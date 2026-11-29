@@ -8,7 +8,7 @@ Zakres obejmuje klasę i cztery podklasy z Player’s Handbook. Opcjonalne Totem
 
 | Cecha | Działanie |
 | --- | --- |
-| Rage | Akcja dodatkowa, limit według poziomu, odnowienie jednego użycia po krótkim i wszystkich po długim odpoczynku. Premia obrażeń STR, odporności fizyczne, ułatwienie STR, blokada czarów i koncentracji, kontrola czasu i ciężkiej zbroi. |
+| Rage | Akcja dodatkowa, liczba użyć według poziomu, odnowienie jednego użycia po krótkim i wszystkich po długim odpoczynku. Premia obrażeń STR, odporności fizyczne, ułatwienie STR, blokada czarów i koncentracji. W aplikacji można podtrzymywać Szał bez limitu rund. |
 | Unarmored Defense | KP 10 + DEX + CON bez pancerza; tarcza jest dozwolona. |
 | Weapon Mastery | Prawidłowe limity wyborów; broń dystansowa nie jest dostępna barbarzyńcy. Nick współpracuje z ekonomią ataków, pozostałe zwykłe właściwości mastery zachowują dotychczasowe rozstrzyganie z MG. |
 | Danger Sense / Reckless Attack | Automatyczne ułatwienia i utrudnienia, właściwe progi poziomów, wybór Reckless przy pierwszym rzucie na atak we własnej turze. |
@@ -17,7 +17,7 @@ Zakres obejmuje klasę i cztery podklasy z Player’s Handbook. Opcjonalne Totem
 | Feral Instinct / Instinctive Pounce | Od poziomu 7 dwie k20 inicjatywy w kreatorze walki; alternatywnie MG wpisuje wynik końcowy. Przy aktywacji Szału ruch do połowy aktualnej szybkości. |
 | Brutal Strike | Od poziomu 9 rezygnacja z ułatwienia jednego ataku STR z Reckless Attack, bez utrudnienia. Dodatkowe k10 i opcjonalne efekty wybierane przy obrażeniach. Próg 13 udostępnia Staggering/Sundering, próg 17 daje 2k10 i do dwóch różnych efektów. Kości są podwajane przy krytyku. |
 | Relentless Rage | CON, rosnące ST i odnowienie ST po odpoczynku. Wspólny mechanizm uwzględnia modyfikatory, w tym Bless/Bane, Mind Sliver i Exhaustion. PW nie przekraczają maksimum. |
-| Persistent Rage | Dziesięciominutowy limit bez przedłużania; odzyskanie użyć przy inicjatywie raz na długi odpoczynek. |
+| Persistent Rage | Szał nie wymaga podtrzymywania; odzyskanie użyć przy inicjatywie raz na długi odpoczynek. |
 | Indomitable Might | Od poziomu 18 wartość STR stanowi dolny próg testów i rzutów obronnych STR, z wyjątkiem automatycznej porażki wynikającej ze stanu. |
 | Epic Boon / Primal Champion | Przy awansie na 19 dostępne są sześć Epic Boons z SRD, do których kwalifikuje się barbarzyńca bez cechy Spellcasting. Atut daje +1 do dozwolonej cechy, maks. 30. Awans na 20 podnosi STR/CON o 4 do 25 i nie obniża cechy już przekraczającej ten limit. |
 

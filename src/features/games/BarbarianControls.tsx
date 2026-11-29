@@ -78,7 +78,7 @@ export function BarbarianControls({ controller }: { controller: Controller }) {
       <details><summary>Zasady Szału</summary><p>{rageDescription({ class: 'Barbarian', level: f.level ?? 1 })}</p></details>
       {f.rageProfile!.dangerSense && <details><summary>Danger Sense i Reckless Attack</summary><p>{dangerSenseDescription}</p><p>{recklessAttackDescription}</p></details>}
       {f.recklessActive && <p role="status">Reckless Attack aktywny: ataki z Siły i wszystkie ataki przeciwko tej postaci mają ułatwienie do początku jej następnej tury.</p>}
-      {f.rage && <p>Odporność: obuchowe, kłute, cięte. +{f.rageProfile!.damage} obrażeń z Siły. Ułatwienie testów i rzutów obronnych na Siłę. Bez czarów i koncentracji. {f.rageProfile!.persistent ? `Do rundy ${f.rage.maxRound}.` : `Do końca własnej tury w rundzie ${f.rage.expiresRound}; limit: runda ${f.rage.maxRound}.`}</p>}
+      {f.rage && <p>Odporność: obuchowe, kłute, cięte. +{f.rageProfile!.damage} obrażeń z Siły. Ułatwienie testów i rzutów obronnych na Siłę. Bez czarów i koncentracji. {f.rageProfile!.persistent ? 'Persistent Rage nie wymaga podtrzymywania.' : `Do końca własnej tury w rundzie ${f.rage.expiresRound}, chyba że przedłużysz Szał.`}</p>}
       {Boolean(f.pounceMoved) && <p>Instinctive Pounce: dodatkowy ruch {f.pounceMoved} stóp przy aktywacji.</p>}
       {controlled && f.relentlessRagePending && <RelentlessForm f={f} controller={controller} />}
       {controlled && !f.relentlessRagePending && <>
