@@ -9,7 +9,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Dodano `npm run local`: pełna aplikacja na emulatorze Firestore z danymi testowymi.
 - **Zmiana dla współtwórców:** `npm run server` i skrypty nie połączą się z prawdziwą bazą bez argumentu `--production=<FIREBASE_PROJECT_ID>`.
 - Serwer Vite nasłuchuje tylko na lokalnym komputerze. Dostęp z telefonu w sieci domowej wymaga `npm run dev -- --host`.
-- Dodano kopię danych, odtwarzanie do pustej przestrzeni i ich testy.
+- Dodano kopię danych, odtwarzanie do pustej przestrzeni i ich testy. Kopii nie da się odtworzyć do przestrzeni podglądów.
+- API odmawia połączenia z bazą, gdy nie rozpoznaje środowiska Vercela.
 - Dodano CI, testy na emulatorze i pierwsze testy E2E.
 - Dodano dokument główny, roadmapę, rejestr zgodności z D&D 2024, rejestr zasad domowych i instrukcje dla agentów AI.
 

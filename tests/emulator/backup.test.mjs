@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-const { connectFirestore, firestoreLayout, openFirestoreDatabase, readRows, changesBetween } = await import('../../server/firestore.mjs');
+const { connectFirestore, openFirestoreDatabase, readRows, changesBetween } = await import('../../server/firestore.mjs');
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
 const { seedEmulator } = await import('../../scripts/local/seed.mjs');
-const { createBackup, restoreBackup, validateBackup } = await import('../../scripts/ops/backup-format.mjs');
+const { assertRestoreDestination, createBackup, restoreBackup, restoreLayout, validateBackup } = await import('../../scripts/ops/backup-format.mjs');
 
 requireEmulator();
 const firestore = connectFirestore();
@@ -19,15 +19,35 @@ test('a backup restores every record into an empty root and the application open
   const backup = JSON.parse(JSON.stringify(await createBackup(firestore, { projectId: 'demo-dnd-rnr' })));
   assert.equal(backup.counts.users, 4);
   assert.deepEqual(backup.rows.sessions, []);
-  const rootId = `preview-restore-${Date.now()}`;
+  const rootId = `restore-test-${Date.now()}`;
   assert.ok(await restoreBackup(firestore, backup, rootId) > 100);
-  const { collection } = firestoreLayout(firestore, rootId);
+  const { collection } = restoreLayout(firestore, rootId);
   const restored = await firestore.runTransaction(transaction => readRows(transaction, collection), { readOnly: true });
   assert.deepEqual(changesBetween(backup.rows, restored), []);
-  const copy = await openFirestoreDatabase(firestore, rootId);
-  assert.equal(await copy.run(() => copy.prepare('SELECT COUNT(*) AS count FROM characters').get().count), 2);
+  await assert.rejects(openFirestoreDatabase(firestore, rootId), /Invalid Firestore preview root/);
   await assert.rejects(restoreBackup(firestore, backup, rootId), /już istnieje/);
-  copy.close(); db.close();
+  await assert.rejects(restoreBackup(firestore, backup, 'main'), /już istnieje/);
+
+  // Disaster drill: wipe the emulator, restore "main" and open the application.
+  db.close();
+  const wiped = await fetch(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-dnd-rnr/databases/(default)/documents`, { method: 'DELETE' });
+  assert.equal(wiped.status, 200);
+  await restoreBackup(firestore, backup, 'main');
+  const copy = await openFirestoreDatabase(firestore);
+  assert.equal(await copy.run(() => copy.prepare('SELECT COUNT(*) AS count FROM characters').get().count), 2);
+  copy.close();
+});
+
+test('a backup never reaches a root that a deployment can open', async () => {
+  const backup = await createBackup(firestore, { projectId: 'demo-dnd-rnr' });
+  const before = (await firestore.collection('dnd_rnr').listDocuments()).length;
+  for (const rootId of ['preview-team', 'preview-restore', 'restore-', 'restore-a/b', 'other', undefined]) {
+    await assert.rejects(restoreBackup(firestore, backup, rootId), /Niczego nie zapisano/);
+    assert.throws(() => assertRestoreDestination(rootId, 'cloud'), /Niczego nie zapisano/);
+  }
+  assert.throws(() => assertRestoreDestination('main', 'cloud'), /Niczego nie zapisano/);
+  assert.doesNotThrow(() => assertRestoreDestination('restore-2026-12-27', 'cloud'));
+  assert.equal((await firestore.collection('dnd_rnr').listDocuments()).length, before);
 });
 
 test('a modified or incomplete backup is refused', async () => {

@@ -41,7 +41,7 @@ Statusy na tablicy: Backlog → Do zrobienia → W trakcie → Do akceptacji →
 
 ## Wdrożenia podglądowe
 
-Vercel tworzy podgląd dla wypchniętej gałęzi. API podglądu używa wyłącznie przestrzeni `preview-…`; gdy nie jest skonfigurowana, zwraca 503. Pilnuje tego test w `tests/emulator/deployment.test.mjs`.
+Vercel tworzy podgląd dla wypchniętej gałęzi. API podglądu używa wyłącznie przestrzeni `preview-…`; gdy nie jest skonfigurowana, zwraca 503. Tak samo odmawia, gdy `VERCEL_ENV` ma inną wartość niż `production` lub `preview` albo jej brakuje. Produkcja wymaga więc włączonego w Vercelu udostępniania zmiennych systemowych. Pilnuje tego test w `tests/emulator/deployment.test.mjs`.
 
 ## Wycofanie
 
@@ -76,14 +76,14 @@ $env:FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085'
 node scripts/ops/restore-firestore.mjs backups/<plik>.json main
 ```
 
-Skrypt sprawdza sumę kontrolną i odtwarza dane tylko do pustego miejsca. Na koniec zamknij oba terminale.
+Skrypt sprawdza sumę kontrolną i odtwarza dane tylko do pustego miejsca. Nigdy nie zapisuje kopii w przestrzeni `preview-…`, bo podglądy mogłyby pokazać prawdziwe dane. Na koniec zamknij oba terminale.
 
 ### Awaria produkcji
 
 1. Zatrzymaj zapisy: ustalcie, że nikt nie korzysta z aplikacji.
 2. Zrób kopię obecnego stanu, nawet uszkodzonego.
 3. Sprawdź wybraną kopię na emulatorze.
-4. Odtwórz ją do pustej przestrzeni `preview-…` i porównaj liczbę rekordów.
+4. Jeśli potrzebne jest porównanie w chmurze, odtwórz ją do pustej przestrzeni `restore-…`. Aplikacja i podglądy nie potrafią jej otworzyć. Po porównaniu usuńcie ją, bo zawiera prywatne dane.
 5. Przywrócenie do `main` wymaga zgody obu współtwórców. Skrypt celowo tego nie robi.
 
 Uruchomienie automatycznych kopii i odtwarzania do punktu w czasie w Google Cloud czeka na decyzję, ponieważ zmienia konfigurację i koszty.

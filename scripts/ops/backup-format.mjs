@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { resolveFirestoreTarget } from '../../server/firestore-target.mjs';
 import { firestoreLayout, readRows, rowId, tables } from '../../server/firestore.mjs';
 
 const checksum = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
@@ -23,11 +24,27 @@ export function validateBackup(backup) {
   return backup;
 }
 
+// A backup holds real accounts, so it must never land where a deployment could
+// open it: "preview-…" is refused everywhere and "main" outside the emulator.
+// The application cannot open "restore-…" roots; they only serve comparisons.
+export function assertRestoreDestination(rootId, mode) {
+  if (mode === 'emulator' && rootId === 'main') return;
+  if (!/^restore-[a-z0-9-]{1,55}$/.test(rootId ?? '')) {
+    throw new Error('Kopię można odtworzyć tylko do przestrzeni „restore-…” albo do „main” w emulatorze. Niczego nie zapisano.');
+  }
+}
+
+export function restoreLayout(firestore, rootId) {
+  assertRestoreDestination(rootId, resolveFirestoreTarget().mode);
+  const root = firestore.collection('dnd_rnr').doc(rootId);
+  return { root, collection: table => root.collection(table) };
+}
+
 // Restores only into an empty root. The root document is written last, so an
 // interrupted restore cannot be opened by the application.
 export async function restoreBackup(firestore, backup, rootId) {
+  const { root, collection } = restoreLayout(firestore, rootId);
   validateBackup(backup);
-  const { root, collection } = firestoreLayout(firestore, rootId);
   if ((await root.get()).exists) throw new Error(`Miejsce docelowe „${rootId}” już istnieje. Niczego nie nadpisano.`);
   for (const table of tables) if (!(await collection(table).limit(1).get()).empty) throw new Error(`Kolekcja ${table} nie jest pusta. Niczego nie nadpisano.`);
   const documents = tables.flatMap(table => backup.rows[table].map(row => ({ ref: collection(table).doc(rowId(table, row)), row })));

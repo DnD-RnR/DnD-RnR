@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { requireEmulator, resolveFirestoreTarget } from './firestore-target.mjs';
+import { requireEmulator, resolveDeployment, resolveFirestoreTarget } from './firestore-target.mjs';
 
 const cloud = { FIREBASE_PROJECT_ID: 'example-live' };
 const local = { FIREBASE_PROJECT_ID: 'demo-dnd-rnr', FIRESTORE_EMULATOR_HOST: '127.0.0.1:8085' };
@@ -17,8 +17,20 @@ test('an environment variable cannot unlock the cloud project', () => {
   assert.throws(() => resolveFirestoreTarget({ env: { ...cloud, npm_config_production: 'example-live', PRODUCTION: 'example-live' }, argv: [] }), /Zablokowano/);
 });
 
-test('the deployed API keeps its existing configuration', () => {
-  assert.deepEqual(resolveFirestoreTarget({ hosted: true, env: cloud, argv: [] }), { mode: 'cloud', projectId: 'example-live' });
+test('only a recognised Vercel environment may connect', () => {
+  const production = { ...cloud, VERCEL_ENV: 'production' };
+  const preview = { ...cloud, VERCEL_ENV: 'preview', FIRESTORE_PREVIEW_ROOT: 'preview-team' };
+  assert.deepEqual(resolveDeployment(production), { preview: false, rootId: 'main' });
+  assert.deepEqual(resolveDeployment(preview), { preview: true, rootId: 'preview-team' });
+  for (const env of [production, preview]) assert.deepEqual(resolveFirestoreTarget({ hosted: true, env, argv: [] }), { mode: 'cloud', projectId: 'example-live' });
+  for (const VERCEL_ENV of [undefined, '', 'development', 'staging', 'Production', 'production ']) {
+    const env = { ...preview, VERCEL_ENV };
+    assert.throws(() => resolveDeployment(env), /Unknown deployment/);
+    assert.throws(() => resolveFirestoreTarget({ hosted: true, env, argv: ['--production=example-live'] }), /Unknown deployment/);
+  }
+  for (const FIRESTORE_PREVIEW_ROOT of [undefined, '', 'main', 'restore-copy', 'preview-', 'preview-a/b']) {
+    assert.throws(() => resolveDeployment({ ...preview, FIRESTORE_PREVIEW_ROOT }), /preview root/);
+  }
   assert.throws(() => resolveFirestoreTarget({ hosted: true, env: {}, argv: [] }), /FIREBASE_PROJECT_ID/);
 });
 

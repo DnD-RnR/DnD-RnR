@@ -24,6 +24,7 @@ React 19, TypeScript i Vite po stronie przeglądarki. Node.js bez frameworka po 
 |---|---|---|
 | Produkcja, https://dnd-rnr.vercel.app/ | `master`, automatycznie przez Vercel | główna przestrzeń Firestore |
 | Podgląd | gałęzie, automatycznie przez Vercel | wyłącznie przestrzeń `preview-…`; bez niej API odmawia startu |
+| Nierozpoznane środowisko Vercela | brak lub inna wartość `VERCEL_ENV` | brak dostępu, API odpowiada 503 |
 | Lokalne i CI | `npm run local`, testy | emulator, dane syntetyczne |
 
 ## Co działa

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 
@@ -11,9 +11,12 @@ delete process.env.FIRESTORE_PREVIEW_ROOT;
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
 requireEmulator();
 const { connectFirestore, firestoreLayout } = await import('../../server/firestore.mjs');
-const { default: handler } = await import('../../api/index.mjs');
+const { default: previewHandler } = await import('../../api/index.mjs');
 
-async function health() {
+const firestore = connectFirestore();
+after(() => firestore.terminate());
+
+async function health(handler = previewHandler) {
   const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end(body) { this.body = JSON.parse(body); } };
   await handler({ method: 'GET', url: '/api/health', query: {}, headers: { host: 'preview.example' } }, response);
   return response;
@@ -21,8 +24,6 @@ async function health() {
 
 test('a preview deployment never opens the main data root', async t => {
   t.mock.method(console, 'error', () => {});
-  const firestore = connectFirestore({ hosted: true });
-  t.after(() => firestore.terminate());
   const main = firestoreLayout(firestore).root;
   const before = (await main.get()).data();
   assert.equal((await health()).statusCode, 503);
@@ -36,4 +37,23 @@ test('a preview deployment never opens the main data root', async t => {
   assert.deepEqual(ready.body, { ok: true, database: 'ready' });
   assert.ok((await preview.get()).get('revision') > 1);
   assert.deepEqual((await main.get()).data(), before);
+});
+
+test('an unknown Vercel environment is refused and production opens main', async t => {
+  t.mock.method(console, 'error', () => {});
+  const { root } = firestoreLayout(firestore);
+  if (!(await root.get()).exists) await root.create({ revision: 1, schemaVersion: 1 });
+  const before = (await root.get()).data();
+  process.env.FIRESTORE_PREVIEW_ROOT = 'preview-deployment-test';
+  // A separate module instance, because a warm instance keeps its connection.
+  const { default: handler } = await import('../../api/index.mjs?unknown-environment');
+  for (const environment of [undefined, '', 'development', 'staging']) {
+    if (environment === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = environment;
+    const refused = await health(handler);
+    assert.equal(refused.statusCode, 503);
+    assert.deepEqual(refused.body, { error: 'API jest chwilowo niedostępne.' });
+  }
+  assert.deepEqual((await root.get()).data(), before);
+  process.env.VERCEL_ENV = 'production';
+  assert.equal((await health(handler)).statusCode, 200);
 });
