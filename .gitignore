@@ -9,3 +9,13 @@ data/
 !.env.example
 .tmp/
 *-firebase-adminsdk-*.json
+
+# Prywatne materiały projektu (raporty, rejestry, kopie danych)
+/audit-report-*/
+/.private/
+/backups/
+
+# Testy E2E
+/playwright-report/
+/test-results/
+*-debug.log

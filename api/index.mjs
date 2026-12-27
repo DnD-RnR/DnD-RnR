@@ -1,5 +1,5 @@
 import { createApp } from '../server/index.mjs';
-import { openFirestoreDatabase } from '../server/firestore.mjs';
+import { connectFirestore, openFirestoreDatabase } from '../server/firestore.mjs';
 import { invokeRequestListener } from '../server/request-listener.mjs';
 
 // Reuse the Firestore-backed application within a warm Vercel Function instance.
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
       const preview = process.env.VERCEL_ENV === 'preview';
       const root = preview ? process.env.FIRESTORE_PREVIEW_ROOT : undefined;
       if (preview && !root?.startsWith('preview-')) throw new Error('Missing Firestore preview root.');
-      listenerPromise = openFirestoreDatabase(undefined, root).then((db) => {
+      listenerPromise = openFirestoreDatabase(connectFirestore({ hosted: true }), root).then((db) => {
         // Production has a canonical origin; previews use their assigned Vercel host.
         const origin = process.env.VERCEL_ENV === 'production'
           ? (process.env.APP_ORIGIN || 'https://dnd-rnr.vercel.app')

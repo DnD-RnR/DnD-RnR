@@ -2,6 +2,7 @@ import { applicationDefault, cert, initializeApp, getApps } from 'firebase-admin
 import { getFirestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'node:crypto';
 import { openDatabase, initializeDatabase } from './db.mjs';
+import { resolveFirestoreTarget } from './firestore-target.mjs';
 
 // Firestore is the only persistent store. SQLite provides relational queries and
 // constraints in RAM; it never opens the former local database in this runtime.
@@ -40,17 +41,17 @@ export function hydrate(rows) {
     return db;
   } catch (error) { db.close(); throw error; }
 }
-export function connectFirestore() {
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  if (!projectId) throw new Error('Set FIREBASE_PROJECT_ID and Google server credentials. Local database fallback is disabled.');
+export function connectFirestore({ hosted = false } = {}) {
+  const { mode, projectId } = resolveFirestoreTarget({ hosted });
   // In serverless environments store the service account JSON as an encrypted
   // environment variable, not a path to a local secrets file.
   const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  const credential = serviceAccount ? cert(JSON.parse(serviceAccount)) : applicationDefault();
   const existing = getApps().find(app => app.options.projectId === projectId);
-  const app = existing || initializeApp({ projectId, credential });
+  // The emulator needs no credentials, so none are read in that mode.
+  const app = existing || initializeApp(mode === 'emulator' ? { projectId }
+    : { projectId, credential: serviceAccount ? cert(JSON.parse(serviceAccount)) : applicationDefault() });
   const firestore = getFirestore(app, process.env.FIRESTORE_DATABASE_ID || '(default)');
-  if (!existing) firestore.settings({ preferRest: true });
+  if (!existing && !process.env.FIRESTORE_EMULATOR_HOST) firestore.settings({ preferRest: true });
   return firestore;
 }
 export function firestoreLayout(firestore, rootId = 'main') {
