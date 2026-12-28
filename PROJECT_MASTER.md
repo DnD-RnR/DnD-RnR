@@ -1,0 +1,68 @@
+# DnD RnR: dokument główny
+
+## Cel
+
+Aplikacja wspiera drużynę grającą w D&D 2024 przy stole i zdalnie. Mistrz Gry prowadzi kampanię, sesję i walkę, a gracze korzystają z własnych kart postaci. Aplikacja liczy to, co da się policzyć, i pilnuje kolejności; o sytuacji w świecie gry decyduje MG.
+
+Projekt tworzą Michał Ronowski i Radek. Jest niezależny od EverdiceAI.
+
+## Założenia
+
+- Zasady D&D 2024 ze źródłem przy każdej mechanice. Zasady domowe są osobne i zatwierdzone.
+- Serwer rozstrzyga reguły i uprawnienia, a gracz nie otrzymuje ukrytych danych MG.
+- Interfejs po polsku, na komputer, tablet i telefon.
+- Mała, zaufana drużyna, nie masowa usługa.
+- Publiczne repozytorium, prywatne dane i prywatny rejestr spraw bezpieczeństwa.
+
+## Technologie i architektura
+
+React 19, TypeScript i Vite po stronie przeglądarki. Node.js bez frameworka po stronie serwera. Cloud Firestore przechowuje dane, a SQLite w pamięci wykonuje zapytania. Szczegóły: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Wdrożenie
+
+| Środowisko | Źródło | Dane |
+|---|---|---|
+| Produkcja, https://dnd-rnr.vercel.app/ | `master`, automatycznie przez Vercel | główna przestrzeń Firestore |
+| Podgląd | gałęzie, automatycznie przez Vercel | wyłącznie przestrzeń `preview-…`; bez niej API odmawia startu |
+| Nierozpoznane środowisko Vercela | brak lub inna wartość `VERCEL_ENV` | brak dostępu, API odpowiada 503 |
+| Lokalne i CI | `npm run local`, testy | emulator, dane syntetyczne |
+
+## Co działa
+
+- Konta administratora, MG i graczy; kampanie, zaproszenia i sesje.
+- Tworzenie postaci 12 klas, karta, wybory, awans, eksport PDF.
+- Ekwipunek, łup, złoto i przekazywanie przedmiotów.
+- Wspólna walka: inicjatywa, ataki, ruch, stany, część czarów i zdolności, dziennik.
+- Bestiariusz SRD 5.2.1 i prywatny katalog potworów.
+- Aktualizacje na żywo i wykrywanie konfliktów edycji.
+
+Ograniczenia: reakcje w walce są wyłączone, odpoczynek jest niepełny, a wsparcie klas nierówne. Stan zasad opisuje [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md). Nie ma notatek kampanii, materiałów dla graczy, mapy ani rzutnika kości.
+
+## Stan rozwoju
+
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Trwa Etap 0: organizacja i zabezpieczenie projektu. Pełne raporty nie są publiczne.
+
+## Roadmapa
+
+Etapy 0–8 i ich kolejność opisuje [ROADMAP.md](ROADMAP.md). Bieżące zadania są w [Issues](https://github.com/DnD-RnR/DnD-RnR/issues), pogrupowane w kamienie milowe odpowiadające etapom.
+
+## Współpraca
+
+Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypycha zmian funkcjonalnych bezpośrednio na `master`. Zadań nie przypisuje się bez uzgodnienia. Szczegóły: [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md).
+
+## Dokumenty
+
+| Dokument | Zawartość |
+|---|---|
+| [README.md](README.md) | szczegółowy opis funkcji i uruchomienia |
+| [ROADMAP.md](ROADMAP.md) | etapy, zależności, decyzje |
+| [CHANGELOG.md](CHANGELOG.md) | historia zmian |
+| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | instrukcje dla agentów AI |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | budowa aplikacji |
+| [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md) | zgodność z D&D 2024 |
+| [docs/HOMEBREW.md](docs/HOMEBREW.md) | zasady domowe |
+| [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) | środowiska, gałęzie, kopie danych |
+| [docs/TESTING.md](docs/TESTING.md) | testy i CI |
+| pozostałe pliki w [docs/](docs/) oraz `server/*.md` | opisy poszczególnych mechanik |
+
+Gdy dokumenty się różnią, pierwszeństwo mają ten plik i dokumenty z tabeli. Starsze opisy popraw przy najbliższej zmianie danego obszaru.

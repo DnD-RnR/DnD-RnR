@@ -11,7 +11,12 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate-firestore.mjs",
     "db:check": "node --env-file-if-exists=.env scripts/check-firestore.mjs",
     "db:rules": "node --env-file-if-exists=.env scripts/firestore-rules.mjs",
-    "test": "node --test server/barbarian-features.test.mjs server/species.test.mjs server/conditions.test.mjs server/advancement.test.mjs server/paladin.test.mjs server/druid.test.mjs server/origin-feats.test.mjs server/warlock.test.mjs server/auth.test.mjs server/spellcasting.test.mjs server/character-traits.test.mjs server/game-sessions.test.mjs server/monsters.test.mjs server/battles.test.mjs server/combat-spells.test.mjs server/weapons.test.mjs server/armors.test.mjs server/firestore.test.mjs server/live-sync.test.mjs server/statistics-concurrency.test.mjs",
+    "test": "node --test server/barbarian-features.test.mjs server/species.test.mjs server/conditions.test.mjs server/advancement.test.mjs server/paladin.test.mjs server/druid.test.mjs server/origin-feats.test.mjs server/warlock.test.mjs server/auth.test.mjs server/spellcasting.test.mjs server/character-traits.test.mjs server/game-sessions.test.mjs server/monsters.test.mjs server/battles.test.mjs server/combat-spells.test.mjs server/weapons.test.mjs server/armors.test.mjs server/firestore.test.mjs server/live-sync.test.mjs server/statistics-concurrency.test.mjs server/firestore-target.test.mjs",
+    "typecheck": "tsc -b",
+    "local": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"node scripts/local/start.mjs\"",
+    "test:e2e": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"npx playwright test\"",
+    "test:emulator": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"node --test --test-concurrency=1 tests/emulator/backup.test.mjs tests/emulator/deployment.test.mjs\"",
+    "db:backup": "node --env-file-if-exists=.env scripts/ops/backup-firestore.mjs",
     "perf:firestore": "node --test --test-name-pattern=\"cost benchmark\" server/firestore.test.mjs",
     "build": "tsc -b && vite build",
     "spells:sync": "node scripts/sync-spell-catalog.mjs --refresh-descriptions",
@@ -29,6 +34,7 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.0.0",

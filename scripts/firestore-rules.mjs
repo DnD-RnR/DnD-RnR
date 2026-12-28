@@ -1,7 +1,8 @@
 import { applicationDefault } from 'firebase-admin/app';
 import { readFileSync } from 'node:fs';
-const project = process.env.FIREBASE_PROJECT_ID;
-if (!project) throw new Error('Missing FIREBASE_PROJECT_ID');
+import { resolveFirestoreTarget } from '../server/firestore-target.mjs';
+const { mode, projectId: project } = resolveFirestoreTarget();
+if (mode !== 'cloud') throw new Error('Reguły wdraża się tylko do projektu w chmurze.');
 const { access_token } = await applicationDefault().getAccessToken();
 const base = `https://firebaserules.googleapis.com/v1/projects/${project}`;
 async function request(path, method = 'GET', body) {

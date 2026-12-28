@@ -1,0 +1,117 @@
+# Zgodność z D&D 2024
+
+Źródło referencyjne: https://dnd2024.wikidot.com/. Rejestr opisuje, co naprawdę sprawdzono, a nie co istnieje w kodzie.
+
+**Luka źródła:** 27 grudnia 2026 nie znaleziono tam osobnych stron słownika zasad: stanów, odpoczynku, akcji (np. Uniku), koncentracji i rzutów przeciw śmierci. Dla nich potrzebne jest porównanie z oficjalnym [SRD 5.2.1](https://www.dndbeyond.com/srd).
+
+## Statusy
+
+| Status | Znaczenie |
+|---|---|
+| VERIFIED | porównano ze wskazanym źródłem i sprawdzono działanie lub dane aplikacji |
+| PARTIAL | działa część mechaniki |
+| INCORRECT | potwierdzona niezgodność |
+| NOT IMPLEMENTED | brak implementacji |
+| NOT VERIFIED | brak wystarczającej weryfikacji, nawet jeśli mechanika działa |
+| HOMEBREW | zatwierdzona zasada domowa, opisana w [HOMEBREW.md](HOMEBREW.md) |
+
+## Procedura dla każdej mechaniki
+
+1. Znajdź konkretną podstronę opisującą mechanikę.
+2. Sprawdź wersję zasad i oznaczenie źródła. Odrzuć Homebrew i Unearthed Arcana bez zatwierdzenia.
+3. Porównaj zasadę z obecnym zachowaniem aplikacji.
+4. Sprawdź [zasady domowe](HOMEBREW.md).
+5. Zapisz kryteria akceptacji w Issue.
+6. Zaimplementuj, używając własnych opisów.
+7. Dodaj testy regresji.
+8. Zaktualizuj wpis: status, podstawa, data.
+
+Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i przedstaw rozbieżność w Issue. Status VERIFIED wymaga odnośnika, daty i wskazania testu lub porównania.
+
+## Klasy
+
+„Dane” to cechy przypisane do poziomów, zasoby, sztuczki, przygotowane czary i miejsca czarów. Dla wszystkich klas porównano je automatycznie z tabelami źródła dla poziomów 1–20 (27.12.2026) i nie znaleziono różnic. „Działanie” dotyczy użycia cech w grze.
+
+| Klasa | Dane | Działanie | Znane braki i uwagi | Źródło |
+|---|---|---|---|---|
+| Barbarzyńca | VERIFIED | PARTIAL | rozbudowana obsługa Szału; reakcje wyłączone | [strona](https://dnd2024.wikidot.com/barbarian:main) |
+| Bard | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/bard:main) |
+| Kleryk | VERIFIED | PARTIAL | część czarów rozlicza MG | [strona](https://dnd2024.wikidot.com/cleric:main) |
+| Druid | VERIFIED | PARTIAL | część czarów rozlicza MG | [strona](https://dnd2024.wikidot.com/druid:main) |
+| Wojownik | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/fighter:main) |
+| Mnich | VERIFIED | PARTIAL | brak Focus Points, Stunning Strike, Deflect Attacks, Patient Defense i Step of the Wind | [strona](https://dnd2024.wikidot.com/monk:main) |
+| Paladyn | VERIFIED | PARTIAL | brak Weapon Mastery i efektu Divine Smite | [strona](https://dnd2024.wikidot.com/paladin:main) |
+| Łowca | VERIFIED | PARTIAL | brak Weapon Mastery i efektu Hunter’s Mark | [strona](https://dnd2024.wikidot.com/ranger:main) |
+| Łotrzyk | VERIFIED | PARTIAL | Sneak Attack działa; brak Weapon Mastery, Cunning Action, Steady Aim, Cunning Strike, Uncanny Dodge i Evasion | [strona](https://dnd2024.wikidot.com/rogue:main) |
+| Zaklinacz | VERIFIED | PARTIAL | brak Sorcery Points, Font of Magic i Metamagic w grze | [strona](https://dnd2024.wikidot.com/sorcerer:main) |
+| Czarnoksiężnik | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/warlock:main) |
+| Czarodziej | VERIFIED | PARTIAL | brak Arcane Recovery | [strona](https://dnd2024.wikidot.com/wizard:main) |
+
+### Podklasy
+
+| Zakres | Status | Uwagi |
+|---|---|---|
+| Podklasy dostępne w formularzu postaci | NOT VERIFIED | część cech działa (np. Champion, Psi Warrior, Evoker, Oath of Vengeance, Fiend); każda podklasa potrzebuje osobnego porównania |
+| Champion: trafienie krytyczne 19–20, od 15. poziomu 18–20 | NOT VERIFIED | zakres zgodny ze [źródłem](https://dnd2024.wikidot.com/fighter:champion) według przeglądu kodu; automatyczne trafienie wymaga decyzji DEC-03 |
+
+## Tworzenie i rozwój postaci
+
+| Mechanika | Status | Ustalenia | Źródło | Zadanie |
+|---|---|---|---|---|
+| Gatunki | NOT VERIFIED | cechy zaimplementowane w różnym stopniu | [gatunki](https://dnd2024.wikidot.com/species:all) | — |
+| Ork: Adrenaline Rush | INCORRECT | według kodu może zmniejszyć większą pulę tymczasowych PW | [Ork](https://dnd2024.wikidot.com/species:orc) | RUL-05 |
+| Backgrounds | NOT VERIFIED | premie i atut pochodzenia są w danych | [backgrounds](https://dnd2024.wikidot.com/background:all) | — |
+| Atuty pochodzenia | PARTIAL | wybór i część efektów | [atuty](https://dnd2024.wikidot.com/feat:all) | — |
+| Crafter: Fast Crafting | INCORRECT | brak powiązania z długim odpoczynkiem i trwałości przedmiotu | [Crafter](https://dnd2024.wikidot.com/feat:crafter) | RUL-06 |
+| Atuty ogólne | PARTIAL | brak pełnej listy | [atuty](https://dnd2024.wikidot.com/feat:all) | DEC-04 |
+| Awans postaci | PARTIAL | poziomy 1–20 w jednej klasie; kreator nieobjęty testem w przeglądarce | strony klas | — |
+| Wieloklasowość | NOT IMPLEMENTED | — | [multiclassing](https://dnd2024.wikidot.com/class:multiclassing) | DEC-04 |
+
+## Czary i magia
+
+| Mechanika | Status | Ustalenia | Źródło | Zadanie |
+|---|---|---|---|---|
+| Sztuczki, przygotowane czary, miejsca czarów | VERIFIED | dane klas czarujących porównane dla poziomów 1–20, w tym magia paktu | strony klas | — |
+| Efekty czarów | PARTIAL | 91 z 391 czarów ma automatyczny efekt; pozostałe rozlicza MG | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
+| Fireball | NOT VERIFIED | zgodne: 8k6, rzut na Zręczność, zużycie miejsca; niesprawdzone względem źródła: połowa obrażeń i wyższy krąg | [Fireball](https://dnd2024.wikidot.com/spell:fireball) | — |
+| Jedno miejsce czarów na turę | NOT VERIFIED | obecne w kodzie | SRD 5.2.1 | — |
+| Koncentracja | NOT VERIFIED | ST 10 dla 5 obrażeń zadziałała; reszta z przeglądu kodu | SRD 5.2.1 | BAT-02 |
+
+## Walka
+
+| Mechanika | Status | Ustalenia | Źródło | Zadanie |
+|---|---|---|---|---|
+| Weapon Mastery: Barbarzyńca i Wojownik, liczba broni | VERIFIED | zgodna na poziomach 1–20 | strony klas | — |
+| Weapon Mastery: Paladyn, Łowca, Łotrzyk | INCORRECT | źródło daje dwa rodzaje broni, aplikacja żadnego | [Paladyn](https://dnd2024.wikidot.com/paladin:main), [Łowca](https://dnd2024.wikidot.com/ranger:main), [Łotrzyk](https://dnd2024.wikidot.com/rogue:main) | RUL-01 |
+| Weapon Mastery: efekty ośmiu właściwości | NOT VERIFIED | zaimplementowane | [broń](https://dnd2024.wikidot.com/equipment:weapon) | — |
+| Ekwipunek, broń i pancerze | NOT VERIFIED | dane przejrzano w audycie bez porównania ze stroną | [ekwipunek](https://dnd2024.wikidot.com/equipment:all) | — |
+| Inicjatywa | NOT VERIFIED | remis rozstrzyga kolejność dodania | SRD 5.2.1 | INIT-01 |
+| Atak, trafienie krytyczne, obrażenia, Extra Attack | NOT VERIFIED | działają w testach; brak zapisanego porównania ze źródłem | SRD 5.2.1 | — |
+| Akcje: Zryw, Wycofanie, Pomoc | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |
+| Unik | INCORRECT | ułatwienie w rzutach na Zręczność nie jest wymuszane | SRD 5.2.1 | RUL-04 |
+| Reakcje, w tym ataki okazyjne | PARTIAL | kod istnieje, ale reakcje są tymczasowo wyłączone | SRD 5.2.1 | RUL-03 |
+| Rzuty obronne | NOT VERIFIED | premie i biegłości działają w testach | SRD 5.2.1 | — |
+| Stany i wyczerpanie | NOT VERIFIED | zaimplementowane, zob. [conditions.md](conditions.md) | SRD 5.2.1 | — |
+| Rzuty przeciw śmierci i masywne obrażenia | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |
+| Potwór przy 0 PW | NOT VERIFIED | zawsze ginie; wymaga decyzji | SRD 5.2.1 | DEC-02 |
+| Pozycje, dystans i osłona | PARTIAL | potwierdza je MG, brak mapy | — | — |
+
+## Zasoby i odpoczynek
+
+| Mechanika | Status | Ustalenia | Źródło | Zadanie |
+|---|---|---|---|---|
+| Zasoby klas: liczba na poziom | VERIFIED | tabele zgodne dla wszystkich klas, które je mają | strony klas | — |
+| Zasoby klas: użycie i odnawianie | PARTIAL | brak u części klas, zob. tabela klas | strony klas | RUL-07 |
+| Długi odpoczynek | PARTIAL | odnawia zasoby, ale nie PW i Kości Wytrzymałości; wymóg racji czeka na decyzję | SRD 5.2.1 | RUL-02, DEC-01 |
+| Krótki odpoczynek | PARTIAL | brak wydawania Kości Wytrzymałości | SRD 5.2.1 | RUL-02 |
+| Heroiczna inspiracja | NOT VERIFIED | zaimplementowana | SRD 5.2.1 | — |
+
+## Pozostałe
+
+| Mechanika | Status | Ustalenia |
+|---|---|---|
+| Potwory SRD 5.2.1, multiatak, akcje legendarne | NOT VERIFIED | katalog powstał ze SRD; działania nie porównano w całości |
+| Spadanie, latanie, zmiana rozmiaru | NOT VERIFIED | zob. [falling.md](falling.md), [flight-and-size-spells.md](flight-and-size-spells.md) |
+| Efekty czasowe i strefy czarów | NOT VERIFIED | zob. [timed-effects.md](timed-effects.md), [spell-zones.md](spell-zones.md) |
+
+Identyfikatory w kolumnie „Zadanie” prowadzą do [Issues](https://github.com/DnD-RnR/DnD-RnR/issues) o tym samym oznaczeniu.

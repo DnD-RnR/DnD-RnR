@@ -1,5 +1,8 @@
 # DnD-RnR
 
+Zacznij od [PROJECT_MASTER.md](PROJECT_MASTER.md). Lokalnie uruchom `npm ci`, a potem `npm run local`;
+aplikacja użyje emulatora i danych testowych.
+
 ## Rozwój postaci — kamienie milowe
 
 W panelu gry GM sekcja **Przyznaj poziom** pozwala wybrać całą dostępną drużynę
@@ -31,7 +34,7 @@ Kolekcja powstaje przy pierwszym przyznaniu awansu; nie wymaga ponownej migracji
 
 Zasady obliczeń: [D&D 2024 — rozwój postaci](https://www.dndbeyond.com/sources/dnd/br-2024/creating-a-character#LevelAdvancement).
 
-Krótka instrukcja uruchomienia: [README-URUCHOMIENIE.md](README-URUCHOMIENIE.md).
+Instrukcja uruchomienia: [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md).
 
 ## Bestiariusz SRD 5.2.1
 
@@ -72,9 +75,12 @@ bez Firestore. Wyszukiwanie odbywa się w przeglądarce, a prywatny katalog
 pozostaje w pamięci przez minutę. Zapis od razu aktualizuje tę pamięć i informuje
 pozostałe karty przeglądarki. Kopię karty SRD można niezależnie edytować w katalogu GM.
 
-Przed uruchomieniem API skopiuj `.env.example` do `.env` i ustaw
+Do zwykłej pracy używaj `npm run local`. Tylko do świadomej pracy administracyjnej
+na prawdziwej bazie skopiuj `.env.example` do `.env` i ustaw
 `GOOGLE_APPLICATION_CREDENTIALS` na pełną ścieżkę do pliku konta serwisowego
 poza repozytorium. Klucz jest używany wyłącznie przez serwer Node.js.
+Każde polecenie używające prawdziwej bazy, w tym `npm run server`, wymaga argumentu
+`-- --production=<FIREBASE_PROJECT_ID>`; zob. [zasady pracy](docs/DEVELOPMENT_WORKFLOW.md).
 `npm run db:check` sprawdza połączenie i liczby rekordów.
 `npm run db:rules` wdraża reguły blokujące dostęp z przeglądarki; serwer korzysta z IAM.
 
@@ -512,20 +518,16 @@ I am reading
 Wymagania: Node.js 24 LTS i npm.
 
 ```sh
-npm install
-npm run dev
+npm ci
+npm run local
 ```
 
-W drugim terminalu uruchom API:
+Potrzebna jest także Java 21. Polecenie uruchamia emulator, API i interfejs z kontami
+testowymi. Po zmianie kodu serwera uruchom je ponownie.
 
-```sh
-npm run server
-```
-
-Podczas pracy nad aplikacją używaj `npm run server:dev`, aby API automatycznie
-uruchamiało się ponownie po zmianach kodu i wczytywało aktualny zapis postaci.
-Po aktualizacji kodu serwera działającego przez `npm run server` trzeba go ponownie
-uruchomić. Przy starcie API aktualizowane są katalogi w Firestore.
+Prawdziwej bazy używaj tylko świadomie: `npm run dev` w jednym terminalu,
+a w drugim `npm run server -- --production=<FIREBASE_PROJECT_ID>`. Przy starcie API
+aktualizowane są katalogi w tej bazie.
 
 Otwieraj aplikację przez `http://127.0.0.1:5173` (ten adres jest domyślnym
 `APP_ORIGIN`). Opcjonalnie skopiuj `.env.example` do `.env` i ustaw adres aplikacji.
@@ -540,7 +542,7 @@ bez wpisywania go wprost w historii poleceń:
 ```powershell
 $adminSecret = Read-Host 'Hasło administratora (minimum 12 znaków)' -AsSecureString
 $env:ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $adminSecret).Password
-npm run admin:create
+npm run admin:create -- --production=<FIREBASE_PROJECT_ID>
 Remove-Item Env:ADMIN_PASSWORD
 ```
 
