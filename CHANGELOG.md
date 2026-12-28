@@ -4,6 +4,10 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+### Logowanie
+
+- Udane logowania nie wyczerpują już limitu prób osób korzystających z tej samej sieci.
+
 ### Zależności
 
 - Zaktualizowano zależności w pliku blokady npm. Po pobraniu zmian uruchom `npm ci`.

@@ -554,8 +554,9 @@ Konta, przypisania postaci i sesje są zapisywane w Firestore (konfiguracja powy
 Hasła są haszowane funkcją scrypt; losowe sesje są przechowywane jako skróty
 i przekazywane przez cookie HttpOnly, SameSite=Strict. Sesja wygasa po 8 godzinach.
 API wymusza uprawnienia administratora i filtruje postacie według zalogowanego
-użytkownika. Logowanie ma limit 10 prób na adres IP na 15 minut (licznik w pamięci
-procesu). Testy integracyjne: `npm test`.
+użytkownika. Limit wynosi 10 nieudanych prób logowania na adres IP w ciągu 15 minut.
+Licznik działa w pamięci procesu. Próba w toku zajmuje miejsce do zakończenia
+logowania. Sukces zwalnia to miejsce i zachowuje wcześniejsze błędy. Testy integracyjne: `npm test`.
 
 Przed udostępnieniem w internecie skonfiguruj HTTPS, `NODE_ENV=production`,
 `APP_ORIGIN` z właściwą domeną oraz reverse proxy przekazujące `/api` do serwera

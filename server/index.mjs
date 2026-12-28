@@ -59,7 +59,9 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     res.setHeader('X-Content-Type-Options', 'nosniff');
     let respond;
     let requestBody;
-    let loginAttemptCounted = false;
+    // Reserve once per HTTP request, even when Firestore retries execute().
+    let loginAttempt;
+    let loginSucceeded = false;
     // Do not report success (or send cookies) until Firestore commits.
     const send = (status, data) => { respond = () => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }; };
     const cookie = (value, age) => res.setHeader('Set-Cookie', `session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
@@ -73,6 +75,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     };
     const execute = async () => {
       respond = undefined;
+      loginSucceeded = false;
       res.removeHeader('Set-Cookie');
       const path = new URL(req.url, 'http://localhost').pathname;
       if (!['GET', 'POST'].includes(req.method)) return send(405, { error: 'Niedozwolona metoda.' });
@@ -119,14 +122,15 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         const now = Date.now();
         for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
         const attempt = attempts.get(ip) || { count: 0, until: now + 15 * 60 * 1000 };
-        if (!loginAttemptCounted) {
+        if (!loginAttempt) {
           if (attempt.count >= 10) return send(429, { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' });
-          attempt.count++; attempts.set(ip, attempt); loginAttemptCounted = true;
+          attempt.count++; attempts.set(ip, attempt); loginAttempt = attempt;
         }
         if (typeof body.username !== 'string' || typeof body.password !== 'string' || body.password.length > 128) return send(400, { error: 'Podaj login i hasło.' });
         const found = db.prepare('SELECT * FROM users WHERE username = ?').get(body.username.trim().toLowerCase());
         const valid = await verifyPassword(body.password, found?.password || await dummyHash);
         if (!found || !valid) return send(401, { error: 'Nieprawidłowy login lub hasło.' });
+        loginSucceeded = true;
         return startSession(found, token, now);
       }
       if (!user) return send(401, { error: 'Zaloguj się, aby kontynuować.' });
@@ -372,6 +376,11 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     try {
       if (db.run) await db.run(execute);
       else await execute();
+      if (loginSucceeded && loginAttempt) {
+        const ip = req.socket.remoteAddress;
+        loginAttempt.count--;
+        if (!loginAttempt.count && attempts.get(ip) === loginAttempt) attempts.delete(ip);
+      }
       respond?.();
     } catch (error) {
       console.error(error);

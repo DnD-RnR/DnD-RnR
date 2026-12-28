@@ -545,3 +545,25 @@ test('repeated login attempts are limited', async () => {
     }
   } finally { await new Promise(resolve => app.close(resolve)); db.close(); }
 });
+
+test('successful logins release their slot without clearing earlier failures', async () => {
+  const db = openDatabase(':memory:');
+  const password = 'local-test-password';
+  db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run('player', 'Player', await hashPassword(password), 'player');
+  const app = createApp(db);
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  async function login(value) {
+    const response = await fetch(`http://127.0.0.1:${app.address().port}/api/login`, {
+      method: 'POST', headers: { Origin: 'http://127.0.0.1:5173', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'player', password: value }),
+    });
+    await response.text();
+    return response.status;
+  }
+  try {
+    for (let i = 0; i < 9; i++) assert.equal(await login('wrong'), 401);
+    for (let i = 0; i < 11; i++) assert.equal(await login(password), 200);
+    assert.deepEqual((await Promise.all([login('wrong'), login('wrong')])).sort(), [401, 429]);
+    assert.equal(await login(password), 429);
+  } finally { await new Promise(resolve => app.close(resolve)); db.close(); }
+});
