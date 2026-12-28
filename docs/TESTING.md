@@ -42,4 +42,4 @@ Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, admini
 |---|---|
 | `ExperimentalWarning: SQLite` | API Node może się zmienić; przed zmianą głównej wersji Node uruchom pełne testy |
 | Paczki JS powyżej 500 kB | wolniejsze pierwsze wczytanie na telefonie; Etap 6 |
-| Komunikaty `npm audit` | osobne zadanie w Etapie 2, bez masowych aktualizacji |
+| Komunikaty `npm audit` | uruchom `npm audit` i `npm audit --omit=dev` po zmianach zależności. Raporty przechowuj tylko w `.private/` |

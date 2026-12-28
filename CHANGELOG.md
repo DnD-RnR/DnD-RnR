@@ -4,6 +4,10 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+### Zależności
+
+- Zaktualizowano zależności w pliku blokady npm. Po pobraniu zmian uruchom `npm ci`.
+
 ### Etap 0: organizacja i zabezpieczenie projektu
 
 - Dodano `npm run local`: pełna aplikacja na emulatorze Firestore z danymi testowymi.
