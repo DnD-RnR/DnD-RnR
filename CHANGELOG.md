@@ -15,7 +15,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Wolne lub przerwane połączenie jednej osoby nie wpływa na pozostałych graczy.
 - Strona wysyła nagłówki bezpieczeństwa zapisane w `vercel.json`. Testy E2E sprawdzają z nimi zbudowaną aplikację.
 - Nowe testy pilnują, które konto może użyć każdego adresu API i co dostaje w odpowiedzi.
-- Przedmioty i złoto można przekazać tylko swojej innej postaci lub uczestnikowi tej samej gry.
+- Przedmioty i złoto można przekazać tylko w obrębie jednej gry. Postać poza grą może je przekazać innej postaci tego samego gracza, która też nie należy do żadnej gry.
 - W „Moje konto” można zmienić hasło i wylogować inne urządzenia.
 - Nowe hasła mają co najmniej 10 znaków. Dotychczasowe hasła i konta działają bez zmian.
 - Hasło nadane przez administratora trzeba zmienić przy pierwszym logowaniu.

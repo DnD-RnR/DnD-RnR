@@ -626,7 +626,8 @@ Wybory są sprawdzane przez API, zapisywane w Firestore i widoczne na karcie gra
 Przycisk „Podgląd” na karcie postaci otwiera ekran z zakładką „Ekwipunek”.
 Sylwetka pokazuje 11 slotów; wybranie slotu wyświetla opis założonego przedmiotu.
 Plecak pokazuje przedmioty przypisane do postaci. Gracz może zakładać i zdejmować
-przedmioty, usuwać je z plecaka oraz przekazywać swoim innym postaciom i uczestnikom tej samej gry. GM przydziela
+przedmioty, usuwać je z plecaka oraz przekazywać uczestnikom tej samej gry. Postać poza grą może przekazać je innej postaci
+tego samego gracza, która też nie należy do żadnej gry. GM przydziela
 nowe przedmioty z katalogu w panelu swojej gry.
 Założenie nowego przedmiotu odkłada poprzedni z tego slotu do plecaka.
 Dane są zapisywane w Firestore, a API pozwala korzystać tylko z ekwipunku własnych

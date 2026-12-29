@@ -37,10 +37,13 @@ function characterError(body) {
   if (level < 3 ? subclass !== '' : !selectedClass.subclasses.includes(subclass)) return 'Podklasa musi pasować do klasy i jest wybierana od 3. poziomu.';
   return null;
 }
-// Items go to the owner's other characters and to members of the same game.
+// Items never leave a game: its characters exchange them only with each other,
+// also when one player has characters in several games. Characters outside any
+// game exchange items within one account.
 const recipientsOf = (db, characterId) => db.prepare(`SELECT c.id, c.name FROM characters c JOIN characters giver ON giver.id = ? AND giver.id != c.id
-  WHERE c.user_id = giver.user_id OR EXISTS (SELECT 1 FROM game_members mine JOIN game_members theirs ON theirs.game_id = mine.game_id
-    WHERE mine.character_id = giver.id AND theirs.character_id = c.id AND mine.status = 'accepted' AND theirs.status = 'accepted')
+  LEFT JOIN game_members mine ON mine.character_id = giver.id AND mine.status = 'accepted'
+  LEFT JOIN game_members theirs ON theirs.character_id = c.id AND theirs.status = 'accepted'
+  WHERE mine.game_id = theirs.game_id OR mine.id IS NULL AND theirs.id IS NULL AND c.user_id = giver.user_id
   ORDER BY c.name, c.id`).all(characterId);
 const publicUser = (db, user) => ({ id: user.id, username: user.username, name: user.name, role: user.role, ...(hasTemporaryPassword(db, user) && { mustChangePassword: true }) });
 const tooManyAttempts = { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' };
@@ -274,7 +277,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
               }
               if (!recipientsOf(db, characterId).some(recipient => recipient.id === recipientId)) {
                 db.exec('ROLLBACK');
-                return send(404, { error: 'Możesz przekazać przedmiot tylko swojej innej postaci lub uczestnikowi tej samej gry.' });
+                return send(404, { error: 'Możesz przekazać przedmiot tylko uczestnikowi tej samej gry, a poza grą swojej innej postaci, która też do żadnej nie należy.' });
               }
               if (quantity === source.quantity) {
                 db.prepare('UPDATE character_items SET character_id = ? WHERE id = ?').run(recipientId, itemId);
