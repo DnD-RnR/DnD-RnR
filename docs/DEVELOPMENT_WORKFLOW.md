@@ -80,7 +80,7 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 
 - Nowe dane zapisuj w **nowej tabeli**, a nie w nowym polu istniejącej. Dopisz ją do `tables` i `tablesAddedLater` w `server/firestore.mjs`.
 - Nowa tabela nie może mieć klucza obcego do starej. Poprzednia wersja usunie rekord nadrzędny i nie posprząta po nim.
-- `tests/emulator/rollback.test.mjs` uruchamia kod ostatniego wdrożenia na danych nowej wersji, a potem wraca. Po każdym wdrożeniu produkcyjnym zmień w nim `previousRelease`.
+- `tests/emulator/rollback.test.mjs` uruchamia kod ostatniego wdrożenia na danych nowej wersji, a potem wraca. Po każdym wdrożeniu produkcyjnym zmień `previousRelease` w `tests/emulator/previous-release.mjs`.
 
 Skutki cofnięcia etapu 2 do etapu 1:
 
@@ -129,6 +129,8 @@ npm run db:backup:verify
 ```
 
 Polecenie odtwarza najnowszą kopię w jednorazowym emulatorze, porównuje każdy rekord i otwiera dane tak jak aplikacja. Wypisuje tylko liczby rekordów. Inny plik wskaż zmienną `BACKUP_FILE`.
+
+Kopie z poprzedniej wersji nadal się odtwarzają. Tabele dodane później są w nich puste, a suma kontrolna dotyczy danych w pierwotnej postaci. Pilnuje tego `tests/emulator/old-backup.test.mjs`, który tworzy kopię kodem ostatniego wdrożenia.
 
 Do ręcznego odtwarzania służy `scripts/ops/restore-firestore.mjs`. Zapisuje tylko do pustego miejsca i nigdy do przestrzeni `preview-…`, bo podglądy mogłyby pokazać prawdziwe dane.
 

@@ -1,12 +1,9 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { unpackPreviousRelease } from './previous-release.mjs';
 
 // Withdrawing a deployment runs the previous code on data written by the new
-// one. This uses that real code, from the last commit deployed before stage 2.
-const previousRelease = '40ec3aac80618bb56f7cc7f707071d7cce9cbee4';
+// one. This uses the real code of the previous release.
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -17,17 +14,9 @@ const { hashPassword } = await import('../../server/db.mjs');
 
 requireEmulator();
 const firestore = connectFirestore();
-const repository = fileURLToPath(new URL('../../', import.meta.url));
-// Inside node_modules, so the old code finds the installed packages.
-const folder = fileURLToPath(new URL('../../node_modules/.cache/previous-release/', import.meta.url));
-rmSync(folder, { recursive: true, force: true });
-mkdirSync(folder, { recursive: true });
-after(async () => { rmSync(folder, { recursive: true, force: true }); await firestore.terminate(); });
-execFileSync('tar', ['-xf', '-'], { cwd: folder, input: execFileSync('git', ['archive', '--format=tar', previousRelease, 'server', 'shared', 'package.json'], { cwd: repository, maxBuffer: 1e8 }) });
-const previous = {
-  ...await import(pathToFileURL(`${folder}server/firestore.mjs`)),
-  ...await import(pathToFileURL(`${folder}server/index.mjs`)),
-};
+const release = unpackPreviousRelease('rollback');
+after(async () => { release.remove(); await firestore.terminate(); });
+const previous = { ...await release.load('server/firestore.mjs'), ...await release.load('server/index.mjs') };
 
 const origin = 'http://127.0.0.1:5173', hour = 60 * 60 * 1000;
 async function run(version, rootId, work) {

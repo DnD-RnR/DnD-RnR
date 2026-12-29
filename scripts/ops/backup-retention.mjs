@@ -40,15 +40,16 @@ const maxAgeMs = 36 * 60 * 60 * 1000;
 export function deletionObstacles(directory, readBackupKey, now = Date.now()) {
   const newest = (existsSync(directory) ? readdirSync(directory) : []).filter(name => Number.isFinite(madeAt(name))).sort((a, b) => madeAt(a) - madeAt(b)).at(-1);
   if (!newest) return ['nie ma żadnej kopii'];
-  let backup;
+  let backup, rows;
   try {
-    backup = validateBackup(decryptBackup(readFileSync(join(directory, newest)), readBackupKey()));
+    backup = decryptBackup(readFileSync(join(directory, newest)), readBackupKey());
+    rows = validateBackup(backup);
     // Opens the data the way the application does, including links between records.
-    hydrate(backup.rows).close();
+    hydrate(rows).close();
   } catch (error) { return [`najnowsza kopia nie przechodzi weryfikacji (${newest}): ${error.message}`]; }
   const created = Date.parse(backup.createdAt), obstacles = [];
   if (backup.complete !== true || /NIEKOMPLETNA/.test(newest)) obstacles.push(`najnowsza kopia jest niekompletna: ${newest}`);
-  if (!backup.rows.users.length) obstacles.push(`najnowsza kopia nie zawiera żadnego konta: ${newest}`);
+  if (!rows.users.length) obstacles.push(`najnowsza kopia nie zawiera żadnego konta: ${newest}`);
   if (!(now - created <= maxAgeMs)) obstacles.push(`najnowsza kopia ma ponad 36 godzin: ${newest}`);
   if (created > now + 5 * 60 * 1000) obstacles.push(`najnowsza kopia ma datę z przyszłości: ${newest}`);
   if (created !== madeAt(newest)) obstacles.push(`nazwa najnowszej kopii nie zgadza się z jej datą: ${newest}`);
