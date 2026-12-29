@@ -22,7 +22,7 @@ import { PsiWarriorControls } from './PsiWarriorControls';
 import { BarbarianControls } from './BarbarianControls';
 import { barbarianAttackAdvantage } from '../../../shared/barbarian.mjs';
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../../api';
+import { api, endWithConfirmation } from '../../api';
 import { Card } from '../../components/ui/Card';
 import { MonsterStatBlock } from './MonsterStatBlock';
 import { MonsterUsageControls } from './MonsterUsageControls';
@@ -64,7 +64,9 @@ export function useBattle(gameId: number, sessionId: number) {
     if (pending || !response) return false;
     setPending(true); setError('');
     try {
-      const data = await api<CombatResponse>(`/games/${gameId}/battle/${action}`, { ...body, sessionId, version: response.battle?.version ?? 0 });
+      const path = `/games/${gameId}/battle/${action}`, payload = { ...body, sessionId, version: response.battle?.version ?? 0 };
+      const data = action === 'end' ? await endWithConfirmation<CombatResponse>(path, payload) : await api<CombatResponse>(path, payload);
+      if (!data) return false;
       setResponse(previous => acceptResponse(previous, data)); return true;
     } catch (e) {
       try { await refresh(); } catch { /* Preserve the mutation failure. */ }

@@ -1,3 +1,4 @@
+import { activeBattleInGame } from './active-battle.mjs';
 import { epicBoonForName } from '../shared/epic-boons.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { advancementPreview, hasLevelFeat, levelFeatOptions } from '../shared/advancement.mjs';
@@ -22,7 +23,7 @@ const statisticsFor = (db, id) => {
 const saveStatistics = (db, id, stats) => db.prepare('INSERT INTO character_statistics VALUES (?, ?) ON CONFLICT(character_id) DO UPDATE SET data=excluded.data').run(id, JSON.stringify(stats));
 const save = (db, row) => db.prepare('UPDATE character_advancements SET data=? WHERE id=?').run(JSON.stringify(row), row.id);
 const history = (db, id) => db.prepare('SELECT data FROM character_advancements WHERE character_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.data));
-const activeBattle = (db, gameId) => db.prepare('SELECT b.data FROM session_battles b JOIN game_sessions s ON s.id=b.session_id WHERE s.game_id=? AND s.ended_at IS NULL').all(gameId).some(row => JSON.parse(row.data).active);
+const activeBattle = (db, gameId) => Boolean(activeBattleInGame(db, gameId));
 const snapshot = (character, stats) => ({ level: character.level, subclass: character.subclass, stats });
 const publicRow = ({ before, after, resourceFingerprint, ...row }) => row;
 function draftShape(draft) {

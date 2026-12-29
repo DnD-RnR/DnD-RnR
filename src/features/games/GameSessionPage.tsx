@@ -6,7 +6,7 @@ import { MonstersPage } from './MonstersPage';
 import { GameMemberCard, type GameMember as Member } from './GameMemberCard';
 import { GameEditPanel } from './GameEditPanel';
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../../api';
+import { api, endWithConfirmation } from '../../api';
 import { Card } from '../../components/ui/Card';
 
 type Session = { game: { id: number; name: string; description: string }; members: Member[]; activeSession: { id: number; startedAt: number } | null; activeBattle: { sessionId: number } | null; longRest: LongRestPlan | null };
@@ -47,10 +47,11 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
   async function changeSession() {
     if (!session || pending) return;
     const current = session.activeSession;
-    if (current && !window.confirm('Zakończyć sesję? Wszystkie postacie zakończą w niej udział. Nadal będą należeć do gry.')) return;
+    if (current && !window.confirm(`Zakończyć sesję? ${session.activeBattle ? 'Trwająca walka też się zakończy. ' : ''}Wszystkie postacie zakończą w niej udział. Nadal będą należeć do gry.`)) return;
     setPending(true); setError(''); setMessage('');
     try {
-      await api(`/games/${gameId}/sessions/${current ? 'end' : 'start'}`, current ? { sessionId: current.id } : {});
+      if (!current) await api(`/games/${gameId}/sessions/start`, {});
+      else if (!await endWithConfirmation(`/games/${gameId}/sessions/end`, { sessionId: current.id })) return;
       setMessage(current ? 'Sesja zakończona.' : 'Sesja rozpoczęta. Właściciele mogą teraz dołączać swoimi postaciami.');
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Błąd połączenia.'); }

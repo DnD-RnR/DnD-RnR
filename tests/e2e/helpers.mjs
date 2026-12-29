@@ -1,0 +1,45 @@
+import { expect } from '@playwright/test';
+import { localPassword } from '../../scripts/local/seed.mjs';
+
+export async function login(page, username) {
+  await page.goto('/');
+  await page.getByLabel('Login').fill(username);
+  await page.getByLabel('Hasło').fill(localPassword);
+  await page.getByRole('button', { name: /Wejdź do drużyny/ }).click();
+  await expect(page.getByLabel('Hasło')).toHaveCount(0);
+}
+export const openPages = (browser, count) =>
+  Promise.all(Array.from({ length: count }, async () => (await browser.newContext()).newPage()));
+
+// Prepares state through the API of the logged-in page. Assertions stay in the interface.
+export async function send(page, path, body) {
+  const response = await page.request.post(`/api${path}`, { data: body, headers: { Origin: new URL(page.url()).origin } });
+  const data = await response.json();
+  expect(response.ok(), `${path}: ${data.error}`).toBe(true);
+  return data;
+}
+export const read = async (page, path) => (await page.request.get(`/api${path}`)).json();
+
+// Leaves game 1 with a fresh session, whatever the previous test did.
+export async function freshSession(gm) {
+  const { activeSession } = await read(gm, '/games/1');
+  if (activeSession) await send(gm, '/games/1/sessions/end', { sessionId: activeSession.id, discardUnresolved: true });
+  await send(gm, '/games/1/sessions/start', {});
+}
+export async function endSession(gm) {
+  const { activeSession } = await read(gm, '/games/1');
+  if (activeSession) await send(gm, '/games/1/sessions/end', { sessionId: activeSession.id, discardUnresolved: true });
+}
+export async function join(page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Wejdź do gry' }).click();
+  await expect(page.getByRole('heading', { name: 'Testowa kampania' })).toBeVisible();
+}
+export async function startBattle(gm, initiatives) {
+  const { activeSession, members } = await read(gm, '/games/1');
+  const { battle } = await read(gm, '/games/1/battle');
+  return send(gm, '/games/1/battle/start', { sessionId: activeSession.id, version: battle?.version ?? 0, fighters: [
+    ...members.filter(m => m.participating).map(m => ({ memberId: m.id, initiative: initiatives[m.name] })),
+    { enemyId: 'srd521-goblin-boss', enemySource: 'srd', initiative: initiatives.goblin },
+  ] });
+}

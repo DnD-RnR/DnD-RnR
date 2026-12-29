@@ -1,12 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { localPassword } from '../../scripts/local/seed.mjs';
-
-async function login(page, username) {
-  await page.goto('/');
-  await page.getByLabel('Login').fill(username);
-  await page.getByLabel('Hasło').fill(localPassword);
-  await page.getByRole('button', { name: /Wejdź do drużyny/ }).click();
-}
+import { login } from './helpers.mjs';
 
 test('niezalogowana osoba widzi tylko logowanie, a złe hasło jest odrzucane', async ({ page }) => {
   await page.goto('/?gmGame=1');

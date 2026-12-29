@@ -1,3 +1,4 @@
+import { activeBattleInGame, inActiveCombat } from './active-battle.mjs';
 import { selectedFightingStyles, wizardCantrips } from '../shared/fighting-style.mjs';
 import { fighterProfile } from './fighter.mjs';
 import { advanceWildShape, convertDruidResources, druidConversionKinds, restDruid, wildShapeUses } from './druid.mjs';
@@ -250,11 +251,7 @@ export function handleSpellResources(db, user, path, method, body, send) {
       try {
         const c = casterData(db, id);
         if (body.version !== c.state.version) throw new Error('Refresh the character resources.');
-        const inBattle = db.prepare('SELECT data FROM session_battles').all().some(row => {
-          const battle = JSON.parse(row.data);
-          return battle.active && battle.fighters.some(f => f.characterId === id);
-        });
-        if (inBattle) throw new Error('Use the battle action during combat.');
+        if (inActiveCombat(db, id)) throw new Error('Use the battle action during combat.');
         convertDruidResources(db, c, body);
         const spellcasting = publicCaster(db, id);
         db.exec('RELEASE druid_conversion');
@@ -269,10 +266,7 @@ export function handleSpellResources(db, user, path, method, body, send) {
       try {
         const c = casterData(db, id);
         if (body.version !== c.state.version) throw new Error('Zasoby zmieni?y si?. Od?wie? kart?.');
-        if (db.prepare('SELECT data FROM session_battles').all().some(row => {
-          const battle = JSON.parse(row.data);
-          return battle.active && battle.fighters.some(f => f.characterId === id);
-        })) throw new Error('W trakcie walki u?yj akcji walki.');
+        if (inActiveCombat(db, id)) throw new Error('W trakcie walki u?yj akcji walki.');
         recoverInspiration(c, body.level);
         saveResources(db, id, c.state);
         const spellcasting = publicCaster(db, id);
@@ -291,8 +285,7 @@ export function handleSpellResources(db, user, path, method, body, send) {
     if (method === 'POST' && ['end-concentration', 'dismiss-effect'].includes(body.kind)) {
       const state = resourceState(db, id);
       if (body.version !== state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę.' });
-      const battles = db.prepare('SELECT data FROM session_battles').all();
-      if (battles.some(row => { const b = JSON.parse(row.data); return b.active && b.fighters.some(f => f.characterId === id); })) return reply(409, { error: 'W trakcie walki użyj jej kontrolek efektów.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki użyj jej kontrolek efektów.' });
       const source = { characterId: id };
       if (body.kind === 'end-concentration') endConcentration(db, source);
       else {
@@ -307,8 +300,7 @@ export function handleSpellResources(db, user, path, method, body, send) {
       const state = resourceState(db, id);
       if (body.version !== state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę postaci.' });
       if (body.confirmed !== true) return reply(409, { error: 'Potwierdź z MG czas rzucania, komponenty, cel i wyzwalacz reakcji.' });
-      const battles = db.prepare('SELECT data FROM session_battles').all();
-      if (battles.some(row => { const b = JSON.parse(row.data); return b.active && b.fighters.some(f => f.characterId === id); })) return reply(409, { error: 'W trakcie walki użyj formularza walki.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki użyj formularza walki.' });
       db.exec('SAVEPOINT outside_spell');
       try {
         const caster = casterData(db, id);
@@ -340,16 +332,14 @@ export function handleSpellResources(db, user, path, method, body, send) {
     if (method === 'POST' && ['dark-ones-own-luck', 'magical-cunning', 'contact-patron', 'fiendish-resilience', 'clairvoyant-recover', 'awakened-mind'].includes(body.kind)) {
       const state = resourceState(db, id);
       if (body.version !== state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę postaci.' });
-      const battles = db.prepare('SELECT data FROM session_battles').all();
-      if (battles.some(row => { const b = JSON.parse(row.data); return b.active && b.fighters.some(f => f.characterId === id); })) return reply(409, { error: 'W trakcie walki użyj kontrolek walki; obrzędy wykonuj poza walką.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki użyj kontrolek walki; obrzędy wykonuj poza walką.' });
       try { const result = useWarlockFeature(db, id, body); return reply(200, { spellcasting: publicCaster(db, id), ...result }); }
       catch (error) { return reply(409, { error: error.message }); }
     }
     if (method === 'POST' && body.kind === 'ritual') {
       const c = casterData(db, id), spell = c.spells.find(s => s.id === body.spellId && s.ritualOnly);
       if (c.error || !spell) return reply(409, { error: c.error || 'Ritual unavailable.' });
-      const battles = db.prepare('SELECT data FROM session_battles').all();
-      if (battles.some(row => { const b = JSON.parse(row.data); return b.active && b.fighters.some(f => f.characterId === id); })) return reply(409, { error: 'Complete rituals outside combat.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'Complete rituals outside combat.' });
       if (c.blocked) return reply(409, { error: 'Spellcasting is blocked.' });
       if (spell.description?.includes('Concentration') || spell.id === 'beast-sense') {
         c.state.concentration = spell.name; saveResources(db, id, c.state);
@@ -379,8 +369,7 @@ function partyRest(db, gameId, body) {
   const reply = (status, data) => ({ status, data });
   const session = db.prepare('SELECT id FROM game_sessions WHERE game_id = ? AND ended_at IS NULL').get(gameId);
   if (!session) return reply(409, { error: 'Brak postaci w bieżącej sesji.' });
-  const fight = db.prepare('SELECT data FROM session_battles WHERE session_id = ?').get(session.id);
-  if (fight && JSON.parse(fight.data).active) return reply(409, { error: 'Odpoczynek nie jest dostępny w trakcie walki.' });
+  if (activeBattleInGame(db, gameId)) return reply(409, { error: 'Odpoczynek nie jest dostępny w trakcie walki.' });
   const characterIds = db.prepare(`SELECT m.character_id FROM game_members m JOIN session_participants p ON p.member_id = m.id
     WHERE m.game_id = ? AND p.session_id = ? AND m.status = 'accepted'`).all(gameId, session.id).map(row => row.character_id);
   if (!characterIds.length) return reply(409, { error: 'Brak postaci w bieżącej sesji.' });

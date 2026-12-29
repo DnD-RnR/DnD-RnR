@@ -7,7 +7,8 @@ import { handleMonsters } from './monsters.mjs';
 import { createGameEvents } from './game-events.mjs';
 import { handleGameSessions } from './game-sessions.mjs';
 import { handleItems, itemDefinition } from './items.mjs';
-import { applyEquipmentChange, inActiveCombat, planEquipmentChange } from './inventory-equipment.mjs';
+import { applyEquipmentChange, planEquipmentChange } from './inventory-equipment.mjs';
+import { accountInBattle, inActiveCombat } from './active-battle.mjs';
 import { handleWeapons } from './weapons.mjs';
 import { handleArmors } from './armors.mjs';
 import { handleStatistics } from './statistics.mjs';
@@ -287,6 +288,9 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
             : db.prepare('SELECT id FROM characters WHERE id = ?').get(id);
           if (!record) return send(404, { error: 'Nie znaleziono zasobu.' });
           if (action === 'delete') {
+            const fighting = kind === 'players' ? accountInBattle(db, id)
+              : inActiveCombat(db, id) ? 'Ta postać bierze udział w trwającej walce. Najpierw zakończcie walkę.' : null;
+            if (fighting) return send(409, { error: fighting });
             if (kind === 'players') {
               db.exec('BEGIN');
               try {
@@ -321,6 +325,12 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
           if (!weaponMasteryChoicesValid({ class: characterClass, level }, weaponMastery)) return send(400, { error: 'Wybierz poprawne bronie do Weapon Mastery.' });
           if (!fightingStyleChoicesValid({ class: characterClass, level }, body.fightingStyle ?? '')) return send(400, { error: 'Wybierz poprawny atut Fighting Style.' });
             if (!db.prepare("SELECT id FROM users WHERE id = ? AND role IN ('player', 'gm')").get(userId)) return send(400, { error: 'Nie znaleziono gracza.' });
+            // The battle keeps its own copy of the owner, class and level.
+            if (inActiveCombat(db, id)) {
+              const current = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+              if (current.user_id !== userId || current.class !== characterClass || current.level !== level || current.species !== species
+                || current.background !== background || current.subclass !== subclass) return send(409, { error: 'Ta postać bierze udział w trwającej walce. Teraz możesz zmienić tylko jej imię.' });
+            }
             db.prepare('DELETE FROM game_members WHERE character_id = ? AND EXISTS (SELECT 1 FROM characters WHERE id = ? AND user_id != ?)').run(id, id, userId);
             const priorCharacter = db.prepare('SELECT class, level FROM characters WHERE id = ?').get(id);
             if (priorCharacter?.class.includes('Fighter')) {

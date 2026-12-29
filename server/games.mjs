@@ -3,7 +3,7 @@ import { defensiveEquipment } from './armor-class.mjs';
 import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './items.mjs';
 import { longRestPlan } from './rest-food.mjs';
 import { canRest, spellRecovery } from './rest-recovery.mjs';
-import { inActiveCombat } from './inventory-equipment.mjs';
+import { activeBattleInGame, inActiveCombat } from './active-battle.mjs';
 import { MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../shared/equipment.mjs';
 
 const goldSourceId = 'gold-piece';
@@ -103,9 +103,7 @@ export function handleGames(db, user, path, method, body, send) {
     const games = db.prepare(`SELECT g.*, u.name AS gmName FROM games g JOIN users u ON u.id = g.gm_id
       WHERE g.gm_id = ? OR EXISTS (SELECT 1 FROM game_members m JOIN characters c ON c.id = m.character_id WHERE m.game_id = g.id AND c.user_id = ? AND m.status = 'accepted') ORDER BY g.id DESC`).all(user.id, user.id);
     for (const game of games) {
-      const row = db.prepare(`SELECT b.session_id, b.data FROM session_battles b JOIN game_sessions s ON s.id = b.session_id
-        WHERE s.game_id = ? AND s.ended_at IS NULL`).get(game.id);
-      game.activeBattleSessionId = row && JSON.parse(row.data).active ? row.session_id : null;
+      game.activeBattleSessionId = activeBattleInGame(db, game.id)?.sessionId ?? null;
     }
     return reply(200, { games });
   }
@@ -136,6 +134,9 @@ export function handleGames(db, user, path, method, body, send) {
   const removeMember = path.match(/^\/api\/games\/([1-9]\d*)\/members\/([1-9]\d*)\/remove$/);
   if (removeMember && method === 'POST') {
     if (user.role !== 'gm') return reply(404, { error: 'Nie znaleziono uczestnika gry.' });
+    const member = db.prepare(`SELECT m.character_id FROM game_members m JOIN games g ON g.id = m.game_id
+      WHERE m.id = ? AND m.game_id = ? AND g.gm_id = ?`).get(Number(removeMember[2]), Number(removeMember[1]), user.id);
+    if (member && inActiveCombat(db, member.character_id)) return reply(409, { error: 'Ta postać bierze udział w trwającej walce. Najpierw zakończ walkę, potem usuń ją z gry.' });
     const result = db.prepare(`DELETE FROM game_members WHERE id = ? AND game_id = ? AND status = 'accepted'
       AND EXISTS (SELECT 1 FROM games WHERE id = game_members.game_id AND gm_id = ?)`).run(Number(removeMember[2]), Number(removeMember[1]), user.id);
     return result.changes ? reply(200, { ok: true }) : reply(404, { error: 'Nie znaleziono uczestnika gry.' });
@@ -201,8 +202,7 @@ export function handleGames(db, user, path, method, body, send) {
           LEFT JOIN item_catalog c ON c.id = i.catalog_item_id WHERE i.character_id = ? ORDER BY i.id`).all(member.characterId)
           .map(({ sourceId, ...item }) => ({ ...item, quantityUnit: itemDefinition(sourceId)?.quantityUnit }));
       }
-      const savedBattle = activeSession ? db.prepare('SELECT data FROM session_battles WHERE session_id = ?').get(activeSession.id) : null;
-      const activeBattle = savedBattle && JSON.parse(savedBattle.data).active ? { sessionId: activeSession.id } : null;
+      const activeBattle = activeBattleInGame(db, game.id) ? { sessionId: activeSession.id } : null;
       const longRest = activeSession && !activeBattle
         ? longRestPlan(db, activeSession.id, members.filter(member => member.participating).map(member => member.characterId))
         : null;

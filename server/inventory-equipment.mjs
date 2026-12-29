@@ -1,11 +1,5 @@
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 
-export function inActiveCombat(db, characterId) {
-  return Boolean(db.prepare(`SELECT 1 FROM session_battles b JOIN game_sessions s ON s.id = b.session_id
-    JOIN json_each(b.data, '$.fighters') f ON json_extract(f.value, '$.characterId') = ?
-    WHERE s.ended_at IS NULL AND json_extract(b.data, '$.active') = 1 LIMIT 1`).get(characterId));
-}
-
 export function planEquipmentChange(db, characterId, { itemId, change, grip, slot }, { combat = false, weaponOnly = false } = {}) {
   check(Number.isSafeInteger(itemId) && itemId > 0, 'Wybierz przedmiot z ekwipunku postaci.');
   const item = db.prepare(`SELECT i.id, i.name, i.equipped, i.slot, i.grip, i.weapon_id AS weaponId,

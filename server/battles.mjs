@@ -300,6 +300,40 @@ function removeDeadMonsters(b) {
   log(b, `Runda ${b.round}: tura ${b.fighters[b.turn].name}.`);
 }
 
+// Deleting a character is refused during a battle, but older records and
+// finished battles can still name one that no longer exists.
+function removeDeletedCharacters(db, b) {
+  const exists = db.prepare('SELECT 1 FROM characters WHERE id = ?');
+  const gone = b.fighters.filter(f => f.characterId && !exists.get(f.characterId));
+  if (!gone.length) return;
+  const previous = b.fighters, oldTurn = b.turn, ids = new Set(gone.map(f => f.id));
+  b.fighters = previous.filter(f => !ids.has(f.id));
+  for (const f of gone) log(b, `${f.name} opuszcza walkę: postać została usunięta.`);
+  if (!b.fighters.length) { b.active = false; b.turn = 0; b.pending = null; return; }
+  const involved = p => p && (ids.has(p.actorId) || ids.has(p.sourceId) || ids.has(p.targetId) || p.targets?.some(t => ids.has(t.id)));
+  if (involved(b.pending)) b.pending = null;
+  if (involved(b.suspendedAction)) b.suspendedAction = null;
+  if (involved(b.retaliationSuspended)) b.retaliationSuspended = null;
+  if (!ids.has(previous[oldTurn].id)) { b.turn = b.fighters.findIndex(f => f.id === previous[oldTurn].id); return; }
+  let next = (oldTurn + 1) % previous.length;
+  while (ids.has(previous[next].id)) next = (next + 1) % previous.length;
+  if (next <= oldTurn) b.round++;
+  b.turn = b.fighters.findIndex(f => f.id === previous[next].id);
+  if (b.active) fresh(b.fighters[b.turn]);
+}
+
+// Only on the GM's explicit decision: the battle ends without the remaining
+// rolls and damage, so nothing can keep a session open forever.
+function discardUnresolved(b) {
+  Object.assign(b, { pending: null, suspendedAction: null, legendaryWindow: null, retaliations: [], retaliationSuspended: null, delayedSpellDamage: [] });
+  delete b.weaponAfterAttack;
+  for (const zone of b.spellZones ?? []) zone.fires = [];
+  for (const f of b.fighters) {
+    Object.assign(f, { falling: false, fallLiquid: false, concentrationDC: null, concentrationChecks: [], relentlessRagePending: null });
+    f.spellConditions = (f.spellConditions ?? []).filter(e => e.kind !== 'heated-metal');
+  }
+}
+
 function beginNextTurn(db, b) {
   b.legendaryWindow = null;
   b.slotCasters = [];
@@ -330,6 +364,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
   if (battle) {
     battle.reactionsEnabled = reactionsEnabled;
     battle.log = readBattleLog(db, battle);
+    removeDeletedCharacters(db, battle);
     for (const fighter of battle.fighters) if (!fighter.characterId) {
       applyMonsterDefenses(fighter, battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
     }
@@ -432,6 +467,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     gm: Boolean(gm), controlledIds: battle?.fighters.filter(f => activeMember(db, session.id, f) && canControl(f)).map(f => f.id) ?? [],
   });
   if (!action) return reply(200, response());
+  let unresolved = false;
   db.exec('SAVEPOINT battle_action');
   try {
     if (battle) syncSpecies(db, battle);
@@ -504,6 +540,12 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     } else {
       requireValue(battle?.active, 'Walka nie trwa.');
       const b = battle, current = b.fighters[b.turn];
+      if (action === 'end' && gm) {
+        if (body.discardUnresolved === true) {
+          discardUnresolved(b);
+          log(b, 'MG kończy walkę mimo nierozliczonych działań. Pominięto oczekujące rzuty i obrażenia.');
+        } else unresolved = true;
+      }
       syncTurnUndead(b);
       syncNatureSanctuary(b);
       syncSourceConditions(db, b);
@@ -517,6 +559,8 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       syncDelayedSpellDamage(b);
       syncSpellZones(db, b);
       syncRepeatSpells(db, b);
+      // The synchronisation above may bring some of them back.
+      if (action === 'end' && gm && body.discardUnresolved === true) discardUnresolved(b);
       if (action === 'end') { requireValue(!b.fighters.some(f => f.falling), 'Rozlicz l?dowanie lub zatrzymaj spadanie przed zako?czeniem walki.'); requireValue(b.pending?.kind !== 'casting', 'Najpierw rozstrzygnij rzucany czar.'); requireValue(!b.spellZones?.some(z => z.fires?.some(f => !f.expired)), 'Rozlicz wypalanie płonących fragmentów Web albo koniec czaru przed zakończeniem walki.'); requireValue(gm, 'Tylko GM może zakończyć walkę.'); requireValue(!b.fighters.some(f => f.spellConditions?.some(e => e.kind === 'heated-metal')), 'Dokończ krótki skutek Heat Metal do początku następnej tury rzucającego.'); requireValue(b.pending?.stage !== 'heat-save', 'Najpierw rozlicz CON po Heat Metal.'); requireValue(!b.pending?.reactive && !b.retaliations?.length && !b.retaliationSuspended, 'Najpierw rozlicz automatyczne obrażenia osłon.'); requireValue(!b.pending?.zoneId, 'Najpierw rozlicz działanie strefy.'); requireValue(!(b.delayedSpellDamage ?? []).length, 'Dokończ tury celów i rozlicz obrażenia opóźnione przed zakończeniem walki.'); requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.'); b.active = false; b.pending = null; b.suspendedAction = null; log(b, 'GM zakończył walkę.'); }
       else if (action === 'next' && b.legendaryWindow) {
         requireValue(gm && !b.pending && !b.fighters.some(f => f.concentrationDC), 'MG musi rozstrzygnąć akcje legendarne przed następną turą.');
@@ -1157,5 +1201,5 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     saveBattleLog(db, battle);
     db.exec('RELEASE battle_action');
     return reply(200, response());
-  } catch (e) { db.exec('ROLLBACK TO battle_action; RELEASE battle_action'); return reply(409, { error: e.message }); }
+  } catch (e) { db.exec('ROLLBACK TO battle_action; RELEASE battle_action'); return reply(409, { error: e.message, ...(unresolved && { unresolved }) }); }
 }
