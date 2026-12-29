@@ -10,7 +10,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Zakończenie sesji kończy też trwającą walkę. Czary i zasoby postaci nie zostają zablokowane. Dotyczy to również postaci z sesji zakończonych wcześniej.
 - Gdy w walce zostały nierozliczone rzuty lub obrażenia, MG może zakończyć ją mimo to, po potwierdzeniu. Dziennik odnotowuje pominięcie.
 - Nie można usunąć postaci, konta gracza ani konta MG biorących udział w trwającej walce. Administrator może wtedy zmienić tylko imię postaci.
-- MG może dokończyć oczekujący rzut nieobecnego gracza: koncentrację, rzut obronny, obrażenia lub rozpoczęty czar. Koncentrację może też rozstrzygnąć bez rzutu. Dziennik pokazuje, że zrobił to MG.
+- MG może dokończyć oczekujący rzut nieobecnego gracza: koncentrację, rzut obronny, obrażenia lub rozpoczęty czar. Zawsze potrzebny jest rzut według zasad D&D 2024. Dziennik pokazuje, że rzucił MG.
+- Gdy gracz jest nadal w sesji, MG musi najpierw potwierdzić, że rzuca za niego. O użyciu zdolności o ograniczonej liczbie użyć decyduje tylko gracz.
 - Rzut Relentless Rage w trakcie akcji legendarnych nie zatrzymuje już walki.
 - Walka, z której wcześniej zniknęła postać, znów się otwiera i można ją dokończyć.
 

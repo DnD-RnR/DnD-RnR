@@ -47,9 +47,13 @@ test('MG rozstrzyga koncentrację nieobecnego gracza i walka idzie dalej', async
   await gm.getByRole('button', { name: 'Następna tura' }).click();
   await expect(gm.getByRole('alert')).toContainText('koncentracji');
   await gm.getByText('Rozstrzygnij za gracza: Testowa Czarodziejka').click();
+  // The browser is gone, but the player never left the session: rolling needs a confirmation.
+  await expect(gm.getByLabel(/koncentracja, ST 10/)).toHaveCount(0);
+  await expect(gm.getByRole('button', { name: 'Utrzymana' })).toHaveCount(0);
+  await gm.getByLabel(/Potwierdzam: gracz odszedł/).check();
   await gm.getByLabel(/koncentracja, ST 10/).fill('15');
   await gm.getByRole('button', { name: 'Sprawdź koncentrację' }).click();
-  await expect(gm.getByText('MG rozstrzyga za gracza: Testowa Czarodziejka — koncentracja.')).toBeVisible();
+  await expect(gm.getByText('MG rozstrzyga za gracza obecnego w sesji: Testowa Czarodziejka — koncentracja.')).toBeVisible();
   await gm.getByRole('button', { name: 'Następna tura' }).click();
   await expect(gm.getByRole('status').filter({ hasText: 'Tura:' })).toContainText('Goblin Boss');
   await endSession(gm);
