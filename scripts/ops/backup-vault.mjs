@@ -1,9 +1,10 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { assertPrivate, ensureDirectory, writePrivateFile } from './private-files.mjs';
 
 const magic = Buffer.from('DNDRNR1\n');
 const repository = fileURLToPath(new URL('../../', import.meta.url));
@@ -31,10 +32,11 @@ export function readKey(keyFile) {
 }
 
 // Never replaces an existing key: older backups would become unreadable.
+// A key that other accounts can read is refused.
 export function readOrCreateKey(keyFile) {
-  if (existsSync(keyFile)) return { key: readKey(keyFile), created: false };
-  mkdirSync(dirname(keyFile), { recursive: true, mode: 0o700 });
-  writeFileSync(keyFile, `${randomBytes(32).toString('base64')}\n`, { flag: 'wx', mode: 0o600 });
+  if (existsSync(keyFile)) { assertPrivate(keyFile); return { key: readKey(keyFile), created: false }; }
+  ensureDirectory(dirname(keyFile));
+  writePrivateFile(keyFile, `${randomBytes(32).toString('base64')}\n`);
   return { key: readKey(keyFile), created: true };
 }
 
