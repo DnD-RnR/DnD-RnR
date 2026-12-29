@@ -8,10 +8,13 @@ export async function readRequestBody(req) {
   let body;
   // Vercel Functions pre-parse JSON requests and consume the request stream.
   // Support that form as well as the raw Node HTTP stream used locally.
-  if (req.body !== undefined) {
-    const raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
+  // Its getter throws on malformed JSON.
+  let parsed;
+  try { parsed = req.body; } catch { return refuse(400, 'Niepoprawne dane.'); }
+  if (parsed !== undefined) {
+    const raw = typeof parsed === 'string' ? parsed : JSON.stringify(parsed);
     if (Buffer.byteLength(raw, 'utf8') > maxBytes) return refuse(413, 'Za duże żądanie.');
-    try { body = typeof req.body === 'string' ? JSON.parse(raw) : req.body; }
+    try { body = typeof parsed === 'string' ? JSON.parse(raw) : parsed; }
     catch { return refuse(400, 'Niepoprawne dane.'); }
   } else {
     const chunks = [];
