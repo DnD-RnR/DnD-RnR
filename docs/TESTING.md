@@ -18,7 +18,9 @@ $env:PLAYWRIGHT_CHANNEL = 'msedge'; npm run test:e2e
 
 ## CI
 
-`.github/workflows/ci.yml` działa dla Pull Requestów i `master`. Nie ma sekretów, nie łączy się z prawdziwą bazą i niczego nie wdraża. Dwa zadania powinny blokować scalanie: „Testy, typy i budowanie” oraz „Emulator Firestore i E2E”. Zadanie „Zależności” jest na razie informacyjne.
+`.github/workflows/ci.yml` działa dla Pull Requestów i `master`. Nie ma sekretów, nie łączy się z prawdziwą bazą i niczego nie wdraża. Trzy zadania powinny blokować scalanie: „Testy, typy i budowanie”, „Emulator Firestore i E2E” oraz „Zależności”.
+
+„Zależności” kończy się błędem przy podatności wysokiej lub krytycznej. Nowe ostrzeżenie może zatrzymać niezwiązany Pull Request. Wtedy najpierw zaktualizuj zależność w osobnym Pull Requeście. Nie używaj `npm audit fix --force`.
 
 Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, administrator repozytorium musi włączyć ochronę gałęzi `master`.
 
