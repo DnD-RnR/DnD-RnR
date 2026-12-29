@@ -1,5 +1,5 @@
 import { createApp } from '../server/index.mjs';
-import { connectFirestore, openFirestoreDatabase } from '../server/firestore.mjs';
+import { connectFirestore, firestoreLayout, openFirestoreDatabase } from '../server/firestore.mjs';
 import { resolveDeployment } from '../server/firestore-target.mjs';
 import { invokeRequestListener } from '../server/request-listener.mjs';
 import { logError } from '../server/log.mjs';
@@ -7,13 +7,20 @@ import { logError } from '../server/log.mjs';
 // Reuse the Firestore-backed application within a warm Vercel Function instance.
 let listenerPromise;
 
-// A warm instance answers long after it opened the database, so the check reads
-// it again. Repeated checks share one read, because the address is public.
+// Reads one document and never opens the application, which would load the whole
+// database after every cold start. Repeated checks share a read, because the
+// address is public.
 const checkEveryMs = 15_000;
-let database, checkedAt = -Infinity, checking;
+let checkedAt = -Infinity, checking;
+async function readMetadata() {
+  const { rootId } = resolveDeployment();
+  const metadata = await firestoreLayout(connectFirestore({ hosted: true }), rootId).root.get();
+  if (!metadata.exists || metadata.get('schemaVersion') !== 1) throw new Error('Firestore metadata is missing or has an unknown version.');
+  checkedAt = Date.now();
+}
 function checkDatabase() {
   if (Date.now() - checkedAt < checkEveryMs) return;
-  return checking ??= database.run(() => {}).then(() => { checkedAt = Date.now(); }).finally(() => { checking = undefined; });
+  return checking ??= readMetadata().finally(() => { checking = undefined; });
 }
 
 function json(res, status, body) {
@@ -37,10 +44,13 @@ export default async function handler(req, res) {
     URL.parse(req.url, 'http://localhost')?.pathname === '/api/health';
 
   try {
+    if (isHealth) {
+      await checkDatabase();
+      return json(res, 200, { ok: true, database: 'ready' });
+    }
     if (!listenerPromise) {
       const { preview, rootId } = resolveDeployment();
       listenerPromise = openFirestoreDatabase(connectFirestore({ hosted: true }), rootId).then((db) => {
-        database = db;
         // Production has a canonical origin; previews use their assigned Vercel host.
         const origin = preview
           ? 'https://' + (req.headers.host || process.env.VERCEL_URL)
@@ -52,10 +62,6 @@ export default async function handler(req, res) {
       });
     }
     const listener = await listenerPromise;
-    if (isHealth) {
-      await checkDatabase();
-      return json(res, 200, { ok: true, database: 'ready' });
-    }
     return await invokeRequestListener(listener, req, res);
   } catch (error) {
     logError('api_unavailable', error);

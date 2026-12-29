@@ -6,7 +6,7 @@
 
 - Awaria trafia do logów Vercela z kodem zgłoszenia, bez danych graczy. **Nikt nie dostaje powiadomienia.**
 - Logi szybko znikają: po godzinie w planie Hobby, po dniu w Pro. Kod zgłoszenia trzeba więc sprawdzić od razu.
-- `/api/health` sprawdza teraz bazę przy każdym zapytaniu, najwyżej raz na 15 sekund. Wcześniej uruchomiony serwer odpowiadał „ready” także po utracie bazy.
+- `/api/health` odczytuje teraz bazę najwyżej raz na 15 sekund. Wcześniej uruchomiony serwer odpowiadał „ready” także po utracie bazy. Adres nie wykryje uszkodzonych danych gry, tylko brak dostępu do bazy.
 
 ## Możliwości
 
@@ -19,10 +19,10 @@
 
 ## Rekomendacja
 
-1. **Teraz:** darmowy monitoring zewnętrzny adresu `https://dnd-rnr.vercel.app/api/health` co 5 minut, z e-mailem do obu współtwórców. Szukany tekst: `"ok":true`. Nie wymaga zmian w aplikacji ani dostępu do Vercela. Usługa poznaje tylko publiczny adres i wasze adresy e-mail.
+1. **Po wdrożeniu etapu 2:** darmowy monitoring zewnętrzny adresu `https://dnd-rnr.vercel.app/api/health` co 5 minut, z e-mailem do obu współtwórców. Szukany tekst: `"ok":true`. Nie wymaga zmian w aplikacji ani dostępu do Vercela. Usługa poznaje tylko publiczny adres i wasze adresy e-mail.
 2. **Alerty Vercela** tylko wtedy, gdy projekt ma już plan Pro. Dla samych alertów nie warto go kupować.
 
-Sprawdzanie co 5 minut to około 288 dodatkowych odczytów Firestore dziennie z darmowego limitu 50 000.
+Sprawdzanie co 5 minut to około 288 odczytów Firestore dziennie z darmowego limitu 50 000. **Włącz je dopiero po wdrożeniu tej wersji.** Poprzednia po każdym uśpieniu serwera wczytuje całą bazę, około 330 rekordów. W najgorszym razie to 95 000 odczytów dziennie, czyli więcej niż darmowy limit.
 
 ## Do decyzji
 
