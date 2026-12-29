@@ -93,7 +93,10 @@ test('log entries keep causes and codes but drop messages and local folders', t 
   assert.equal(line.includes('private_key'), false);
   assert.equal(error.code, '14');
   assert.equal(error.cause.name, 'SyntaxError');
-  assert.equal(line.includes(process.cwd().split(/[\\/]/)[2] ?? '\u0000'), false);
+  assert.equal(error.frames.join().includes(process.cwd()), false);
+  const paths = Object.assign(new Error('x'), { stack: ['Error', 'at run (file:///home/jan/app/server/a.mjs:1:2)', 'at C:\\Users\\Jan Nowak\\app\\server\\b.mjs:3:4', 'at Test.run (node:internal/test_runner/test:1:1)'].join('\n    ') });
+  logError('api_error', paths);
+  assert.deepEqual(JSON.parse(logged.mock.calls[1].arguments[0]).error.frames, ['at run (server/a.mjs:1:2)', 'at server\\b.mjs:3:4', 'at Test.run (node:internal/test_runner/test:1:1)']);
 });
 
 test('one change is limited by its size, not by the number of records', () => {
