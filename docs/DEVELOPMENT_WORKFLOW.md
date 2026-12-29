@@ -62,6 +62,9 @@ npm run db:backup -- --production=<FIREBASE_PROJECT_ID>
 | Klucz, tworzony przy pierwszej kopii | `~/.dnd-rnr/backup.key` | `--key=…` |
 
 - Skrypt odmawia zapisu kopii lub klucza w repozytorium oraz klucza obok kopii.
+- Dostęp do klucza i nowych katalogów ma tylko Twoje konto (i system Windows). Skrypt sprawdza to przed połączeniem z bazą i odmawia użycia klucza dostępnego dla innych kont.
+- Kopia obejmuje całą przestrzeń produkcyjną `main`. Gdy w bazie są dane, których nie objęła, albo nie dało się tego sprawdzić, plik ma w nazwie `NIEKOMPLETNA`, a polecenie kończy się błędem i wypisuje braki.
+- Przestrzenie podglądów (`preview-…`) i porównań (`restore-…`) są poza zakresem. Skrypt tylko wypisuje ich nazwy.
 - Klucz zapisz też w menedżerze haseł. Bez niego kopii nie da się odczytać.
 - Drugi egzemplarz kopii trzymaj na innym urządzeniu. Klucza nie przesyłaj razem z nią.
 - Kopia zawiera prywatne dane i skróty haseł, ale nie aktywne logowania. Nie dodawaj jej do Issue ani Pull Requesta.

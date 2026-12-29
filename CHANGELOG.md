@@ -6,7 +6,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ### Etap 1: stabilizacja walki i sesji
 
-- Kopia danych jest szyfrowana i zapisywana poza repozytorium. `npm run db:backup:verify` sprawdza jej odtworzenie na emulatorze. Zastępuje to niezaszyfrowany plik w `backups/`.
+- Kopia danych jest szyfrowana i zapisywana poza repozytorium. `npm run db:backup:verify` sprawdza jej odtworzenie na emulatorze. Klucz może odczytać tylko właściciel, a kopia z pominiętymi danymi jest oznaczana jako niekompletna. Zastępuje to niezaszyfrowany plik w `backups/`.
 
 ### Zależności
 
