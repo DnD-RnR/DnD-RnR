@@ -1,6 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,7 @@ const { requireEmulator } = await import('../../server/firestore-target.mjs');
 const { seedEmulator } = await import('../../scripts/local/seed.mjs');
 const { assertRestoreDestination, createBackup, rehearseRestore, restoreBackup, restoreLayout, validateBackup } = await import('../../scripts/ops/backup-format.mjs');
 const { backupLocations, decryptBackup, encryptBackup, newestBackup, readOrCreateKey } = await import('../../scripts/ops/backup-vault.mjs');
+const { otherAccess, writePrivateFile } = await import('../../scripts/ops/private-files.mjs');
 
 requireEmulator();
 const firestore = connectFirestore();
@@ -24,7 +26,7 @@ test('a backup restores every record into an empty root and the application open
   const backup = JSON.parse(JSON.stringify(await createBackup(firestore, { projectId: 'demo-dnd-rnr' })));
   assert.equal(backup.counts.users, 4);
   assert.deepEqual(backup.rows.sessions, []);
-  assert.deepEqual(backup.unknownCollections, []);
+  assert.deepEqual([backup.complete, backup.omissions], [true, []]);
   const rootId = `restore-test-${Date.now()}`;
   assert.ok(await restoreBackup(firestore, backup, rootId) > 100);
   const { collection } = restoreLayout(firestore, rootId);
@@ -63,11 +65,63 @@ test('a modified or incomplete backup is refused', async () => {
   assert.throws(() => validateBackup({}), /nie jest obsługiwana/);
 });
 
-test('a collection unknown to the application is reported', async () => {
-  const stray = firestore.collection('dnd_rnr').doc('main').collection('future_table').doc('1');
-  await stray.set({ id: 1 });
-  try { assert.deepEqual((await createBackup(firestore, { projectId: 'demo-dnd-rnr' })).unknownCollections, ['future_table']); }
-  finally { await stray.delete(); }
+test('data outside the application tables makes the backup incomplete', async () => {
+  const root = firestore.collection('dnd_rnr').doc('main'), users = root.collection('users');
+  const user = (await users.doc('1').get()).data();
+  const cases = [
+    [root.collection('future_table').doc('1'), { id: 1 }, /^kolekcja future_table$/],
+    [firestore.collection('other_data').doc('1'), { id: 1 }, /^kolekcja główna other_data$/],
+    [firestore.collection('dnd_rnr').doc('forgotten').collection('users').doc('1'), { id: 1 }, /^przestrzeń forgotten$/],
+    [users.doc('misplaced'), user, /^users: rekordy z nietypowym identyfikatorem \(1\)$/],
+    [users.doc('77'), { ...user, id: 77, name: new Date() }, /^users: rekordy z wartościami.*\(1\)$/],
+  ];
+  for (const [ref, data, expected] of cases) {
+    await ref.set(data);
+    try {
+      const backup = await createBackup(firestore, { projectId: 'demo-dnd-rnr' });
+      assert.equal(backup.complete, false);
+      assert.equal(backup.omissions.length, 1, String(backup.omissions));
+      assert.match(backup.omissions[0], expected);
+    } finally { await ref.delete(); }
+  }
+  const meta = (await root.get()).data();
+  await root.set({ ...meta, settings: { a: 1 } });
+  try { assert.deepEqual((await createBackup(firestore, { projectId: 'demo-dnd-rnr' })).omissions, ['pole settings dokumentu głównego']); }
+  finally { await root.set(meta); }
+  const preview = firestore.collection('dnd_rnr').doc('preview-team');
+  await preview.set({ schemaVersion: 1 });
+  try {
+    const backup = await createBackup(firestore, { projectId: 'demo-dnd-rnr' });
+    assert.equal(backup.complete, true);
+    assert.ok(backup.otherSpaces.includes('preview-team'));
+  } finally { await preview.delete(); }
+});
+
+test('when completeness cannot be checked, the data is kept but not marked complete', async () => {
+  const failing = new Proxy(firestore, { get: (target, key) => key === 'listCollections' ? async () => { throw new Error('denied'); }
+    : typeof target[key] === 'function' ? target[key].bind(target) : target[key] });
+  const backup = await createBackup(failing, { projectId: 'demo-dnd-rnr' });
+  assert.equal(backup.complete, false);
+  assert.deepEqual(backup.omissions, ['nie udało się sprawdzić: kolekcje główne']);
+  assert.equal(backup.counts.users, 4);
+});
+
+test('the key is readable only by the current account and a shared key is refused', () => {
+  const home = mkdtempSync(join(tmpdir(), 'dnd-rnr-'));
+  try {
+    const { keyFile } = backupLocations([], home);
+    readOrCreateKey(keyFile);
+    assert.deepEqual(otherAccess(keyFile), []);
+    assert.deepEqual(otherAccess(join(home, '.dnd-rnr')), []);
+    if (process.platform === 'win32') execFileSync('icacls', [keyFile, '/grant', '*S-1-1-0:R']);
+    else chmodSync(keyFile, 0o644);
+    assert.throws(() => readOrCreateKey(keyFile), /mają dostęp także inne konta/);
+    const file = join(home, 'existing');
+    writeFileSync(file, 'keep');
+    assert.throws(() => writePrivateFile(file, 'replace'), /EEXIST/);
+    assert.equal(readFileSync(file, 'utf8'), 'keep');
+    assert.equal(existsSync(join(home, 'missing')), false);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });
 
 test('backup files are encrypted, authenticated and kept outside the repository', async () => {
