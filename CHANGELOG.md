@@ -6,7 +6,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ### Etap 1: stabilizacja walki i sesji
 
-- Kopia danych jest szyfrowana i zapisywana poza repozytorium. `npm run db:backup:verify` sprawdza jej odtworzenie na emulatorze. Zastępuje to niezaszyfrowany plik w `backups/`.
+- Kopia danych jest szyfrowana i zapisywana poza repozytorium. `npm run db:backup:verify` sprawdza jej odtworzenie na emulatorze. Klucz może odczytać tylko właściciel, a kopia z pominiętymi danymi jest oznaczana jako niekompletna. Zastępuje to niezaszyfrowany plik w `backups/`.
 - Zakończenie sesji kończy też trwającą walkę. Czary i zasoby postaci nie zostają zablokowane. Dotyczy to również postaci z sesji zakończonych wcześniej.
 - Gdy w walce zostały nierozliczone rzuty lub obrażenia, MG może zakończyć ją mimo to, po potwierdzeniu. Dziennik odnotowuje pominięcie.
 - Nie można usunąć postaci, konta gracza ani konta MG biorących udział w trwającej walce. Administrator może wtedy zmienić tylko imię postaci.
