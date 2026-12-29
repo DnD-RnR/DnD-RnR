@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hydrate } from '../../server/firestore.mjs';
 import { validateBackup } from './backup-format.mjs';
 import { backupLocations, decryptBackup, readKey } from './backup-vault.mjs';
 
 const dayMs = 24 * 60 * 60 * 1000;
-// Only ordinary complete backups. Incomplete ones and those made before a data
+// Only ordinary complete backups are ever deleted. Incomplete ones and those made before a data
 // change have a suffix and are left for a person to decide.
 const ordinary = /^firestore-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d\.\d{3}Z)\.dndbak$/;
 const timeOf = name => Date.parse(name.replace(ordinary, '$1T$2:$3:$4'));
@@ -26,25 +27,54 @@ export function planRetention(names, { days = 7, weeks = 4 } = {}) {
       seen.add(key); keep.add(name);
     }
   }
-  return { keep: backups.filter(name => keep.has(name)), remove: backups.filter(name => !keep.has(name)), newest: backups[0] };
+  return { keep: backups.filter(name => keep.has(name)), remove: backups.filter(name => !keep.has(name)) };
 }
 
-// Nothing is deleted until the newest backup has been decrypted and verified.
-export function applyRetention(directory, plan, readBackupKey) {
-  if (!plan.remove.length) return;
-  validateBackup(decryptBackup(readFileSync(join(directory, plan.newest)), readBackupKey()));
-  for (const name of plan.remove) rmSync(join(directory, name));
+// Every file made by the backup command, also with a suffix such as NIEKOMPLETNA.
+const anyBackup = /^firestore-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d\.\d{3}Z).*\.dndbak$/;
+const madeAt = name => Date.parse(name.replace(anyBackup, '$1T$2:$3:$4'));
+const maxAgeMs = 36 * 60 * 60 * 1000;
+
+// Reasons not to delete anything. The date and completeness come from the
+// encrypted content, not only from the name, which anybody can change.
+export function deletionObstacles(directory, readBackupKey, now = Date.now()) {
+  const newest = (existsSync(directory) ? readdirSync(directory) : []).filter(name => Number.isFinite(madeAt(name))).sort((a, b) => madeAt(a) - madeAt(b)).at(-1);
+  if (!newest) return ['nie ma żadnej kopii'];
+  let backup;
+  try {
+    backup = validateBackup(decryptBackup(readFileSync(join(directory, newest)), readBackupKey()));
+    // Opens the data the way the application does, including links between records.
+    hydrate(backup.rows).close();
+  } catch (error) { return [`najnowsza kopia nie przechodzi weryfikacji (${newest}): ${error.message}`]; }
+  const created = Date.parse(backup.createdAt), obstacles = [];
+  if (backup.complete !== true || /NIEKOMPLETNA/.test(newest)) obstacles.push(`najnowsza kopia jest niekompletna: ${newest}`);
+  if (!backup.rows.users.length) obstacles.push(`najnowsza kopia nie zawiera żadnego konta: ${newest}`);
+  if (!(now - created <= maxAgeMs)) obstacles.push(`najnowsza kopia ma ponad 36 godzin: ${newest}`);
+  if (created > now + 5 * 60 * 1000) obstacles.push(`najnowsza kopia ma datę z przyszłości: ${newest}`);
+  if (created !== madeAt(newest)) obstacles.push(`nazwa najnowszej kopii nie zgadza się z jej datą: ${newest}`);
+  return obstacles;
+}
+
+export function applyRetention(directory, readBackupKey, now = Date.now()) {
+  const obstacles = deletionObstacles(directory, readBackupKey, now);
+  if (obstacles.length) throw new Error(`Niczego nie usunięto: ${obstacles.join('; ')}.`);
+  const { remove } = planRetention(readdirSync(directory));
+  for (const name of remove) rmSync(join(directory, name));
+  return remove;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { directory, keyFile } = backupLocations();
-  const plan = planRetention(existsSync(directory) ? readdirSync(directory) : []);
-  if (!plan.newest) throw new Error(`Brak zwykłych kopii w ${directory}.`);
-  const age = Math.floor((Date.now() - timeOf(plan.newest)) / dayMs);
-  console.log(`Najnowsza kopia: ${plan.newest} (pełnych dni temu: ${age})`);
-  console.log('Zostają:', plan.keep);
-  console.log('Do usunięcia:', plan.remove);
-  if (process.argv.includes('--usun')) { applyRetention(directory, plan, () => readKey(keyFile)); console.log(`Usunięto: ${plan.remove.length}.`); }
-  else console.log('To tylko podgląd. Aby usunąć, dodaj argument --usun.');
-  if (age >= 2) { console.error('Najnowsza kopia ma co najmniej 2 dni. Sprawdź harmonogram.'); process.exitCode = 1; }
+  const key = () => readKey(keyFile);
+  if (process.argv.includes('--usun')) {
+    try { console.log(`Usunięto kopii: ${applyRetention(directory, key).length}.`); }
+    catch (error) { console.error(error.message); process.exitCode = 1; }
+  } else {
+    const { keep, remove } = planRetention(existsSync(directory) ? readdirSync(directory) : []);
+    const obstacles = deletionObstacles(directory, key);
+    console.log('Zostają:', keep);
+    console.log('Do usunięcia:', remove);
+    if (obstacles.length) { console.error(`Usuwanie jest zablokowane: ${obstacles.join('; ')}.`); process.exitCode = 1; }
+    else console.log('To tylko podgląd. Aby usunąć, dodaj argument --usun.');
+  }
 }

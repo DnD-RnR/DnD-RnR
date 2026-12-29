@@ -26,7 +26,7 @@ import { emptyStatistics } from './statistics.mjs';
 import { consumePreviewGmLink } from './preview-gm-login.mjs';
 import { logError, routeOf } from './log.mjs';
 import { readRequestBody } from './request-body.mjs';
-import { createSession, digest, extendSession, maxPasswordLength, minPasswordLength, newPasswordError } from './accounts.mjs';
+import { createSession, digest, extendSession, hasTemporaryPassword, idleTime, markTemporary, maxPasswordLength, minPasswordLength, newPasswordError } from './accounts.mjs';
 import { clientNetwork, loginLimits, memoryAttempts, passwordLimits } from './login-limits.mjs';
 
 function characterError(body) {
@@ -42,7 +42,7 @@ const recipientsOf = (db, characterId) => db.prepare(`SELECT c.id, c.name FROM c
   WHERE c.user_id = giver.user_id OR EXISTS (SELECT 1 FROM game_members mine JOIN game_members theirs ON theirs.game_id = mine.game_id
     WHERE mine.character_id = giver.id AND theirs.character_id = c.id AND mine.status = 'accepted' AND theirs.status = 'accepted')
   ORDER BY c.name, c.id`).all(characterId);
-const publicUser = ({ id, username, name, role, must_change_password: temporary }) => ({ id, username, name, role, ...(temporary && { mustChangePassword: true }) });
+const publicUser = (db, user) => ({ id: user.id, username: user.username, name: user.name, role: user.role, ...(hasTemporaryPassword(db, user) && { mustChangePassword: true }) });
 const tooManyAttempts = { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' };
 export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false, trustProxy = false } = {}) {
   const metricsInstance = randomBytes(8).toString('hex');
@@ -78,7 +78,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       db.prepare('DELETE FROM sessions WHERE token = ?').run(digest(previousToken));
       const session = createSession(db, account.id, now);
       cookie(session.token, session.maxAge);
-      return send(200, { user: publicUser(account) });
+      return send(200, { user: publicUser(db, account) });
     };
     // Everything that needs no data is settled before the shared database queue.
     const { pathname: path } = URL.parse(req.url, 'http://localhost') ?? {};
@@ -92,16 +92,16 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       requestBody = body;
     };
     const token = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('session='))?.slice(8) || '';
-    const sessionUser = () => db.prepare('SELECT users.*, sessions.token, sessions.expires, sessions.started FROM sessions JOIN users ON users.id = sessions.user_id WHERE token = ? AND expires > ?').get(digest(token), Date.now());
+    const sessionUser = () => db.prepare('SELECT users.*, sessions.expires FROM sessions JOIN users ON users.id = sessions.user_id WHERE token = ? AND expires > ?').get(digest(token), Date.now());
     // Passwords are checked outside the database queue: the calculation is slow
     // on purpose and must not hold up other users. The account is read again
     // before anything is saved.
-    const release = limits => attempts.release(limits).catch(error => logError('attempts_not_released', error));
+    const release = reservation => attempts.release(reservation).catch(error => logError('attempts_not_released', error));
     const login = async () => {
       if (typeof requestBody.username !== 'string' || typeof requestBody.password !== 'string' || requestBody.password.length > maxPasswordLength) return send(400, { error: 'Podaj login i hasło.' });
       const username = requestBody.username.trim().toLowerCase();
-      const limits = loginLimits(username, clientNetwork(req, trustProxy));
-      if (!await attempts.reserve(limits)) return send(429, tooManyAttempts);
+      const reservation = await attempts.reserve(loginLimits(username, clientNetwork(req, trustProxy)));
+      if (!reservation) return send(429, tooManyAttempts);
       const found = await transact(() => db.prepare('SELECT id, password FROM users WHERE username = ?').get(username));
       const valid = await verifyPassword(requestBody.password, found?.password || await dummyHash);
       const signedIn = found && valid && await transact(() => {
@@ -111,7 +111,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         return Boolean(account);
       });
       if (!signedIn) return send(401, { error: 'Nieprawidłowy login lub hasło.' });
-      await release(limits);
+      await release(reservation);
     };
     const changePassword = async () => {
       const { currentPassword, newPassword } = requestBody;
@@ -120,21 +120,22 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       if (typeof currentPassword !== 'string' || currentPassword.length > maxPasswordLength) return send(400, { error: 'Podaj obecne hasło.' });
       const invalid = newPasswordError(newPassword, user.username) ?? (newPassword === currentPassword ? 'Nowe hasło musi się różnić od obecnego.' : null);
       if (invalid) return send(400, { error: invalid });
-      const limits = passwordLimits(user.id);
-      if (!await attempts.reserve(limits)) return send(429, tooManyAttempts);
+      const reservation = await attempts.reserve(passwordLimits(user.id));
+      if (!reservation) return send(429, tooManyAttempts);
       if (!await verifyPassword(currentPassword, user.password)) return send(400, { error: 'Obecne hasło jest nieprawidłowe.' });
       const hashed = await hashPassword(newPassword);
       const changed = await transact(() => {
         res.removeHeader('Set-Cookie');
         const current = sessionUser();
         if (current?.id !== user.id || current.password !== user.password) return false;
-        db.prepare('UPDATE users SET password = ?, must_change_password = NULL WHERE id = ?').run(hashed, user.id);
+        db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hashed, user.id);
+        db.prepare('DELETE FROM temporary_passwords WHERE user_id = ?').run(user.id);
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
-        startSession({ ...user, must_change_password: null }, token, Date.now());
+        startSession({ ...user, password: hashed }, token, Date.now());
         return true;
       });
       if (!changed) return send(409, { error: 'Konto zmieniło się w międzyczasie. Zaloguj się ponownie i powtórz zmianę.' });
-      await release(limits);
+      await release(reservation);
     };
     const execute = async () => {
       respond = undefined;
@@ -150,14 +151,13 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       }
       const user = sessionUser();
       if (!user) return send(401, { error: 'Zaloguj się, aby kontynuować.' });
-      // An open but unused tab only listens, so listening does not count as activity.
-      const extended = path.endsWith('/events') ? null : extendSession(db, user);
+      const extended = extendSession(db, token, user.expires, idleTime(req.headers['x-idle-seconds']));
       if (extended) cookie(token, extended);
-      if (path === '/api/me' && req.method === 'GET') return send(200, { user: publicUser(user) });
+      if (path === '/api/me' && req.method === 'GET') return send(200, { user: publicUser(db, user) });
       if (path === '/api/logout' && req.method === 'POST') {
         db.prepare('DELETE FROM sessions WHERE token = ?').run(digest(token)); cookie('', 0); return send(200, { ok: true });
       }
-      if (user.must_change_password) return send(403, { error: 'Najpierw ustaw własne hasło. Odśwież stronę.' });
+      if (hasTemporaryPassword(db, user)) return send(403, { error: 'Najpierw ustaw własne hasło. Odśwież stronę.' });
       if (path === '/api/account/logout-others' && req.method === 'POST') {
         const { changes } = db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(user.id, digest(token));
         return send(200, { loggedOut: Number(changes) });
@@ -322,6 +322,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
               try {
                 db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
                 db.prepare('DELETE FROM characters WHERE user_id = ?').run(id);
+                db.prepare('DELETE FROM temporary_passwords WHERE user_id = ?').run(id);
                 db.prepare('DELETE FROM users WHERE id = ?').run(id);
                 db.exec('COMMIT');
               } catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -335,9 +336,11 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
             const hashed = password ? await hashPassword(password) : null;
             try {
               db.exec('BEGIN');
-              db.prepare(`UPDATE users SET username = ?, name = ?, password = COALESCE(?, password),
-                must_change_password = CASE WHEN ? THEN 1 ELSE must_change_password END WHERE id = ?`).run(username, name.trim(), hashed, hashed ? 1 : 0, id);
-              if (hashed) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+              db.prepare('UPDATE users SET username = ?, name = ?, password = COALESCE(?, password) WHERE id = ?').run(username, name.trim(), hashed, id);
+              if (hashed) {
+                markTemporary(db, id, hashed);
+                db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+              }
               db.exec('COMMIT');
             } catch (error) {
               db.exec('ROLLBACK');
@@ -385,7 +388,8 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
           if (db.prepare('SELECT id FROM users WHERE username = ?').get(username)) return send(409, { error: 'Ten login jest już zajęty.' });
           const hashed = await hashPassword(password);
           try {
-            const result = db.prepare('INSERT INTO users (username, name, password, role, must_change_password) VALUES (?, ?, ?, ?, 1)').run(username, name.trim(), hashed, role);
+            const result = db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(username, name.trim(), hashed, role);
+            markTemporary(db, Number(result.lastInsertRowid), hashed);
             return send(201, { user: { id: Number(result.lastInsertRowid), username, name: name.trim(), role } });
           } catch (error) { if (String(error.code).includes('CONSTRAINT')) return send(409, { error: 'Ten login jest już zajęty.' }); throw error; }
         }

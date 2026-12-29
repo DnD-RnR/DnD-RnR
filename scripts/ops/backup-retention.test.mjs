@@ -14,8 +14,7 @@ const daysFrom = (start, count) => Array.from({ length: count }, (_, i) => new D
 test('retention keeps 7 daily and 4 weekly backups and never touches special files', () => {
   const special = ['firestore-2026-01-01T03-00-00.000Z-PRZED-ZMIANA.dndbak', 'firestore-2026-01-02T03-00-00.000Z-NIEKOMPLETNA.dndbak', 'notatki.txt', 'firestore-.dndbak'];
   const daily = daysFrom('2026-11-02', 42).map(date => name(date)); // Monday to Sunday, six weeks.
-  const { keep, remove, newest } = planRetention([...special, ...daily, name('2026-12-13', '01')]);
-  assert.equal(newest, name('2026-12-13'));
+  const { keep, remove } = planRetention([...special, ...daily, name('2026-12-13', '01')]);
   assert.deepEqual(keep, [...daysFrom('2026-12-07', 7).reverse(), '2026-12-06', '2026-11-29', '2026-11-22'].map(date => name(date)));
   assert.equal(remove.length, 42 + 1 - 10);
   assert.equal(special.some(file => remove.includes(file)), false);
@@ -23,20 +22,45 @@ test('retention keeps 7 daily and 4 weekly backups and never touches special fil
 
 test('after a long break old backups stay until newer ones replace them', () => {
   assert.deepEqual(planRetention(['2026-01-05', '2026-03-10', '2026-12-29'].map(date => name(date))).remove, []);
-  assert.deepEqual(planRetention([]), { keep: [], remove: [], newest: undefined });
+  assert.deepEqual(planRetention([]), { keep: [], remove: [] });
 });
 
-test('nothing is deleted when the newest backup cannot be read', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'dnd-retention-')), key = Buffer.alloc(32, 1);
+test('old backups are deleted only when the newest one is recent, complete and verified', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'dnd-retention-')), key = Buffer.alloc(32, 1), hour = 60 * 60 * 1000;
+  const daily = daysFrom('2026-11-02', 42), newest = '2026-12-13T03:00:00.000Z', now = Date.parse(newest) + hour;
+  const rows = { ...Object.fromEntries(tables.map(table => [table, []])), users: [{ id: 1, username: 'a', name: 'A', password: 'x', role: 'player' }] };
+  const write = (file, change = {}) => {
+    const backup = { format: 'dnd-rnr-backup', version: 1, createdAt: newest, complete: true, meta: { schemaVersion: 1 }, rows, ...change };
+    writeFileSync(join(directory, file), encryptBackup({ sha256: createHash('sha256').update(JSON.stringify(backup.rows)).digest('hex'), ...backup }, key));
+  };
+  const last = name('2026-12-13'), apply = (at = now, readKey = () => key) => applyRetention(directory, readKey, at);
+  const refused = (expected, ...args) => {
+    const before = readdirSync(directory);
+    assert.throws(() => apply(...args), error => /^Niczego nie usunięto: /.test(error.message) && expected.test(error.message), String(expected));
+    assert.deepEqual(readdirSync(directory), before);
+  };
   try {
-    const names = daysFrom('2026-11-02', 42).map(date => name(date));
-    for (const file of names) writeFileSync(join(directory, file), 'x');
-    const plan = planRetention(readdirSync(directory));
-    assert.throws(() => applyRetention(directory, plan, () => key), /zaszyfrowana kopia/);
-    assert.equal(readdirSync(directory).length, 42);
-    const rows = Object.fromEntries(tables.map(table => [table, []]));
-    writeFileSync(join(directory, plan.newest), encryptBackup({ format: 'dnd-rnr-backup', version: 1, meta: { schemaVersion: 1 }, rows, sha256: createHash('sha256').update(JSON.stringify(rows)).digest('hex') }, key));
-    applyRetention(directory, plan, () => key);
-    assert.deepEqual(readdirSync(directory).sort().reverse(), plan.keep);
+    refused(/nie ma żadnej kopii/);
+    for (const date of daily) writeFileSync(join(directory, name(date)), 'x');
+    refused(/nie przechodzi weryfikacji.*zaszyfrowana kopia/);
+    write(last);
+    refused(/nie przechodzi weryfikacji.*zły klucz/, now, () => Buffer.alloc(32, 2));
+    refused(/nie przechodzi weryfikacji.*Brak klucza/, now, () => { throw new Error('Brak klucza'); });
+    refused(/ponad 36 godzin/, now + 36 * hour);
+    refused(/z przyszłości/, now - 2 * hour);
+    for (const [change, expected] of [[{ complete: false }, /niekompletna/], [{ complete: undefined }, /niekompletna/], [{ sha256: 'x' }, /Suma kontrolna/],
+      [{ createdAt: undefined }, /ponad 36 godzin/], [{ createdAt: '2026-11-01T03:00:00.000Z' }, /ponad 36 godzin.*nie zgadza się/], [{ rows: { ...rows, users: [] } }, /żadnego konta/],
+      [{ rows: { ...rows, characters: [{ id: 1, user_id: 9, name: 'X', class: 'Bard', level: 1, species: '', background: '', subclass: '' }] } }, /nie przechodzi weryfikacji.*foreign keys/]]) {
+      write(last, change); refused(expected);
+    }
+    // A later incomplete backup blocks deletion even though an earlier one is good.
+    write(last);
+    const incomplete = 'firestore-2026-12-13T03-30-00.000Z-NIEKOMPLETNA.dndbak';
+    write(incomplete, { createdAt: '2026-12-13T03:30:00.000Z', complete: false });
+    refused(/niekompletna/);
+    rmSync(join(directory, incomplete));
+    assert.equal(apply().length, 32);
+    assert.deepEqual(readdirSync(directory).sort().reverse(), planRetention(daily.map(date => name(date))).keep);
+    assert.equal(apply().length, 0);
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });

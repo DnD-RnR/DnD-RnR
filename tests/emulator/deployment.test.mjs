@@ -37,6 +37,18 @@ test('a preview deployment never opens the main data root', async t => {
   assert.deepEqual(ready.body, { ok: true, database: 'ready' });
   assert.ok((await preview.get()).get('revision') > 1);
   assert.deepEqual((await main.get()).data(), before);
+
+  // A database that stops working later is noticed, and so is its return.
+  const meta = (await preview.get()).data(), now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  try {
+    await preview.update({ schemaVersion: 99 });
+    assert.equal((await health()).statusCode, 200);
+    t.mock.timers.setTime(now + 20_000);
+    assert.equal((await health()).statusCode, 503);
+    await preview.set(meta);
+    assert.equal((await health()).statusCode, 200);
+  } finally { t.mock.timers.reset(); }
 });
 
 test('an unknown Vercel environment is refused and production opens main', async t => {

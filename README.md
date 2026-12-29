@@ -553,7 +553,8 @@ graczowi prywatnie. Gracz po zalogowaniu zobaczy „Moje postacie”.
 Konta, przypisania postaci i sesje są zapisywane w Firestore (konfiguracja powyżej).
 Hasła są haszowane funkcją scrypt; losowe sesje są przechowywane jako skróty
 i przekazywane przez cookie HttpOnly, SameSite=Strict. Sesja wygasa po 8 godzinach
-bez aktywności, a najpóźniej po 24 godzinach od zalogowania.
+bez aktywności, a najpóźniej po 24 godzinach od zalogowania. Aktywność to dotknięcie, kliknięcie,
+przewinięcie lub klawisz. Samo odświeżanie otwartej karty się nie liczy.
 API wymusza uprawnienia administratora i filtruje postacie według zalogowanego
 użytkownika. Limity nieudanych prób logowania w ciągu 15 minut: 10 na jedno konto z jednej sieci,
 50 z jednej sieci i 100 na jedno konto łącznie. Liczniki są w kolekcji `login_attempts`,

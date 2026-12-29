@@ -63,6 +63,7 @@ Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypych
 | [docs/HOMEBREW.md](docs/HOMEBREW.md) | zasady domowe |
 | [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) | środowiska, gałęzie, kopie danych |
 | [docs/BACKUP_POLICY.md](docs/BACKUP_POLICY.md) | propozycja harmonogramu i przechowywania kopii |
+| [docs/ALERTS.md](docs/ALERTS.md) | propozycja powiadomień o awariach |
 | [docs/TESTING.md](docs/TESTING.md) | testy i CI |
 | pozostałe pliki w [docs/](docs/) oraz `server/*.md` | opisy poszczególnych mechanik |
 

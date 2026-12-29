@@ -216,7 +216,7 @@ test('GM games require owner consent and isolate character access', async () => 
     const response = await request('/login', { username, password });
     assert.equal(response.status, 200);
     // The owner has already replaced the password set by the administrator.
-    db.exec('UPDATE users SET must_change_password = NULL');
+    db.exec('DELETE FROM temporary_passwords');
     return response.headers.get('set-cookie').split(';')[0];
   }
   try {
@@ -409,7 +409,7 @@ test('admin provisions players; sessions and character ownership are enforced', 
     assert.equal(result.status, 200);
     assert.match(result.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
     // The owner has already replaced the password set by the administrator.
-    db.exec('UPDATE users SET must_change_password = NULL');
+    db.exec('DELETE FROM temporary_passwords');
     return result.headers.get('set-cookie').split(';')[0];
   }
   try {

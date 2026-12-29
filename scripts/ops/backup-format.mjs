@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { resolveFirestoreTarget } from '../../server/firestore-target.mjs';
 import { attemptsCollection } from '../../server/login-limits.mjs';
-import { changesBetween, firestoreLayout, openFirestoreDatabase, readRows, rowId, tables } from '../../server/firestore.mjs';
+import { changesBetween, firestoreLayout, openFirestoreDatabase, readRows, rowId, tables, tablesAddedLater } from '../../server/firestore.mjs';
 
 const checksum = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 
@@ -69,9 +69,10 @@ export async function createBackup(firestore, { projectId, rootId = 'main' }) {
 
 export function validateBackup(backup) {
   if (backup?.format !== 'dnd-rnr-backup' || backup.version !== 1 || backup.meta?.schemaVersion !== 1) throw new Error('To nie jest obsługiwana kopia danych.');
-  if (!tables.every(table => Array.isArray(backup.rows?.[table]))) throw new Error('Kopia jest niekompletna.');
+  if (!tables.every(table => Array.isArray(backup.rows?.[table]) || tablesAddedLater.includes(table) && backup.rows?.[table] === undefined)) throw new Error('Kopia jest niekompletna.');
   if (checksum(backup.rows) !== backup.sha256) throw new Error('Suma kontrolna się nie zgadza. Plik jest uszkodzony lub zmieniony.');
-  return backup;
+  // Tables created after the backup was made are empty in it.
+  return { ...backup, rows: { ...Object.fromEntries(tables.map(table => [table, []])), ...backup.rows } };
 }
 
 // A backup holds real accounts, so it must never land where a deployment could
@@ -94,7 +95,7 @@ export function restoreLayout(firestore, rootId) {
 // interrupted restore cannot be opened by the application.
 export async function restoreBackup(firestore, backup, rootId) {
   const { root, collection } = restoreLayout(firestore, rootId);
-  validateBackup(backup);
+  backup = validateBackup(backup);
   if ((await root.get()).exists) throw new Error(`Miejsce docelowe „${rootId}” już istnieje. Niczego nie nadpisano.`);
   for (const table of tables) if (!(await collection(table).limit(1).get()).empty) throw new Error(`Kolekcja ${table} nie jest pusta. Niczego nie nadpisano.`);
   const documents = tables.flatMap(table => backup.rows[table].map(row => ({ ref: collection(table).doc(rowId(table, row)), row })));
@@ -110,6 +111,7 @@ export async function restoreBackup(firestore, backup, rootId) {
 // Emulator only (restoreBackup refuses "main" elsewhere): restore, compare
 // every record with the backup, then open the data the way the application does.
 export async function rehearseRestore(firestore, backup) {
+  backup = validateBackup(backup);
   const documents = await restoreBackup(firestore, backup, 'main');
   const { collection } = restoreLayout(firestore, 'main');
   const restored = await firestore.runTransaction(transaction => readRows(transaction, collection), { readOnly: true });
