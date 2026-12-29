@@ -36,6 +36,11 @@ function characterError(body) {
   if (level < 3 ? subclass !== '' : !selectedClass.subclasses.includes(subclass)) return 'Podklasa musi pasować do klasy i jest wybierana od 3. poziomu.';
   return null;
 }
+// Items go to the owner's other characters and to members of the same game.
+const recipientsOf = (db, characterId) => db.prepare(`SELECT c.id, c.name FROM characters c JOIN characters giver ON giver.id = ? AND giver.id != c.id
+  WHERE c.user_id = giver.user_id OR EXISTS (SELECT 1 FROM game_members mine JOIN game_members theirs ON theirs.game_id = mine.game_id
+    WHERE mine.character_id = giver.id AND theirs.character_id = c.id AND mine.status = 'accepted' AND theirs.status = 'accepted')
+  ORDER BY c.name, c.id`).all(characterId);
 const publicUser = ({ id, username, name, role }) => ({ id, username, name, role });
 export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false } = {}) {
   const metricsInstance = randomBytes(8).toString('hex');
@@ -191,7 +196,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       if (recipientsRoute && req.method === 'GET') {
         const characterId = Number(recipientsRoute[1]);
         if (!db.prepare('SELECT id FROM characters WHERE id = ? AND user_id = ?').get(characterId, user.id)) return send(404, { error: 'Nie znaleziono postaci.' });
-        return send(200, { characters: db.prepare('SELECT id, name FROM characters WHERE id != ? ORDER BY name, id').all(characterId) });
+        return send(200, { characters: recipientsOf(db, characterId) });
       }
       const inventoryRoute = path.match(/^\/api\/characters\/([1-9]\d*)\/inventory(?:\/([1-9]\d*)\/(equip|unequip|delete|transfer))?$/);
       if (inventoryRoute) {
@@ -235,9 +240,9 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
                 db.exec('ROLLBACK');
                 return send(409, { error: 'Przedmiot musi być w plecaku w wybranej ilości. Odśwież ekwipunek.' });
               }
-              if (!db.prepare('SELECT id FROM characters WHERE id = ?').get(recipientId)) {
+              if (!recipientsOf(db, characterId).some(recipient => recipient.id === recipientId)) {
                 db.exec('ROLLBACK');
-                return send(404, { error: 'Postać odbiorcy już nie istnieje.' });
+                return send(404, { error: 'Możesz przekazać przedmiot tylko swojej innej postaci lub uczestnikowi tej samej gry.' });
               }
               if (quantity === source.quantity) {
                 db.prepare('UPDATE character_items SET character_id = ? WHERE id = ?').run(recipientId, itemId);

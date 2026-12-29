@@ -106,6 +106,14 @@ test('no response carries password hashes, session tokens or private data of ano
   assert.deepEqual((await request('/me', 'player')).data, { user: { id: 2, username: 'player', name: 'Konto player', role: 'player' } });
 }));
 
+test('items can be passed only to own characters and members of the same game', () => table(async ({ db, request }) => {
+  db.exec("INSERT INTO characters (id, user_id, name, class) VALUES (4, 2, 'Druga postać gracza', 'Bard'), (5, 4, 'Zaproszona', 'Bard'); INSERT INTO game_members (game_id, character_id, status) VALUES (1, 5, 'pending'); UPDATE character_items SET quantity = 5");
+  assert.deepEqual((await request('/characters/1/recipients', 'player')).data.characters.map(({ id }) => id).sort(), [2, 4]);
+  for (const [recipientId, status] of [[2, 200], [4, 200], [3, 404], [5, 404], [999, 404]])
+    assert.equal((await request('/characters/1/inventory/1/transfer', 'player', { recipientId, quantity: 1 })).status, status, `odbiorca ${recipientId}`);
+  assert.equal(db.prepare('SELECT quantity FROM character_items WHERE id = 1').get().quantity, 3);
+}));
+
 test('a player in battle receives neither enemy numbers nor GM notes', () => table(async ({ request }) => {
   const started = await request('/games/1/battle/start', 'gm', { sessionId: 1, version: 0, fighters: [{ memberId: 1, initiative: 20 }, { memberId: 2, initiative: 15 }, { enemyId: 'ogre', initiative: 10 }] });
   assert.equal(started.status, 200, started.text);

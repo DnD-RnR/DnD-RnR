@@ -51,7 +51,7 @@ export function TransferItemDialog({ characterId, item, onClose, onTransferred }
           <label>{item.quantityUnit ? `Ilość (${item.quantityUnit})` : 'Liczba sztuk'}<input name="quantity" type="number" min={1} max={item.quantity} defaultValue={1} required /></label>
           <button className="primary-button">{pending ? 'Przekazywanie…' : 'Przekaż przedmiot'}</button>
         </fieldset>
-      </form> : !error && <p>Nie ma jeszcze innej postaci, której możesz przekazać przedmiot.</p>}
+      </form> : !error && <p>Przedmiot możesz przekazać swojej innej postaci lub uczestnikowi tej samej gry. Teraz nie ma takiej postaci.</p>}
     </div>
   </dialog>;
 }
