@@ -75,7 +75,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Efekty czarów | PARTIAL | 91 z 391 czarów ma automatyczny efekt; pozostałe rozlicza MG | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
 | Fireball | NOT VERIFIED | zgodne: 8k6, rzut na Zręczność, zużycie miejsca; niesprawdzone względem źródła: połowa obrażeń i wyższy krąg | [Fireball](https://dnd2024.wikidot.com/spell:fireball) | — |
 | Jedno miejsce czarów na turę | NOT VERIFIED | obecne w kodzie | SRD 5.2.1 | — |
-| Koncentracja | NOT VERIFIED | ST 10 dla 5 obrażeń zadziałała; reszta z przeglądu kodu. MG może wykonać rzut za nieobecnego gracza według tych samych reguł | SRD 5.2.1 | BAT-02 |
+| Koncentracja | NOT VERIFIED | ST 10 dla 5 obrażeń zadziałała; reszta z przeglądu kodu. MG może wykonać rzut za gracza według tych samych reguł; wyniku bez rzutu nie da się ustalić | SRD 5.2.1 | BAT-02 |
 
 ## Walka
 

@@ -20,4 +20,6 @@ try {
   console.log(`Sprawdzono: ${file}`);
   console.log(`Kopia z ${result.createdAt}, rekordów: ${result.documents}, różnic po odtworzeniu: 0. Aplikacja otworzyła dane.`);
   console.log('Liczba rekordów:', result.counts);
+  if (result.complete) console.log('Kopia jest KOMPLETNA (bez aktywnych logowań, pomijanych celowo).');
+  else { console.error('Kopia jest NIEKOMPLETNA. Pominięto:', result.omissions); process.exitCode = 1; }
 } finally { await firestore.terminate(); }

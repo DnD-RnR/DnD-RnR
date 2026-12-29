@@ -468,6 +468,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       logOffset: undefined, log: publicLog(),
     } : null,
     gm: Boolean(gm), controlledIds: battle?.fighters.filter(f => takesPart(db, session.id, f) && owns(f)).map(f => f.id) ?? [],
+    ...(gm && { absentIds: battle?.fighters.filter(f => !takesPart(db, session.id, f)).map(f => f.id) ?? [] }),
   });
   if (!action) return reply(200, response());
   let unresolved = false;
@@ -608,7 +609,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       } else {
         requireValue(reactionsEnabled || body.slot !== 'reaction' && !reactionActions.has(body.kind), 'Reakcje są tymczasowo wyłączone.');
         if (body.onBehalf === true) {
-          const behalf = resolveOnBehalf(b, body, gm);
+          const behalf = resolveOnBehalf(b, body, gm, f => takesPart(db, b.sessionId, f));
           canControl = f => f.id === behalf.id || owns(f);
           activeMember = (db, sessionId, f) => f.id === behalf.id || takesPart(db, sessionId, f);
           log(b, behalf.note);
