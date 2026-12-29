@@ -35,6 +35,10 @@ export async function join(page) {
   await page.getByRole('button', { name: 'Wejdź do gry' }).click();
   await expect(page.getByRole('heading', { name: 'Testowa kampania' })).toBeVisible();
 }
+export async function act(page, body, action = 'act') {
+  const { battle } = await read(page, '/games/1/battle');
+  return send(page, `/games/1/battle/${action}`, { sessionId: battle.sessionId, version: battle.version, ...body });
+}
 export async function startBattle(gm, initiatives) {
   const { activeSession, members } = await read(gm, '/games/1');
   const { battle } = await read(gm, '/games/1/battle');

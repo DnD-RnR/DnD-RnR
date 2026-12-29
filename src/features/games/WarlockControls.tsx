@@ -6,7 +6,7 @@ import { CheckForm } from './BarbarianControls';
 import { warlockDescriptions } from '../../../shared/warlock.mjs';
 
 type Controller = ReturnType<typeof useBattle>;
-function BondSave({ controller }: { controller: Controller }) {
+export function BondSave({ controller }: { controller: Controller }) {
   const [roll, setRoll] = useState(''), [roll2, setRoll2] = useState(''), [luck, setLuck] = useState('');
   const [advantage, setAdvantage] = useState(false), [disadvantage, setDisadvantage] = useState(false);
   const p = controller.response!.battle!.pending;

@@ -12,7 +12,7 @@ import { rageDescription, primalSkills, barbarianSaveAdvantage, dangerSenseDescr
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 type Controller = ReturnType<typeof useBattle>;
 
-function RelentlessForm({ f, controller }: { f: Combatant; controller: Controller }) {
+export function RelentlessForm({ f, controller }: { f: Combatant; controller: Controller }) {
   const [timed, setTimed] = useState<Record<string, number>>({});
   const [fanaticalRoll, setFanaticalRoll] = useState(''), [fanaticalRoll2, setFanaticalRoll2] = useState('');
   const [roll, setRoll] = useState('');

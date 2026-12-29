@@ -1,3 +1,4 @@
+import { resolveOnBehalf } from './on-behalf.mjs';
 import { clericResources, handleCleric, syncTurnUndead, validDice } from './cleric.mjs';
 import { bardResources, handleBard, restoreInitiativeInspiration } from './bard.mjs';
 import { defensiveEquipment, equipmentAcBonus } from './armor-class.mjs';
@@ -275,7 +276,7 @@ function damage(db, f, amount, critical = false, damageType = null, alreadyResol
   persistVitals(db, f);
   return parts;
 }
-const activeMember = (db, sessionId, f) => !f.characterId || Boolean(db.prepare(`SELECT 1 FROM session_participants p JOIN game_members m ON m.id = p.member_id
+const takesPart = (db, sessionId, f) => !f.characterId || Boolean(db.prepare(`SELECT 1 FROM session_participants p JOIN game_members m ON m.id = p.member_id
   WHERE p.session_id = ? AND p.member_id = ? AND m.character_id = ? AND m.status = 'accepted'`).get(sessionId, f.memberId, f.characterId));
 
 function removeDeadMonsters(b) {
@@ -425,7 +426,9 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     f.actionSurgeMax = profile.surgeMax;
     f.actionSurgeUses = profile.surgeUses;
   }
-  const canControl = f => f.characterId ? f.ownerId === user.id : gm;
+  const owns = f => f.characterId ? f.ownerId === user.id : gm;
+  // Widened below only when the GM finishes a roll for an absent player.
+  let canControl = owns, activeMember = takesPart;
   if (action === 'equipment-preview') {
     const actor = battle?.fighters[battle.turn];
     if (!battle?.active || !actor?.characterId || actor.wildShape || !canControl(actor) || !activeMember(db, session.id, actor)) return reply(404, { error: 'Zmiana ekwipunku jest dostępna w turze twojej postaci.' });
@@ -464,7 +467,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       lastRoll: undefined, suspendedAction: undefined, retaliations: undefined, retaliationSuspended: undefined, weaponAfterAttack: undefined,
       logOffset: undefined, log: publicLog(),
     } : null,
-    gm: Boolean(gm), controlledIds: battle?.fighters.filter(f => activeMember(db, session.id, f) && canControl(f)).map(f => f.id) ?? [],
+    gm: Boolean(gm), controlledIds: battle?.fighters.filter(f => takesPart(db, session.id, f) && owns(f)).map(f => f.id) ?? [],
   });
   if (!action) return reply(200, response());
   let unresolved = false;
@@ -604,7 +607,13 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         }
       } else {
         requireValue(reactionsEnabled || body.slot !== 'reaction' && !reactionActions.has(body.kind), 'Reakcje są tymczasowo wyłączone.');
-        requireValue(!b.legendaryWindow || ['monster-feature', 'resolve', 'concentration', 'condition', 'condition-source'].includes(body.kind), 'Najpierw rozstrzygnij akcje legendarne.');
+        if (body.onBehalf === true) {
+          const behalf = resolveOnBehalf(b, body, gm);
+          canControl = f => f.id === behalf.id || owns(f);
+          activeMember = (db, sessionId, f) => f.id === behalf.id || takesPart(db, sessionId, f);
+          log(b, behalf.note);
+        }
+        requireValue(!b.legendaryWindow || ['monster-feature', 'resolve', 'concentration', 'relentless-rage', 'condition', 'condition-source'].includes(body.kind), 'Najpierw rozstrzygnij akcje legendarne.');
         const ward = interceptSanctuary({ db, b, body, canControl, activeMember, log });
         if (!ward.waiting) {
         body = ward.body;

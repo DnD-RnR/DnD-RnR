@@ -21,6 +21,7 @@ import { bondAdvantage, hexActive } from '../../../shared/warlock.mjs';
 import { PsiWarriorControls } from './PsiWarriorControls';
 import { BarbarianControls } from './BarbarianControls';
 import { barbarianAttackAdvantage } from '../../../shared/barbarian.mjs';
+import { AbsentPlayerRolls } from './AbsentPlayerRolls';
 import { useCallback, useEffect, useState } from 'react';
 import { api, endWithConfirmation } from '../../api';
 import { Card } from '../../components/ui/Card';
@@ -104,6 +105,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       {response.gm && <button className="text-button danger-button" disabled={pending} onClick={() => { if (window.confirm('Zakończyć walkę? Zapisane obrażenia pozostaną na kartach postaci.')) void mutate('end'); }}>Zakończ walkę</button>}
     </div>
     {battle.legendaryWindow && !response.gm && <p role="status">MG rozstrzyga akcje legendarne po zakończonej turze.</p>}
+    <AbsentPlayerRolls controller={controller} />
     <MonsterUsageControls controller={controller} />
     {battle.pending?.kind === 'damage' && <Card title={battle.pending.critical ? 'Trafienie krytyczne — obrażenia' : 'Trafienie — obrażenia'}>
       {response.controlledIds.includes(battle.pending.actorId) ? <DamageForm key={`${battle.version}-damage`} controller={controller} /> : <p>Oczekiwanie na rzuty obrażeń atakującego.</p>}
@@ -490,7 +492,7 @@ function MoveForm({ controller }: { controller: Controller }) {
   </form>;
 }
 
-function DamageForm({ controller }: { controller: Controller }) {
+export function DamageForm({ controller }: { controller: Controller }) {
   const [enfeeblementRoll, setEnfeeblementRoll] = useState('');
   const [sizeRolls, setSizeRolls] = useState<string[]>([]);
   const [speciesDamage, setSpeciesDamage] = useState<SpeciesDamageChoice>({});

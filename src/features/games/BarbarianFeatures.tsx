@@ -9,7 +9,9 @@ export function BarbarianFeatures({ controller }: { controller: Controller }) {
   const b = controller.response!.battle!;
   return <>{b.fighters.filter(f => controller.response!.controlledIds.includes(f.id) && (f.rageProfile?.max || f.barbarianFears?.length || f.epicBoons?.length) || controller.response!.gm && (f.rage?.animal === 'wolf' || f.rage?.power === 'lion')).map(f => <FeatureForm key={f.id} actor={f} controller={controller} />)}</>;
 }
-function FeatureForm({ actor: f, controller }: { actor: Combatant; controller: Controller }) {
+export const PendingBarbarianSave = ({ actor, controller }: { actor: Combatant; controller: Controller }) =>
+  <FeatureForm actor={actor} controller={controller} pendingOnly />;
+function FeatureForm({ actor: f, controller, pendingOnly = false }: { actor: Combatant; controller: Controller; pendingOnly?: boolean }) {
   const b = controller.response!.battle!, p = f.rageProfile;
   const [kind, setKind] = useState('');
   const [targetId, setTargetId] = useState(''), [targetIds, setTargetIds] = useState<string[]>([]);
@@ -23,7 +25,7 @@ function FeatureForm({ actor: f, controller }: { actor: Combatant; controller: C
   const [timed, setTimed] = useState<Record<string, number>>({});
   const options: [string, string][] = [];
   const controlled = controller.response!.controlledIds.includes(f.id), level = f.level ?? 0;
-  if (controlled) {
+  if (controlled && !pendingOnly) {
     if (f.epicBoons?.includes('Boon of Combat Prowess')) options.push(['epic-prowess', 'Peerless Aim: ostatnie pudło zamień w trafienie']);
     if (f.epicBoons?.includes('Boon of Dimensional Travel')) options.push(['epic-blink', 'Blink Steps: teleportacja po akcji']);
     if (f.epicBoons?.includes('Boon of Fate')) options.push(['epic-fate', 'Improve Fate: zmień ostatni test k20'], ['epic-fate-manual', 'Improve Fate: inny test rozstrzygany przez MG']);
@@ -42,11 +44,13 @@ function FeatureForm({ actor: f, controller }: { actor: Combatant; controller: C
       if (level >= 10) options.push(['barb-zealous', 'Zealous Presence — akcja dodatkowa']);
       if (b.reactionsEnabled && level >= 14) options.push(['barb-revivification', 'Revivification — reakcja w boskiej formie']);
     }
+  }
+  if (controlled) {
     if (b.pending?.kind === 'spell' && b.pending.fanaticalTargetId === f.id) options.unshift(['barb-fanatical', 'Fanatical Focus — przerzut nieudanego rzutu']);
     if (f.barbarianFears?.length) options.unshift(['barb-fear-save', 'Intimidating Presence — powtórz WIS na koniec tury']);
   }
-  if (controller.response!.gm && f.rage?.animal === 'wolf') options.push(['barb-wolf-targets', 'MG: wrogowie w zasięgu Wilka (5 stóp)']);
-  if (controller.response!.gm && f.rage?.power === 'lion') options.push(['barb-lion-targets', 'MG: wrogowie w zasięgu Lwa (5 stóp)']);
+  if (!pendingOnly && controller.response!.gm && f.rage?.animal === 'wolf') options.push(['barb-wolf-targets', 'MG: wrogowie w zasięgu Wilka (5 stóp)']);
+  if (!pendingOnly && controller.response!.gm && f.rage?.power === 'lion') options.push(['barb-lion-targets', 'MG: wrogowie w zasięgu Lwa (5 stóp)']);
   if (!options.length) return null;
   const selected = options.some(([id]) => id === kind) ? kind : options[0][0];
   return <details className="combat-reactions"><summary>{f.name} — cechy podklasy</summary><form className="stack-form" onSubmit={e => {

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { endSession, freshSession, join, login, openPages, startBattle } from './helpers.mjs';
+import { act, endSession, freshSession, join, login, openPages, startBattle } from './helpers.mjs';
 
 test('zakończenie sesji w trakcie walki kończy walkę u wszystkich i nie blokuje następnej', async ({ browser }) => {
   const [gm, player] = await openPages(browser, 2);
@@ -23,5 +23,34 @@ test('zakończenie sesji w trakcie walki kończy walkę u wszystkich i nie bloku
   await join(player);
   await startBattle(gm, { 'Testowy Wojownik': 20, goblin: 10 });
   await expect(player.getByRole('heading', { name: 'Runda 1' })).toBeVisible();
+  await endSession(gm);
+});
+
+test('MG rozstrzyga koncentrację nieobecnego gracza i walka idzie dalej', async ({ browser }) => {
+  const [gm, player] = await openPages(browser, 2);
+  await login(gm, 'test-gm');
+  await freshSession(gm);
+  await login(player, 'test-gracz2');
+  await join(player);
+  const { battle } = await startBattle(gm, { 'Testowa Czarodziejka': 20, goblin: 10 });
+  const [caster, goblin] = battle.fighters;
+  const cast = await act(player, { kind: 'cast', slot: 'action', spellId: 'witch-bolt', source: 'slot', level: 1, targetIds: [goblin.id] });
+  if (cast.battle.pending.kind === 'casting') await act(player, { kind: 'casting-continue', castingId: cast.battle.pending.id });
+  await act(player, { kind: 'spell-attack', roll: 15 });
+  await act(gm, { kind: 'spell-defense', targetId: goblin.id, multiplier: 1, damageType: 'Lightning' });
+  await act(player, { kind: 'spell-effect', rolls: [1, 1] });
+  await player.context().close();
+  await act(gm, { kind: 'resolve', note: 'Upadek kamienia', targetId: caster.id, effect: 'damage', amount: 2, damageType: 'obuchowe' });
+
+  await gm.goto('/?gmGame=1&battle=1');
+  await expect(gm.getByRole('heading', { name: 'Runda 1' })).toBeVisible();
+  await gm.getByRole('button', { name: 'Następna tura' }).click();
+  await expect(gm.getByRole('alert')).toContainText('koncentracji');
+  await gm.getByText('Rozstrzygnij za gracza: Testowa Czarodziejka').click();
+  await gm.getByLabel(/koncentracja, ST 10/).fill('15');
+  await gm.getByRole('button', { name: 'Sprawdź koncentrację' }).click();
+  await expect(gm.getByText('MG rozstrzyga za gracza: Testowa Czarodziejka — koncentracja.')).toBeVisible();
+  await gm.getByRole('button', { name: 'Następna tura' }).click();
+  await expect(gm.getByRole('status').filter({ hasText: 'Tura:' })).toContainText('Goblin Boss');
   await endSession(gm);
 });
