@@ -23,7 +23,16 @@ npm run db:backup:retention -- --usun
 npm run db:backup:verify
 ```
 
-`db:backup:retention` domyślnie tylko pokazuje plan. Z `--usun` najpierw odszyfrowuje i sprawdza najnowszą kopię, a potem usuwa zbędne. Nie rusza kopii `PRZED-ZMIANA` ani `NIEKOMPLETNA`. Liczy dni i tygodnie, w których powstała kopia, więc po dłuższej przerwie nie usunie starszych. Kończy się błędem, gdy najnowsza kopia ma co najmniej 2 dni.
+`db:backup:retention` domyślnie tylko pokazuje plan. Nie rusza kopii `PRZED-ZMIANA` ani `NIEKOMPLETNA`. Liczy dni i tygodnie, w których powstała kopia, więc po dłuższej przerwie nie usunie starszych.
+
+Z `--usun` nie usuwa **niczego** i kończy się błędem, gdy najnowsza kopia:
+
+- ma ponad 36 godzin albo datę z przyszłości,
+- jest niekompletna,
+- nie daje się odszyfrować, ma złą sumę kontrolną lub aplikacja nie otworzyłaby jej danych,
+- nie zawiera żadnego konta.
+
+Data i kompletność pochodzą z zaszyfrowanej treści, a nie z samej nazwy pliku.
 
 ## Sposoby automatyzacji
 
@@ -41,7 +50,38 @@ Google pozwala też cofnąć bazę do dowolnej minuty z ostatnich 7 dni (PITR). 
 1. **Teraz:** codzienne zadanie Windows, bez kosztów. Raz w tygodniu skopiuj najnowszy plik na inne urządzenie. Klucz trzymaj osobno, w menedżerze haseł.
 2. **Później:** kopie Google Cloud jako druga warstwa, jeśli współtwórcy zgodzą się na włączenie płatności. Najpierw ustawcie alert budżetowy. Alert tylko informuje, nie zatrzymuje naliczania.
 
-Zadanie Windows po akceptacji: codziennie o stałej porze, tylko na koncie właściciela, z opcją uruchomienia po przegapionym terminie. Wykonuje `db:backup`, a po jego powodzeniu `db:backup:retention -- --usun`.
+## Zadanie Windows: gotowe do przeglądu, nieaktywne
+
+Pliki: `scripts/ops/daily-backup.mjs` (co się wykonuje) i `scripts/ops/windows-schedule.ps1` (kiedy i na jakich zasadach).
+
+| Ustawienie | Wartość |
+|---|---|
+| Kiedy | codziennie o 18:00; po przegapieniu przy najbliższej okazji |
+| Konto | właściciel komputera, tylko po zalogowaniu, bez uprawnień administratora i bez zapisanego hasła |
+| Przebieg | nowa kopia, a po jej powodzeniu usunięcie zbędnych |
+| Nieudana próba | 3 ponowienia co 15 minut, powiadomienie Windows, wpis w `~/.dnd-rnr/kopie.log` |
+| Limit czasu | 30 minut |
+
+Zadanie działa bez nadzoru z dostępem do prawdziwych danych. Dlatego nie może korzystać z katalogu roboczego, który zmieniają agenci AI. Skrypt odmawia rejestracji, gdy inne konto może zmienić kod, Node.js lub konfigurację.
+
+Kroki po akceptacji:
+
+1. Sklonuj repozytorium do `~/.dnd-rnr/kopie-app`, wybierz sprawdzony commit i uruchom `npm ci --omit=dev`.
+2. Utwórz `~/.dnd-rnr/kopia.env` z tymi samymi zmiennymi Firebase co w `.env`. Dostęp ma mieć tylko Twoje konto.
+3. Obejrzyj podgląd. To polecenie niczego nie tworzy:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\ops\windows-schedule.ps1 -ProjectId <FIREBASE_PROJECT_ID>
+   ```
+
+4. Dodaj `-Zarejestruj`. Zadanie powstanie **wyłączone**.
+5. Włącz je: `Enable-ScheduledTask -TaskName 'DnD RnR - codzienna kopia'`. Uruchom raz ręcznie i sprawdź dziennik.
+
+Wyłączenie: `Disable-ScheduledTask`, usunięcie: `Unregister-ScheduledTask`, z tą samą nazwą. Kopie i klucz zostają.
+
+Kopia w tym katalogu nie aktualizuje się sama. Po zmianie formatu danych, zwłaszcza po dodaniu tabeli, przejdź w nim na nowy sprawdzony commit. Inaczej kopie będą oznaczane jako niekompletne, a usuwanie się zatrzyma.
+
+Gdy komputer jest wyłączony, nikt nie dostanie powiadomienia. Raz w tygodniu, przy kopiowaniu pliku na inne urządzenie, sprawdź jego datę.
 
 ## Do decyzji
 

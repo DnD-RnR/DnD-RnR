@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { hashPassword, openDatabase } from './db.mjs';
 import { createApp } from './index.mjs';
 import { exportRows, hydrate } from './firestore.mjs';
+import { digest, hasTemporaryPassword, markTemporary } from './accounts.mjs';
 import { clientNetwork, loginLimits, memoryAttempts, networkOf } from './login-limits.mjs';
 
 const hour = 60 * 60 * 1000, password = 'haslo-testowe-1', stored = await hashPassword(password);
@@ -40,12 +41,12 @@ test('one person guessing does not block others behind the same proxy, and only 
 
 test('wider limits stop trying many accounts from one place and one account from many places', async () => {
   const attempts = memoryAttempts(), now = 1_000_000;
-  for (let i = 0; i < 50; i++) assert.equal(await attempts.reserve(loginLimits(`konto${i}`, '203.0.113.7'), now), true);
-  assert.equal(await attempts.reserve(loginLimits('inne', '203.0.113.7'), now), false);
-  assert.equal(await attempts.reserve(loginLimits('inne', '203.0.113.8'), now), true);
-  for (let i = 0; i < 100; i++) assert.equal(await attempts.reserve(loginLimits('ania', `10.0.${i}.1`), now), true);
-  assert.equal(await attempts.reserve(loginLimits('ania', '10.1.0.1'), now), false);
-  assert.equal(await attempts.reserve(loginLimits('ania', '10.1.0.1'), now + 15 * 60 * 1000), true);
+  for (let i = 0; i < 50; i++) assert.ok(await attempts.reserve(loginLimits(`konto${i}`, '203.0.113.7'), now));
+  assert.equal(await attempts.reserve(loginLimits('inne', '203.0.113.7'), now), null);
+  assert.ok(await attempts.reserve(loginLimits('inne', '203.0.113.8'), now));
+  for (let i = 0; i < 100; i++) assert.ok(await attempts.reserve(loginLimits('ania', `10.0.${i}.1`), now));
+  assert.equal(await attempts.reserve(loginLimits('ania', '10.1.0.1'), now), null);
+  assert.ok(await attempts.reserve(loginLimits('ania', '10.1.0.1'), now + 15 * 60 * 1000));
 });
 
 test('addresses are grouped by household and never taken from an untrusted header', () => {
@@ -122,7 +123,9 @@ test('a password set by an administrator must be replaced before the account is 
   assert.equal((await request('/admin/players', admin, { username: 'nowy', name: 'Nowy', password: 'od-administratora' })).status, 201);
   assert.equal((await login('nowy', 'od-administratora')).data.user.mustChangePassword, true);
   // Accounts from before this change have no such mark.
-  assert.equal(db.prepare('SELECT must_change_password AS mark FROM users WHERE id = 3').get().mark, null);
+  assert.equal((await login('olek')).data.user.mustChangePassword, undefined);
+  assert.equal((await request('/admin/players/2/delete', admin, {})).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM temporary_passwords').get().n, 1);
 }));
 
 test('an account can sign out its other devices only', () => table(async ({ request, signIn }) => {
@@ -131,24 +134,79 @@ test('an account can sign out its other devices only', () => table(async ({ requ
   assert.deepEqual(await Promise.all([phone, laptop, other].map(async cookie => (await request('/me', cookie)).status)), [401, 200, 200]);
 }));
 
-test('activity extends a session at most hourly and never past a day', t => table(async ({ db, request, signIn }) => {
+const atHour = (t, request, cookie, start) => async (hours, idleHours) => {
+  t.mock.timers.setTime(start + hours * hour);
+  return request('/me', cookie, undefined, idleHours === undefined ? {} : { 'X-Idle-Seconds': String(Math.round(idleHours * 3600)) });
+};
+const expiresAfter = (db, start) => Number(((db.prepare('SELECT expires FROM sessions').get().expires - start) / hour).toFixed(3));
+
+test('playing extends a session at most hourly and never past a day', t => table(async ({ db, request, signIn }) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
-  const cookie = await signIn('ania'), start = Date.now();
-  const expires = () => (db.prepare('SELECT expires FROM sessions').get().expires - start) / hour;
-  const after = async hours => { t.mock.timers.setTime(start + hours * hour); return request('/me', cookie); };
-  assert.equal(expires(), 8);
-  assert.equal((await after(0.9)).cookie, null);
-  assert.match((await after(1)).cookie, /^session=[0-9a-f]{64}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=28800$/);
-  assert.equal(expires(), 9);
-  for (const [at, until] of [[8.5, 16.5], [16, 24], [23.9, 24]]) { assert.equal((await after(at)).status, 200); assert.equal(expires(), until); }
-  assert.equal((await after(24)).status, 401);
+  const cookie = await signIn('ania'), start = Date.now(), at = atHour(t, request, cookie, start);
+  assert.equal(expiresAfter(db, start), 8);
+  assert.equal((await at(0.9, 0)).cookie, null);
+  assert.match((await at(1, 0)).cookie, /^session=[0-9a-z]+\.[0-9a-f]{64}; HttpOnly; SameSite=Strict; Path=\/; Max-Age=28800$/);
+  for (const [hours, until] of [[1, 9], [8.5, 16.5], [16, 24], [23.9, 24]]) { assert.equal((await at(hours, 0)).status, 200); assert.equal(expiresAfter(db, start), until); }
+  assert.equal((await at(24, 0)).status, 401);
 }));
 
-test('sessions and accounts saved before this change stay valid and keep their stored form', () => {
+test('an open but unused tab keeps refreshing and is still signed out after 8 hours', t => table(async ({ db, request, signIn }) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const cookie = await signIn('ania'), start = Date.now(), at = atHour(t, request, cookie, start);
+  // The safety timer refreshes every two minutes; the last use was at login.
+  for (let minutes = 2; minutes < 480; minutes += 2) assert.equal((await at(minutes / 60, minutes / 60)).cookie, null);
+  assert.equal(expiresAfter(db, start), 8);
+  assert.equal((await at(8, 8)).status, 401);
+}));
+
+test('a session is counted from the last use, not from the refresh that reports it', t => table(async ({ db, request, signIn }) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const cookie = await signIn('ania'), start = Date.now(), at = atHour(t, request, cookie, start);
+  // Last used at 3 h without any request; another player's change refreshes the view at 7 h.
+  assert.equal((await at(7, 4)).status, 200);
+  assert.equal(expiresAfter(db, start), 11);
+  // A second, unused tab neither extends nor shortens the session.
+  assert.equal((await at(7.5, 7.5)).cookie, null);
+  // Streams, other programs and malformed values report no activity.
+  assert.equal((await at(10)).cookie, null);
+  t.mock.timers.setTime(start + 10 * hour);
+  for (const value of ['', '-5', '1e3', 'x', '99999999']) assert.equal((await request('/me', cookie, undefined, { 'X-Idle-Seconds': value })).cookie, null, value);
+  assert.equal(expiresAfter(db, start), 11);
+}));
+
+test('sessions from the earlier version end after their 8 hours', t => table(async ({ db, request }) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const start = Date.now(), token = 'a'.repeat(64);
+  db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 2, ?)').run(digest(token), start + 8 * hour);
+  const at = atHour(t, request, `session=${token}`, start);
+  assert.deepEqual([(await at(7.9, 0)).status, (await at(8, 0)).status], [200, 401]);
+}));
+
+test('a temporary password mark concerns one password of one account', () => {
   const db = openDatabase(':memory:');
-  const session = { token: 'x', user_id: 1, expires: 5 }, user = { id: 1, username: 'ania', name: 'Ania', password: stored, role: 'player' };
   try {
-    const opened = hydrate({ ...exportRows(db), users: [user], sessions: [session] });
-    try { assert.deepEqual([exportRows(opened).users, exportRows(opened).sessions], [[user], [session]]); } finally { opened.close(); }
+    db.exec("INSERT INTO users (id, username, name, password, role) VALUES (1, 'a', 'A', 'x:1', 'player')");
+    markTemporary(db, 1, 'x:1');
+    assert.equal(hasTemporaryPassword(db, { id: 1, password: 'x:1' }), true);
+    // The earlier version can change the password or reuse the number of a deleted account.
+    assert.equal(hasTemporaryPassword(db, { id: 1, password: 'y:2' }), false);
+    db.exec("DELETE FROM users; INSERT INTO users (id, username, name, password, role) VALUES (2, 'b', 'B', 'z:3', 'player')");
+    hydrate(exportRows(db)).close();
+    markTemporary(db, 2, 'z:3');
+    assert.deepEqual(db.prepare('SELECT user_id FROM temporary_passwords').all().map(row => row.user_id), [2]);
   } finally { db.close(); }
+});
+
+test('a place reserved in an ended window is not taken from the next one', async () => {
+  const attempts = memoryAttempts(), limits = [{ key: 'a', max: 2 }], now = 1_000_000, window = 15 * 60 * 1000;
+  const slow = await attempts.reserve(limits, now);
+  const next = now + window;
+  assert.ok(await attempts.reserve(limits, next));
+  await attempts.release(slow);
+  assert.ok(await attempts.reserve(limits, next));
+  assert.equal(await attempts.reserve(limits, next), null);
+  // Releasing twice or after expiry changes nothing either.
+  await attempts.release(slow);
+  assert.equal(await attempts.reserve(limits, next + window - 1), null);
+  assert.ok(await attempts.reserve(limits, next + window));
 });

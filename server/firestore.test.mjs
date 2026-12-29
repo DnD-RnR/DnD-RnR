@@ -538,7 +538,7 @@ test('Firestore preserves IDs and password hashes, refreshes between processes, 
   try {
     await first.run(() => first.prepare("UPDATE users SET name = 'Updated' WHERE id = 1").run());
     await second.run(() => assert.deepEqual({ ...second.prepare('SELECT * FROM users WHERE id = 1').get() }, {
-      id: 1, username: 'owner', name: 'Updated', password: 'hash', role: 'player', must_change_password: null,
+      id: 1, username: 'owner', name: 'Updated', password: 'hash', role: 'player',
     }));
     await second.run(() => second.prepare('DELETE FROM users WHERE id = 1').run());
     await first.run(() => assert.equal(first.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0));
