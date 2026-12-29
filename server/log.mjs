@@ -3,7 +3,7 @@
 function describe(error, depth = 0) {
   if (!(error instanceof Error)) return { name: typeof error };
   const frames = String(error.stack ?? '').split('\n').filter(line => /^\s+at /.test(line)).slice(0, 8)
-    .map(line => line.trim().replace(/\(?(?:file:\/\/)?[^()\s]*[\\/]((?:server|shared|api|scripts|node_modules)[\\/])/, '($1'));
+    .map(line => line.trim().replace(/(?:file:\/\/)?(?:[a-z]:)?[\\/].*[\\/]((?:server|shared|api|scripts|node_modules)[\\/])/i, '$1'));
   const code = error.errcode ?? error.code;
   return {
     name: error.constructor?.name ?? 'Error',
