@@ -21,7 +21,9 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Aktywna osoba nie jest już wylogowywana po 8 godzinach. Sesja wygasa po 8 godzinach bez aktywności, najpóźniej po 24 godzinach. Otwarta, ale nieużywana karta przeglądarki nie przedłuża sesji.
 - Cofnięcie wdrożenia nie usuwa kont, sesji ani wymogu zmiany hasła. Sprawdza to test z poprzednią wersją aplikacji.
 - Limit prób logowania jest wspólny dla wszystkich serwerów i nie blokuje innych osób korzystających z aplikacji.
-- Dodano propozycję polityki kopii danych i `npm run db:backup:retention`. Polecenie domyślnie tylko pokazuje, które kopie można usunąć.
+- Dodano propozycję polityki kopii danych i `npm run db:backup:retention`. Polecenie domyślnie tylko pokazuje, które kopie można usunąć. Nie usunie niczego, gdy najnowsza kopia jest stara, niekompletna lub uszkodzona.
+- Przygotowano codzienną kopię w Harmonogramie zadań Windows. Zadanie nie jest zarejestrowane ani włączone.
+- `/api/health` wykrywa utratę bazy także po uruchomieniu serwera. Dodano propozycję powiadomień o awariach.
 
 ## 29 grudnia 2026
 
