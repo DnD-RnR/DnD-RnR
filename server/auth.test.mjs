@@ -481,6 +481,9 @@ test('admin provisions players; sessions and character ownership are enforced', 
     assert.equal(db.prepare('SELECT equipped FROM character_items WHERE id = ?').get(hat.id).equipped, 0);
     assert.equal((await request(`${inventoryPath}/${rope.id}/delete`, {}, bob)).status, 200);
     assert.equal((await (await request(inventoryPath, undefined, bob)).json()).items.length, 2);
+    // Only members of the same game can exchange items.
+    db.exec("INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Shared')");
+    for (const id of [heroId, bobHeroId]) db.prepare("INSERT INTO game_members (game_id, character_id, status) VALUES (1, ?, 'accepted')").run(id);
     const recipients = await (await request(`/characters/${bobHeroId}/recipients`, undefined, bob)).json();
     assert.deepEqual(recipients.characters, [{ id: heroId, name: 'alice hero' }]);
     assert.equal((await request(`/characters/${heroId}/recipients`, undefined, bob)).status, 404);

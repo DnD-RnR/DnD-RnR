@@ -107,6 +107,42 @@ test('no response carries password hashes, session tokens or private data of ano
   assert.deepEqual((await request('/me', 'player')).data, { user: { id: 2, username: 'player', name: 'Konto player', role: 'player' } });
 }));
 
+test('items and gold never leave a game, also between characters of one player', () => table(async ({ db, request }) => {
+  // The player also has a character in game 2 and two outside any game.
+  db.exec(`INSERT INTO characters (id, user_id, name, class) VALUES (4, 2, 'Moja w tej samej grze', 'Bard'), (5, 2, 'Moja w innej grze', 'Bard'), (6, 2, 'Moja bez gry', 'Bard'),
+      (7, 2, 'Moja druga bez gry', 'Bard'), (8, 4, 'Zaproszona', 'Bard'), (9, 4, 'Obca bez gry', 'Bard');
+    INSERT INTO game_members (game_id, character_id, status) VALUES (1, 4, 'accepted'), (2, 5, 'accepted'), (1, 8, 'pending'), (1, 6, 'declined');
+    DELETE FROM character_items;
+    INSERT INTO character_items (id, character_id, name, quantity, slot, cost, source_id) VALUES (1, 1, 'Lina', 20, 'backpack', '', NULL), (2, 1, 'Złoto (GP)', 100, 'backpack', '1 GP', 'gold-piece'),
+      (3, 5, 'Lina', 20, 'backpack', '', NULL), (4, 6, 'Lina', 20, 'backpack', '', NULL), (5, 6, 'Złoto (GP)', 100, 'backpack', '1 GP', 'gold-piece')`);
+  const recipients = async (id, account = 'player') => (await request(`/characters/${id}/recipients`, account)).data.characters.map(character => character.id).sort();
+  assert.deepEqual([await recipients(1), await recipients(2, 'member'), await recipients(5), await recipients(6), await recipients(7)], [[2, 4], [1, 4], [3], [7], [6]]);
+  const pass = (from, item, recipientId, quantity = 1) => request(`/characters/${from}/inventory/${item}/transfer`, 'player', { recipientId, quantity });
+  const contents = () => JSON.stringify(db.prepare('SELECT * FROM character_items ORDER BY id').all());
+  const before = contents();
+  for (const [from, items, refused] of [[1, [1, 2], [3, 5, 6, 7, 8, 9, 999]], [5, [3], [1, 2, 4, 6]], [6, [4, 5], [1, 2, 3, 4, 5, 8, 9]]])
+    for (const item of items) for (const recipientId of refused) {
+      const result = await pass(from, item, recipientId);
+      assert.equal(result.status, 404, `${from} → ${recipientId}`);
+      assert.match(result.data.error, /uczestnikowi tej samej gry/);
+    }
+  assert.equal(contents(), before);
+  for (const [from, item, recipientId] of [[1, 1, 2], [1, 1, 4], [5, 3, 3], [6, 4, 7]]) assert.equal((await pass(from, item, recipientId)).status, 200, `${from} → ${recipientId}`);
+
+  // Gold: parts and the rest, never more than there is, also when sent twice at once.
+  const gold = id => db.prepare("SELECT COALESCE(SUM(quantity), 0) AS sum FROM character_items WHERE character_id = ? AND source_id = 'gold-piece'").get(id).sum;
+  assert.equal((await pass(1, 2, 2, 30)).status, 200);
+  assert.equal((await pass(1, 2, 2, 71)).status, 409);
+  for (const quantity of [0, -5, 1.5, '10', null]) assert.equal((await pass(1, 2, 2, quantity)).status, 400);
+  assert.deepEqual((await Promise.all([pass(1, 2, 4, 70), pass(1, 2, 2, 70)])).map(result => result.status).sort(), [200, 404]);
+  assert.deepEqual([gold(1), gold(2) + gold(4)], [0, 100]);
+
+  // Leaving the game ends the exchange at once.
+  db.exec("DELETE FROM game_members WHERE character_id = 2");
+  assert.deepEqual(await recipients(1), [4]);
+  assert.equal((await pass(1, 1, 2)).status, 404);
+}));
+
 test('a player in battle receives neither enemy numbers nor GM notes', () => table(async ({ request }) => {
   const started = await request('/games/1/battle/start', 'gm', { sessionId: 1, version: 0, fighters: [{ memberId: 1, initiative: 20 }, { memberId: 2, initiative: 15 }, { enemyId: 'ogre', initiative: 10 }] });
   assert.equal(started.status, 200, started.text);

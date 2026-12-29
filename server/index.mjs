@@ -37,6 +37,14 @@ function characterError(body) {
   if (level < 3 ? subclass !== '' : !selectedClass.subclasses.includes(subclass)) return 'Podklasa musi pasować do klasy i jest wybierana od 3. poziomu.';
   return null;
 }
+// Items never leave a game: its characters exchange them only with each other,
+// also when one player has characters in several games. Characters outside any
+// game exchange items within one account.
+const recipientsOf = (db, characterId) => db.prepare(`SELECT c.id, c.name FROM characters c JOIN characters giver ON giver.id = ? AND giver.id != c.id
+  LEFT JOIN game_members mine ON mine.character_id = giver.id AND mine.status = 'accepted'
+  LEFT JOIN game_members theirs ON theirs.character_id = c.id AND theirs.status = 'accepted'
+  WHERE mine.game_id = theirs.game_id OR mine.id IS NULL AND theirs.id IS NULL AND c.user_id = giver.user_id
+  ORDER BY c.name, c.id`).all(characterId);
 const publicUser = (db, user) => ({ id: user.id, username: user.username, name: user.name, role: user.role, ...(hasTemporaryPassword(db, user) && { mustChangePassword: true }) });
 const tooManyAttempts = { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' };
 export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false, trustProxy = false } = {}) {
@@ -223,7 +231,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       if (recipientsRoute && req.method === 'GET') {
         const characterId = Number(recipientsRoute[1]);
         if (!db.prepare('SELECT id FROM characters WHERE id = ? AND user_id = ?').get(characterId, user.id)) return send(404, { error: 'Nie znaleziono postaci.' });
-        return send(200, { characters: db.prepare('SELECT id, name FROM characters WHERE id != ? ORDER BY name, id').all(characterId) });
+        return send(200, { characters: recipientsOf(db, characterId) });
       }
       const inventoryRoute = path.match(/^\/api\/characters\/([1-9]\d*)\/inventory(?:\/([1-9]\d*)\/(equip|unequip|delete|transfer))?$/);
       if (inventoryRoute) {
@@ -267,9 +275,9 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
                 db.exec('ROLLBACK');
                 return send(409, { error: 'Przedmiot musi być w plecaku w wybranej ilości. Odśwież ekwipunek.' });
               }
-              if (!db.prepare('SELECT id FROM characters WHERE id = ?').get(recipientId)) {
+              if (!recipientsOf(db, characterId).some(recipient => recipient.id === recipientId)) {
                 db.exec('ROLLBACK');
-                return send(404, { error: 'Postać odbiorcy już nie istnieje.' });
+                return send(404, { error: 'Możesz przekazać przedmiot tylko uczestnikowi tej samej gry, a poza grą swojej innej postaci, która też do żadnej nie należy.' });
               }
               if (quantity === source.quantity) {
                 db.prepare('UPDATE character_items SET character_id = ? WHERE id = ?').run(recipientId, itemId);
