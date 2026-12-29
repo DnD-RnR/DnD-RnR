@@ -20,6 +20,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Hasło nadane przez administratora trzeba zmienić przy pierwszym logowaniu.
 - Aktywna osoba nie jest już wylogowywana po 8 godzinach. Sesja wygasa po 8 godzinach bez aktywności, najpóźniej po 24 godzinach.
 - Limit prób logowania jest wspólny dla wszystkich serwerów i nie blokuje innych osób korzystających z aplikacji.
+- Dodano propozycję polityki kopii danych i `npm run db:backup:retention`. Polecenie domyślnie tylko pokazuje, które kopie można usunąć.
 
 ## 29 grudnia 2026
 
