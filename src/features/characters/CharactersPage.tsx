@@ -1,5 +1,5 @@
 import { CharacterGameInfo } from './CharacterGameInfo';
-import { watchLive } from '../../lib/live-sync';
+import { watchData } from '../../lib/live-sync';
 import { Card } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useEffect, useState } from 'react';
@@ -10,16 +10,9 @@ export function CharactersPage({ onSelect, onCreate, onEnter }: { onCreate: () =
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState<number | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      try { const data = await api<{ characters: Character[] }>('/characters'); if (alive) setCharacters(data.characters); }
-      catch (e) { if (alive) setError(e instanceof Error ? e.message : 'Błąd połączenia.'); }
-      finally { if (alive) setLoading(false); }
-    };
-    const stop = watchLive(load);
-    return () => { alive = false; stop(); };
-  }, []);
+  useEffect(() => watchData(() => api<{ characters: Character[] }>('/characters'),
+    data => { setCharacters(data.characters); setLoading(false); },
+    e => { setError(e instanceof Error ? e.message : 'Nie udało się wczytać postaci.'); setLoading(false); }), []);
   async function join(character: Character) {
     if (joining !== null || !character.activeSessionId) return;
     setJoining(character.id); setError('');

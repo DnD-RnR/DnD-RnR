@@ -15,7 +15,7 @@ import { canMakeLightAttack } from '../../../shared/light-attack.mjs';
 import { TimedEffectControls, TimedRollInputs } from './TimedEffectControls';
 import { DelayedSpellControls, SpellConditionControls } from './CombatSpellForms';
 import { LuckInput } from './LuckInput';
-import { watchLive } from '../../lib/live-sync';
+import { watchData } from '../../lib/live-sync';
 import { WarlockControls } from './WarlockControls';
 import { bondAdvantage, hexActive } from '../../../shared/warlock.mjs';
 import { PsiWarriorControls } from './PsiWarriorControls';
@@ -49,18 +49,9 @@ export function useBattle(gameId: number, sessionId: number) {
   }, [gameId]);
   const previewEquipment = useCallback((change: EquipmentChange) =>
     api<{ attacks: Attack[] }>(`/games/${gameId}/battle/equipment-preview`, change), [gameId]);
-  useEffect(() => {
-    let alive = true, running = false;
-    const load = async () => {
-      if (running) return;
-      running = true;
-      try { const data = await api<CombatResponse>(`/games/${gameId}/battle`); if (alive) { setResponse(previous => acceptResponse(previous, data)); setConnectionError(''); } }
-      catch (e) { if (alive) setConnectionError(e instanceof Error ? e.message : 'Błąd połączenia z walką.'); }
-      finally { running = false; }
-    };
-    const stop = watchLive(load);
-    return () => { alive = false; stop(); };
-  }, [gameId, sessionId]);
+  useEffect(() => watchData(() => api<CombatResponse>(`/games/${gameId}/battle`), data => {
+    setResponse(previous => acceptResponse(previous, data)); setConnectionError('');
+  }, e => setConnectionError(e instanceof Error ? e.message : 'Nie udało się wczytać walki.')), [gameId, sessionId]);
   async function mutate(action: 'start' | 'act' | 'next' | 'end', body: Record<string, unknown> = {}) {
     if (pending || !response) return false;
     setPending(true); setError('');

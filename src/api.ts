@@ -59,12 +59,18 @@ export async function endWithConfirmation<T>(path: string, body: Record<string, 
   }
 }
 
+const readFailed = 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.';
+const writeFailed = 'Brak połączenia z serwerem. Nie wiadomo, czy zmiana została zapisana. Sprawdź to, zanim spróbujesz ponownie.';
+
 export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const failed = body === undefined ? readFailed : writeFailed;
   const response = await fetch(`/api${path}`, {
     credentials: 'same-origin',
-    ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  });
-  const data = await response.json();
+    // Reading again is safe; a write must not be abandoned halfway.
+    ...(body === undefined ? { signal: AbortSignal.timeout?.(30000) } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  }).catch(() => { throw new ApiError(failed, 0); });
+  // The hosting platform answers with a page, not JSON, when the server is down.
+  const data = await response.json().catch(() => { throw new ApiError(failed, response.ok ? 0 : response.status); });
   if (!response.ok) {
     if (response.status === 401 && path !== '/login' && path !== '/preview-login' && path !== '/me') window.dispatchEvent(new Event('session-expired'));
     throw new ApiError(data.error || 'Nie udało się wykonać operacji.', response.status, data.unresolved === true);

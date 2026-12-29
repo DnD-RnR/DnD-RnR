@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { watchLive } from '../../lib/live-sync';
+import { watchData } from '../../lib/live-sync';
 import { api, type Character, type CharacterSession } from '../../api';
 import { GamePage } from '../game/GamePage';
 import { LiveBattle, useBattle } from './LiveBattle';
@@ -31,18 +31,9 @@ export function PlayerSessionPage({ character, sessionId, onBack }: { character:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
-  useEffect(() => {
-    let alive = true;
-    const refresh = async () => {
-      try {
-        const data = await api<CharacterSession>(`/characters/${character.id}/session`);
-        if (alive) { setState(data); setError(''); }
-      } catch (e) { if (alive) setError(e instanceof Error ? e.message : 'Błąd połączenia.'); }
-      finally { if (alive) setLoading(false); }
-    };
-    const stop = watchLive(refresh);
-    return () => { alive = false; stop(); };
-  }, [character.id, sessionId]);
+  useEffect(() => watchData(() => api<CharacterSession>(`/characters/${character.id}/session`),
+    data => { setState(data); setError(''); setLoading(false); },
+    e => { setError(e instanceof Error ? e.message : 'Nie udało się wczytać sesji.'); setLoading(false); }), [character.id, sessionId]);
   async function leave() {
     setPending(true); setError('');
     try { await api(`/characters/${character.id}/session/leave`, { sessionId }); onBack(); }

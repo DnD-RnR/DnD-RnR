@@ -73,6 +73,13 @@ w bazie wywołuje expired i zamknięcie. Przeglądarka wraca wtedy do logowania.
 Niezależnie od kanału SSE każdy GET/POST nadal osobno autoryzuje dostęp.
 Pusty sygnał nie uprawnia do odczytu jakichkolwiek danych.
 
+### Ponawianie nieudanych pobrań (Etap 1, SYN-01)
+
+- Błąd sieci, 429 lub 5xx: ponowienie po 1, 2, 4… do 30 s. Odmowy, np. 403 i 404, trafiają do widoku i nie są ponawiane.
+- Powrót SSE lub zdarzenie `online` ponawia pobranie od razu. Po `online` strumień jest otwierany od nowa, bo stary mógł zamilknąć bez błędu.
+- `watchData` obsługuje widoki na żywo, a `loadOnce` pojedyncze odczyty bez otwierania SSE.
+- `ConnectionBanner` to jedyny komunikat o braku połączenia. Pojawia się bez sieci, po drugim z rzędu nieudanym pobraniu lub po 10 s bez SSE. Zwykłe wznowienie strumienia co 45 s go nie pokazuje.
+
 ## Koszty: nie ma darmowych, wiecznych połączeń
 
 Heartbeat w otwartym streamie nie wykonuje żadnych operacji Firestore. Listener

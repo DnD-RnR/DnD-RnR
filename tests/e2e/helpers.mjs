@@ -1,12 +1,21 @@
 import { expect } from '@playwright/test';
 import { localPassword } from '../../scripts/local/seed.mjs';
 
+// The server limits login attempts, so each account uses the form once per run.
+const signedIn = new Map();
 export async function login(page, username) {
+  if (signedIn.has(username)) {
+    await page.context().addCookies(signedIn.get(username));
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Wyloguj się' })).toBeVisible();
+    return;
+  }
   await page.goto('/');
   await page.getByLabel('Login').fill(username);
   await page.getByLabel('Hasło').fill(localPassword);
   await page.getByRole('button', { name: /Wejdź do drużyny/ }).click();
   await expect(page.getByLabel('Hasło')).toHaveCount(0);
+  signedIn.set(username, await page.context().cookies());
 }
 export const openPages = (browser, count) =>
   Promise.all(Array.from({ length: count }, async () => (await browser.newContext()).newPage()));

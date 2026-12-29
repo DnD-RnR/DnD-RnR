@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type Keybo
 import { api, ApiError, type CatalogItem, type EquipmentCatalog } from '../../api';
 import { Card } from '../../components/ui/Card';
 import { formatDice } from '../../lib/dice';
-import { watchLive } from '../../lib/live-sync';
+import { watchData } from '../../lib/live-sync';
 import { formatRationUnits, MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../../../shared/equipment.mjs';
 
 type Member = { characterId: number; name: string; playerName: string; participating: number };
@@ -128,20 +128,12 @@ export function GameEquipmentPage({ gameId, characterId }: { gameId: number; cha
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    const stop = watchLive(async () => {
-      try {
-        const next = await api<EquipmentData>(`/games/${gameId}/equipment`);
-        if (active) { setData(next); setLoadError(''); }
-      } catch (e) {
-        if (!active) return;
-        if (e instanceof ApiError && e.status === 404) setData(null);
-        setLoadError(e instanceof Error ? e.message : 'Błąd połączenia.');
-      }
-    });
-    return () => { active = false; stop(); };
-  }, [gameId]);
+  useEffect(() => watchData(() => api<EquipmentData>(`/games/${gameId}/equipment`),
+    next => { setData(next); setLoadError(''); },
+    e => {
+      if (e instanceof ApiError && e.status === 404) setData(null);
+      setLoadError(e instanceof Error ? e.message : 'Nie udało się wczytać ekwipunku.');
+    }), [gameId]);
 
   useEffect(() => {
     const previousTitle = document.title;

@@ -177,6 +177,7 @@ main.login-panel { padding: 36px; background: var(--surface); border: 1px solid 
 .primary-button { border: 1px solid var(--accent); border-radius: 8px; min-height: 48px; padding: 12px 20px; background: var(--accent); color: #171921; font-weight: 650; }
 .gm-equipment-link { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
 button:disabled { cursor: wait; opacity: .6; }
+.connection-banner { position: sticky; top: 0; z-index: 9; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 16px; padding: 8px 16px; background: #5c2f2b; color: var(--text); }
 .form-error { color: #ffb4ab; padding: 12px; border: 1px solid #ffb4ab50; border-radius: 8px; overflow-wrap: anywhere; }
 .login-help { margin: 28px 0 0; font-size: .85rem; }
 .loading-screen { min-height: 100dvh; display: grid; place-items: center; }

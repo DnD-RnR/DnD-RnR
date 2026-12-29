@@ -8,7 +8,7 @@ import { invokeRequestListener } from './request-listener.mjs';
 const { outputText } = ts.transpileModule(readFileSync(new URL('../src/lib/live-sync.ts', import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 });
-const { createLiveResource, watchLive } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { connectionLost, createLiveResource, loadOnce, reconnectNow, subscribeConnection, watchData, watchLive } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function browserEnvironment() {
@@ -198,6 +198,102 @@ test('idle cost model: seven tabs with four views refresh on SSE reconnection ra
     assert.ok(after < before / 5);
     t.diagnostic(JSON.stringify({ scenario: '4h idle; seven tabs; four live views each; no writes',
       oldPeriodicGetRequests: before, newViewGetRequests: after, streamConnections: env.streams.length * 7 }));
+  } finally { stops.forEach(stop => stop()); env.restore(); }
+});
+
+const failure = status => Object.assign(new Error('failed'), { status });
+
+test('a failed load is repeated with a growing delay and stops after recovery', async () => {
+  const env = browserEnvironment();
+  let calls = 0, failing = true;
+  const stop = watchLive(async () => { calls++; if (failing) throw failure(503); });
+  try {
+    env.streams[0].dispatchEvent(new MessageEvent('ready', { lastEventId: 'same' })); await flush(); await flush();
+    let expected = calls;
+    // Delays continue the 1, 2, 4… sequence, whichever attempt we start from.
+    const first = expected;
+    for (let failures = first; failures < first + 6; failures++) {
+      const delay = Math.min(1000 * 2 ** (failures - 1), 30000);
+      await env.advance(delay - 1); assert.equal(calls, expected);
+      await env.advance(1); assert.equal(calls, ++expected);
+    }
+    failing = false;
+    await env.advance(30000); assert.equal(calls, ++expected);
+    await env.advance(119999); assert.equal(calls, expected);
+  } finally { stop(); env.restore(); }
+});
+
+test('a refusal is an answer: it reaches the view and is not repeated', async () => {
+  const env = browserEnvironment();
+  let calls = 0; const errors = [];
+  const stop = watchData(async () => { calls++; throw failure(404); }, () => {}, error => errors.push(error.status));
+  try {
+    env.streams[0].dispatchEvent(new MessageEvent('ready', { lastEventId: 'same' })); await flush(); await flush();
+    const answered = calls;
+    await env.advance(29000);
+    assert.equal(calls, answered); assert.ok(errors.length && errors.every(status => status === 404)); assert.equal(connectionLost(), false);
+  } finally { stop(); env.restore(); }
+});
+
+test('returning online reconnects and refreshes at once', async () => {
+  const env = browserEnvironment();
+  let calls = 0, failing = false; const seen = [], errors = [];
+  const stop = watchData(async () => { calls++; if (failing) throw failure(0); return calls; }, data => seen.push(data), error => errors.push(error));
+  try {
+    env.streams[0].dispatchEvent(new MessageEvent('ready', { lastEventId: 'same' })); await flush(); await flush();
+    failing = true;
+    env.streams[0].dispatchEvent(new MessageEvent('change', { lastEventId: 'next' })); await flush();
+    await env.advance(20000);
+    const before = calls, streams = env.streams.length;
+    failing = false;
+    env.browser.dispatchEvent(new Event('online')); await flush();
+    assert.equal(calls, before + 1);
+    assert.equal(seen.at(-1), calls);
+    assert.equal(env.streams.length, streams + 1);
+    assert.deepEqual(errors, []);
+  } finally { stop(); env.restore(); }
+});
+
+test('the connection state ignores short gaps and reports real ones', async () => {
+  const env = browserEnvironment();
+  const changes = [];
+  const unsubscribe = subscribeConnection(() => changes.push(connectionLost()));
+  let failing = false;
+  const stop = watchLive(async () => { if (failing) throw failure(0); });
+  const ready = () => env.streams.at(-1).dispatchEvent(new MessageEvent('ready', { lastEventId: 'same' }));
+  try {
+    ready(); await flush();
+    env.streams.at(-1).onerror(); await env.advance(1000); ready(); await flush();
+    assert.deepEqual(changes, []);
+    env.streams.at(-1).onerror(); await env.advance(10000);
+    assert.deepEqual(changes, [true]);
+    ready(); await flush();
+    assert.deepEqual(changes, [true, false]);
+    failing = true;
+    env.streams.at(-1).dispatchEvent(new MessageEvent('change', { lastEventId: 'x' })); await flush();
+    assert.equal(connectionLost(), false);
+    await env.advance(1000);
+    assert.equal(connectionLost(), true);
+    stop();
+    assert.equal(connectionLost(), false);
+    assert.equal(env.timers.size, 0);
+  } finally { stop(); unsubscribe(); env.restore(); }
+});
+
+test('a single read waits for the connection, accepts a refusal and opens no stream', async () => {
+  const env = browserEnvironment();
+  let calls = 0, status = 0; const data = [], errors = [];
+  const read = async () => { calls++; if (status !== null) throw failure(status); return 'data'; };
+  const stops = [loadOnce(read, value => data.push(value), error => errors.push(error.status))];
+  try {
+    await flush(); assert.equal(calls, 1);
+    await env.advance(1000); assert.equal(calls, 2);
+    status = null; reconnectNow(); await flush();
+    assert.deepEqual(data, ['data']);
+    status = 401; stops.push(loadOnce(read, value => data.push(value), error => errors.push(error.status))); await flush();
+    assert.deepEqual(errors, [401]);
+    await env.advance(60000);
+    assert.equal(calls, 4); assert.equal(env.streams.length, 0); assert.equal(env.timers.size, 0);
   } finally { stops.forEach(stop => stop()); env.restore(); }
 });
 
