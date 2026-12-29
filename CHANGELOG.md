@@ -17,6 +17,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Gdy połączenie zerwie się w trakcie zapisu, aplikacja ostrzega, że nie wiadomo, czy zmiana została zapisana.
 - Pierwsze kliknięcie „Dalej: postacie” po wyborze przeciwnika działa na komputerze i telefonie. Ta sama poprawka objęła bestiariusz i przydzielanie ekwipunku.
 - Naprawiono komunikaty z uszkodzonymi polskimi znakami. Nowy test wykrywa takie uszkodzenia.
+- Dodano testy E2E pełnej walki: start, atak, tury, powrót po odświeżeniu i ponownym logowaniu, zakończenie.
 - Walka, z której wcześniej zniknęła postać, znów się otwiera i można ją dokończyć.
 
 ### Zależności

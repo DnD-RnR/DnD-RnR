@@ -17,6 +17,11 @@ export async function login(page, username) {
   await expect(page.getByLabel('Hasło')).toHaveCount(0);
   signedIn.set(username, await page.context().cookies());
 }
+export async function logout(page, username) {
+  await page.getByRole('button', { name: 'Wyloguj się' }).click();
+  await expect(page.getByLabel('Hasło')).toBeVisible();
+  signedIn.delete(username);
+}
 export const openPages = (browser, count) =>
   Promise.all(Array.from({ length: count }, async () => (await browser.newContext()).newPage()));
 

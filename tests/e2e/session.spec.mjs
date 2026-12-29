@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login } from './helpers.mjs';
+import { endSession, login } from './helpers.mjs';
 
 test('niezalogowana osoba widzi tylko logowanie, a złe hasło jest odrzucane', async ({ page }) => {
   await page.goto('/?gmGame=1');
@@ -22,6 +22,7 @@ test('MG rozpoczyna sesję, dwoje graczy dołącza i pojawia się u MG bez odśw
   const [gm, first, second] = await Promise.all([1, 2, 3].map(async () => (await browser.newContext()).newPage()));
   await login(gm, 'test-gm');
   await expect(gm.getByRole('heading', { name: 'Twoje gry' })).toBeVisible();
+  await endSession(gm);
   await gm.goto('/?gmGame=1');
   await gm.getByRole('button', { name: 'Rozpocznij sesję' }).click();
   await expect(gm.getByRole('button', { name: 'Zakończ sesję' })).toBeVisible();
