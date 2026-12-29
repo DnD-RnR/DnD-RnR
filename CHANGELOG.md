@@ -18,7 +18,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - W „Moje konto” można zmienić hasło i wylogować inne urządzenia.
 - Nowe hasła mają co najmniej 10 znaków. Dotychczasowe hasła i konta działają bez zmian.
 - Hasło nadane przez administratora trzeba zmienić przy pierwszym logowaniu.
-- Aktywna osoba nie jest już wylogowywana po 8 godzinach. Sesja wygasa po 8 godzinach bez aktywności, najpóźniej po 24 godzinach.
+- Aktywna osoba nie jest już wylogowywana po 8 godzinach. Sesja wygasa po 8 godzinach bez aktywności, najpóźniej po 24 godzinach. Otwarta, ale nieużywana karta przeglądarki nie przedłuża sesji.
+- Cofnięcie wdrożenia nie usuwa kont, sesji ani wymogu zmiany hasła. Sprawdza to test z poprzednią wersją aplikacji.
 - Limit prób logowania jest wspólny dla wszystkich serwerów i nie blokuje innych osób korzystających z aplikacji.
 
 ## 29 grudnia 2026

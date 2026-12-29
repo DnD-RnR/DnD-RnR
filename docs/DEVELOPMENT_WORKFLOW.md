@@ -61,6 +61,38 @@ Vercel tworzy podgląd dla wypchniętej gałęzi. API podglądu używa wyłączn
 - **Kod:** przywróć poprzednie wdrożenie w Vercelu, a potem dodaj commit `git revert`.
 - **Dane:** zmiana danych wymaga wcześniejszej, sprawdzonej kopii i opisu wycofania w Pull Requeście.
 
+### Zanim wdrożysz
+
+1. Zrób kopię z argumentem `--przed-zmiana` i uruchom `npm run db:backup:verify`.
+2. Zapisz adres obecnego wdrożenia produkcyjnego w Vercelu. Do niego będziesz wracać.
+3. Wybierz czas bez trwającej sesji.
+
+### Jak wycofać
+
+1. Ustalcie, że nikt nie gra. W Vercelu wybierz poprzednie wdrożenie i **Instant Rollback**.
+2. Sprawdź `/api/health`, logowanie i jedną kartę postaci.
+3. Przygotuj Pull Request z `git revert -m 1 <commit scalenia>`. Po cofnięciu Vercel może nie publikować kolejnych wdrożeń automatycznie, dopóki nie wybierzesz nowego wdrożenia jako produkcyjnego.
+4. Danych nie przywracaj z kopii, jeśli nie są uszkodzone. Straciłbyś zmiany od jej wykonania.
+
+### Dlaczego dane to przetrwają
+
+Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzednia wersja usunęłaby więc nowe pole przy pierwszym zapisie. Dlatego:
+
+- Nowe dane zapisuj w **nowej tabeli**, a nie w nowym polu istniejącej. Dopisz ją do `tables` i `tablesAddedLater` w `server/firestore.mjs`.
+- Nowa tabela nie może mieć klucza obcego do starej. Poprzednia wersja usunie rekord nadrzędny i nie posprząta po nim.
+- `tests/emulator/rollback.test.mjs` uruchamia kod ostatniego wdrożenia na danych nowej wersji, a potem wraca. Po każdym wdrożeniu produkcyjnym zmień w nim `previousRelease`.
+
+Skutki cofnięcia etapu 2 do etapu 1:
+
+| Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
+|---|---|---|
+| Konta, hasła, postacie | bez zmian | bez zmian |
+| Trwające sesje | działają do zapisanej godziny, bez przedłużania | znów się przedłużają; limit 24 godzin liczy się od zalogowania |
+| Sesje rozpoczęte w tym czasie | 8 godzin | kończą się po 8 godzinach |
+| Hasło nadane przez administratora | działa bez wymogu zmiany | wymóg wraca, dopóki hasło się nie zmieni |
+| Hasło nadane w poprzedniej wersji | działa | bez wymogu zmiany; w razie potrzeby nadaj je ponownie |
+| Liczniki prób logowania | nieużywane; limit działa osobno na każdym serwerze | działają od nowa |
+
 ## Dostęp do danych produkcyjnych na komputerze
 
 - Plik `.env` i plik konta usługi Firebase może czytać i zmieniać tylko właściciel komputera.

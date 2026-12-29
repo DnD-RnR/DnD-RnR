@@ -40,3 +40,23 @@ test('nowe konto ustawia własne hasło, a zmiana hasła wylogowuje inne urządz
   await laptop.reload();
   await expect(laptop.getByRole('heading', { name: 'Moje postacie' })).toBeVisible();
 });
+
+test('samo odświeżanie danych nie udaje aktywności, a używanie strony tak', async ({ browser }) => {
+  const [page] = await openPages(browser, 1);
+  await page.clock.install();
+  await login(page, 'test-gracz1');
+  await expect(page.getByRole('heading', { name: 'Moje postacie' })).toBeVisible();
+  const reported = [];
+  page.on('request', request => { if (request.url().endsWith('/api/characters')) reported.push(Number(request.headers()['x-idle-seconds'])); });
+  // Nobody touches the page for an hour, but it still refreshes itself.
+  await page.mouse.move(5, 5);
+  for (let minutes = 0; minutes < 60; minutes += 3) await page.clock.runFor(3 * 60_000);
+  expect(reported.length).toBeGreaterThan(5);
+  expect(reported).toEqual([...reported].sort((a, b) => a - b));
+  expect(reported.at(-1)).toBeGreaterThan(50 * 60);
+  const idle = reported.length;
+  await page.getByRole('heading', { name: 'Moje postacie' }).click();
+  await page.clock.runFor(3 * 60_000);
+  await expect.poll(() => reported.length).toBeGreaterThan(idle);
+  expect(reported[idle]).toBeLessThan(4 * 60);
+});
