@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { openDatabase, initializeDatabase } from './db.mjs';
 import { resolveFirestoreTarget } from './firestore-target.mjs';
 import { RuleError } from '../shared/errors.mjs';
+import { attemptsCollection, firestoreAttempts } from './login-limits.mjs';
 
 // Firestore is the only persistent store. SQLite provides relational queries and
 // constraints in RAM; it never opens the former local database in this runtime.
@@ -21,6 +22,8 @@ export function exportRows(db) {
     // Keep missing metadata absent on older items to avoid rewriting the entire inventory and catalog.
     if (table === 'character_items' && row.source_id === null) delete row.source_id;
     if (table === 'character_items' && row.catalog_item_id === null) delete row.catalog_item_id;
+    if (table === 'users' && row.must_change_password === null) delete row.must_change_password;
+    if (table === 'sessions' && row.started === null) delete row.started;
     if (table === 'item_catalog' && row.weapon_id === null) delete row.weapon_id;
     if (table === 'item_catalog' && row.ration_units === null) delete row.ration_units;
     return row;
@@ -106,6 +109,7 @@ export async function openFirestoreDatabase(firestore = connectFirestore(), root
   const watches = new Set();
   let queue = Promise.resolve();
   const db = {
+    loginAttempts: firestoreAttempts(firestore, collection(attemptsCollection)),
     metrics() { return { ...metrics }; },
     watchChanges(onChange, onError) {
       let active = true;

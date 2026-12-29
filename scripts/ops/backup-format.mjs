@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { resolveFirestoreTarget } from '../../server/firestore-target.mjs';
+import { attemptsCollection } from '../../server/login-limits.mjs';
 import { changesBetween, firestoreLayout, openFirestoreDatabase, readRows, rowId, tables } from '../../server/firestore.mjs';
 
 const checksum = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
@@ -34,13 +35,13 @@ async function dataOutsideTables(firestore, root) {
       }
     }),
     inspect('kolekcje aplikacji', async () => {
-      for (const { id } of await root.listCollections()) if (!tables.includes(id)) omissions.push(`kolekcja ${id}`);
+      for (const { id } of await root.listCollections()) if (!tables.includes(id) && id !== attemptsCollection) omissions.push(`kolekcja ${id}`);
     }),
   ]);
   return { omissions, otherSpaces };
 }
 
-// Read-only, consistent snapshot. Login sessions are never copied; anything else
+// Read-only, consistent snapshot. Login sessions and attempts are never copied; anything else
 // left out is listed in "omissions" and the backup is not complete.
 export async function createBackup(firestore, { projectId, rootId = 'main' }) {
   const { root, collection } = firestoreLayout(firestore, rootId);

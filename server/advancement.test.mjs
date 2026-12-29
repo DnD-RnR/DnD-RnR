@@ -14,7 +14,7 @@ import { fightingStyleCount } from '../shared/fighting-style.mjs';
 const gm = { id: 1, name: 'GM', role: 'gm' }, player = { id: 2, name: 'Player', role: 'player' };
 function fixture(level = 1, species = 'Ork (Orc)') {
   const db = openDatabase();
-  db.exec(`INSERT INTO users VALUES (1,'gm','GM','unused','gm'),(2,'player','Player','unused','player'),(3,'other','Other','unused','gm');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1,'gm','GM','unused','gm'),(2,'player','Player','unused','player'),(3,'other','Other','unused','gm');
     INSERT INTO games (id,gm_id,name) VALUES (1,1,'Milestones');
     INSERT INTO characters (id,user_id,name,class,level,species,background,subclass)
       VALUES (1,2,'Hero','Wojownik (Fighter)',${level},'${species}','Żołnierz (Soldier)','${level >= 3 ? 'Champion' : ''}');

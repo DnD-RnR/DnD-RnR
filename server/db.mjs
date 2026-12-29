@@ -125,6 +125,9 @@ export function initializeDatabase(db) {
     CREATE UNIQUE INDEX IF NOT EXISTS one_game_per_character
       ON game_members(character_id) WHERE status = 'accepted';
     COMMIT;`);
+  // Nullable, so accounts and sessions saved earlier stay valid unchanged.
+  if (!db.prepare('PRAGMA table_info(users)').all().some(column => column.name === 'must_change_password')) db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER');
+  if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'started')) db.exec('ALTER TABLE sessions ADD COLUMN started INTEGER');
   const columns = new Set(db.prepare('PRAGMA table_info(characters)').all().map(column => column.name));
   for (const column of ['species', 'background', 'subclass']) {
     if (!columns.has(column)) db.exec(`ALTER TABLE characters ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
