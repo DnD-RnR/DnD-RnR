@@ -1,5 +1,5 @@
 import { formatDice } from '../../lib/dice';
-import { watchLive } from '../../lib/live-sync';
+import { isRetryable, watchData } from '../../lib/live-sync';
 import { liveInventory } from '../../lib/inventory-live';
 import { StatisticsTab } from './StatisticsTab';
 import { CharacterGameInfo } from '../characters/CharacterGameInfo';
@@ -32,10 +32,10 @@ export function GamePage({ character: initialCharacter, onBack, visible = true }
   const inventoryVisible = visible && ['equipment', 'combat'].includes(activeTab);
   useEffect(() => {
     if (!visible) return;
-    let alive = true;
-    const refresh = () => api<{ characters: Character[] }>('/characters').then(data => { const next = data.characters.find(c => c.id === initialCharacter.id); if (alive && next) updateCharacter(next); }).catch(() => {});
-    const stop = watchLive(refresh);
-    return () => { alive = false; stop(); };
+    return watchData(() => api<{ characters: Character[] }>('/characters'), data => {
+      const next = data.characters.find(c => c.id === initialCharacter.id);
+      if (next) updateCharacter(next);
+    }, () => {});
   }, [initialCharacter.id, updateCharacter, visible]);
   async function load() {
     const data = await liveInventory.reload(character.id);
@@ -49,7 +49,8 @@ export function GamePage({ character: initialCharacter, onBack, visible = true }
     if (!inventoryVisible) return;
     return liveInventory.subscribe(character.id, (data, error) => {
       if (data) { setItems(data.items); setInCombat(Boolean(data.inCombat)); }
-      if (error) setError(error instanceof Error ? error.message : 'Błąd odczytu ekwipunku.');
+      if (!data && isRetryable(error)) return;
+      if (error && !isRetryable(error)) setError(error instanceof Error ? error.message : 'Błąd odczytu ekwipunku.');
       setLoading(false);
     });
   }, [character.id, inventoryVisible]);

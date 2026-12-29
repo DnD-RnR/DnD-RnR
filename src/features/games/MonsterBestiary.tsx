@@ -1,3 +1,4 @@
+import { useDismissOutside } from '../../lib/useDismissOutside';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { Card } from '../../components/ui/Card';
 import { MonsterStatBlock } from './MonsterStatBlock';
@@ -59,6 +60,7 @@ export function MonsterBestiary({ monsters, canCopy, onCopy }: { monsters: Enemy
     closeSuggestions();
   }
 
+  const picker = useDismissOutside<HTMLDivElement>(closeSuggestions);
   function handleSearchKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape' && suggestionsOpen) {
@@ -87,7 +89,7 @@ export function MonsterBestiary({ monsters, canCopy, onCopy }: { monsters: Enemy
     <Card title="Bestiariusz SRD 5.2.1">
       {catalogError && <><p className="form-error" role="alert">{catalogError}</p><button type="button" className="text-button" onClick={() => { setCatalogError(''); setCatalogAttempt(value => value + 1); }}>Ponów wczytanie</button></>}
       {!catalog && !catalogError && <p role="status">Wczytywanie bestiariusza…</p>}
-      {catalog && <div className="stack-form" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) closeSuggestions(); }}>
+      {catalog && <div className="stack-form" {...picker}>
         <div className="catalog-search">
           <label htmlFor={searchId}>Nazwa potwora</label>
           <input id={searchId} type="search" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={visible}

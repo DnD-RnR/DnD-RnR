@@ -1,5 +1,5 @@
 import { formatDice } from '../../lib/dice';
-import { watchLive } from '../../lib/live-sync';
+import { watchData } from '../../lib/live-sync';
 import { TraitSelection } from './TraitSelection';
 import { characterTraits } from '../../../shared/character-traits.mjs';
 import { rageProfile, dangerSenseDescription } from '../../../shared/barbarian.mjs';
@@ -26,9 +26,7 @@ export function StatisticsTab({ character, active }: { character: Character; act
   const path = `/characters/${character.id}/statistics`;
   useEffect(() => {
     if (!active) return;
-    let current = true;
-    const stop = watchLive(() => api<StatisticsSnapshot>(path).then(data => { if (current) setSnapshot(data); }).catch(e => { if (current) setError(e.message); }));
-    return () => { current = false; stop(); };
+    return watchData(() => api<StatisticsSnapshot>(path), setSnapshot, e => setError(e instanceof Error ? e.message : 'Nie udało się wczytać statystyk.'));
   }, [path, active]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

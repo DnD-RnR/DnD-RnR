@@ -1,3 +1,4 @@
+import { inActiveCombat } from './active-battle.mjs';
 import { characterZoneConditions } from './spell-zones.mjs';
 import { timedSpeedMultiplier } from '../shared/timed-effects.mjs';
 import { conditionSpeedZero } from '../shared/conditions.mjs';
@@ -176,10 +177,7 @@ export function handleStatistics(db, user, path, method, body, send) {
       send(409, { error: 'Karta zmieniła się od rozpoczęcia edycji. Nie zapisano Twoich zmian, aby nie nadpisać nowszych danych.' }); return true;
     }
     const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(characterId);
-    const combats = db.prepare(`SELECT b.data FROM session_battles b JOIN game_sessions s ON s.id = b.session_id
-      JOIN game_members m ON m.game_id = s.game_id WHERE m.character_id = ? AND s.ended_at IS NULL`).all(characterId);
-    const fighting = combats.some(row => { const battle = JSON.parse(row.data); return battle.active && battle.fighters.some(f => f.characterId === characterId); });
-    if (fighting && stored) {
+    if (stored && inActiveCombat(db, characterId)) {
       const current = JSON.parse(stored.data).values;
       if (['hp', 'tempHp', 'deathSuccesses', 'deathFailures'].some(key => body.values[key] !== current[key])) {
         send(409, { error: 'PW i rzuty przeciw śmierci zmieniły się w trwającej walce. Odśwież kartę; te wartości zmieniaj na ekranie walki.' }); return true;
@@ -211,7 +209,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     } : previousChoices ?? { weaponMastery: [], fightingStyle: '', arcaneWarrior: emptyArcaneWarrior() };
     if (!choices || !weaponMasteryChoicesValid(character, choices.weaponMastery ?? []) || !fightingStyleChoicesValid(character, choices.fightingStyle ?? '')
       || ([choices.fightingStyle, choices.additionalFightingStyle].includes('arcane-warrior') && !validArcaneWarrior(choices.arcaneWarrior))) { send(400, { error: 'Wybierz poprawne wybory Weapon Mastery i Fighting Style.' }); return true; }
-    if (character.class === 'Paladyn (Paladin)' && spells.choices.style === 'magic' && choices.fightingStyle) { send(400, { error: 'Blessed Warrior zast?puje Fighting Style.' }); return true; }
+    if (character.class === 'Paladyn (Paladin)' && spells.choices.style === 'magic' && choices.fightingStyle) { send(400, { error: 'Blessed Warrior zastępuje Fighting Style.' }); return true; }
     const fighterUpdate = fighterChoiceUpdate(db, character, stored ? JSON.parse(stored.data) : null, choices);
     if (fighterUpdate.error) { send(400, { error: fighterUpdate.error }); return true; }
     // Store only supported fields, never arbitrary properties from the request.

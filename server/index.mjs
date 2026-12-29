@@ -7,7 +7,8 @@ import { handleMonsters } from './monsters.mjs';
 import { createGameEvents } from './game-events.mjs';
 import { handleGameSessions } from './game-sessions.mjs';
 import { handleItems, itemDefinition } from './items.mjs';
-import { applyEquipmentChange, inActiveCombat, planEquipmentChange } from './inventory-equipment.mjs';
+import { applyEquipmentChange, planEquipmentChange } from './inventory-equipment.mjs';
+import { accountInBattle, inActiveCombat } from './active-battle.mjs';
 import { handleWeapons } from './weapons.mjs';
 import { handleArmors } from './armors.mjs';
 import { handleStatistics } from './statistics.mjs';
@@ -59,7 +60,9 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     res.setHeader('X-Content-Type-Options', 'nosniff');
     let respond;
     let requestBody;
-    let loginAttemptCounted = false;
+    // Reserve once per HTTP request, even when Firestore retries execute().
+    let loginAttempt;
+    let loginSucceeded = false;
     // Do not report success (or send cookies) until Firestore commits.
     const send = (status, data) => { respond = () => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }; };
     const cookie = (value, age) => res.setHeader('Set-Cookie', `session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
@@ -73,6 +76,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     };
     const execute = async () => {
       respond = undefined;
+      loginSucceeded = false;
       res.removeHeader('Set-Cookie');
       const path = new URL(req.url, 'http://localhost').pathname;
       if (!['GET', 'POST'].includes(req.method)) return send(405, { error: 'Niedozwolona metoda.' });
@@ -119,14 +123,15 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         const now = Date.now();
         for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
         const attempt = attempts.get(ip) || { count: 0, until: now + 15 * 60 * 1000 };
-        if (!loginAttemptCounted) {
+        if (!loginAttempt) {
           if (attempt.count >= 10) return send(429, { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' });
-          attempt.count++; attempts.set(ip, attempt); loginAttemptCounted = true;
+          attempt.count++; attempts.set(ip, attempt); loginAttempt = attempt;
         }
         if (typeof body.username !== 'string' || typeof body.password !== 'string' || body.password.length > 128) return send(400, { error: 'Podaj login i hasło.' });
         const found = db.prepare('SELECT * FROM users WHERE username = ?').get(body.username.trim().toLowerCase());
         const valid = await verifyPassword(body.password, found?.password || await dummyHash);
         if (!found || !valid) return send(401, { error: 'Nieprawidłowy login lub hasło.' });
+        loginSucceeded = true;
         return startSession(found, token, now);
       }
       if (!user) return send(401, { error: 'Zaloguj się, aby kontynuować.' });
@@ -287,6 +292,9 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
             : db.prepare('SELECT id FROM characters WHERE id = ?').get(id);
           if (!record) return send(404, { error: 'Nie znaleziono zasobu.' });
           if (action === 'delete') {
+            const fighting = kind === 'players' ? accountInBattle(db, id)
+              : inActiveCombat(db, id) ? 'Ta postać bierze udział w trwającej walce. Najpierw zakończcie walkę.' : null;
+            if (fighting) return send(409, { error: fighting });
             if (kind === 'players') {
               db.exec('BEGIN');
               try {
@@ -321,6 +329,12 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
           if (!weaponMasteryChoicesValid({ class: characterClass, level }, weaponMastery)) return send(400, { error: 'Wybierz poprawne bronie do Weapon Mastery.' });
           if (!fightingStyleChoicesValid({ class: characterClass, level }, body.fightingStyle ?? '')) return send(400, { error: 'Wybierz poprawny atut Fighting Style.' });
             if (!db.prepare("SELECT id FROM users WHERE id = ? AND role IN ('player', 'gm')").get(userId)) return send(400, { error: 'Nie znaleziono gracza.' });
+            // The battle keeps its own copy of the owner, class and level.
+            if (inActiveCombat(db, id)) {
+              const current = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+              if (current.user_id !== userId || current.class !== characterClass || current.level !== level || current.species !== species
+                || current.background !== background || current.subclass !== subclass) return send(409, { error: 'Ta postać bierze udział w trwającej walce. Teraz możesz zmienić tylko jej imię.' });
+            }
             db.prepare('DELETE FROM game_members WHERE character_id = ? AND EXISTS (SELECT 1 FROM characters WHERE id = ? AND user_id != ?)').run(id, id, userId);
             const priorCharacter = db.prepare('SELECT class, level FROM characters WHERE id = ?').get(id);
             if (priorCharacter?.class.includes('Fighter')) {
@@ -372,6 +386,11 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     try {
       if (db.run) await db.run(execute);
       else await execute();
+      if (loginSucceeded && loginAttempt) {
+        const ip = req.socket.remoteAddress;
+        loginAttempt.count--;
+        if (!loginAttempt.count && attempts.get(ip) === loginAttempt) attempts.delete(ip);
+      }
       respond?.();
     } catch (error) {
       console.error(error);

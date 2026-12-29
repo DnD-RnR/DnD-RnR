@@ -43,18 +43,37 @@ export type CharacterStatistics = {
 };
 
 export class ApiError extends Error {
-  constructor(message: string, public readonly status: number) { super(message); }
+  constructor(message: string, public readonly status: number, public readonly unresolved = false) { super(message); }
 }
 
+const discardQuestion = 'Zakończyć mimo to? Oczekujące rzuty i obrażenia zostaną pominięte. Zapisane już zmiany pozostaną na kartach postaci.';
+
+// Ending a battle is refused while rolls are outstanding. The GM may then
+// decide to end it anyway. Returns null when they choose not to.
+export async function endWithConfirmation<T>(path: string, body: Record<string, unknown>): Promise<T | null> {
+  try { return await api<T>(path, body); }
+  catch (e) {
+    if (!(e instanceof ApiError) || !e.unresolved) throw e;
+    if (!window.confirm(`${e.message}\n\n${discardQuestion}`)) return null;
+    return api<T>(path, { ...body, discardUnresolved: true });
+  }
+}
+
+const readFailed = 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.';
+const writeFailed = 'Brak połączenia z serwerem. Nie wiadomo, czy zmiana została zapisana. Sprawdź to, zanim spróbujesz ponownie.';
+
 export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const failed = body === undefined ? readFailed : writeFailed;
   const response = await fetch(`/api${path}`, {
     credentials: 'same-origin',
-    ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  });
-  const data = await response.json();
+    // Reading again is safe; a write must not be abandoned halfway.
+    ...(body === undefined ? { signal: AbortSignal.timeout?.(30000) } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+  }).catch(() => { throw new ApiError(failed, 0); });
+  // The hosting platform answers with a page, not JSON, when the server is down.
+  const data = await response.json().catch(() => { throw new ApiError(failed, response.ok ? 0 : response.status); });
   if (!response.ok) {
     if (response.status === 401 && path !== '/login' && path !== '/preview-login' && path !== '/me') window.dispatchEvent(new Event('session-expired'));
-    throw new ApiError(data.error || 'Nie udało się wykonać operacji.', response.status);
+    throw new ApiError(data.error || 'Nie udało się wykonać operacji.', response.status, data.unresolved === true);
   }
   return data;
 }

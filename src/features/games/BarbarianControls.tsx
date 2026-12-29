@@ -12,7 +12,7 @@ import { rageDescription, primalSkills, barbarianSaveAdvantage, dangerSenseDescr
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 type Controller = ReturnType<typeof useBattle>;
 
-function RelentlessForm({ f, controller }: { f: Combatant; controller: Controller }) {
+export function RelentlessForm({ f, controller, canDecline = true }: { f: Combatant; controller: Controller; canDecline?: boolean }) {
   const [timed, setTimed] = useState<Record<string, number>>({});
   const [fanaticalRoll, setFanaticalRoll] = useState(''), [fanaticalRoll2, setFanaticalRoll2] = useState('');
   const [roll, setRoll] = useState('');
@@ -24,7 +24,7 @@ function RelentlessForm({ f, controller }: { f: Combatant; controller: Controlle
     <label><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label>
     <label><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>
     {(advantage || barbarianSaveAdvantage(f, 'con')) !== (disadvantage || brutalSaveDisadvantage(f)) && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
-    <button disabled={controller.pending}>Rozstrzygnij</button><button type="button" disabled={controller.pending} onClick={() => void controller.mutate('act', { kind: 'relentless-rage', actorId: f.id, decline: true })}>Zrezygnuj</button>
+    <button disabled={controller.pending}>Rozstrzygnij</button>{canDecline && <button type="button" disabled={controller.pending} onClick={() => void controller.mutate('act', { kind: 'relentless-rage', actorId: f.id, decline: true })}>Zrezygnuj</button>}
   </form>;
 }
 
@@ -84,7 +84,7 @@ export function BarbarianControls({ controller }: { controller: Controller }) {
       {controlled && !f.relentlessRagePending && <>
         {ownTurn && !f.bonus && !f.rage && f.rageProfile!.instinctivePounce && <label>Instinctive Pounce: ruch przy aktywacji<input type="number" min={0} max={Math.floor(f.speed / 2)} value={feet} onChange={e => setFeet(e.target.value)} /></label>}
         {ownTurn && !f.bonus && !f.rage && f.rageProfile?.wildHeart && <><label>Rage of the Wilds<select value={animal} onChange={e => setAnimal(e.target.value)}>{['bear', 'eagle', 'wolf'].map(id => <option key={id}>{id}</option>)}</select></label>{(f.level ?? 0) >= 14 && <label>Power of the Wilds<select value={power} onChange={e => setPower(e.target.value)}>{['falcon', 'lion', 'ram'].map(id => <option key={id}>{id}</option>)}</select></label>}</>}
-        {ownTurn && !f.bonus && !f.rage && f.rageProfile?.zealot && (f.level ?? 0) >= 14 && <label><input type="checkbox" checked={divineForm} onChange={e => setDivineForm(e.target.checked)} />Rage of the Gods przy aktywacji (raz na d?ugi odpoczynek)</label>}
+        {ownTurn && !f.bonus && !f.rage && f.rageProfile?.zealot && (f.level ?? 0) >= 14 && <label><input type="checkbox" checked={divineForm} onChange={e => setDivineForm(e.target.checked)} />Rage of the Gods przy aktywacji (raz na długi odpoczynek)</label>}
         {ownTurn && !f.bonus && !(f.rage && f.rageProfile!.persistent) && <button disabled={disabled || f.hp <= 0 || f.incapacitated || f.unconscious || !f.rage && !f.rageUses} onClick={() => void controller.mutate('act', { kind: f.rage ? 'rage-extend' : 'rage', feet: Number(feet), ...(f.rageProfile?.wildHeart ? { animal, power } : {}), divineForm })}>{f.rage ? 'Przedłuż Szał (akcja dodatkowa)' : 'Włącz Szał (akcja dodatkowa)'}</button>}
         {f.rage && <button disabled={disabled} onClick={() => void controller.mutate('act', { kind: 'rage-end', actorId: f.id })}>Zakończ Szał</button>}
         {f.rageRecoveryOffered && <button disabled={disabled} onClick={() => void controller.mutate('act', { kind: 'rage-recover', actorId: f.id })}>Persistent Rage: odzyskaj użycia po inicjatywie</button>}

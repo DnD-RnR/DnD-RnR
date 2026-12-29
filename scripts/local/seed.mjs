@@ -13,7 +13,7 @@ export const localUsers = [
 ];
 const heroes = [
   { owner: 'test-gracz1', name: 'Testowy Wojownik', class: 'Wojownik (Fighter)', values: { str: 16, dex: 14, con: 14, int: 10, wis: 12, cha: 10, hp: 12, maxHp: 12 } },
-  { owner: 'test-gracz2', name: 'Testowa Czarodziejka', class: 'Czarodziej (Wizard)', values: { str: 8, dex: 14, con: 14, int: 16, wis: 12, cha: 10, hp: 8, maxHp: 8 } },
+  { owner: 'test-gracz2', name: 'Testowa Czarodziejka', class: 'Czarodziej (Wizard)', spells: ['witch-bolt', 'magic-missile'], values: { str: 8, dex: 14, con: 14, int: 16, wis: 12, cha: 10, hp: 8, maxHp: 8 } },
 ];
 
 // Creates the empty root document and test data. Refuses anything but the emulator.
@@ -37,6 +37,7 @@ export async function seedEmulator(firestore) {
         .run(ids[hero.owner], hero.name, hero.class, 'Człowiek (Human)', 'Żołnierz (Soldier)', '').lastInsertRowid);
       const statistics = emptyStatistics();
       Object.assign(statistics.values, { tempHp: 0, speed: 30, deathSuccesses: 0, deathFailures: 0, hitDice: 1 }, hero.values);
+      if (hero.spells) statistics.spells.selections = { book: hero.spells, prepared: hero.spells };
       db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(statistics));
       db.prepare("INSERT INTO game_members (game_id, character_id, status) VALUES (?, ?, 'accepted')").run(game, id);
     }

@@ -11,6 +11,8 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { AdminPage } from '../features/admin/AdminPage';
 import { CreateCharacterPage } from '../features/characters/CreateCharacterPage';
 import type { PageId } from './navigation';
+import { loadOnce } from '../lib/live-sync';
+import { ConnectionBanner } from '../components/layout/ConnectionBanner';
 import { AppLayout } from '../components/layout/AppLayout';
 import { CharactersPage } from '../features/characters/CharactersPage';
 
@@ -24,6 +26,10 @@ function loadInitialUser() {
 }
 
 export function App() {
+  return <><ConnectionBanner /><Application /></>;
+}
+
+function Application() {
   const [gameWindowId] = useState(() => {
     const value = new URLSearchParams(window.location.search).get('gmGame');
     return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
@@ -44,16 +50,18 @@ export function App() {
   const [error, setError] = useState('');
   const initialUser = useRef<ReturnType<typeof loadInitialUser> | null>(null);
   useEffect(() => {
-    let current = true;
-    initialUser.current ??= loadInitialUser();
-    initialUser.current.then(data => {
-      if (!current) return;
+    // A signed-in person must not see the login form only because the network failed.
+    const stop = loadOnce(() => {
+      const attempt = initialUser.current ??= loadInitialUser();
+      return attempt.catch(e => { if (initialUser.current === attempt) initialUser.current = null; throw e; });
+    }, data => {
       setUser(data.user);
       if (data.user.role === 'gm') setActivePage('games');
-    }).catch(() => {}).finally(() => { if (current) setLoading(false); });
+      setLoading(false);
+    }, () => setLoading(false));
     const expire = () => setUser(null);
     window.addEventListener('session-expired', expire);
-    return () => { current = false; window.removeEventListener('session-expired', expire); };
+    return () => { stop(); window.removeEventListener('session-expired', expire); };
   }, []);
   async function logout() {
     setLogoutPending(true); setError('');

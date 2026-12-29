@@ -20,7 +20,7 @@ Wszystkie kampanie dzielą jedną rewizję i jeden widok danych. To rozwiązanie
 | Karta, wybory, awans | `statistics.mjs`, `advancement.mjs` | `src/features/game` |
 | Zasoby i odpoczynek | `spell-resources.mjs`, `rest-*.mjs` | `SpellResources.tsx`, `SpellRestControls.tsx` |
 | Dane i transakcje | `db.mjs`, `firestore.mjs`, `firestore-target.mjs` | — |
-| Synchronizacja | `/api/sync/events` | `src/lib/live-sync.ts` |
+| Synchronizacja | `/api/sync/events` | `src/lib/live-sync.ts`, `ConnectionBanner.tsx` |
 | Reguły i katalogi wspólne | `shared/` | `shared/` |
 
 ## Dane
@@ -28,6 +28,8 @@ Wszystkie kampanie dzielą jedną rewizję i jeden widok danych. To rozwiązanie
 Dokument główny `dnd_rnr/<przestrzeń>` zawiera rewizję i wersję schematu, a kolekcje pod nim odpowiadają tabelom z `server/db.mjs`. Produkcja używa przestrzeni `main`, a wdrożenia podglądowe `preview-…`. Reguły Firestore odrzucają dostęp z przeglądarki.
 
 Stan walki, karta, zasoby i awans są dokumentami JSON. Walka i pozostałe edytowane dokumenty mają wersję; zapis na podstawie starej wersji kończy się odpowiedzią 409.
+
+O tym, czy trwa walka, decyduje tylko `server/active-battle.mjs`: liczy się walka w otwartej sesji. Zakończenie sesji kończy walkę tą samą ścieżką co „Zakończ walkę”. Rozstrzygnięcia MG za nieobecnego gracza opisuje `server/on-behalf.mjs`.
 
 ## Role
 

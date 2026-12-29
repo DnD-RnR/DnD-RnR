@@ -15,14 +15,15 @@ import { canMakeLightAttack } from '../../../shared/light-attack.mjs';
 import { TimedEffectControls, TimedRollInputs } from './TimedEffectControls';
 import { DelayedSpellControls, SpellConditionControls } from './CombatSpellForms';
 import { LuckInput } from './LuckInput';
-import { watchLive } from '../../lib/live-sync';
+import { watchData } from '../../lib/live-sync';
 import { WarlockControls } from './WarlockControls';
 import { bondAdvantage, hexActive } from '../../../shared/warlock.mjs';
 import { PsiWarriorControls } from './PsiWarriorControls';
 import { BarbarianControls } from './BarbarianControls';
 import { barbarianAttackAdvantage } from '../../../shared/barbarian.mjs';
+import { AbsentPlayerRolls } from './AbsentPlayerRolls';
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../../api';
+import { api, endWithConfirmation } from '../../api';
 import { Card } from '../../components/ui/Card';
 import { MonsterStatBlock } from './MonsterStatBlock';
 import { MonsterUsageControls } from './MonsterUsageControls';
@@ -48,23 +49,16 @@ export function useBattle(gameId: number, sessionId: number) {
   }, [gameId]);
   const previewEquipment = useCallback((change: EquipmentChange) =>
     api<{ attacks: Attack[] }>(`/games/${gameId}/battle/equipment-preview`, change), [gameId]);
-  useEffect(() => {
-    let alive = true, running = false;
-    const load = async () => {
-      if (running) return;
-      running = true;
-      try { const data = await api<CombatResponse>(`/games/${gameId}/battle`); if (alive) { setResponse(previous => acceptResponse(previous, data)); setConnectionError(''); } }
-      catch (e) { if (alive) setConnectionError(e instanceof Error ? e.message : 'Błąd połączenia z walką.'); }
-      finally { running = false; }
-    };
-    const stop = watchLive(load);
-    return () => { alive = false; stop(); };
-  }, [gameId, sessionId]);
+  useEffect(() => watchData(() => api<CombatResponse>(`/games/${gameId}/battle`), data => {
+    setResponse(previous => acceptResponse(previous, data)); setConnectionError('');
+  }, e => setConnectionError(e instanceof Error ? e.message : 'Nie udało się wczytać walki.')), [gameId, sessionId]);
   async function mutate(action: 'start' | 'act' | 'next' | 'end', body: Record<string, unknown> = {}) {
     if (pending || !response) return false;
     setPending(true); setError('');
     try {
-      const data = await api<CombatResponse>(`/games/${gameId}/battle/${action}`, { ...body, sessionId, version: response.battle?.version ?? 0 });
+      const path = `/games/${gameId}/battle/${action}`, payload = { ...body, sessionId, version: response.battle?.version ?? 0 };
+      const data = action === 'end' ? await endWithConfirmation<CombatResponse>(path, payload) : await api<CombatResponse>(path, payload);
+      if (!data) return false;
       setResponse(previous => acceptResponse(previous, data)); return true;
     } catch (e) {
       try { await refresh(); } catch { /* Preserve the mutation failure. */ }
@@ -102,6 +96,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       {response.gm && <button className="text-button danger-button" disabled={pending} onClick={() => { if (window.confirm('Zakończyć walkę? Zapisane obrażenia pozostaną na kartach postaci.')) void mutate('end'); }}>Zakończ walkę</button>}
     </div>
     {battle.legendaryWindow && !response.gm && <p role="status">MG rozstrzyga akcje legendarne po zakończonej turze.</p>}
+    <AbsentPlayerRolls controller={controller} />
     <MonsterUsageControls controller={controller} />
     {battle.pending?.kind === 'damage' && <Card title={battle.pending.critical ? 'Trafienie krytyczne — obrażenia' : 'Trafienie — obrażenia'}>
       {response.controlledIds.includes(battle.pending.actorId) ? <DamageForm key={`${battle.version}-damage`} controller={controller} /> : <p>Oczekiwanie na rzuty obrażeń atakującego.</p>}
@@ -401,7 +396,7 @@ function TurnActionForm({ controller, slot, opportunityActor, useActionSurge = f
       <HalflingLuck species={actor.species} />
       <TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} />
       {target && <label><input type="checkbox" checked={within5Feet} onChange={e => setWithin5Feet(e.target.checked)} />MG: atak z odległości do 5 stóp (Prone / trafienie w bezbronnego).</label>}
-      {!!actor.rageProfile?.brutalDice && <label><input type="checkbox" checked={brutal} onChange={e => setBrutal(e.target.checked)} />Brutal Strike: zrezygnuj z u?atwienia jednego ataku STR (Reckless Attack, bez utrudnienia).</label>}
+      {!!actor.rageProfile?.brutalDice && <label><input type="checkbox" checked={brutal} onChange={e => setBrutal(e.target.checked)} />Brutal Strike: zrezygnuj z ułatwienia jednego ataku STR (Reckless Attack, bez utrudnienia).</label>}
       {canReckless && <label className="battle-check"><input type="checkbox" checked={reckless} onChange={e => setReckless(e.target.checked)} />Reckless Attack — wybór przy pierwszym rzucie na atak. Ataki z Siły i ataki przeciwko tobie mają ułatwienie do początku twojej następnej tury.</label>}
       {automaticAdvantage && <p>Reckless Attack: automatyczne ułatwienie tego ataku.</p>}
       {!actor.characterId && availableAttacks.length > 0 && <label>Atak potwora
@@ -488,7 +483,7 @@ function MoveForm({ controller }: { controller: Controller }) {
   </form>;
 }
 
-function DamageForm({ controller }: { controller: Controller }) {
+export function DamageForm({ controller }: { controller: Controller }) {
   const [enfeeblementRoll, setEnfeeblementRoll] = useState('');
   const [sizeRolls, setSizeRolls] = useState<string[]>([]);
   const [speciesDamage, setSpeciesDamage] = useState<SpeciesDamageChoice>({});

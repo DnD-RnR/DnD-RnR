@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { handleSpecies } from './species.mjs';
 import { resourceState, saveResources, publicCaster } from './spell-resources.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
+import { inActiveCombat } from './active-battle.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 
 export function speciesOutside(db, id, body) {
   const c = publicCaster(db, id), state = resourceState(db, id);
   if (body.version !== state.version) throw new Error('Zasoby zmieniły się. Odśwież kartę.');
-  if (db.prepare('SELECT data FROM session_battles').all().some(row => { const b = JSON.parse(row.data); return b.active && b.fighters.some(f => f.characterId === id); })) throw new Error('W trakcie walki użyj jej kontrolek gatunku.');
+  if (inActiveCombat(db, id)) throw new Error('W trakcie walki użyj jej kontrolek gatunku.');
   const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
   const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)?.data ?? '{}');
   const subject = { hp: stats.values?.hp, manualConditions: state.manualConditions, conditionSources: state.conditionSources, timedEffects: state.activeEffects };

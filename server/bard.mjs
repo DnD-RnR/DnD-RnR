@@ -105,7 +105,7 @@ export function handleBard({ db, b, body, canControl, activeMember, casterData, 
     const source = b.fighters.find(f => f.id === (damage ? p.actorId : r?.actorId));
     check(bard?.cuttingWords && source && source.id !== actor.id && canSeeConditionTarget(actor, source) &&
       (body.damage === true ? damage : success) && die(body.roll, bard.die) && body.confirmed === true,
-      'Cutting Words wymaga widzianego celu w 60 stopach oraz potwierdzonego rzutu obra?e? lub udanego ataku albo testu cechy.');
+      'Cutting Words wymaga widzianego celu w 60 stopach oraz potwierdzonego rzutu obrażeń lub udanego ataku albo testu cechy.');
     react('Cutting Words');
     spend();
     if (damage) p.cuttingWordsReduction = (p.cuttingWordsReduction ?? 0) + body.roll;

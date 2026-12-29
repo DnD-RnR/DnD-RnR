@@ -1,3 +1,4 @@
+import { resolveOnBehalf } from './on-behalf.mjs';
 import { clericResources, handleCleric, syncTurnUndead, validDice } from './cleric.mjs';
 import { bardResources, handleBard, restoreInitiativeInspiration } from './bard.mjs';
 import { defensiveEquipment, equipmentAcBonus } from './armor-class.mjs';
@@ -275,7 +276,7 @@ function damage(db, f, amount, critical = false, damageType = null, alreadyResol
   persistVitals(db, f);
   return parts;
 }
-const activeMember = (db, sessionId, f) => !f.characterId || Boolean(db.prepare(`SELECT 1 FROM session_participants p JOIN game_members m ON m.id = p.member_id
+const takesPart = (db, sessionId, f) => !f.characterId || Boolean(db.prepare(`SELECT 1 FROM session_participants p JOIN game_members m ON m.id = p.member_id
   WHERE p.session_id = ? AND p.member_id = ? AND m.character_id = ? AND m.status = 'accepted'`).get(sessionId, f.memberId, f.characterId));
 
 function removeDeadMonsters(b) {
@@ -298,6 +299,40 @@ function removeDeadMonsters(b) {
   b.slotCasters = [];
   fresh(b.fighters[b.turn]);
   log(b, `Runda ${b.round}: tura ${b.fighters[b.turn].name}.`);
+}
+
+// Deleting a character is refused during a battle, but older records and
+// finished battles can still name one that no longer exists.
+function removeDeletedCharacters(db, b) {
+  const exists = db.prepare('SELECT 1 FROM characters WHERE id = ?');
+  const gone = b.fighters.filter(f => f.characterId && !exists.get(f.characterId));
+  if (!gone.length) return;
+  const previous = b.fighters, oldTurn = b.turn, ids = new Set(gone.map(f => f.id));
+  b.fighters = previous.filter(f => !ids.has(f.id));
+  for (const f of gone) log(b, `${f.name} opuszcza walkę: postać została usunięta.`);
+  if (!b.fighters.length) { b.active = false; b.turn = 0; b.pending = null; return; }
+  const involved = p => p && (ids.has(p.actorId) || ids.has(p.sourceId) || ids.has(p.targetId) || p.targets?.some(t => ids.has(t.id)));
+  if (involved(b.pending)) b.pending = null;
+  if (involved(b.suspendedAction)) b.suspendedAction = null;
+  if (involved(b.retaliationSuspended)) b.retaliationSuspended = null;
+  if (!ids.has(previous[oldTurn].id)) { b.turn = b.fighters.findIndex(f => f.id === previous[oldTurn].id); return; }
+  let next = (oldTurn + 1) % previous.length;
+  while (ids.has(previous[next].id)) next = (next + 1) % previous.length;
+  if (next <= oldTurn) b.round++;
+  b.turn = b.fighters.findIndex(f => f.id === previous[next].id);
+  if (b.active) fresh(b.fighters[b.turn]);
+}
+
+// Only on the GM's explicit decision: the battle ends without the remaining
+// rolls and damage, so nothing can keep a session open forever.
+function discardUnresolved(b) {
+  Object.assign(b, { pending: null, suspendedAction: null, legendaryWindow: null, retaliations: [], retaliationSuspended: null, delayedSpellDamage: [] });
+  delete b.weaponAfterAttack;
+  for (const zone of b.spellZones ?? []) zone.fires = [];
+  for (const f of b.fighters) {
+    Object.assign(f, { falling: false, fallLiquid: false, concentrationDC: null, concentrationChecks: [], relentlessRagePending: null });
+    f.spellConditions = (f.spellConditions ?? []).filter(e => e.kind !== 'heated-metal');
+  }
 }
 
 function beginNextTurn(db, b) {
@@ -330,6 +365,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
   if (battle) {
     battle.reactionsEnabled = reactionsEnabled;
     battle.log = readBattleLog(db, battle);
+    removeDeletedCharacters(db, battle);
     for (const fighter of battle.fighters) if (!fighter.characterId) {
       applyMonsterDefenses(fighter, battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
     }
@@ -390,7 +426,9 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     f.actionSurgeMax = profile.surgeMax;
     f.actionSurgeUses = profile.surgeUses;
   }
-  const canControl = f => f.characterId ? f.ownerId === user.id : gm;
+  const owns = f => f.characterId ? f.ownerId === user.id : gm;
+  // Widened below only when the GM finishes a roll for an absent player.
+  let canControl = owns, activeMember = takesPart;
   if (action === 'equipment-preview') {
     const actor = battle?.fighters[battle.turn];
     if (!battle?.active || !actor?.characterId || actor.wildShape || !canControl(actor) || !activeMember(db, session.id, actor)) return reply(404, { error: 'Zmiana ekwipunku jest dostępna w turze twojej postaci.' });
@@ -429,9 +467,11 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       lastRoll: undefined, suspendedAction: undefined, retaliations: undefined, retaliationSuspended: undefined, weaponAfterAttack: undefined,
       logOffset: undefined, log: publicLog(),
     } : null,
-    gm: Boolean(gm), controlledIds: battle?.fighters.filter(f => activeMember(db, session.id, f) && canControl(f)).map(f => f.id) ?? [],
+    gm: Boolean(gm), controlledIds: battle?.fighters.filter(f => takesPart(db, session.id, f) && owns(f)).map(f => f.id) ?? [],
+    ...(gm && { absentIds: battle?.fighters.filter(f => !takesPart(db, session.id, f)).map(f => f.id) ?? [] }),
   });
   if (!action) return reply(200, response());
+  let unresolved = false;
   db.exec('SAVEPOINT battle_action');
   try {
     if (battle) syncSpecies(db, battle);
@@ -504,6 +544,12 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     } else {
       requireValue(battle?.active, 'Walka nie trwa.');
       const b = battle, current = b.fighters[b.turn];
+      if (action === 'end' && gm) {
+        if (body.discardUnresolved === true) {
+          discardUnresolved(b);
+          log(b, 'MG kończy walkę mimo nierozliczonych działań. Pominięto oczekujące rzuty i obrażenia.');
+        } else unresolved = true;
+      }
       syncTurnUndead(b);
       syncNatureSanctuary(b);
       syncSourceConditions(db, b);
@@ -517,7 +563,9 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       syncDelayedSpellDamage(b);
       syncSpellZones(db, b);
       syncRepeatSpells(db, b);
-      if (action === 'end') { requireValue(!b.fighters.some(f => f.falling), 'Rozlicz l?dowanie lub zatrzymaj spadanie przed zako?czeniem walki.'); requireValue(b.pending?.kind !== 'casting', 'Najpierw rozstrzygnij rzucany czar.'); requireValue(!b.spellZones?.some(z => z.fires?.some(f => !f.expired)), 'Rozlicz wypalanie płonących fragmentów Web albo koniec czaru przed zakończeniem walki.'); requireValue(gm, 'Tylko GM może zakończyć walkę.'); requireValue(!b.fighters.some(f => f.spellConditions?.some(e => e.kind === 'heated-metal')), 'Dokończ krótki skutek Heat Metal do początku następnej tury rzucającego.'); requireValue(b.pending?.stage !== 'heat-save', 'Najpierw rozlicz CON po Heat Metal.'); requireValue(!b.pending?.reactive && !b.retaliations?.length && !b.retaliationSuspended, 'Najpierw rozlicz automatyczne obrażenia osłon.'); requireValue(!b.pending?.zoneId, 'Najpierw rozlicz działanie strefy.'); requireValue(!(b.delayedSpellDamage ?? []).length, 'Dokończ tury celów i rozlicz obrażenia opóźnione przed zakończeniem walki.'); requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.'); b.active = false; b.pending = null; b.suspendedAction = null; log(b, 'GM zakończył walkę.'); }
+      // The synchronisation above may bring some of them back.
+      if (action === 'end' && gm && body.discardUnresolved === true) discardUnresolved(b);
+      if (action === 'end') { requireValue(!b.fighters.some(f => f.falling), 'Rozlicz lądowanie lub zatrzymaj spadanie przed zakończeniem walki.'); requireValue(b.pending?.kind !== 'casting', 'Najpierw rozstrzygnij rzucany czar.'); requireValue(!b.spellZones?.some(z => z.fires?.some(f => !f.expired)), 'Rozlicz wypalanie płonących fragmentów Web albo koniec czaru przed zakończeniem walki.'); requireValue(gm, 'Tylko GM może zakończyć walkę.'); requireValue(!b.fighters.some(f => f.spellConditions?.some(e => e.kind === 'heated-metal')), 'Dokończ krótki skutek Heat Metal do początku następnej tury rzucającego.'); requireValue(b.pending?.stage !== 'heat-save', 'Najpierw rozlicz CON po Heat Metal.'); requireValue(!b.pending?.reactive && !b.retaliations?.length && !b.retaliationSuspended, 'Najpierw rozlicz automatyczne obrażenia osłon.'); requireValue(!b.pending?.zoneId, 'Najpierw rozlicz działanie strefy.'); requireValue(!(b.delayedSpellDamage ?? []).length, 'Dokończ tury celów i rozlicz obrażenia opóźnione przed zakończeniem walki.'); requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.'); b.active = false; b.pending = null; b.suspendedAction = null; log(b, 'GM zakończył walkę.'); }
       else if (action === 'next' && b.legendaryWindow) {
         requireValue(gm && !b.pending && !b.fighters.some(f => f.concentrationDC), 'MG musi rozstrzygnąć akcje legendarne przed następną turą.');
         beginNextTurn(db, b);
@@ -560,7 +608,13 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         }
       } else {
         requireValue(reactionsEnabled || body.slot !== 'reaction' && !reactionActions.has(body.kind), 'Reakcje są tymczasowo wyłączone.');
-        requireValue(!b.legendaryWindow || ['monster-feature', 'resolve', 'concentration', 'condition', 'condition-source'].includes(body.kind), 'Najpierw rozstrzygnij akcje legendarne.');
+        if (body.onBehalf === true) {
+          const behalf = resolveOnBehalf(b, body, gm, f => takesPart(db, b.sessionId, f));
+          canControl = f => f.id === behalf.id || owns(f);
+          activeMember = (db, sessionId, f) => f.id === behalf.id || takesPart(db, sessionId, f);
+          log(b, behalf.note);
+        }
+        requireValue(!b.legendaryWindow || ['monster-feature', 'resolve', 'concentration', 'relentless-rage', 'condition', 'condition-source'].includes(body.kind), 'Najpierw rozstrzygnij akcje legendarne.');
         const ward = interceptSanctuary({ db, b, body, canControl, activeMember, log });
         if (!ward.waiting) {
         body = ward.body;
@@ -672,7 +726,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
             requireValue(!b.pending && actor.characterId && actor.hp === 0 && actor.deathFailures < 3 && actor.deathSuccesses < 3 && !actor.action, 'Rzut przeciw śmierci jest teraz niedostępny.');
             requireValue(int(body.roll, 1, 20), 'Podaj wynik k20 (1–20).');
             const survivor = actor.fighter?.survivor;
-            requireValue(!survivor || int(body.roll2, 1, 20), 'Defy Death wymaga dwoch kosci k20.');
+            requireValue(!survivor || int(body.roll2, 1, 20), 'Defy Death wymaga dwóch kości k20.');
             const first = speciesD20(actor, body.roll, body.halflingRoll);
             body = { ...body, roll: survivor ? Math.max(first, speciesD20(actor, body.roll2, body.halflingRoll2)) : first };
             const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor);
@@ -734,7 +788,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 const dice = (actor.level >= 14 ? 2 : 1) * (p.critical ? 2 : 1);
                 requireValue(profile?.strikes === 'strike' && actor.id === current.id && !actor.divineStrikeUsed &&
                   p.attack.id !== 'unarmed' && !p.attack.id.startsWith('beast:') && ['Necrotic', 'Radiant'].includes(body.divineStrikeType) &&
-                  validDice(body.divineStrikeRolls, dice, 8), 'Divine Strike wymaga trafienia broni? we w?asnej turze, w?a?ciwych ko?ci i typu obra?e?.');
+                  validDice(body.divineStrikeRolls, dice, 8), 'Divine Strike wymaga trafienia bronią we własnej turze, właściwych kości i typu obrażeń.');
                 actor.divineStrikeUsed = true;
                 extraDamage.push({ amount: body.divineStrikeRolls.reduce((sum, roll) => sum + roll, 0), type: body.divineStrikeType });
               }
@@ -965,7 +1019,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 endProtectiveSpell(db, actor, 'sanctuary');
                 recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
                 let advantage = Boolean(master.advantage || studiedAdvantage(actor, target) || actor.id === current.id && actor.moonlightStepAdvantage || conditionModifiers.advantage || body.advantage || hasSpellCondition(target, 'guiding-bolt') || hasSpellCondition(target, 'paralyzed') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target, attack.ability) || wolfAttackAdvantage(b, actor, target));
-                if (body.brutal) { requireValue(actor.rageProfile?.brutalDice && actor.recklessActive && attack.ability === 'str' && actor.id === current.id && !actor.brutalStrikeUsed && advantage && !disadvantage, 'Brutal Strike wymaga Reckless Attack, ataku STR z u?atwieniem, bez utrudnienia; raz na tur?.'); advantage = false; actor.brutalStrikeUsed = true; }
+                if (body.brutal) { requireValue(actor.rageProfile?.brutalDice && actor.recklessActive && attack.ability === 'str' && actor.id === current.id && !actor.brutalStrikeUsed && advantage && !disadvantage, 'Brutal Strike wymaga Reckless Attack, ataku STR z ułatwieniem, bez utrudnienia; raz na turę.'); advantage = false; actor.brutalStrikeUsed = true; }
                 requireValue(int(body.roll, 1, 20) && (disadvantage === advantage || int(body.roll2, 1, 20)), 'Podaj wynik k20; przy ułatwieniu lub utrudnieniu podaj dwie kości.');
                 const first = speciesD20(actor, body.roll, body.halflingRoll), second = speciesD20(actor, body.roll2, body.halflingRoll2);
                 const roll = disadvantage === advantage ? first : disadvantage ? Math.min(first, second) : Math.max(first, second);
@@ -1157,5 +1211,5 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     saveBattleLog(db, battle);
     db.exec('RELEASE battle_action');
     return reply(200, response());
-  } catch (e) { db.exec('ROLLBACK TO battle_action; RELEASE battle_action'); return reply(409, { error: e.message }); }
+  } catch (e) { db.exec('ROLLBACK TO battle_action; RELEASE battle_action'); return reply(409, { error: e.message, ...(unresolved && { unresolved }) }); }
 }

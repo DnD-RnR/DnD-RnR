@@ -1,3 +1,4 @@
+import { useDismissOutside } from '../../lib/useDismissOutside';
 import { randomId } from '../../lib/id';
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { LiveBattle, useBattle } from './LiveBattle';
@@ -59,6 +60,7 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
   const activeIndex = Math.min(highlighted, options.length - 1);
   const visible = suggestionsOpen && options.length > 0;
   function closeSuggestions() { setSuggestionsOpen(false); setHighlighted(-1); }
+  const picker = useDismissOutside<HTMLDivElement>(closeSuggestions);
   function addEnemy(enemy: EnemyChoice) {
     const fighter: Fighter = { id: randomId(), name: enemy.name, enemy, initiative: '', hp: enemy.hp };
     setBattle(previous => ({ ...previous, fighters: [...previous.fighters, fighter] }));
@@ -103,7 +105,7 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
     {missing && <p role="alert" className="form-error">Jedna z wybranych postaci opuściła sesję. Wróć do wyboru postaci i usuń ją z walki.</p>}
     {battle.stage === 'enemies' && <Card title="1. Przeciwnicy">
       <div className="stack-form">
-        <div className="catalog-search" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) closeSuggestions(); }}>
+        <div className="catalog-search" {...picker}>
           <label htmlFor={searchId}>Wyszukaj przeciwnika</label>
           <input id={searchId} type="search" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={visible}
             aria-controls={visible ? resultsId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? `${resultsId}-${activeIndex}` : undefined}

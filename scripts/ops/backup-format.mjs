@@ -1,19 +1,68 @@
 import { createHash } from 'node:crypto';
 import { resolveFirestoreTarget } from '../../server/firestore-target.mjs';
-import { firestoreLayout, readRows, rowId, tables } from '../../server/firestore.mjs';
+import { changesBetween, firestoreLayout, openFirestoreDatabase, readRows, rowId, tables } from '../../server/firestore.mjs';
 
 const checksum = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 
-// Read-only, consistent snapshot. Login sessions are never copied.
+// Fields the application itself keeps in the root document. All but the first two
+// are derived and rebuilt by the application.
+const rootFields = ['schemaVersion', 'revision', 'trackedRevision', 'tableRevisions', 'syncToken', 'syncTokenRevision', 'migratedAt', 'counts'];
+
+// JSON would silently change dates, bytes, references and NaN.
+function plain(value) {
+  if (value === null || ['string', 'boolean'].includes(typeof value)) return true;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every(plain);
+  return typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value)) && Object.values(value).every(plain);
+}
+
+// Names data that the application's own tables do not cover.
+async function dataOutsideTables(firestore, root) {
+  const omissions = [], otherSpaces = [];
+  const inspect = async (label, list) => {
+    try { await list(); } catch { omissions.push(`nie udało się sprawdzić: ${label}`); }
+  };
+  await Promise.all([
+    inspect('kolekcje główne', async () => {
+      for (const { id } of await firestore.listCollections()) if (id !== root.parent.id) omissions.push(`kolekcja główna ${id}`);
+    }),
+    inspect('przestrzenie danych', async () => {
+      for (const { id } of await root.parent.listDocuments()) {
+        if (id === root.id) continue;
+        if (/^(preview|restore)-/.test(id)) otherSpaces.push(id);
+        else omissions.push(`przestrzeń ${id}`);
+      }
+    }),
+    inspect('kolekcje aplikacji', async () => {
+      for (const { id } of await root.listCollections()) if (!tables.includes(id)) omissions.push(`kolekcja ${id}`);
+    }),
+  ]);
+  return { omissions, otherSpaces };
+}
+
+// Read-only, consistent snapshot. Login sessions are never copied; anything else
+// left out is listed in "omissions" and the backup is not complete.
 export async function createBackup(firestore, { projectId, rootId = 'main' }) {
   const { root, collection } = firestoreLayout(firestore, rootId);
-  const { meta, rows } = await firestore.runTransaction(async transaction => {
+  const { meta, rows, omissions: snapshotOmissions } = await firestore.runTransaction(async transaction => {
     const snapshot = await transaction.get(root);
     if (!snapshot.exists || snapshot.get('schemaVersion') !== 1) throw new Error('Nieznany format bazy. Nie utworzono kopii.');
-    return { meta: { schemaVersion: 1, revision: snapshot.get('revision') }, rows: await readRows(transaction, collection) };
+    const omissions = Object.keys(snapshot.data()).filter(field => !rootFields.includes(field)).map(field => `pole ${field} dokumentu głównego`);
+    const rows = Object.fromEntries(await Promise.all(tables.map(async table => {
+      const { docs } = await transaction.get(collection(table));
+      if (table === 'sessions') return [table, []];
+      const misplaced = docs.filter(doc => doc.id !== rowId(table, doc.data())).length;
+      const converted = docs.filter(doc => !plain(doc.data())).length;
+      if (misplaced) omissions.push(`${table}: rekordy z nietypowym identyfikatorem (${misplaced})`);
+      if (converted) omissions.push(`${table}: rekordy z wartościami, których kopia nie zachowuje (${converted})`);
+      return [table, docs.map(doc => doc.data())];
+    })));
+    return { meta: { schemaVersion: 1, revision: snapshot.get('revision') }, rows, omissions };
   }, { readOnly: true });
-  rows.sessions = [];
+  const outside = await dataOutsideTables(firestore, root);
+  const omissions = [...snapshotOmissions, ...outside.omissions].sort();
   return { format: 'dnd-rnr-backup', version: 1, createdAt: new Date().toISOString(), projectId, rootId, meta,
+    complete: omissions.length === 0, omissions, otherSpaces: outside.otherSpaces.sort(),
     counts: Object.fromEntries(tables.map(table => [table, rows[table].length])), sha256: checksum(rows), rows };
 }
 
@@ -55,4 +104,16 @@ export async function restoreBackup(firestore, backup, rootId) {
   }
   await root.create({ schemaVersion: 1, revision: backup.meta.revision + 1 });
   return documents.length;
+}
+
+// Emulator only (restoreBackup refuses "main" elsewhere): restore, compare
+// every record with the backup, then open the data the way the application does.
+export async function rehearseRestore(firestore, backup) {
+  const documents = await restoreBackup(firestore, backup, 'main');
+  const { collection } = restoreLayout(firestore, 'main');
+  const restored = await firestore.runTransaction(transaction => readRows(transaction, collection), { readOnly: true });
+  const differences = changesBetween(backup.rows, restored).length;
+  if (differences) throw new Error(`Odtworzone dane różnią się od kopii. Liczba różnic: ${differences}.`);
+  (await openFirestoreDatabase(firestore)).close();
+  return { createdAt: backup.createdAt, documents, counts: backup.counts, complete: backup.complete === true, omissions: backup.omissions ?? [] };
 }

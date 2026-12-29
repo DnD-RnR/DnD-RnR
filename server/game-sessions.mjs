@@ -1,3 +1,6 @@
+import { activeBattleInGame } from './active-battle.mjs';
+import { handleBattles } from './battles.mjs';
+
 export function handleGameSessions(db, user, path, method, body, send) {
   const gmRoute = path.match(/^\/api\/games\/([1-9]\d*)\/sessions\/(start|end)$/);
   const kickRoute = path.match(/^\/api\/games\/([1-9]\d*)\/sessions\/([1-9]\d*)\/participants\/([1-9]\d*)\/kick$/);
@@ -26,6 +29,15 @@ export function handleGameSessions(db, user, path, method, body, send) {
       return result.changes ? reply(201, { sessionId: Number(result.lastInsertRowid) }) : reply(409, { error: 'Sesja tej gry już trwa.' });
     }
     if (!Number.isSafeInteger(body.sessionId) || body.sessionId < 1) return reply(400, { error: 'Wybierz sesję do zakończenia.' });
+    // Close a running battle first, through the same path as "Zakończ walkę",
+    // so effects and resources return to the character sheets.
+    const battle = activeBattleInGame(db, game.id);
+    if (battle?.sessionId === body.sessionId) {
+      let ended;
+      handleBattles(db, user, `/api/games/${game.id}/battle/end`, 'POST', { sessionId: battle.sessionId, version: battle.version,
+        discardUnresolved: body.discardUnresolved === true }, (status, data) => { ended = { status, data }; });
+      if (ended.status !== 200) return reply(ended.status, { ...ended.data, error: `Sesja nadal trwa, bo nie można zakończyć walki. ${ended.data.error}` });
+    }
     const result = db.prepare('UPDATE game_sessions SET ended_at = ? WHERE id = ? AND game_id = ? AND ended_at IS NULL').run(Date.now(), body.sessionId, game.id);
     return result.changes ? reply(200, { ok: true }) : reply(409, { error: 'Ta sesja już się zakończyła lub nie należy do tej gry. Odśwież widok.' });
   }

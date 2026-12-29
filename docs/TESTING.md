@@ -5,8 +5,8 @@
 | `npm test` | reguły, API, uprawnienia, transakcje | w pamięci |
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
-| `npm run test:emulator` | kopia i odtworzenie danych, izolacja podglądów, odmowa w nieznanym środowisku Vercela | emulator |
-| `npm run test:e2e` | logowanie, uprawnienia i dołączanie do sesji w przeglądarce | emulator |
+| `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, izolacja podglądów, odmowa w nieznanym środowisku Vercela | emulator |
+| `npm run test:e2e` | logowanie, sesja, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.
 
@@ -29,12 +29,13 @@ Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, admini
 - Zmiany sesji, walki i usuwania sprawdzaj razem, nie tylko w jednym module.
 - E2E obejmuje kilka najważniejszych przebiegów. Warianty reguł testuj na poziomie serwera.
 - Testy używają wyłącznie danych syntetycznych.
+- Testy E2E mają wspólną bazę. Zaczynaj od `freshSession` lub `endSession` z `tests/e2e/helpers.mjs` i loguj się przez `login`, bo serwer ogranicza liczbę prób logowania.
 
 ## Znane luki
 
-- Główny zestaw testów walki włącza reakcje, które w aplikacji są wyłączone.
+- `battles.test.mjs` włącza reakcje, które w aplikacji są wyłączone. Konfigurację aplikacji sprawdzają testy E2E oraz `battle-lifecycle.test.mjs` i `on-behalf.test.mjs`.
 - Nowe pliki `server/*.test.mjs` trzeba dopisać do skryptu `test` w `package.json`.
-- Brak testów E2E walki, awansu i pracy przy utracie połączenia. Powstaną w Etapie 1.
+- Brak testów E2E awansu i odpoczynku.
 
 ## Znane ostrzeżenia
 

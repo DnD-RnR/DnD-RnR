@@ -1,8 +1,9 @@
+import { useDismissOutside } from '../../lib/useDismissOutside';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { api, ApiError, type CatalogItem, type EquipmentCatalog } from '../../api';
 import { Card } from '../../components/ui/Card';
 import { formatDice } from '../../lib/dice';
-import { watchLive } from '../../lib/live-sync';
+import { watchData } from '../../lib/live-sync';
 import { formatRationUnits, MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../../../shared/equipment.mjs';
 
 type Member = { characterId: number; name: string; playerName: string; participating: number };
@@ -75,6 +76,7 @@ function CatalogSearch({ data, loot, onAdd }: { data: EquipmentData; loot: LootI
     setOpen(false);
   }
 
+  const picker = useDismissOutside<HTMLDivElement>(() => { setOpen(false); setHighlighted(-1); });
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'Enter') {
@@ -95,11 +97,7 @@ function CatalogSearch({ data, loot, onAdd }: { data: EquipmentData; loot: LootI
     }
   }
 
-  return <div className="catalog-search" onBlur={event => {
-    if (event.currentTarget.contains(event.relatedTarget)) return;
-    setOpen(false);
-    setHighlighted(-1);
-  }}>
+  return <div className="catalog-search" {...picker}>
     <label htmlFor={id}>Szukaj w katalogu</label>
     <input id={id} ref={input} type="search" role="combobox" autoComplete="off" aria-autocomplete="list" aria-expanded={visible}
       aria-controls={visible ? listId : undefined} aria-activedescendant={visible && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
@@ -128,20 +126,12 @@ export function GameEquipmentPage({ gameId, characterId }: { gameId: number; cha
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    const stop = watchLive(async () => {
-      try {
-        const next = await api<EquipmentData>(`/games/${gameId}/equipment`);
-        if (active) { setData(next); setLoadError(''); }
-      } catch (e) {
-        if (!active) return;
-        if (e instanceof ApiError && e.status === 404) setData(null);
-        setLoadError(e instanceof Error ? e.message : 'Błąd połączenia.');
-      }
-    });
-    return () => { active = false; stop(); };
-  }, [gameId]);
+  useEffect(() => watchData(() => api<EquipmentData>(`/games/${gameId}/equipment`),
+    next => { setData(next); setLoadError(''); },
+    e => {
+      if (e instanceof ApiError && e.status === 404) setData(null);
+      setLoadError(e instanceof Error ? e.message : 'Nie udało się wczytać ekwipunku.');
+    }), [gameId]);
 
   useEffect(() => {
     const previousTitle = document.title;

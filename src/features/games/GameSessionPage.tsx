@@ -1,12 +1,12 @@
 import { SpellRestControls, type LongRestPlan } from './SpellRestControls';
-import { watchLive } from '../../lib/live-sync';
+import { watchData } from '../../lib/live-sync';
 import { MilestoneControls } from './MilestoneControls';
 import { BattlePage } from './BattlePage';
 import { MonstersPage } from './MonstersPage';
 import { GameMemberCard, type GameMember as Member } from './GameMemberCard';
 import { GameEditPanel } from './GameEditPanel';
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../../api';
+import { api, endWithConfirmation } from '../../api';
 import { Card } from '../../components/ui/Card';
 
 type Session = { game: { id: number; name: string; description: string }; members: Member[]; activeSession: { id: number; startedAt: number } | null; activeBattle: { sessionId: number } | null; longRest: LongRestPlan | null };
@@ -24,15 +24,10 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
   }, [gameId]);
   useEffect(() => {
     if (editing) return;
-    let alive = true;
-    const refresh = async () => {
-      try { await load(); if (alive) setError(''); }
-      catch (e) { if (alive) setError(e instanceof Error ? e.message : 'Błąd połączenia.'); }
-      finally { if (alive) setLoading(false); }
-    };
-    const stop = watchLive(refresh, connected => { if (alive) setConnectionLost(!connected); });
-    return () => { alive = false; stop(); };
-  }, [load, editing, gameId]);
+    return watchData(() => api<Session>(`/games/${gameId}`), data => { setSession(data); setError(''); setLoading(false); },
+      e => { setError(e instanceof Error ? e.message : 'Nie udało się wczytać gry.'); setLoading(false); },
+      connected => setConnectionLost(!connected));
+  }, [editing, gameId]);
   useEffect(() => {
     const previous = document.title;
     document.title = session ? `${session.game.name} — GM | DnD RnR` : 'Gra — GM | DnD RnR';
@@ -47,10 +42,11 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
   async function changeSession() {
     if (!session || pending) return;
     const current = session.activeSession;
-    if (current && !window.confirm('Zakończyć sesję? Wszystkie postacie zakończą w niej udział. Nadal będą należeć do gry.')) return;
+    if (current && !window.confirm(`Zakończyć sesję? ${session.activeBattle ? 'Trwająca walka też się zakończy. ' : ''}Wszystkie postacie zakończą w niej udział. Nadal będą należeć do gry.`)) return;
     setPending(true); setError(''); setMessage('');
     try {
-      await api(`/games/${gameId}/sessions/${current ? 'end' : 'start'}`, current ? { sessionId: current.id } : {});
+      if (!current) await api(`/games/${gameId}/sessions/start`, {});
+      else if (!await endWithConfirmation(`/games/${gameId}/sessions/end`, { sessionId: current.id })) return;
       setMessage(current ? 'Sesja zakończona.' : 'Sesja rozpoczęta. Właściciele mogą teraz dołączać swoimi postaciami.');
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Błąd połączenia.'); }
@@ -74,7 +70,6 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
   if (new URLSearchParams(window.location.search).get('levelUp') === '1' && session) return <>
     <header className="page-heading"><a className="text-button" href={`?gmGame=${gameId}`}>← Wróć do gry</a><p className="eyebrow">{session.game.name} / ROZWÓJ POSTACI</p><h1>Awans postaci</h1></header>
     {error && <p role="alert" className="form-error">{error}</p>}
-    {connectionLost && <p role="status">Ponowne łączenie z aktualizacjami gry…</p>}
     <MilestoneControls gameId={gameId} members={session.members} onChanged={load} />
   </>;
   if (new URLSearchParams(window.location.search).get('battle') === '1' && session?.activeSession) return <BattlePage key={session.activeSession.id} gameId={gameId} userId={userId} sessionId={session.activeSession.id} members={session.members} />;
@@ -88,7 +83,6 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
       </div>
     </header>
     {error && <p role="alert" className="form-error">{error}</p>}
-    {connectionLost && <p role="status">Ponowne łączenie z aktualizacjami gry… Możesz użyć „Odśwież drużynę”.</p>}
     {message && <p role="status">{message}</p>}
     {!loading && !session && <button type="button" className="text-button" disabled={pending} onClick={() => void refresh()}>Odśwież drużynę</button>}
     {loading ? <p role="status">Wczytywanie gry…</p> : session && <>
