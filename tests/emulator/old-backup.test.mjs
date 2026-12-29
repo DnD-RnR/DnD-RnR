@@ -5,10 +5,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { unpackPreviousRelease } from './previous-release.mjs';
+import { unpackRelease } from './old-release.mjs';
 
 // Backups made before stage 2 must stay usable. The backup here is made and
-// encrypted by the real code of the previous release.
+// encrypted by the real code of stage 1. Such files keep that format, so this
+// commit does not change after a deployment.
+const stage1 = '40ec3aac80618bb56f7cc7f707071d7cce9cbee4';
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -20,7 +22,7 @@ const { decryptBackup, readOrCreateKey } = await import('../../scripts/ops/backu
 
 requireEmulator();
 const firestore = connectFirestore();
-const release = unpackPreviousRelease('backup');
+const release = unpackRelease(stage1, 'backup');
 const home = mkdtempSync(join(tmpdir(), 'dnd-rnr-'));
 after(async () => { release.remove(); rmSync(home, { recursive: true, force: true }); await firestore.terminate(); });
 const old = { ...await release.load('server/firestore.mjs'), ...await release.load('scripts/local/seed.mjs'), ...await release.load('scripts/ops/backup-format.mjs'), ...await release.load('scripts/ops/backup-vault.mjs') };
@@ -36,7 +38,7 @@ writeFileSync(file, old.encryptBackup(await old.createBackup(firestore, { projec
 const backup = decryptBackup(readFileSync(file), key);
 const oldTables = tables.filter(table => !tablesAddedLater.includes(table));
 
-test('a backup made by the previous release is restored in full and the application uses it', async () => {
+test('a backup made by stage 1 is restored in full and the application uses it', async () => {
   assert.deepEqual(Object.keys(backup.rows).sort(), [...oldTables].sort());
   assert.ok(tablesAddedLater.length && backup.complete && backup.counts.users === 4);
   const untouched = structuredClone(backup), rootId = `restore-old-${Date.now()}`;
@@ -66,7 +68,7 @@ test('a backup made by the previous release is restored in full and the applicat
   } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
 });
 
-test('the verification command accepts the encrypted file of the previous release', async () => {
+test('the verification command accepts the encrypted file of stage 1', async () => {
   await wipe();
   const script = fileURLToPath(new URL('../../scripts/ops/verify-backup.mjs', import.meta.url));
   const output = execFileSync(process.execPath, [script, `--key=${keyFile}`], { encoding: 'utf8', env: { ...process.env, BACKUP_FILE: file } });

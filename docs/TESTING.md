@@ -5,8 +5,8 @@
 | `npm test` | reguły, API, uprawnienia, transakcje | w pamięci |
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
-| `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii poprzedniej wersji, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia, przekazywanie złota przez dwa serwery naraz | emulator |
-| `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota | emulator |
+| `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii etapu 1, także z kopii etapu 1, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia | emulator |
+| `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.
 
