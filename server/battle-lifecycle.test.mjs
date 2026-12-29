@@ -12,7 +12,7 @@ async function table(run) {
   const db = openDatabase(':memory:');
   for (const [id, role] of [[1, 'gm'], [2, 'player'], [3, 'player'], [4, 'admin']]) {
     db.prepare('INSERT INTO users (id, username, name, password, role) VALUES (?, ?, ?, ?, ?)').run(id, `user${id}`, `User ${id}`, 'unused', role);
-    db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(createHash('sha256').update(`test-${id}`).digest('hex'), id, Date.now() + 60000);
+    db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)').run(createHash('sha256').update(`test-${id}`).digest('hex'), id, Date.now() + 60000);
   }
   db.exec(`INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Game');
     INSERT INTO characters (id, user_id, name, class, level, species, background, subclass) VALUES

@@ -3,13 +3,19 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { randomUUID } from 'node:crypto';
 import { openDatabase, initializeDatabase } from './db.mjs';
 import { resolveFirestoreTarget } from './firestore-target.mjs';
+import { RuleError } from '../shared/errors.mjs';
+import { attemptsCollection, firestoreAttempts } from './login-limits.mjs';
 
 // Firestore is the only persistent store. SQLite provides relational queries and
 // constraints in RAM; it never opens the former local database in this runtime.
 export const tables = ['users', 'sessions', 'characters', 'games', 'game_members',
   'game_sessions', 'session_participants', 'weapon_catalog', 'armor_catalog',
-  'item_catalog', 'character_items', 'character_statistics', 'game_monsters', 'game_monster_entries', 'game_monster_stat_blocks', 'session_battles', 'session_battle_logs', 'character_spell_resources', 'origin_feat_catalog', 'character_advancements', 'gm_monsters'];
+  'item_catalog', 'character_items', 'character_statistics', 'game_monsters', 'game_monster_entries', 'game_monster_stat_blocks', 'session_battles', 'session_battle_logs', 'character_spell_resources', 'origin_feat_catalog', 'character_advancements', 'gm_monsters', 'temporary_passwords'];
+// Earlier versions copy records field by field and drop the fields they do not
+// know, so new data goes to new tables. Backups made earlier do not have these.
+export const tablesAddedLater = ['temporary_passwords'];
 const keys = { character_spell_resources: ['character_id'], session_battles: ['session_id'], game_monster_entries: ['game_id', 'id'], game_monster_stat_blocks: ['game_id', 'id'], game_monsters: ['game_id'], sessions: ['token'], session_participants: ['session_id', 'member_id'], character_statistics: ['character_id'] };
+keys.temporary_passwords = ['user_id'];
 keys.gm_monsters = ['gm_id', 'id'];
 keys.session_battle_logs = ['session_id', 'chunk'];
 export const rowId = (table, row) => (keys[table] || ['id']).map(key => encodeURIComponent(String(row[key]))).join('~');
@@ -82,6 +88,16 @@ export function changesBetween(before, after) {
   }
   return changes;
 }
+// Firestore allows 1 MiB per document and at least 10 MiB per request.
+const maxDocumentBytes = 1000 * 1000, maxCommitBytes = 8 * 1000 * 1000;
+export function assertCommitSize(changes) {
+  let total = 0;
+  for (const { id, row } of changes) {
+    const size = Buffer.byteLength(JSON.stringify(row ?? null)) + id.length + 200;
+    total += size;
+    if (size > maxDocumentBytes || total > maxCommitBytes) throw new RuleError('Ta zmiana obejmuje zbyt dużo danych naraz. Niczego nie zapisano. Podziel ją na mniejsze części.');
+  }
+}
 export async function openFirestoreDatabase(firestore = connectFirestore(), rootId) {
   const { root, collection } = firestoreLayout(firestore, rootId);
   let current;
@@ -95,6 +111,7 @@ export async function openFirestoreDatabase(firestore = connectFirestore(), root
   const watches = new Set();
   let queue = Promise.resolve();
   const db = {
+    loginAttempts: firestoreAttempts(firestore, collection(attemptsCollection)),
     metrics() { return { ...metrics }; },
     watchChanges(onChange, onError) {
       let active = true;
@@ -165,8 +182,9 @@ export async function openFirestoreDatabase(firestore = connectFirestore(), root
             const after = exportRows(candidate);
             const changes = changesBetween(before, after);
             committedChanges = changes;
-            // Stay below Firestore's request limits and fail atomically.
-            if (changes.length > 450) throw new Error('Too many database changes in one request (maximum 450).');
+            // Firestore limits the size of a commit, not the number of writes. One
+            // commit keeps even a large cleanup complete or not done at all.
+            assertCommitSize(changes);
             for (const { table, id, row } of changes) {
               if (row) transaction.set(collection(table).doc(id), row);
               else transaction.delete(collection(table).doc(id));

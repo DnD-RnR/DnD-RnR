@@ -1,3 +1,4 @@
+import { RuleError } from './errors.mjs';
 // SRD 5.2 pp. 106, 179: different spells combine; strongest/latest same spell wins.
 export const timedSpellDefinitions = {
   'protection-from-energy': { seconds: 3600, concentration: true, targets: 1, willingOnly: true, energyProtection: true, effectOptions: ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'] },
@@ -65,7 +66,7 @@ export function timedRollModifier(fighter, body) {
   for (const [spellId, key, sign] of [['bless', 'blessRoll', 1], ['bane', 'baneRoll', -1]]) {
     if (!effects.some(e => e.spellId === spellId)) continue;
     const roll = body[key];
-    if (!Number.isInteger(roll) || roll < 1 || roll > 4) throw new Error(`${spellId === 'bless' ? 'Bless' : 'Bane'}: podaj k4.`);
+    if (!Number.isInteger(roll) || roll < 1 || roll > 4) throw new RuleError(`${spellId === 'bless' ? 'Bless' : 'Bane'}: podaj k4.`);
     modifier += sign * roll;
   }
   return modifier;

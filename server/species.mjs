@@ -1,10 +1,10 @@
+import { check, RuleError } from '../shared/errors.mjs';
 import { resourceState, saveResources, proficiencyBonus } from './spell-resources.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { healingBlocked, spellSpeed } from './spell-conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { timedSize } from '../shared/timed-effects.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const die = (n, sides) => Number.isInteger(n) && n >= 1 && n <= sides;
 const effectAlive = (b, f, e) => e && e.expiresAt > Date.now() && (e.battleId !== (b.startedAt ?? b.sessionId) || b.round < e.endRound || b.round === e.endRound && b.turn < b.fighters.indexOf(f));
 function persist(db, f) {
@@ -195,7 +195,7 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
       f.hidden = true;
       f.conditionSources ??= []; f.conditionSources.push({ id: `species-hide:${f.characterId}`, kind: 'invisible', sourceId: f.id, sourceCharacterId: f.characterId, sourceName: 'Hide', speciesHide: true, dc: body.total }); persistConditionState(db, f);
     }
-  } else throw new Error('Nieznana zdolność gatunku.');
+  } else throw new RuleError('Nieznana zdolność gatunku.');
   state.conditionSources = f.conditionSources ?? state.conditionSources ?? [];
   saveResources(db, f.characterId, state); log(b, `${f.name}: ${body.kind}.`); return true;
 }

@@ -1,3 +1,4 @@
+import { check } from '../shared/errors.mjs';
 import { consumeMasteryAttack, fighterIndomitable, masteryAttackFlags, studiedAdvantage, studiedResult } from './fighter.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { applyTurnUndead, clericResources, healTarget } from './cleric.mjs';
@@ -33,7 +34,6 @@ import { beginZoneDamage, createSpellZone, syncSpellZones } from './spell-zones.
 import { endWildShape } from './druid.mjs';
 import { createRepeatSpell } from './repeat-spells.mjs';
 
-const check = (condition, message) => { if (!condition) throw new Error(message); };
 const die = (n, sides = 20) => Number.isInteger(n) && n >= 1 && n <= sides;
 const d20 = (body, forcedDisadvantage = false) => {
   body = { ...body, roll: speciesD20(body.speciesSubject ?? {}, body.roll, body.halflingRoll), roll2: speciesD20(body.speciesSubject ?? {}, body.roll2, body.halflingRoll2) };
@@ -247,7 +247,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       spec.bonus += Math.floor((cha - 10) / 2);
     }
     if (c.spell.druidCantrip && c.stats.spells?.choices?.elementalFury === 'potent' && c.character.level >= 7 && ['attack', 'save'].includes(spec.mode)) {
-      check(c.ability != null, 'Potent Spellcasting requires Wisdom.');
+      check(c.ability != null, 'Potent Spellcasting: uzupełnij Mądrość.');
       spec.bonus += c.ability;
     }
     const cleric = clericResources(c.character, {}, c.stats.spells?.choices);

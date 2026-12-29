@@ -9,4 +9,4 @@ export const gmNavigation = [
   { id: 'items', label: 'Przedmioty', symbol: '▣' },
 ] as const;
 
-export type PageId = (typeof navigation)[number]['id'] | (typeof gmNavigation)[number]['id'] | 'admin' | 'create-character' | 'game';
+export type PageId = (typeof navigation)[number]['id'] | (typeof gmNavigation)[number]['id'] | 'admin' | 'account' | 'create-character' | 'game';

@@ -1,3 +1,4 @@
+import { check, RuleError } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
@@ -10,7 +11,6 @@ import { spellSpeed, healingBlocked, consumeSavePenalty } from './spell-conditio
 import { hexDisadvantage } from '../shared/warlock.mjs';
 import { luckBonus } from './warlock-features.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const die = (n, sides) => Number.isInteger(n) && n >= 1 && n <= sides;
 const turnKey = b => `${b.round}:${b.turn}`;
 const untilNext = (b, f) => b.round + (b.fighters.indexOf(f) <= b.turn ? 1 : 0);
@@ -201,6 +201,6 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     confirm(); const p = b.pending, target = b.fighters.find(t => t.id === body.targetId);
     check(profile.zealot && f.divineForm && target && target.hp > 0 && target.deathFailures < 3 && (p?.kind === 'damage' && p.targetId === target.id || p?.kind === 'spell' && p.stage === 'effect' && p.targets.some(t => t.id === target.id)), 'Revivification wymaga formy boskiej i celu oczekujących obrażeń w 30 stopach.');
     slot('reaction'); spendRage(); p.revivificationId ??= randomUUID(); target.revivification = { sourceId: f.id, hp: f.level, eventId: p.revivificationId };
-  } else throw new Error('Nieznana zdolność barbarzyńcy.');
+  } else throw new RuleError('Nieznana zdolność barbarzyńcy.');
   saveResources(db, f.characterId, state); log(b, `${f.name}: ${body.kind}.`); return true;
 }

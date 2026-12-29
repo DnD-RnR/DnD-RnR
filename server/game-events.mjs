@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { handleGames } from './games.mjs';
+import { logError } from './log.mjs';
 
 export function createGameEvents(db, { maxAgeMs = 45000, heartbeatMs = 15000 } = {}) {
   const subscribers = new Set();
@@ -22,7 +23,7 @@ export function createGameEvents(db, { maxAgeMs = 45000, heartbeatMs = 15000 } =
     return createHash('sha256').update(JSON.stringify({ snapshot, catalog })).digest('hex');
   }
   function fail(error) {
-    console.error('Could not refresh game events:', error.message);
+    logError('events_error', error);
     for (const client of [...subscribers]) client.res.end();
   }
   function publish() {

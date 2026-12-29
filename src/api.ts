@@ -1,4 +1,4 @@
-export type User = { id: number; username: string; name: string; role: 'admin' | 'player' | 'gm' };
+export type User = { id: number; username: string; name: string; role: 'admin' | 'player' | 'gm'; mustChangePassword?: boolean };
 export type Character = { id: number; name: string; class: string; level: number; species: string; background: string; subclass: string; gameName?: string | null; activeSessionId?: number | null; participating?: number; weaponMastery?: string[]; pendingAdvancement?: number };
 export type CharacterSession = { game: { id: number; name: string } | null; activeSession: { id: number; startedAt: number; participating: boolean } | null };
 export type InventoryItem = { id: number; name: string; description: string; quantity: number; quantityUnit?: string; slot: string; equipped: number; weight?: number | null; cost?: string; grip: 'one' | 'two' | 'none'; weapon?: Weapon | null; armor?: { id: string; category: 'light' | 'medium' | 'heavy' | 'shield' } | null };
@@ -62,12 +62,19 @@ export async function endWithConfirmation<T>(path: string, body: Record<string, 
 const readFailed = 'Brak połączenia z serwerem. Spróbuj ponownie za chwilę.';
 const writeFailed = 'Brak połączenia z serwerem. Nie wiadomo, czy zmiana została zapisana. Sprawdź to, zanim spróbujesz ponownie.';
 
+// Views refresh themselves, so the server learns how long ago the person last
+// used this page. Opening it counts; events made by scripts do not.
+let lastUsed = Date.now();
+for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove'])
+  window.addEventListener(type, event => { if (event.isTrusted) lastUsed = Date.now(); }, { capture: true, passive: true });
+const idleSeconds = () => String(Math.max(0, Math.floor((Date.now() - lastUsed) / 1000)));
+
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   const failed = body === undefined ? readFailed : writeFailed;
   const response = await fetch(`/api${path}`, {
     credentials: 'same-origin',
     // Reading again is safe; a write must not be abandoned halfway.
-    ...(body === undefined ? { signal: AbortSignal.timeout?.(30000) } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    ...(body === undefined ? { headers: { 'X-Idle-Seconds': idleSeconds() }, signal: AbortSignal.timeout?.(30000) } : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Idle-Seconds': idleSeconds() }, body: JSON.stringify(body) }),
   }).catch(() => { throw new ApiError(failed, 0); });
   // The hosting platform answers with a page, not JSON, when the server is down.
   const data = await response.json().catch(() => { throw new ApiError(failed, response.ok ? 0 : response.status); });

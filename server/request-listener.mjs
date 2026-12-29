@@ -1,7 +1,7 @@
 // Vercel must keep the invocation alive until a stream ends. Installing these
 // listeners before invoking the app also handles immediate authorization errors.
 export async function invokeRequestListener(listener, req, res) {
-  const isStream = req.method === 'GET' && new URL(req.url, 'http://localhost').pathname.endsWith('/events');
+  const isStream = req.method === 'GET' && URL.parse(req.url, 'http://localhost')?.pathname.endsWith('/events');
   if (!isStream) return await listener(req, res);
   let complete;
   const ended = new Promise(resolve => { complete = resolve; });

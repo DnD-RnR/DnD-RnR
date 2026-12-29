@@ -1,5 +1,5 @@
+import { check } from '../shared/errors.mjs';
 import { hasTimedModifier } from '../shared/timed-effects.mjs';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 
 export function prepareHasteAction(b, body, canControl) {
   if (!body.useHaste) return null;

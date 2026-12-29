@@ -34,7 +34,7 @@ test('HTTP battle end retries an aborted transaction without consuming its body 
     db.exec(`UPDATE users SET role = 'gm' WHERE id = 1;
       INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Completed battle');
       INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);`);
-    db.prepare('INSERT INTO sessions VALUES (?, 1, ?)').run(createHash('sha256').update('retry-test').digest('hex'), Date.now() + 60000);
+    db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run(createHash('sha256').update('retry-test').digest('hex'), Date.now() + 60000);
     db.prepare('INSERT INTO session_battles VALUES (1, ?)').run(JSON.stringify({ sessionId: 1, active: true, version: 4, round: 3, turn: 0, fighters: [], pending: null, log: [], defeatedMonsters: [{ id: 'enemy', name: 'Enemy', damageTaken: 20 }] }));
   });
   const app = createApp(db, 'http://127.0.0.1:5173');
@@ -101,7 +101,7 @@ test('battle and character damage commit atomically to Firestore and survive reo
   Object.assign(stats.values, { hp: 20, maxHp: 20, tempHp: 3, ac: 12, str: 12, dex: 12, con: 12, cha: 16 });
   await db.run(() => {
     db.exec(`UPDATE users SET role = 'gm' WHERE id = 1;
-      INSERT INTO users VALUES (2,'hero','Hero','unused','player');
+      INSERT INTO users (id, username, name, password, role) VALUES (2,'hero','Hero','unused','player');
       INSERT INTO games (id,gm_id,name) VALUES (1,1,'Battle game');
       INSERT INTO game_sessions (id,game_id,started_at) VALUES (1,1,1);
       INSERT INTO characters (id,user_id,name,class) VALUES (1,2,'Hero','Bard');
@@ -182,7 +182,7 @@ function cloud() {
   const data = new Map();
   const root = 'dnd_rnr/main';
   const source = openDatabase(':memory:');
-  source.prepare("INSERT INTO users VALUES (1, 'owner', 'Owner', 'hash', 'player')").run();
+  source.prepare("INSERT INTO users (id, username, name, password, role) VALUES (1, 'owner', 'Owner', 'hash', 'player')").run();
   for (const [table, rows] of Object.entries(exportRows(source))) {
     for (const row of rows) data.set(`${root}/${table}/${rowId(table, row)}`, row);
   }
@@ -244,7 +244,7 @@ test('SSE coalesces refreshes and never publishes a change from a failed transac
   const db = await openFirestoreDatabase(firestore);
   await db.run(() => {
     db.exec("UPDATE users SET role = 'gm' WHERE id = 1; INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Events');");
-    db.prepare('INSERT INTO sessions VALUES (?, 1, ?)').run('events', Date.now() + 60000);
+    db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run('events', Date.now() + 60000);
   });
   const events = createGameEvents(db);
   const clients = [];
@@ -272,7 +272,7 @@ test('SSE coalesces refreshes and never publishes a change from a failed transac
 test('shared root watch notifies another instance only after commit, stays idle without reads and revokes sessions', async () => {
   const firestore = cloud();
   const writer = await openFirestoreDatabase(firestore);
-  await writer.run(() => writer.prepare('INSERT INTO sessions VALUES (?, 1, ?)').run('sync', Date.now() + 60000));
+  await writer.run(() => writer.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run('sync', Date.now() + 60000));
   const reader = await openFirestoreDatabase(firestore);
   const events = createGameEvents(reader, { heartbeatMs: 5 });
   const responses = [];
@@ -310,7 +310,7 @@ test('shared root watch notifies another instance only after commit, stays idle 
     assert.ok(first.messages.some(value => value.includes('event: expired')));
     assert.equal(firestore.watcherCount(), 0);
     assert.equal(reader.metrics().watchStarts, 1); assert.equal(reader.metrics().watchStops, 1);
-    await writer.run(() => writer.prepare('INSERT INTO sessions VALUES (?, 1, ?)').run('sync', Date.now() + 60000));
+    await writer.run(() => writer.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run('sync', Date.now() + 60000));
     const reconnected = subscribe();
     await waitFor(() => reconnected.messages.some(value => value.includes('event: ready')));
     firestore.failWatch();
@@ -321,7 +321,7 @@ test('shared root watch notifies another instance only after commit, stays idle 
 test('a commit arriving while notification delivery is pending gets another refresh pass', async () => {
   const firestore = cloud();
   const writer = await openFirestoreDatabase(firestore);
-  await writer.run(() => writer.prepare('INSERT INTO sessions VALUES (?, 1, ?)').run('pending', Date.now() + 60000));
+  await writer.run(() => writer.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run('pending', Date.now() + 60000));
   const reader = await openFirestoreDatabase(firestore);
   const events = createGameEvents(reader);
   const res = new EventEmitter(); res.messages = []; res.writeHead = () => {};
@@ -354,7 +354,7 @@ test('a commit arriving while notification delivery is pending gets another refr
 test('SSE ends before the Vercel deadline and releases its Firestore watch', async () => {
   const firestore = cloud();
   const db = await openFirestoreDatabase(firestore);
-  await db.run(() => db.prepare('INSERT INTO sessions VALUES (?, 1, ?)').run('deadline', Date.now() + 60000));
+  await db.run(() => db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run('deadline', Date.now() + 60000));
   const events = createGameEvents(db, { maxAgeMs: 25 });
   const res = new EventEmitter(); let ended = false;
   res.writeHead = () => {}; res.write = () => true;
@@ -369,7 +369,7 @@ test('SSE ends before the Vercel deadline and releases its Firestore watch', asy
 test('new sync endpoint accepts authenticated players, rejects strangers and streams no private payload', async () => {
   const firestore = cloud();
   const db = await openFirestoreDatabase(firestore);
-  await db.run(() => db.prepare('INSERT INTO sessions VALUES (?, 1, ?)').run(createHash('sha256').update('sync-http').digest('hex'), Date.now() + 60000));
+  await db.run(() => db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run(createHash('sha256').update('sync-http').digest('hex'), Date.now() + 60000));
   const app = createApp(db);
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
   const abort = new AbortController();
@@ -435,7 +435,7 @@ test('partial refresh spans skipped revisions, deletes and legacy writers safely
   const second = await openFirestoreDatabase(firestore);
   try {
     await first.run(() => first.prepare("UPDATE users SET name = 'New' WHERE id = 1").run());
-    await first.run(() => first.prepare("INSERT INTO sessions VALUES ('token', 1, 123)").run());
+    await first.run(() => first.prepare("INSERT INTO sessions (token, user_id, expires) VALUES ('token', 1, 123)").run());
     const before = second.metrics();
     await second.run(() => {
       assert.equal(second.prepare('SELECT name FROM users WHERE id = 1').get().name, 'New');
@@ -595,7 +595,7 @@ test('milestone completion and history commit together, roll back on cloud failu
   try {
     await db.run(() => {
       db.exec(`UPDATE users SET role='gm' WHERE id=1;
-        INSERT INTO users VALUES (2,'hero','Hero','unused','player');
+        INSERT INTO users (id, username, name, password, role) VALUES (2,'hero','Hero','unused','player');
         INSERT INTO games (id,gm_id,name) VALUES (1,1,'Milestone game');
         INSERT INTO characters (id,user_id,name,class,level,species,background,subclass) VALUES (1,2,'Hero','Wojownik (Fighter)',1,'Ork (Orc)','Żołnierz (Soldier)','');
         INSERT INTO game_members VALUES (1,1,1,'accepted');`);

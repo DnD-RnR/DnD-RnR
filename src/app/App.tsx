@@ -7,6 +7,7 @@ import { PlayerGamePage } from '../features/games/PlayerGamePage';
 import { useEffect, useRef, useState } from 'react';
 import { api, type User, type Character } from '../api';
 import { GamePage } from '../features/game/GamePage';
+import { AccountPage, FirstPassword } from '../features/auth/AccountPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { AdminPage } from '../features/admin/AdminPage';
 import { CreateCharacterPage } from '../features/characters/CreateCharacterPage';
@@ -71,6 +72,7 @@ function Application() {
   }
   if (loading) return <div className="loading-screen" role="status">Wczytywanie drużyny…</div>;
   if (!user) return <LoginPage onLogin={nextUser => { setUser(nextUser); setActivePage(nextUser.role === 'admin' ? 'admin' : nextUser.role === 'gm' ? 'games' : 'characters'); setError(''); }} />;
+  if (user.mustChangePassword) return <FirstPassword user={user} onChanged={setUser} onLogout={logout} logoutPending={logoutPending} error={error} />;
 
   if (playerGame !== null && gameWindowId === null) return <div className="game-window-shell">
     <header className="game-window-toolbar"><a className="text-button" href={window.location.pathname}>← Moje postacie</a><span>{user.name} · Trwająca gra</span><button className="text-button" onClick={logout} disabled={logoutPending}>Wyloguj się</button></header>
@@ -99,6 +101,7 @@ function Application() {
     <AppLayout key={user.id} user={user} activePage={activePage} onNavigate={setActivePage} onLogout={logout} logoutPending={logoutPending}>
       {error && <p role="alert" className="form-error">{error}</p>}
       {activePage === 'admin' && user.role === 'admin' && <AdminPage onCreateCharacter={() => setActivePage('create-character')} />}
+      {activePage === 'account' && <AccountPage user={user} onChanged={setUser} />}
       {activePage === 'create-character' && <CreateCharacterPage key={user.id} user={user} onBack={() => setActivePage(user.role === 'admin' ? 'admin' : 'characters')} />}
       {activePage === 'games' && <GamesPage key={user.id} user={user} />}
       {user.role === 'gm' && (activePage === 'private-monsters' || activePage === 'bestiary') &&

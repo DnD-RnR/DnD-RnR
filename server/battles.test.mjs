@@ -615,7 +615,7 @@ test('Fiend blessing preserves higher temporary HP and is unavailable below leve
 
 function fixture(options = { reactionsEnabled: true }) {
   const db = openDatabase(':memory:');
-  db.exec(`INSERT INTO users VALUES (1,'gm','GM','unused','gm'), (2,'hero','Hero','unused','player'), (3,'other','Other','unused','player'), (4,'gm2','GM2','unused','gm');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1,'gm','GM','unused','gm'), (2,'hero','Hero','unused','player'), (3,'other','Other','unused','player'), (4,'gm2','GM2','unused','gm');
     INSERT INTO games (id,gm_id,name) VALUES (1,1,'Game'), (2,4,'Other game');
     INSERT INTO game_sessions (id,game_id,started_at) VALUES (1,1,1);
     INSERT INTO characters (id,user_id,name,class,level) VALUES (1,2,'Hero','Fighter',5),(2,3,'Other','Bard',1);

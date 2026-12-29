@@ -1,4 +1,4 @@
-const check = (ok, message) => { if (!ok) throw new Error(message); };
+import { check } from '../shared/errors.mjs';
 
 export function planEquipmentChange(db, characterId, { itemId, change, grip, slot }, { combat = false, weaponOnly = false } = {}) {
   check(Number.isSafeInteger(itemId) && itemId > 0, 'Wybierz przedmiot z ekwipunku postaci.');

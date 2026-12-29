@@ -1,3 +1,4 @@
+import { check } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
 import { barbarianRageStarted, barbarianSaveTotal } from './barbarian-features.mjs';
 import { indomitableTotal, brutalSaveDisadvantage, consumeBrutalSave } from '../shared/barbarian.mjs';
@@ -17,7 +18,6 @@ import { resourceState, saveResources } from './spell-resources.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 export function recordAttackRoll(b, actor, target, body, log) {
   const ownTurn = b.fighters[b.turn].id === actor.id;
   if (body.reckless === true) {

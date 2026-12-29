@@ -1,6 +1,6 @@
+import { check } from '../shared/errors.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { enfeeblementReduction } from './spell-conditions.mjs';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 import { psiResources } from '../shared/psi-warrior.mjs';
 export { psiResources, restPsi } from '../shared/psi-warrior.mjs';
 export function spendPsi(db, f, roll) {

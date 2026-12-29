@@ -57,7 +57,7 @@ test('initiative follows Dexterity and automatic Alert bonus, ignoring legacy ma
 function seed(db) {
   for (const [id, role] of [[1, 'gm'], [2, 'gm'], [3, 'player'], [4, 'player'], [5, 'player'], [6, 'admin']]) {
     db.prepare('INSERT INTO users (id, username, name, password, role) VALUES (?, ?, ?, ?, ?)').run(id, `user${id}`, `User ${id}`, 'unused', role);
-    db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(createHash('sha256').update(`test-${id}`).digest('hex'), id, Date.now() + 60000);
+    db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)').run(createHash('sha256').update(`test-${id}`).digest('hex'), id, Date.now() + 60000);
   }
   db.exec(`INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'First game'), (2, 2, 'Second game');
     INSERT INTO characters (id, user_id, name, class) VALUES (1, 3, 'Hero', 'Bard'), (2, 4, 'Invited', 'Bard'), (3, 3, 'Second hero', 'Bard'), (4, 3, 'Unassigned', 'Bard'), (5, 4, 'Other hero', 'Bard');

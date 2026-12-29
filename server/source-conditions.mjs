@@ -1,9 +1,9 @@
+import { check } from '../shared/errors.mjs';
 import { mindlessImmune } from '../shared/barbarian.mjs';
 import { randomUUID } from 'node:crypto';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { handleBarbarian } from './barbarian.mjs';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 
 export function bindConditionSources(b) {
   for (const f of b.fighters) f.conditionSources = (f.conditionSources ?? []).map(e => ({ ...e, sourceId: b.fighters.find(s => e.sourceCharacterId && s.characterId === e.sourceCharacterId)?.id ?? e.sourceId }));

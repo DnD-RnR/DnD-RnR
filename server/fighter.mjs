@@ -1,10 +1,10 @@
+import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { timedSize } from '../shared/timed-effects.mjs';
 import { automaticSaveFailure, isIncapacitated } from '../shared/conditions.mjs';
 import { healingBlocked, spellSpeed } from './spell-conditions.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 
 // Keep the ordinary action and the restricted additional action separate.
 export function prepareSurgeAction(b, body, canControl) {
@@ -90,9 +90,9 @@ export function fighterIndomitable(db, fighter, body, original, dc, modifier, ad
   const die = value => Number.isInteger(value) && value >= 1 && value <= 20;
   check(fighter.characterId && fighter.fighter?.indomitableMax && Number.isFinite(dc) && original < dc &&
     Number.isFinite(modifier) && die(body.indomitableRoll) && (advantage === disadvantage || die(body.indomitableRoll2)),
-    'Indomitable requires a failed saving throw and the dice for the reroll.');
+    'Indomitable wymaga nieudanego rzutu obronnego i wyniku przerzutu.');
   const state = resourceState(db, fighter.characterId);
-  check((state.fighterIndomitableSpent ?? 0) < fighter.fighter.indomitableMax, 'No Indomitable uses remain.');
+  check((state.fighterIndomitableSpent ?? 0) < fighter.fighter.indomitableMax, 'Brak użyć Indomitable.');
   state.fighterIndomitableSpent = (state.fighterIndomitableSpent ?? 0) + 1;
   saveResources(db, fighter.characterId, state);
   const first = body.indomitableRoll, second = body.indomitableRoll2;
@@ -138,7 +138,7 @@ export function startFighterTurn(db, b, f, persistVitals, log) {
 }
 
 export function fighterShift(b, f, feet, log, label) {
-  check(Number.isInteger(feet) && feet >= 0 && feet <= Math.floor(spellSpeed(f) / 2), 'Movement exceeds half Speed.');
+  check(Number.isInteger(feet) && feet >= 0 && feet <= Math.floor(spellSpeed(f) / 2), 'Ruch przekracza połowę szybkości.');
   if (!feet) return;
   f.lastFreeMovement = { feet, opportunityAttacks: false, source: label };
   log(b, `${f.name}: ${label} — ${feet} stóp bez ataków okazyjnych.`);
@@ -147,7 +147,7 @@ export function fighterShift(b, f, feet, log, label) {
 export function selectMastery(fighter, attack, choice) {
   if (choice == null) return attack;
   check(attack.mastery && (choice === attack.mastery || fighter.fighter?.tacticalMaster && ['Push', 'Sap', 'Slow'].includes(choice)),
-    'Tactical Master requires a mastered weapon and Push, Sap or Slow.');
+    'Tactical Master wymaga opanowanej broni oraz wyboru Push, Sap albo Slow.');
   return { ...attack, mastery: choice, nick: choice === 'Nick' };
 }
 
@@ -175,7 +175,7 @@ export function applyWeaponMastery(b, actor, target, p, body, amount, log) {
   if (mastery === 'Push' && body.pushFeet != null) {
     const size = timedSize(target)?.toLowerCase();
     check(Number.isInteger(body.pushFeet) && body.pushFeet >= 0 && body.pushFeet <= 10 &&
-      !['huge', 'gargantuan'].includes(size) && (size || body.confirmedSize === true), 'Push requires a Large or smaller target and up to 10 feet.');
+      !['huge', 'gargantuan'].includes(size) && (size || body.confirmedSize === true), 'Push działa na cel rozmiaru najwyżej Large i do 10 stóp.');
     if (body.pushFeet) log(b, `${target.name}: Push ${body.pushFeet} stóp od ${actor.name}.`);
   }
   if (mastery === 'Sap') target.masterySap = [...new Set([...(target.masterySap ?? []), actor.id])];
@@ -186,7 +186,7 @@ export function applyWeaponMastery(b, actor, target, p, body, amount, log) {
   }
   if (mastery === 'Topple' && body.topple === true && target.deathFailures < 3 && target.hp > 0) {
     const modifier = actor.attackAbilityModifiers?.[p.attack.ability];
-    check(modifier != null && (target.saves?.con != null || automaticSaveFailure(target, 'con')), 'Topple requires the attack ability and target CON save.');
+    check(modifier != null && (target.saves?.con != null || automaticSaveFailure(target, 'con')), 'Topple wymaga cechy użytej do ataku i rzutu obronnego celu na Kondycję.');
     return { kind: 'spell', actorId: actor.id, castingId: randomUUID(), spellName: 'Topple', dc: 8 + modifier + actor.proficiency,
       stage: 'save', spec: { mode: 'condition', save: 'con', dice: 0, sides: 0, bonus: 0, rider: 'prone', weaponTopple: true }, targets: [{ id: target.id }] };
   }

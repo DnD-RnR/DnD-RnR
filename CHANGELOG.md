@@ -4,6 +4,32 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+### Etap 2: bezpieczeństwo i niezawodność
+
+- Odmowa wynikająca z reguł gry jest oddzielona od awarii. Wcześniej ukryty błąd programu wyglądał w walce jak odmowa reguły.
+- Awaria pokazuje polski komunikat z kodem zgłoszenia. Ten sam kod jest w logach serwera, które nie zawierają treści żądań, danych graczy ani sekretów.
+- Pozostałe angielskie komunikaty zasad druida, wojownika i czarów są po polsku.
+- Usunięcie dużej kampanii lub konta nie kończy się już błędem po przekroczeniu 450 rekordów. Zmiana zapisuje się w całości albo wcale.
+- Gdy widoku nie da się wyświetlić, zamiast pustej strony pojawia się wyjaśnienie i przycisk ponownego wczytania.
+
+- Wolne lub przerwane połączenie jednej osoby nie wpływa na pozostałych graczy.
+- Strona wysyła nagłówki bezpieczeństwa zapisane w `vercel.json`. Testy E2E sprawdzają z nimi zbudowaną aplikację.
+- Nowe testy pilnują, które konto może użyć każdego adresu API i co dostaje w odpowiedzi.
+- Przedmioty i złoto można przekazać tylko w obrębie jednej gry. Postać poza grą może je przekazać innej postaci tego samego gracza, która też nie należy do żadnej gry.
+- W „Moje konto” można zmienić hasło i wylogować inne urządzenia.
+- Nowe hasła mają co najmniej 10 znaków. Dotychczasowe hasła i konta działają bez zmian.
+- Hasło nadane przez administratora trzeba zmienić przy pierwszym logowaniu.
+- Aktywna osoba nie jest już wylogowywana po 8 godzinach. Sesja wygasa po 8 godzinach bez aktywności, najpóźniej po 24 godzinach. Otwarta, ale nieużywana karta przeglądarki nie przedłuża sesji.
+- Cofnięcie wdrożenia nie usuwa kont, sesji ani wymogu zmiany hasła. Sprawdza to test z poprzednią wersją aplikacji.
+- Limit prób logowania jest wspólny dla wszystkich serwerów i nie blokuje innych osób korzystających z aplikacji.
+- Dodano propozycję polityki kopii danych i `npm run db:backup:retention`. Polecenie domyślnie tylko pokazuje, które kopie można usunąć. Nie usunie niczego, gdy najnowsza kopia jest stara, niekompletna lub uszkodzona.
+- Kopie zrobione przed etapem 2 nadal można sprawdzić i odtworzyć.
+- Przygotowano codzienną kopię w Harmonogramie zadań Windows. Zadanie nie jest zarejestrowane ani włączone.
+- `/api/health` wykrywa utratę bazy także po uruchomieniu serwera. Dodano propozycję powiadomień o awariach.
+- Zaktualizowano `firebase-admin` i typy React. Po pobraniu zmian uruchom `npm ci`. Podatna zależność zatrzymuje teraz CI.
+
+## 29 grudnia 2026
+
 ### Etap 1: stabilizacja walki i sesji
 
 - Kopia danych jest szyfrowana i zapisywana poza repozytorium. `npm run db:backup:verify` sprawdza jej odtworzenie na emulatorze. Klucz może odczytać tylko właściciel, a kopia z pominiętymi danymi jest oznaczana jako niekompletna. Zastępuje to niezaszyfrowany plik w `backups/`.

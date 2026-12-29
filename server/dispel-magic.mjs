@@ -1,3 +1,4 @@
+import { check } from '../shared/errors.mjs';
 import { spellById } from '../shared/spellcasting.mjs';
 import { exhaustionPenalty, conditionCheckDisadvantage } from '../shared/conditions.mjs';
 import { hexActive } from '../shared/warlock.mjs';
@@ -6,7 +7,6 @@ import { hasteLethargy } from './timed-effects.mjs';
 import { endConcentration } from './concentration.mjs';
 import { luckBonus } from './warlock-features.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const ongoing = id => {
   const spell = spellById.get(id);
   return spell && !/instantaneous|natychmiast/i.test(spell.duration);

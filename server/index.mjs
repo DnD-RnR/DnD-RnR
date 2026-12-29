@@ -1,3 +1,4 @@
+import { RuleError, ruleMessage } from '../shared/errors.mjs';
 import { handleGames } from './games.mjs';
 import { handleAdvancement } from './advancement.mjs';
 import { handleSpellResources } from './spell-resources.mjs';
@@ -15,7 +16,7 @@ import { handleStatistics } from './statistics.mjs';
 import { handleOriginFeats } from './origin-feats.mjs';
 import options from '../shared/character-options.json' with { type: 'json' };
 import { createServer } from 'node:http';
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { hashPassword, verifyPassword } from './db.mjs';
 import { openFirestoreDatabase } from './firestore.mjs';
@@ -23,8 +24,11 @@ import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
 import { fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { consumePreviewGmLink } from './preview-gm-login.mjs';
+import { logError, routeOf } from './log.mjs';
+import { readRequestBody } from './request-body.mjs';
+import { createSession, digest, extendSession, hasTemporaryPassword, idleTime, markTemporary, maxPasswordLength, minPasswordLength, newPasswordError } from './accounts.mjs';
+import { clientNetwork, loginLimits, memoryAttempts, passwordLimits } from './login-limits.mjs';
 
-const digest = (value) => createHash('sha256').update(value).digest('hex');
 function characterError(body) {
   const { userId, name, characterClass, level, species, background, subclass } = body;
   const selectedClass = options.classes.find(entry => entry.name === characterClass);
@@ -33,22 +37,32 @@ function characterError(body) {
   if (level < 3 ? subclass !== '' : !selectedClass.subclasses.includes(subclass)) return 'Podklasa musi pasować do klasy i jest wybierana od 3. poziomu.';
   return null;
 }
-const publicUser = ({ id, username, name, role }) => ({ id, username, name, role });
-export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false } = {}) {
+// Items never leave a game: its characters exchange them only with each other,
+// also when one player has characters in several games. Characters outside any
+// game exchange items within one account.
+const recipientsOf = (db, characterId) => db.prepare(`SELECT c.id, c.name FROM characters c JOIN characters giver ON giver.id = ? AND giver.id != c.id
+  LEFT JOIN game_members mine ON mine.character_id = giver.id AND mine.status = 'accepted'
+  LEFT JOIN game_members theirs ON theirs.character_id = c.id AND theirs.status = 'accepted'
+  WHERE mine.game_id = theirs.game_id OR mine.id IS NULL AND theirs.id IS NULL AND c.user_id = giver.user_id
+  ORDER BY c.name, c.id`).all(characterId);
+const publicUser = (db, user) => ({ id: user.id, username: user.username, name: user.name, role: user.role, ...(hasTemporaryPassword(db, user) && { mustChangePassword: true }) });
+const tooManyAttempts = { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' };
+export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false, trustProxy = false } = {}) {
   const metricsInstance = randomBytes(8).toString('hex');
   let requestCount = 0;
-  const attempts = new Map();
+  const attempts = db.loginAttempts ?? memoryAttempts();
+  const transact = work => db.run ? db.run(work) : work();
   const gameEvents = createGameEvents(db);
   const dummyHash = hashPassword(randomBytes(32).toString('hex'));
   const allowedOrigins = new Set([origin]);
   if (!process.env.APP_ORIGIN && origin === 'http://127.0.0.1:5173') allowedOrigins.add('http://localhost:5173');
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     requestCount++;
     const started = performance.now();
     res.once('finish', () => {
       if (process.env.DND_METRICS === '1') console.log(JSON.stringify({
         event: 'api_request', instance: metricsInstance, requestCount, method: req.method,
-        route: new URL(req.url, 'http://localhost').pathname.replace(/\/\d+(?=\/|$)/g, '/:id'),
+        route: routeOf(req.url),
         status: res.statusCode, durationMs: Math.round(performance.now() - started),
         database: db.metrics?.(),
       }));
@@ -59,57 +73,78 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     let respond;
-    let requestBody;
-    // Reserve once per HTTP request, even when Firestore retries execute().
-    let loginAttempt;
-    let loginSucceeded = false;
+    let requestBody = {};
     // Do not report success (or send cookies) until Firestore commits.
     const send = (status, data) => { respond = () => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }; };
     const cookie = (value, age) => res.setHeader('Set-Cookie', `session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
     const startSession = (account, previousToken, now) => {
-      db.prepare('DELETE FROM sessions WHERE token = ? OR expires <= ?').run(digest(previousToken), now);
-      const session = randomBytes(32).toString('hex');
-      const maxAge = 8 * 60 * 60;
-      db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(digest(session), account.id, now + maxAge * 1000);
-      cookie(session, maxAge);
-      return send(200, { user: publicUser(account) });
+      db.prepare('DELETE FROM sessions WHERE token = ?').run(digest(previousToken));
+      const session = createSession(db, account.id, now);
+      cookie(session.token, session.maxAge);
+      return send(200, { user: publicUser(db, account) });
+    };
+    // Everything that needs no data is settled before the shared database queue.
+    const { pathname: path } = URL.parse(req.url, 'http://localhost') ?? {};
+    const prepare = async () => {
+      if (!path) return send(400, { error: 'Niepoprawny adres.' });
+      if (!['GET', 'POST'].includes(req.method)) return send(405, { error: 'Niedozwolona metoda.' });
+      if (req.method !== 'POST') return;
+      if (!allowedOrigins.has(req.headers.origin)) return send(403, { error: 'Niedozwolone źródło żądania.' });
+      const { body, status, error } = await readRequestBody(req);
+      if (status) return send(status, { error });
+      requestBody = body;
+    };
+    const token = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('session='))?.slice(8) || '';
+    const sessionUser = () => db.prepare('SELECT users.*, sessions.expires FROM sessions JOIN users ON users.id = sessions.user_id WHERE token = ? AND expires > ?').get(digest(token), Date.now());
+    // Passwords are checked outside the database queue: the calculation is slow
+    // on purpose and must not hold up other users. The account is read again
+    // before anything is saved.
+    const release = reservation => attempts.release(reservation).catch(error => logError('attempts_not_released', error));
+    const login = async () => {
+      if (typeof requestBody.username !== 'string' || typeof requestBody.password !== 'string' || requestBody.password.length > maxPasswordLength) return send(400, { error: 'Podaj login i hasło.' });
+      const username = requestBody.username.trim().toLowerCase();
+      const reservation = await attempts.reserve(loginLimits(username, clientNetwork(req, trustProxy)));
+      if (!reservation) return send(429, tooManyAttempts);
+      const found = await transact(() => db.prepare('SELECT id, password FROM users WHERE username = ?').get(username));
+      const valid = await verifyPassword(requestBody.password, found?.password || await dummyHash);
+      const signedIn = found && valid && await transact(() => {
+        res.removeHeader('Set-Cookie');
+        const account = db.prepare('SELECT * FROM users WHERE id = ? AND password = ?').get(found.id, found.password);
+        if (account) startSession(account, token, Date.now());
+        return Boolean(account);
+      });
+      if (!signedIn) return send(401, { error: 'Nieprawidłowy login lub hasło.' });
+      await release(reservation);
+    };
+    const changePassword = async () => {
+      const { currentPassword, newPassword } = requestBody;
+      const user = await transact(sessionUser);
+      if (!user) return send(401, { error: 'Zaloguj się, aby kontynuować.' });
+      if (typeof currentPassword !== 'string' || currentPassword.length > maxPasswordLength) return send(400, { error: 'Podaj obecne hasło.' });
+      const invalid = newPasswordError(newPassword, user.username) ?? (newPassword === currentPassword ? 'Nowe hasło musi się różnić od obecnego.' : null);
+      if (invalid) return send(400, { error: invalid });
+      const reservation = await attempts.reserve(passwordLimits(user.id));
+      if (!reservation) return send(429, tooManyAttempts);
+      if (!await verifyPassword(currentPassword, user.password)) return send(400, { error: 'Obecne hasło jest nieprawidłowe.' });
+      const hashed = await hashPassword(newPassword);
+      const changed = await transact(() => {
+        res.removeHeader('Set-Cookie');
+        const current = sessionUser();
+        if (current?.id !== user.id || current.password !== user.password) return false;
+        db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hashed, user.id);
+        db.prepare('DELETE FROM temporary_passwords WHERE user_id = ?').run(user.id);
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+        startSession({ ...user, password: hashed }, token, Date.now());
+        return true;
+      });
+      if (!changed) return send(409, { error: 'Konto zmieniło się w międzyczasie. Zaloguj się ponownie i powtórz zmianę.' });
+      await release(reservation);
     };
     const execute = async () => {
       respond = undefined;
-      loginSucceeded = false;
       res.removeHeader('Set-Cookie');
-      const path = new URL(req.url, 'http://localhost').pathname;
-      if (!['GET', 'POST'].includes(req.method)) return send(405, { error: 'Niedozwolona metoda.' });
-      if (req.method === 'POST' && !allowedOrigins.has(req.headers.origin)) return send(403, { error: 'Niedozwolone źródło żądania.' });
-      let body = {};
-      if (req.method === 'POST' && requestBody !== undefined) body = structuredClone(requestBody);
-      else if (req.method === 'POST') {
-        if (!req.headers['content-type']?.startsWith('application/json')) return send(415, { error: 'Wymagany format JSON.' });
-        // Vercel Functions pre-parse JSON requests and consume the request stream.
-        // Support that form as well as the raw Node HTTP stream used locally.
-        if (req.body !== undefined) {
-          const raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
-          if (Buffer.byteLength(raw, 'utf8') > 65536) return send(413, { error: 'Za duże żądanie.' });
-          try { body = typeof req.body === 'string' ? JSON.parse(raw) : req.body; }
-          catch { return send(400, { error: 'Niepoprawne dane.' }); }
-        } else {
-          const chunks = [];
-          let bodySize = 0;
-          for await (const chunk of req) {
-            const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-            bodySize += buffer.length;
-            if (bodySize > 65536) return send(413, { error: 'Za duże żądanie.' });
-            chunks.push(buffer);
-          }
-          try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-          catch { return send(400, { error: 'Niepoprawne dane.' }); }
-        }
-        if (!body || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: 'Niepoprawne dane.' });
-        // The incoming stream can be consumed only once; transaction retries
-        // must validate the same request against the latest committed state.
-        requestBody = structuredClone(body);
-      }
-      const token = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('session='))?.slice(8) || '';
+      // Transaction retries validate the same request against the latest state.
+      const body = structuredClone(requestBody);
       if (path === '/api/preview-login') {
         if (!previewGmLogin || req.method !== 'POST') return send(404, { error: 'Nie znaleziono tej strony.' });
         const now = Date.now();
@@ -117,27 +152,21 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         if (!account) return send(401, { error: 'Link wygasł lub został już użyty.' });
         return startSession(account, token, now);
       }
-      const user = db.prepare('SELECT users.* FROM sessions JOIN users ON users.id = sessions.user_id WHERE token = ? AND expires > ?').get(digest(token), Date.now());
-      if (path === '/api/login' && req.method === 'POST') {
-        const ip = req.socket.remoteAddress;
-        const now = Date.now();
-        for (const [key, entry] of attempts) if (entry.until <= now) attempts.delete(key);
-        const attempt = attempts.get(ip) || { count: 0, until: now + 15 * 60 * 1000 };
-        if (!loginAttempt) {
-          if (attempt.count >= 10) return send(429, { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' });
-          attempt.count++; attempts.set(ip, attempt); loginAttempt = attempt;
-        }
-        if (typeof body.username !== 'string' || typeof body.password !== 'string' || body.password.length > 128) return send(400, { error: 'Podaj login i hasło.' });
-        const found = db.prepare('SELECT * FROM users WHERE username = ?').get(body.username.trim().toLowerCase());
-        const valid = await verifyPassword(body.password, found?.password || await dummyHash);
-        if (!found || !valid) return send(401, { error: 'Nieprawidłowy login lub hasło.' });
-        loginSucceeded = true;
-        return startSession(found, token, now);
-      }
+      const user = sessionUser();
       if (!user) return send(401, { error: 'Zaloguj się, aby kontynuować.' });
+      const extended = extendSession(db, token, user.expires, idleTime(req.headers['x-idle-seconds']));
+      if (extended) cookie(token, extended);
+      if (path === '/api/me' && req.method === 'GET') return send(200, { user: publicUser(db, user) });
+      if (path === '/api/logout' && req.method === 'POST') {
+        db.prepare('DELETE FROM sessions WHERE token = ?').run(digest(token)); cookie('', 0); return send(200, { ok: true });
+      }
+      if (hasTemporaryPassword(db, user)) return send(403, { error: 'Najpierw ustaw własne hasło. Odśwież stronę.' });
+      if (path === '/api/account/logout-others' && req.method === 'POST') {
+        const { changes } = db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(user.id, digest(token));
+        return send(200, { loggedOut: Number(changes) });
+      }
       if (path === '/api/sync/events' && req.method === 'GET') {
-        const session = db.prepare('SELECT expires FROM sessions WHERE token = ?').get(digest(token));
-        const client = { userId: user.id, token: digest(token), expiresAt: session.expires };
+        const client = { userId: user.id, token: digest(token), expiresAt: user.expires };
         respond = () => gameEvents.subscribe(req, res, client);
         return;
       }
@@ -162,10 +191,6 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         client.fingerprint = gameEvents.fingerprint(client);
         respond = () => gameEvents.subscribe(req, res, client);
         return;
-      }
-      if (path === '/api/me' && req.method === 'GET') return send(200, { user: publicUser(user) });
-      if (path === '/api/logout' && req.method === 'POST') {
-        db.prepare('DELETE FROM sessions WHERE token = ?').run(digest(token)); cookie('', 0); return send(200, { ok: true });
       }
       if (handleGameSessions(db, user, path, req.method, body, send)) return;
       if (handleMonsters(db, user, path, req.method, body, send)) return;
@@ -206,7 +231,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       if (recipientsRoute && req.method === 'GET') {
         const characterId = Number(recipientsRoute[1]);
         if (!db.prepare('SELECT id FROM characters WHERE id = ? AND user_id = ?').get(characterId, user.id)) return send(404, { error: 'Nie znaleziono postaci.' });
-        return send(200, { characters: db.prepare('SELECT id, name FROM characters WHERE id != ? ORDER BY name, id').all(characterId) });
+        return send(200, { characters: recipientsOf(db, characterId) });
       }
       const inventoryRoute = path.match(/^\/api\/characters\/([1-9]\d*)\/inventory(?:\/([1-9]\d*)\/(equip|unequip|delete|transfer))?$/);
       if (inventoryRoute) {
@@ -250,9 +275,9 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
                 db.exec('ROLLBACK');
                 return send(409, { error: 'Przedmiot musi być w plecaku w wybranej ilości. Odśwież ekwipunek.' });
               }
-              if (!db.prepare('SELECT id FROM characters WHERE id = ?').get(recipientId)) {
+              if (!recipientsOf(db, characterId).some(recipient => recipient.id === recipientId)) {
                 db.exec('ROLLBACK');
-                return send(404, { error: 'Postać odbiorcy już nie istnieje.' });
+                return send(404, { error: 'Możesz przekazać przedmiot tylko uczestnikowi tej samej gry, a poza grą swojej innej postaci, która też do żadnej nie należy.' });
               }
               if (quantity === source.quantity) {
                 db.prepare('UPDATE character_items SET character_id = ? WHERE id = ?').run(recipientId, itemId);
@@ -268,7 +293,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
           if (action === 'equip' || action === 'unequip') {
             let plan;
             try { plan = planEquipmentChange(db, characterId, { ...body, itemId, change: action }); }
-            catch (error) { return send(400, { error: error.message }); }
+            catch (error) { return send(400, { error: ruleMessage(error) }); }
             db.exec('SAVEPOINT inventory_equipment');
             try {
               applyEquipmentChange(db, plan);
@@ -300,6 +325,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
               try {
                 db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
                 db.prepare('DELETE FROM characters WHERE user_id = ?').run(id);
+                db.prepare('DELETE FROM temporary_passwords WHERE user_id = ?').run(id);
                 db.prepare('DELETE FROM users WHERE id = ?').run(id);
                 db.exec('COMMIT');
               } catch (error) { db.exec('ROLLBACK'); throw error; }
@@ -309,12 +335,15 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
           if (kind === 'players') {
             const { name, password } = body;
             const username = typeof body.username === 'string' ? body.username.toLowerCase() : body.username;
-            if (typeof username !== 'string' || !/^[a-z0-9._-]{3,40}$/.test(username) || typeof name !== 'string' || !name.trim() || name.length > 80 || (password !== undefined && (typeof password !== 'string' || (password !== '' && (password.length < 6 || password.length > 128))))) return send(400, { error: 'Podaj poprawny login, imię (do 80 znaków) i opcjonalne hasło (6–128 znaków).' });
+            if (typeof username !== 'string' || !/^[a-z0-9._-]{3,40}$/.test(username) || typeof name !== 'string' || !name.trim() || name.length > 80 || (password !== undefined && (typeof password !== 'string' || (password !== '' && (password.length < minPasswordLength || password.length > maxPasswordLength))))) return send(400, { error: 'Podaj poprawny login, imię (do 80 znaków) i opcjonalne hasło (10–128 znaków).' });
             const hashed = password ? await hashPassword(password) : null;
             try {
               db.exec('BEGIN');
               db.prepare('UPDATE users SET username = ?, name = ?, password = COALESCE(?, password) WHERE id = ?').run(username, name.trim(), hashed, id);
-              if (hashed) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+              if (hashed) {
+                markTemporary(db, id, hashed);
+                db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+              }
               db.exec('COMMIT');
             } catch (error) {
               db.exec('ROLLBACK');
@@ -358,11 +387,12 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
           const { name, password, role = 'player' } = body;
           const username = typeof body.username === 'string' ? body.username.toLowerCase() : body.username;
           if (!['player', 'gm'].includes(role)) return send(400, { error: 'Wybierz konto gracza lub GM.' });
-          if (typeof username !== 'string' || !/^[a-z0-9._-]{3,40}$/.test(username) || typeof name !== 'string' || !name.trim() || name.length > 80 || typeof password !== 'string' || password.length < 6 || password.length > 128) return send(400, { error: 'Login: 3–40 znaków a-z, 0-9, . _ -. Imię: 1–80 znaków. Hasło: 6–128 znaków.' });
+          if (typeof username !== 'string' || !/^[a-z0-9._-]{3,40}$/.test(username) || typeof name !== 'string' || !name.trim() || name.length > 80 || typeof password !== 'string' || password.length < minPasswordLength || password.length > maxPasswordLength) return send(400, { error: 'Login: 3–40 znaków a-z, 0-9, . _ -. Imię: 1–80 znaków. Hasło: 10–128 znaków.' });
           if (db.prepare('SELECT id FROM users WHERE username = ?').get(username)) return send(409, { error: 'Ten login jest już zajęty.' });
           const hashed = await hashPassword(password);
           try {
-            const result = db.prepare("INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)").run(username, name.trim(), hashed, role);
+            const result = db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(username, name.trim(), hashed, role);
+            markTemporary(db, Number(result.lastInsertRowid), hashed);
             return send(201, { user: { id: Number(result.lastInsertRowid), username, name: name.trim(), role } });
           } catch (error) { if (String(error.code).includes('CONSTRAINT')) return send(409, { error: 'Ten login jest już zajęty.' }); throw error; }
         }
@@ -384,23 +414,36 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       send(404, { error: 'Nie znaleziono zasobu.' });
     };
     try {
-      if (db.run) await db.run(execute);
-      else await execute();
-      if (loginSucceeded && loginAttempt) {
-        const ip = req.socket.remoteAddress;
-        loginAttempt.count--;
-        if (!loginAttempt.count && attempts.get(ip) === loginAttempt) attempts.delete(ip);
+      try { await prepare(); }
+      catch (error) {
+        // The client left before sending everything; nobody waits for an answer.
+        if (req.destroyed && !req.complete) return;
+        throw error;
       }
+      if (respond) return respond();
+      if (path === '/api/login' && req.method === 'POST') await login();
+      else if (path === '/api/account/password' && req.method === 'POST') await changePassword();
+      else await transact(execute);
       respond?.();
     } catch (error) {
-      console.error(error);
+      const refused = error instanceof RuleError;
+      const requestId = randomBytes(4).toString('hex');
+      if (!refused) logError('api_error', error, { requestId, method: req.method, route: routeOf(req.url) });
       if (!res.headersSent) {
         res.removeHeader('Set-Cookie');
-        send(db.run ? 503 : 500, { error: 'Błąd serwera. Spróbuj ponownie.' });
+        if (refused) send(409, { error: error.message });
+        else {
+          // A defect will fail again; an unavailable database usually recovers.
+          const defect = !db.run || error instanceof TypeError || error instanceof RangeError || error instanceof ReferenceError || error?.code === 'ERR_SQLITE_ERROR';
+          const advice = req.method === 'GET' ? 'Spróbuj ponownie za chwilę.' : 'Sprawdź, czy zmiana została zapisana, zanim spróbujesz ponownie.';
+          send(defect ? 500 : 503, { error: `Błąd serwera. ${advice} Kod zgłoszenia: ${requestId}.`, requestId });
+        }
         respond();
       }
     }
   });
+  server.requestTimeout = 30_000;
+  return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const db = await openFirestoreDatabase();

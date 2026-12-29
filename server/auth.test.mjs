@@ -125,7 +125,7 @@ test('statistics persist, validate values and remain private to the character ow
 
 test('players create level-one characters and GMs choose levels on their own accounts', async () => {
   const db = openDatabase(':memory:');
-  const password = 'abc123';
+  const password = 'abc1234567';
   const hash = await hashPassword(password);
   for (const [username, role] of [['admin', 'admin'], ['player', 'player'], ['master', 'gm'], ['other', 'player']]) {
     db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(username, username, hash, role);
@@ -185,14 +185,14 @@ test('legacy role migration preserves users, sessions, characters and inventory'
       CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'player')));
       CREATE TABLE sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
       CREATE TABLE characters (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), name TEXT NOT NULL, class TEXT NOT NULL, level INTEGER NOT NULL DEFAULT 1);
-      INSERT INTO users VALUES (1, 'legacy', 'Legacy', 'hash', 'player');
-      INSERT INTO sessions VALUES ('token', 1, 123);
+      INSERT INTO users (id, username, name, password, role) VALUES (1, 'legacy', 'Legacy', 'hash', 'player');
+      INSERT INTO sessions (token, user_id, expires) VALUES ('token', 1, 123);
       INSERT INTO characters VALUES (1, 1, 'Hero', 'Bard', 1);`);
     db.close(); db = openDatabase(path);
     assert.equal(db.prepare('SELECT name FROM users WHERE id = 1').get().name, 'Legacy');
     assert.equal(db.prepare('SELECT user_id FROM sessions').get().user_id, 1);
     assert.equal(db.prepare('SELECT user_id FROM characters').get().user_id, 1);
-    db.prepare("INSERT INTO users VALUES (2, 'master', 'Master', 'hash', 'gm')").run();
+    db.prepare("INSERT INTO users (id, username, name, password, role) VALUES (2, 'master', 'Master', 'hash', 'gm')").run();
     db.prepare("INSERT INTO character_items (character_id, name, quantity, slot) VALUES (1, 'Rope', 1, 'backpack')").run();
     db.prepare("INSERT INTO item_catalog (name, description, slot) VALUES ('Helmet', 'Catalog entry', 'head')").run();
     db.close(); db = openDatabase(path);
@@ -204,7 +204,7 @@ test('legacy role migration preserves users, sessions, characters and inventory'
 
 test('GM games require owner consent and isolate character access', async () => {
   const db = openDatabase(':memory:');
-  const password = 'abc123';
+  const password = 'abc1234567';
   const hash = await hashPassword(password);
   for (const [name, role] of [['admin', 'admin'], ['alice', 'player'], ['bob', 'player'], ['othergm', 'gm']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(name, name, hash, role);
   const app = createApp(db);
@@ -215,6 +215,8 @@ test('GM games require owner consent and isolate character access', async () => 
   async function login(username) {
     const response = await request('/login', { username, password });
     assert.equal(response.status, 200);
+    // The owner has already replaced the password set by the administrator.
+    db.exec('DELETE FROM temporary_passwords');
     return response.headers.get('set-cookie').split(';')[0];
   }
   try {
@@ -375,8 +377,8 @@ test('single-game migration retains earliest accepted membership and enforces th
   let db = openDatabase(path);
   try {
     db.exec(`DROP INDEX one_game_per_character;
-      INSERT INTO users VALUES (1, 'gm', 'GM', 'hash', 'gm');
-      INSERT INTO users VALUES (2, 'player', 'Player', 'hash', 'player');
+      INSERT INTO users (id, username, name, password, role) VALUES (1, 'gm', 'GM', 'hash', 'gm');
+      INSERT INTO users (id, username, name, password, role) VALUES (2, 'player', 'Player', 'hash', 'player');
       INSERT INTO characters (id, user_id, name, class) VALUES (1, 2, 'Hero', 'Bard');
       INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'First'), (2, 1, 'Second'), (3, 1, 'Third');
       INSERT INTO game_members (id, game_id, character_id, status) VALUES
@@ -394,7 +396,7 @@ test('single-game migration retains earliest accepted membership and enforces th
 
 test('admin provisions players; sessions and character ownership are enforced', async () => {
   const db = openDatabase(':memory:');
-  const password = 'abc123';
+  const password = 'abc1234567';
   db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run('admin', 'Admin', await hashPassword(password), 'admin');
   const app = createApp(db);
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
@@ -406,13 +408,15 @@ test('admin provisions players; sessions and character ownership are enforced', 
     const result = await request('/login', { username, password });
     assert.equal(result.status, 200);
     assert.match(result.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
+    // The owner has already replaced the password set by the administrator.
+    db.exec('DELETE FROM temporary_passwords');
     return result.headers.get('set-cookie').split(';')[0];
   }
   try {
     assert.equal((await request('/characters')).status, 401);
     assert.equal((await request('/login', { username: 'admin', password: 'wrong' })).status, 401);
     const admin = await login('admin');
-    assert.equal((await request('/admin/players', { username: 'short', name: 'Short', password: 'abc12' }, admin)).status, 400);
+    assert.equal((await request('/admin/players', { username: 'short', name: 'Short', password: 'abc123456' }, admin)).status, 400);
     for (const username of ['Alice', 'bOB']) assert.equal((await request('/admin/players', { username, name: username, password }, admin)).status, 201);
     assert.equal((await request('/admin/players', { username: 'ALICE', name: 'Duplicate', password }, admin)).status, 409);
     const { players } = await (await request('/admin/players', undefined, admin)).json();
@@ -444,7 +448,7 @@ test('admin provisions players; sessions and character ownership are enforced', 
     assert.equal((await request('/me', undefined, alice)).status, 401);
     const bob = await login('bob');
     const aliceId = players.find(p => p.username === 'alice').id;
-    assert.equal((await request(`/admin/players/${aliceId}/update`, { username: 'alice', name: 'Alice', password: 'abc12' }, admin)).status, 400);
+    assert.equal((await request(`/admin/players/${aliceId}/update`, { username: 'alice', name: 'Alice', password: 'abc123456' }, admin)).status, 400);
     assert.equal((await request(`/admin/players/${aliceId}/update`, { username: 'alice', name: 'Alice', password }, admin)).status, 200);
     const bobId = players.find(p => p.username === 'bob').id;
     const all = (await (await request('/admin/characters', undefined, admin)).json()).characters;
@@ -477,6 +481,9 @@ test('admin provisions players; sessions and character ownership are enforced', 
     assert.equal(db.prepare('SELECT equipped FROM character_items WHERE id = ?').get(hat.id).equipped, 0);
     assert.equal((await request(`${inventoryPath}/${rope.id}/delete`, {}, bob)).status, 200);
     assert.equal((await (await request(inventoryPath, undefined, bob)).json()).items.length, 2);
+    // Only members of the same game can exchange items.
+    db.exec("INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Shared')");
+    for (const id of [heroId, bobHeroId]) db.prepare("INSERT INTO game_members (game_id, character_id, status) VALUES (1, ?, 'accepted')").run(id);
     const recipients = await (await request(`/characters/${bobHeroId}/recipients`, undefined, bob)).json();
     assert.deepEqual(recipients.characters, [{ id: heroId, name: 'alice hero' }]);
     assert.equal((await request(`/characters/${heroId}/recipients`, undefined, bob)).status, 404);

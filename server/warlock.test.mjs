@@ -86,7 +86,7 @@ test('new always-prepared patron spells leave the ordinary list without spending
 test('statistics endpoint persists server progression and rejects forged history without writing', () => {
   const db = openDatabase(':memory:');
   try {
-    db.exec("INSERT INTO users VALUES (1,'player','Player','unused','player');");
+    db.exec("INSERT INTO users (id, username, name, password, role) VALUES (1,'player','Player','unused','player');");
     db.prepare("INSERT INTO characters (id,user_id,name,class,level) VALUES (1,1,'Warlock',?,1)").run(hero(1).class);
     const stats = emptyStatistics();
     stats.spells = selection();
@@ -235,7 +235,7 @@ import { restWarlock, useWarlockFeature } from './warlock-features.mjs';
 
 function patronSetup(subclass = 'Great Old One Patron', level = 10) {
   const db = openDatabase(':memory:');
-  db.exec(`INSERT INTO users VALUES (1,'gm','GM','unused','gm'),(2,'warlock','Warlock','unused','player'),(3,'ally','Ally','unused','player');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1,'gm','GM','unused','gm'),(2,'warlock','Warlock','unused','player'),(3,'ally','Ally','unused','player');
     INSERT INTO games (id,gm_id,name) VALUES (1,1,'Patrons');
     INSERT INTO game_sessions (id,game_id,started_at) VALUES (1,1,1);
     INSERT INTO characters (id,user_id,name,class,level) VALUES (1,2,'Warlock','Bard',3),(2,3,'Ally','Bard',1);

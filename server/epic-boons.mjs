@@ -1,9 +1,9 @@
+import { check, RuleError } from '../shared/errors.mjs';
 import { studiedResult } from './fighter.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { frenzyDice } from '../shared/barbarian.mjs';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const boon = (f, suffix) => f.epicBoons?.includes(`Boon of ${suffix}`);
 export function handleEpicBoons({ db, b, body, canControl, activeMember, log }) {
   if (!body.kind?.startsWith('epic-')) return false;
@@ -39,7 +39,7 @@ export function handleEpicBoons({ db, b, body, canControl, activeMember, log }) 
     f.bonus = 'Merge with Shadows'; f.epicNightInvisible = true;
     f.conditionSources ??= []; f.conditionSources = f.conditionSources.filter(e => e.id !== `epic-night:${f.id}`);
     f.conditionSources.push({ id: `epic-night:${f.id}`, kind: 'invisible', sourceId: f.id, sourceName: 'Merge with Shadows' }); persistConditionState(db, f);
-  } else throw new Error('Nieznany Epic Boon.');
+  } else throw new RuleError('Nieznany Epic Boon.');
   // Condition writes can change the resource row; retain those changes.
   const latest = resourceState(db, f.characterId); if (['epic-fate', 'epic-fate-manual'].includes(body.kind)) latest.epicFateUsed = true; saveResources(db, f.characterId, latest);
   return true;

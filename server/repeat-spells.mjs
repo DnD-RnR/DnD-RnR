@@ -1,9 +1,9 @@
+import { check } from '../shared/errors.mjs';
 import { cannotHarm } from '../shared/conditions.mjs';
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { endConcentration } from './concentration.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 
 export function createRepeatSpell(db, b, source, pending, options = {}) {
   const effect = { id: randomUUID(), sourceId: source.id, sourceName: source.name,

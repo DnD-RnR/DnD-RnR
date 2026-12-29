@@ -190,6 +190,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     body.levelFeats = levelFeats;
     const submittedTraits = Object.hasOwn(body, 'traits') ? body.traits : (stored ? JSON.parse(stored.data).traits : null) ?? emptyTraitSelection();
     const submittedTraitEntries = submittedTraits && typeof submittedTraits === 'object' && !Array.isArray(submittedTraits) ? Object.entries(submittedTraits) : [];
+    if (submittedTraitEntries.some(([, ids]) => !Array.isArray(ids) || ids.some(id => typeof id !== 'string'))) { send(400, { error: 'Niepoprawny wybór cech postaci.' }); return true; }
     const supportedTraitGroups = new Set(characterTraits(character, { ...body, spells, traits: submittedTraits }).groups.map(group => group.id));
     if (submittedTraitEntries.some(([id]) => !supportedTraitGroups.has(id))) { send(400, { error: 'Wybór biegłości nie pasuje do obecnej klasy, gatunku lub pochodzenia.' }); return true; }
     const traits = Object.fromEntries(submittedTraitEntries.filter(([id]) => supportedTraitGroups.has(id)));

@@ -14,7 +14,7 @@ export async function login(page, username) {
   await page.getByLabel('Login').fill(username);
   await page.getByLabel('Hasło').fill(localPassword);
   await page.getByRole('button', { name: /Wejdź do drużyny/ }).click();
-  await expect(page.getByLabel('Hasło')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Zaloguj się' })).toHaveCount(0);
   signedIn.set(username, await page.context().cookies());
 }
 export async function logout(page, username) {

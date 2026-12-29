@@ -14,7 +14,7 @@ Uporządkować współpracę i oddzielić pracę lokalną od prawdziwych danych.
 
 ## Etap 1: stabilizacja walki i sesji
 
-Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączenie lub wychodzi.
+Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączenie lub wychodzi. Wdrożony 29 grudnia 2026; zadanie ORG-07 pozostaje otwarte.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączen
 
 ## Etap 2: bezpieczeństwo i niezawodność
 
-Utrzymanie kont, danych i zależności.
+Utrzymanie kont, danych i zależności. W trakcie: zmiany czekają na przegląd, a harmonogram kopii na decyzję.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|

@@ -38,6 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # The rollback test runs the previously deployed code.
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -59,12 +60,10 @@ jobs:
           retention-days: 7
 
   dependencies:
-    name: Zależności (informacyjnie)
+    name: Zależności
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # Existing advisories are handled in a separate task. Make this job
-    # required, without continue-on-error, once they are resolved.
-    continue-on-error: true
+    # Fails on high and critical advisories, also newly published ones.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

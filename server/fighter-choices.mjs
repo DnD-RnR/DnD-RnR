@@ -11,7 +11,7 @@ export function fighterChoiceUpdate(db, character, previous, choices) {
   const prior = previous?.fighterChoices ?? {};
   const style = choices.fightingStyle ?? '';
   const additional = choices.additionalFightingStyle ?? '';
-  if (!additionalFightingStyleValid(character, style, additional)) return { error: 'Choose a distinct Fighting Style for Champion level 7.' };
+  if (!additionalFightingStyleValid(character, style, additional)) return { error: 'Champion od 7. poziomu: wybierz drugi, inny Fighting Style.' };
   if (!tracksFighterChoices(character)) return { history: previous?.fighterChoices };
   if (isPaladin(character) && style && previous?.spells?.choices?.style === 'magic') return { error: 'Blessed Warrior zastępuje Fighting Style.' };
   const before = old.weaponMastery ?? [];
@@ -21,7 +21,7 @@ export function fighterChoiceUpdate(db, character, previous, choices) {
   const changedAdditional = additional !== (old.additionalFightingStyle ?? '');
   const replacements = Number(Boolean(old.fightingStyle && changed)) + Number(Boolean(old.additionalFightingStyle && changedAdditional));
   if (replacements && (replacements > 1 || isPaladin(character) || character.level <= (prior.styleLevel ?? character.level))) {
-    return { error: 'Fighting Style can be replaced once when gaining a Fighter level.' };
+    return { error: 'Fighting Style można zmienić raz, przy zdobyciu poziomu wojownika.' };
   }
   if (changed || changedAdditional) history.styleLevel = character.level;
   else history.styleLevel ??= character.level;

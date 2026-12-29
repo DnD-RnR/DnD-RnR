@@ -8,13 +8,13 @@
 4. Różnice między stanem przed i po są zapisywane w tej samej transakcji. Odpowiedź wychodzi po zatwierdzeniu.
 5. Zmiana rewizji uruchamia powiadomienie SSE, a przeglądarki pobierają swój widok ponownie.
 
-Wszystkie kampanie dzielą jedną rewizję i jeden widok danych. To rozwiązanie dla małej drużyny. Koszt żądania rośnie z rozmiarem bazy, a jedno żądanie może zmienić najwyżej 450 rekordów. Zmiana tego modelu należy do Etapu 4.
+Wszystkie kampanie dzielą jedną rewizję i jeden widok danych. To rozwiązanie dla małej drużyny. Koszt żądania rośnie z rozmiarem bazy, a jedno żądanie może zapisać około 8 MB zmian. Liczba rekordów nie ma znaczenia; zmiana zapisuje się w całości albo wcale. Zmiana tego modelu należy do Etapu 4.
 
 ## Moduły
 
 | Obszar | Serwer | Interfejs |
 |---|---|---|
-| Logowanie, konta, postacie, ekwipunek | `server/index.mjs`, `inventory-equipment.mjs`, `items.mjs` | `src/features/auth`, `admin`, `characters` |
+| Logowanie, konta, postacie, ekwipunek | `server/index.mjs`, `accounts.mjs`, `login-limits.mjs`, `inventory-equipment.mjs`, `items.mjs` | `src/features/auth`, `admin`, `characters` |
 | Kampanie i sesje | `games.mjs`, `game-sessions.mjs` | `src/features/games` |
 | Walka | `battles.mjs`, `spell-combat.mjs`, moduły klas, stanów i czarów | `BattlePage.tsx`, `LiveBattle.tsx` |
 | Karta, wybory, awans | `statistics.mjs`, `advancement.mjs` | `src/features/game` |

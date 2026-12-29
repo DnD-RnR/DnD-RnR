@@ -34,7 +34,7 @@ export function AppLayout({ activePage, onNavigate, children, user, onLogout, lo
             </button>
           ))}
         </nav>
-        <div className="account"><strong>{user.name}</strong><span>{user.role === 'admin' ? 'Administrator' : user.role === 'gm' ? 'Gamemaster' : 'Gracz'}</span><button className="text-button" onClick={onLogout} disabled={logoutPending}>{logoutPending ? 'Wylogowywanie…' : 'Wyloguj się'}</button></div>
+        <div className="account"><strong>{user.name}</strong><span>{user.role === 'admin' ? 'Administrator' : user.role === 'gm' ? 'Gamemaster' : 'Gracz'}</span><button className="text-button" aria-current={activePage === 'account' ? 'page' : undefined} onClick={() => { onNavigate('account'); setMenuOpen(false); }}>Moje konto</button><button className="text-button" onClick={onLogout} disabled={logoutPending}>{logoutPending ? 'Wylogowywanie…' : 'Wyloguj się'}</button></div>
       </aside>
       <main id="main" tabIndex={-1}>{children}</main>
     </div>

@@ -5,8 +5,8 @@
 | `npm test` | reguły, API, uprawnienia, transakcje | w pamięci |
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
-| `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, izolacja podglądów, odmowa w nieznanym środowisku Vercela | emulator |
-| `npm run test:e2e` | logowanie, sesja, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz | emulator |
+| `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii etapu 1, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia, przekazywanie złota przez dwa serwery naraz | emulator |
+| `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.
 
@@ -18,7 +18,9 @@ $env:PLAYWRIGHT_CHANNEL = 'msedge'; npm run test:e2e
 
 ## CI
 
-`.github/workflows/ci.yml` działa dla Pull Requestów i `master`. Nie ma sekretów, nie łączy się z prawdziwą bazą i niczego nie wdraża. Dwa zadania powinny blokować scalanie: „Testy, typy i budowanie” oraz „Emulator Firestore i E2E”. Zadanie „Zależności” jest na razie informacyjne.
+`.github/workflows/ci.yml` działa dla Pull Requestów i `master`. Nie ma sekretów, nie łączy się z prawdziwą bazą i niczego nie wdraża. Trzy zadania powinny blokować scalanie: „Testy, typy i budowanie”, „Emulator Firestore i E2E” oraz „Zależności”.
+
+„Zależności” kończy się błędem przy podatności wysokiej lub krytycznej. Nowe ostrzeżenie może zatrzymać niezwiązany Pull Request. Wtedy najpierw zaktualizuj zależność w osobnym Pull Requeście. Nie używaj `npm audit fix --force`.
 
 Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, administrator repozytorium musi włączyć ochronę gałęzi `master`.
 
@@ -29,6 +31,9 @@ Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, admini
 - Zmiany sesji, walki i usuwania sprawdzaj razem, nie tylko w jednym module.
 - E2E obejmuje kilka najważniejszych przebiegów. Warianty reguł testuj na poziomie serwera.
 - Testy używają wyłącznie danych syntetycznych.
+- Zniekształcone dane mają dać 400 lub 409 z polskim komunikatem, nigdy 500. Pilnuje tego `server/errors.test.mjs`.
+- Nowy adres API dopisz do tabeli w `server/api-access.test.mjs`. Test sprawdza, że odmawia on pozostałym kontom.
+- E2E działa na zbudowanej aplikacji z nagłówkami z `vercel.json`. Nowe zewnętrzne źródło skryptu, obrazu lub połączenia wymaga zmiany `Content-Security-Policy`.
 - Testy E2E mają wspólną bazę. Zaczynaj od `freshSession` lub `endSession` z `tests/e2e/helpers.mjs` i loguj się przez `login`, bo serwer ogranicza liczbę prób logowania.
 
 ## Znane luki

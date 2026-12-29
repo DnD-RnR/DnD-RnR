@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
 // Run through "npm run test:e2e". The web server refuses to start without the emulator.
-const port = 5273;
+const port = Number(process.env.E2E_PORT || 5273);
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 30_000,
@@ -18,7 +18,7 @@ export default defineConfig({
   webServer: {
     command: 'node scripts/local/start.mjs',
     url: `http://127.0.0.1:${port}`,
-    env: { LOCAL_WEB_PORT: String(port), LOCAL_API_PORT: '3101' },
+    env: { LOCAL_WEB_PORT: String(port), LOCAL_API_PORT: String(port - 2172), LOCAL_BUILT: '1' },
     reuseExistingServer: false,
     timeout: 60_000,
   },

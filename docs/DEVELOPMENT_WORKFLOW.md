@@ -43,10 +43,55 @@ Statusy na tablicy: Backlog → Do zrobienia → W trakcie → Do akceptacji →
 
 Vercel tworzy podgląd dla wypchniętej gałęzi. API podglądu używa wyłącznie przestrzeni `preview-…`; gdy nie jest skonfigurowana, zwraca 503. Tak samo odmawia, gdy `VERCEL_ENV` ma inną wartość niż `production` lub `preview` albo jej brakuje. Produkcja wymaga więc włączonego w Vercelu udostępniania zmiennych systemowych. Pilnuje tego test w `tests/emulator/deployment.test.mjs`.
 
+## Błędy i diagnostyka
+
+| Rodzaj | Odpowiedź API | Co widzi użytkownik | Log |
+|---|---|---|---|
+| Niepoprawne dane | 400 | co poprawić | nie |
+| Odmowa reguły gry lub konflikt wersji | 409 | powód odmowy | nie |
+| Błąd programu | 500 | ogólny komunikat i kod zgłoszenia | tak |
+| Niedostępna baza | 503 | ogólny komunikat i kod zgłoszenia | tak |
+
+- W kodzie serwera odmowę zgłasza się przez `RuleError` albo `check` z `shared/errors.mjs`. Każdy inny wyjątek jest awarią i jego treść nigdy nie trafia do użytkownika.
+- Awarie zapisuje `server/log.mjs` jako jeden wiersz JSON: kod zgłoszenia, metoda, trasa bez identyfikatorów, typ błędu i miejsce w kodzie. Treść wyjątku jest pomijana, bo może cytować dane.
+- Aby znaleźć awarię, wyszukaj kod zgłoszenia w logach funkcji w Vercelu.
+
 ## Wycofanie
 
 - **Kod:** przywróć poprzednie wdrożenie w Vercelu, a potem dodaj commit `git revert`.
 - **Dane:** zmiana danych wymaga wcześniejszej, sprawdzonej kopii i opisu wycofania w Pull Requeście.
+
+### Zanim wdrożysz
+
+1. Zrób kopię z argumentem `--przed-zmiana` i uruchom `npm run db:backup:verify`.
+2. Zapisz adres obecnego wdrożenia produkcyjnego w Vercelu. Do niego będziesz wracać.
+3. Wybierz czas bez trwającej sesji.
+
+### Jak wycofać
+
+1. Ustalcie, że nikt nie gra. W Vercelu wybierz poprzednie wdrożenie i **Instant Rollback**.
+2. Sprawdź `/api/health`, logowanie i jedną kartę postaci.
+3. Przygotuj Pull Request z `git revert -m 1 <commit scalenia>`. Po cofnięciu Vercel może nie publikować kolejnych wdrożeń automatycznie, dopóki nie wybierzesz nowego wdrożenia jako produkcyjnego.
+4. Danych nie przywracaj z kopii, jeśli nie są uszkodzone. Straciłbyś zmiany od jej wykonania.
+
+### Dlaczego dane to przetrwają
+
+Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzednia wersja usunęłaby więc nowe pole przy pierwszym zapisie. Dlatego:
+
+- Nowe dane zapisuj w **nowej tabeli**, a nie w nowym polu istniejącej. Dopisz ją do `tables` i `tablesAddedLater` w `server/firestore.mjs`.
+- Nowa tabela nie może mieć klucza obcego do starej. Poprzednia wersja usunie rekord nadrzędny i nie posprząta po nim.
+- `tests/emulator/rollback.test.mjs` uruchamia kod ostatniego wdrożenia na danych nowej wersji, a potem wraca. Po każdym wdrożeniu produkcyjnym zmień w nim `previousRelease`.
+
+Skutki cofnięcia etapu 2 do etapu 1:
+
+| Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
+|---|---|---|
+| Konta, hasła, postacie | bez zmian | bez zmian |
+| Trwające sesje | działają do zapisanej godziny, bez przedłużania | znów się przedłużają; limit 24 godzin liczy się od zalogowania |
+| Sesje rozpoczęte w tym czasie | 8 godzin | kończą się po 8 godzinach |
+| Hasło nadane przez administratora | działa bez wymogu zmiany | wymóg wraca, dopóki hasło się nie zmieni |
+| Hasło nadane w poprzedniej wersji | działa | bez wymogu zmiany; w razie potrzeby nadaj je ponownie |
+| Liczniki prób logowania | nieużywane; limit działa osobno na każdym serwerze | działają od nowa |
 
 ## Dostęp do danych produkcyjnych na komputerze
 
@@ -75,7 +120,7 @@ npm run db:backup -- --production=<FIREBASE_PROJECT_ID>
 - Drugi egzemplarz kopii trzymaj na innym urządzeniu. Klucza nie przesyłaj razem z nią.
 - Kopia zawiera prywatne dane i skróty haseł, ale nie aktywne logowania. Nie dodawaj jej do Issue ani Pull Requesta.
 
-Wykonuj ją przed każdą zmianą danych i regularnie według ustaleń współtwórców.
+Przed zmianą danych dodaj argument `--przed-zmiana`. Harmonogram i czas przechowywania opisuje [BACKUP_POLICY.md](BACKUP_POLICY.md).
 
 ### Próba odtworzenia
 
@@ -84,6 +129,8 @@ npm run db:backup:verify
 ```
 
 Polecenie odtwarza najnowszą kopię w jednorazowym emulatorze, porównuje każdy rekord i otwiera dane tak jak aplikacja. Wypisuje tylko liczby rekordów. Inny plik wskaż zmienną `BACKUP_FILE`.
+
+Kopie z etapu 1 nadal się odtwarzają. Tabele dodane później są w nich puste, a suma kontrolna dotyczy danych w pierwotnej postaci. Pilnuje tego `tests/emulator/old-backup.test.mjs`, który tworzy kopię kodem etapu 1. Tego commita nie zmieniaj po wdrożeniu.
 
 Do ręcznego odtwarzania służy `scripts/ops/restore-firestore.mjs`. Zapisuje tylko do pustego miejsca i nigdy do przestrzeni `preview-…`, bo podglądy mogłyby pokazać prawdziwe dane.
 

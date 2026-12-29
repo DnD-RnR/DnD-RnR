@@ -3210,7 +3210,7 @@ test('spell attacks against a reckless barbarian automatically have advantage', 
 
 function setup(classId = 'bard', level = 3) {
   const db = openDatabase(':memory:');
-  db.exec(`INSERT INTO users VALUES (1,'gm','GM','unused','gm'),(2,'mage','Mage','unused','player'),(3,'target','Target','unused','player');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1,'gm','GM','unused','gm'),(2,'mage','Mage','unused','player'),(3,'target','Target','unused','player');
     INSERT INTO games (id,gm_id,name) VALUES (1,1,'Magic game');
     INSERT INTO game_sessions (id,game_id,started_at) VALUES (1,1,1);
     INSERT INTO characters (id,user_id,name,class,level) VALUES (1,2,'Caster','Bard',3),(2,3,'Ally','Bard',1);

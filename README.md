@@ -93,8 +93,8 @@ połączenia zwraca 503. Nowe dane z innego procesu są pobierane przy następny
 wykonywać przez API, które aktualizuje wspólny numer wersji.
 
 To rozwiązanie dla niewielkiej aplikacji: każdy proces przechowuje w pamięci
-widok wszystkich danych, odświeżany po zmianie wersji. Jedno żądanie może zmienić
-maksymalnie 450 dokumentów. Większa skala wymaga zapytań bezpośrednio do kolekcji.
+widok wszystkich danych, odświeżany po zmianie wersji. Jedno żądanie może zapisać
+około 8 MB zmian, w całości albo wcale. Większa skala wymaga zapytań bezpośrednio do kolekcji.
 
 Jednorazowa migracja ze starej SQLite: zatrzymaj stare API, ustaw `DB_PATH`
 (domyślnie `data/dnd.sqlite`) i wykonaj `npm run db:migrate`.
@@ -552,17 +552,19 @@ graczowi prywatnie. Gracz po zalogowaniu zobaczy „Moje postacie”.
 
 Konta, przypisania postaci i sesje są zapisywane w Firestore (konfiguracja powyżej).
 Hasła są haszowane funkcją scrypt; losowe sesje są przechowywane jako skróty
-i przekazywane przez cookie HttpOnly, SameSite=Strict. Sesja wygasa po 8 godzinach.
+i przekazywane przez cookie HttpOnly, SameSite=Strict. Sesja wygasa po 8 godzinach
+bez aktywności, a najpóźniej po 24 godzinach od zalogowania. Aktywność to dotknięcie, kliknięcie,
+przewinięcie lub klawisz. Samo odświeżanie otwartej karty się nie liczy.
 API wymusza uprawnienia administratora i filtruje postacie według zalogowanego
-użytkownika. Limit wynosi 10 nieudanych prób logowania na adres IP w ciągu 15 minut.
-Licznik działa w pamięci procesu. Próba w toku zajmuje miejsce do zakończenia
+użytkownika. Limity nieudanych prób logowania w ciągu 15 minut: 10 na jedno konto z jednej sieci,
+50 z jednej sieci i 100 na jedno konto łącznie. Liczniki są w kolekcji `login_attempts`,
+wspólnej dla wszystkich instancji; kopia danych je pomija. Próba w toku zajmuje miejsce do zakończenia
 logowania. Sukces zwalnia to miejsce i zachowuje wcześniejsze błędy. Testy integracyjne: `npm test`.
 
 Przed udostępnieniem w internecie skonfiguruj HTTPS, `NODE_ENV=production`,
 `APP_ORIGIN` z właściwą domeną oraz reverse proxy przekazujące `/api` do serwera
 i serwujące `dist/`. Przy `NODE_ENV=production` cookie otrzymuje atrybut Secure.
-Obecnie odzyskiwanie i zmiana hasła oraz zarządzanie istniejącymi kontami nie mają
-jeszcze interfejsu.
+Hasło zmienia się w „Moje konto”. Zapomniane hasło resetuje administrator.
 
 Adres lokalnego serwera pojawi się w terminalu. Weryfikacja typów i kompilacja produkcyjna:
 
@@ -608,6 +610,7 @@ Kolejne moduły będą dodawane w miarę potrzeb.
 
 W panelu Administracja można edytować login i imię gracza oraz ustawić nowe hasło.
 Puste pole hasła zachowuje dotychczasowe hasło; zmiana hasła kończy sesje gracza.
+Hasło nadane przez administratora jest tymczasowe: przy pierwszym logowaniu trzeba je zmienić.
 Postacie można edytować (imię, klasa, poziom 1–20 i właściciel) oraz usuwać.
 Usunięcie konta gracza usuwa również wszystkie jego postacie i sesje.
 Usuwanie wymaga potwierdzenia w interfejsie. Te operacje są dostępne tylko dla administratora.
@@ -623,7 +626,8 @@ Wybory są sprawdzane przez API, zapisywane w Firestore i widoczne na karcie gra
 Przycisk „Podgląd” na karcie postaci otwiera ekran z zakładką „Ekwipunek”.
 Sylwetka pokazuje 11 slotów; wybranie slotu wyświetla opis założonego przedmiotu.
 Plecak pokazuje przedmioty przypisane do postaci. Gracz może zakładać i zdejmować
-przedmioty, usuwać je z plecaka oraz przekazywać innym postaciom. GM przydziela
+przedmioty, usuwać je z plecaka oraz przekazywać uczestnikom tej samej gry. Postać poza grą może przekazać je innej postaci
+tego samego gracza, która też nie należy do żadnej gry. GM przydziela
 nowe przedmioty z katalogu w panelu swojej gry.
 Założenie nowego przedmiotu odkłada poprzedni z tego slotu do plecaka.
 Dane są zapisywane w Firestore, a API pozwala korzystać tylko z ekwipunku własnych

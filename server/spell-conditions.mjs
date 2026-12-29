@@ -1,3 +1,4 @@
+import { RuleError } from '../shared/errors.mjs';
 import { timedSpeedBonus, timedSpeedMultiplier, timedFlySpeed } from '../shared/timed-effects.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { conditionDefinitions, hasCondition, isIncapacitated, conditionSpeedZero } from '../shared/conditions.mjs';
@@ -9,13 +10,13 @@ export const spellFlySpeed = fighter => conditionSpeedZero(fighter) || timedFlyS
 export const spellClimbSpeed = fighter => Math.max(fighter.climbSpeed > 0 ? spellSpeed({ ...fighter, speed: fighter.climbSpeed }) : 0, (fighter.timedEffects ?? []).some(e => e.modifiers.spiderClimb) ? spellSpeed(fighter) : 0);
 export function consumeSavePenalty(fighter, roll) {
   if (!hasSpellCondition(fighter, 'mind-sliver')) return 0;
-  if (!Number.isInteger(roll) || roll < 1 || roll > 4) throw new Error('Mind Sliver: podaj odejmowane k4.');
+  if (!Number.isInteger(roll) || roll < 1 || roll > 4) throw new RuleError('Mind Sliver: podaj odejmowane k4.');
   fighter.spellConditions = fighter.spellConditions.filter(e => e.kind !== 'mind-sliver');
   return roll;
 }
 export function enfeeblementReduction(fighter, roll) {
   if (!hasSpellCondition(fighter, 'enfeebled')) return 0;
-  if (!Number.isInteger(roll) || roll < 1 || roll > 8) throw new Error('Ray of Enfeeblement: podaj k8 odejmowane od każdego rzutu obrażeń.');
+  if (!Number.isInteger(roll) || roll < 1 || roll > 8) throw new RuleError('Ray of Enfeeblement: podaj k8 odejmowane od każdego rzutu obrażeń.');
   return roll;
 }
 export const spellDisadvantage = (fighter, ability, check = false) => hasSpellCondition(fighter, 'poisoned') && !check
