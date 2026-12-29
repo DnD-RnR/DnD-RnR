@@ -1,3 +1,4 @@
+import { RuleError } from './errors.mjs';
 import catalog from './spell-catalog.json' with { type: 'json' };
 import progression from './spell-progression.json' with { type: 'json' };
 import subclassSpells from './subclass-spells.json' with { type: 'json' };
@@ -37,7 +38,7 @@ export function spellcastingProfile(character, selection = emptySpellSelection()
     const lineage = elvenLineages.find(l => l.id === traits.elfLineage?.[0]);
     if (lineage) {
       const cantrip = lineage.id === 'high' ? traits.highElfCantrip?.[0] ?? 'prestidigitation' : lineage.spells[0];
-      if (!spellById.get(cantrip) || spellById.get(cantrip).level !== 0 || lineage.id === 'high' && !spellById.get(cantrip).classes.includes('wizard')) throw new Error('Niepoprawna sztuczka High Elf.');
+      if (!spellById.get(cantrip) || spellById.get(cantrip).level !== 0 || lineage.id === 'high' && !spellById.get(cantrip).classes.includes('wizard')) throw new RuleError('Niepoprawna sztuczka High Elf.');
       const ids = [cantrip, ...(level >= 3 ? [lineage.spells[1]] : []), ...(level >= 5 ? [lineage.spells[2]] : [])];
       speciesGrant(ids, 'Elven Lineage', traits.elfSpellAbility?.[0] ?? '', Object.fromEntries(lineage.spells.slice(1).map(id => [id, 1])));
     }

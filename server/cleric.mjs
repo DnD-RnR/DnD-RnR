@@ -1,10 +1,10 @@
+import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { automaticSaveFailure, canSeeConditionTarget, isIncapacitated, cannotHarm } from '../shared/conditions.mjs';
 import { healingBlocked } from './spell-conditions.mjs';
 
 export const isCleric = c => c?.class === 'Kleryk (Cleric)';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 export const validDice = (rolls, count, sides) => Array.isArray(rolls) && rolls.length === count && rolls.every(n => Number.isInteger(n) && n >= 1 && n <= sides);
 const sum = rolls => rolls.reduce((total, roll) => total + roll, 0);
 

@@ -1,10 +1,10 @@
+import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { endConcentration } from './concentration.mjs';
 import { automaticSaveFailure, isIncapacitated } from '../shared/conditions.mjs';
 import { handleBarbarian } from './barbarian.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const token = b => `${b.round}:${b.fighters[b.turn].id}`;
 const alive = f => f && f.deathFailures < 3 && (f.characterId || f.hp > 0);
 const triggerKey = (zone, id, endTurn, phase) => zone.spec.wall || zone.spec.binding === 'web' ? `${id}:${phase ?? (endTurn ? 'end' : 'entry')}` : zone.spec.separateCollision ? `${id}:${endTurn ? 'end' : 'collision'}` : id;

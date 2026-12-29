@@ -1,9 +1,9 @@
+import { check } from '../shared/errors.mjs';
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
 import { invocationCount, invocationOptions } from '../shared/warlock-invocations.mjs';
 import { fiendProfile } from '../shared/warlock.mjs';
 import { randomUUID } from 'node:crypto';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const blessingFor = (db, fighter) => {
   if (!fighter.characterId) return { enabled: false };
   const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(fighter.characterId);

@@ -1,3 +1,4 @@
+import { RuleError, ruleMessage } from '../shared/errors.mjs';
 import { handleGames } from './games.mjs';
 import { handleAdvancement } from './advancement.mjs';
 import { handleSpellResources } from './spell-resources.mjs';
@@ -23,6 +24,7 @@ import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
 import { fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { consumePreviewGmLink } from './preview-gm-login.mjs';
+import { logError, routeOf } from './log.mjs';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 function characterError(body) {
@@ -48,7 +50,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     res.once('finish', () => {
       if (process.env.DND_METRICS === '1') console.log(JSON.stringify({
         event: 'api_request', instance: metricsInstance, requestCount, method: req.method,
-        route: new URL(req.url, 'http://localhost').pathname.replace(/\/\d+(?=\/|$)/g, '/:id'),
+        route: routeOf(req.url),
         status: res.statusCode, durationMs: Math.round(performance.now() - started),
         database: db.metrics?.(),
       }));
@@ -268,7 +270,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
           if (action === 'equip' || action === 'unequip') {
             let plan;
             try { plan = planEquipmentChange(db, characterId, { ...body, itemId, change: action }); }
-            catch (error) { return send(400, { error: error.message }); }
+            catch (error) { return send(400, { error: ruleMessage(error) }); }
             db.exec('SAVEPOINT inventory_equipment');
             try {
               applyEquipmentChange(db, plan);
@@ -393,10 +395,18 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       }
       respond?.();
     } catch (error) {
-      console.error(error);
+      const refused = error instanceof RuleError;
+      const requestId = randomBytes(4).toString('hex');
+      if (!refused) logError('api_error', error, { requestId, method: req.method, route: routeOf(req.url) });
       if (!res.headersSent) {
         res.removeHeader('Set-Cookie');
-        send(db.run ? 503 : 500, { error: 'Błąd serwera. Spróbuj ponownie.' });
+        if (refused) send(409, { error: error.message });
+        else {
+          // A defect will fail again; an unavailable database usually recovers.
+          const defect = !db.run || error instanceof TypeError || error instanceof RangeError || error instanceof ReferenceError || error?.code === 'ERR_SQLITE_ERROR';
+          const advice = req.method === 'GET' ? 'Spróbuj ponownie za chwilę.' : 'Sprawdź, czy zmiana została zapisana, zanim spróbujesz ponownie.';
+          send(defect ? 500 : 503, { error: `Błąd serwera. ${advice} Kod zgłoszenia: ${requestId}.`, requestId });
+        }
         respond();
       }
     }

@@ -1,8 +1,8 @@
+import { check, RuleError } from '../shared/errors.mjs';
 import { exhaustionPenalty } from '../shared/conditions.mjs';
 import { warlockProfile, resilienceTypes, hexDisadvantage, damageTypeName } from '../shared/warlock.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 export function warlockData(db, id) {
   const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
@@ -48,7 +48,7 @@ export function useWarlockFeature(db, id, body) {
   } else if (body.kind === 'awakened-mind') {
     check(p.greatOldOne && p.telepathyMiles !== null && body.confirmed === true && typeof body.targetName === 'string' && body.targetName.trim() && body.targetName.length <= 80, 'Potwierdź widoczny cel do 30 stóp i uzupełnij CHA.');
     state.awakenedMind = { targetName: body.targetName.trim(), expiresAt: Date.now() + character.level * 60000 };
-  } else throw new Error('Nieznana zdolność Warlocka.');
+  } else throw new RuleError('Nieznana zdolność Warlocka.');
   saveResources(db, id, state);
   return { rollBonus: body.kind === 'dark-ones-own-luck' ? body.luckRoll : undefined, contactPatron: body.kind === 'contact-patron' ? { automaticSaveSuccess: true, spellId: 'contact-other-plane', resolution: 'GM' } : undefined };
 }

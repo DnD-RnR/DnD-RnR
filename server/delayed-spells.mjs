@@ -1,3 +1,4 @@
+import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 
 // Instantaneous spell aftermath is independent of concentration and its caster.
@@ -20,7 +21,7 @@ export function dueSpellDamage(b, fighter) {
 }
 
 export function beginDelayedSpellDamage(b, fighter, effectId) {
-  if (b.pending || b.suspendedAction) throw new Error('Najpierw rozstrzygnij rozpoczęte działanie.');
+  if (b.pending || b.suspendedAction) throw new RuleError('Najpierw rozstrzygnij rozpoczęte działanie.');
   const effect = dueSpellDamage(b, fighter).find(e => !effectId || e.id === effectId);
   if (!effect) return false;
   fighter.spellTurnEnded = b.round;

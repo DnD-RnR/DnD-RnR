@@ -1,3 +1,4 @@
+import { check } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
 import { brutalSaveDisadvantage, consumeBrutalSave } from '../shared/barbarian.mjs';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +14,6 @@ import { spellById } from '../shared/spellcasting.mjs';
 import { spellAction } from '../shared/combat-spells.mjs';
 import { endProtectiveSpell } from './protective-spells.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 export function counterspellReady(db, b, f, target) {
   if (b.reactionsEnabled === false || !f || !target) return false;
   if (f.id === target.id || f.hp <= 0 || f.deathFailures >= 3 || f.reaction || f.rage || f.wildShape || isIncapacitated(f) || hasTimedModifier(f, 'slow') || hasSpellCondition(f, 'no-reactions') || !canSeeConditionTarget(f, target) || cannotHarm(f, target)) return false;
@@ -91,6 +91,7 @@ export function advanceCasting(db, b, log) {
 }
 export function validateCounterspell(db, b, caster, body) {
   const parent = b.pending;
+  check(caster, 'Wybierz rzucającego.');
   check(body.castingId === parent?.id, 'To okno reakcji jest już nieaktualne.');
   check(parent?.kind === 'casting' && parent.stage === 'window' && parent.responders.includes(caster.id) && !parent.passed.includes(caster.id), 'Counterspell: brak twojego okna reakcji.');
   check(counterspellReady(db, b, caster, b.fighters.find(f => f.id === parent.actorId)), 'Counterspell: reakcja lub czar jest niedostępny.');

@@ -43,6 +43,19 @@ Statusy na tablicy: Backlog → Do zrobienia → W trakcie → Do akceptacji →
 
 Vercel tworzy podgląd dla wypchniętej gałęzi. API podglądu używa wyłącznie przestrzeni `preview-…`; gdy nie jest skonfigurowana, zwraca 503. Tak samo odmawia, gdy `VERCEL_ENV` ma inną wartość niż `production` lub `preview` albo jej brakuje. Produkcja wymaga więc włączonego w Vercelu udostępniania zmiennych systemowych. Pilnuje tego test w `tests/emulator/deployment.test.mjs`.
 
+## Błędy i diagnostyka
+
+| Rodzaj | Odpowiedź API | Co widzi użytkownik | Log |
+|---|---|---|---|
+| Niepoprawne dane | 400 | co poprawić | nie |
+| Odmowa reguły gry lub konflikt wersji | 409 | powód odmowy | nie |
+| Błąd programu | 500 | ogólny komunikat i kod zgłoszenia | tak |
+| Niedostępna baza | 503 | ogólny komunikat i kod zgłoszenia | tak |
+
+- W kodzie serwera odmowę zgłasza się przez `RuleError` albo `check` z `shared/errors.mjs`. Każdy inny wyjątek jest awarią i jego treść nigdy nie trafia do użytkownika.
+- Awarie zapisuje `server/log.mjs` jako jeden wiersz JSON: kod zgłoszenia, metoda, trasa bez identyfikatorów, typ błędu i miejsce w kodzie. Treść wyjątku jest pomijana, bo może cytować dane.
+- Aby znaleźć awarię, wyszukaj kod zgłoszenia w logach funkcji w Vercelu.
+
 ## Wycofanie
 
 - **Kod:** przywróć poprzednie wdrożenie w Vercelu, a potem dodaj commit `git revert`.

@@ -1,3 +1,4 @@
+import { check } from '../shared/errors.mjs';
 import { strongestEffects } from '../shared/timed-effects.mjs';
 import { exhaustionPenalty, isIncapacitated } from '../shared/conditions.mjs';
 import { timedRollModifier } from '../shared/timed-effects.mjs';
@@ -6,7 +7,6 @@ import { consumeSavePenalty } from './spell-conditions.mjs';
 import { luckBonus } from './warlock-features.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { spellEffects } from '../shared/combat-spells.mjs';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const die = n => Number.isInteger(n) && n >= 1 && n <= 20;
 
 export function endProtectiveSpell(db, fighter, spellId) {

@@ -1,3 +1,4 @@
+import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { healingBlocked } from './spell-conditions.mjs';
 import { healTarget, validDice } from './cleric.mjs';
@@ -7,7 +8,6 @@ import { spellcastingProfile } from '../shared/spellcasting.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
 import { resourceState, saveResources, casterData } from './spell-resources.mjs';
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 
 export function druidChoiceUpdate(character, stats, stored, resources, explicitSpells, explicitTraits) {
   if (!isDruid(character)) return {};
@@ -21,12 +21,12 @@ export function druidChoiceUpdate(character, stats, stored, resources, explicitS
     if (!['magic', 'martial'].includes(stats.spells.choices.order)) return { error: 'Druid: wybierz Primal Order.' };
     if (previousSpells?.choices?.order && previousSpells.choices.order !== stats.spells.choices.order) return { error: 'Primal Order jest stałym wyborem.' };
     if (previousSpells?.choices?.elementalFury && previousSpells.choices.elementalFury !== stats.spells.choices.elementalFury)
-      return { error: 'Elemental Fury is a permanent choice.' };
+      return { error: 'Wyboru Elemental Fury nie można zmienić.' };
     if (isLandDruid(character) && character.level >= 3) {
       const previousLand = previousSpells?.choices?.land;
       const currentLand = stats.spells.choices.land;
       if (previousLand && previousLand !== currentLand && (old?.landRest ?? old?.rest ?? resources.lastLongRest ?? 0) === (resources.lastLongRest ?? 0))
-        return { error: 'Circle Spells terrain can change after a Long Rest.' };
+        return { error: 'Teren Circle Spells można zmienić po długim odpoczynku.' };
       if (previousLand !== currentLand) history.landRest = resources.lastLongRest ?? 0;
     }
     const profile = spellcastingProfile(character, stats.spells, stats.traits);
@@ -45,7 +45,7 @@ export function druidChoiceUpdate(character, stats, stored, resources, explicitS
   if (explicitTraits && character.level >= 2) {
     const forms = stats.traits.druidForms ?? [];
     const limit = druidProfile(character).knownForms;
-    if (forms.length !== limit || new Set(forms).size !== limit || forms.some(id => !eligibleDruidForms(character).some(f => f.id === id))) return { error: `Wild Shape: select ${limit} different eligible Beast forms.` };
+    if (forms.length !== limit || new Set(forms).size !== limit || forms.some(id => !eligibleDruidForms(character).some(f => f.id === id))) return { error: `Wild Shape: wybierz różne dozwolone formy bestii. Liczba form: ${limit}.` };
     const previous = old?.forms ?? stored?.traits?.druidForms ?? [];
     const removed = previous.filter(id => !forms.includes(id)).length;
     if (removed > history.formSwaps) return { error: 'Wild Shape: wymień najwyżej jedną formę po długim odpoczynku.' };
@@ -84,7 +84,7 @@ export function syncWildShapes(db, b) {
 export function handleDruid({ db, b, body, canControl, activeMember, persistVitals, gm, log }) {
   if (body.kind === 'nature-sanctuary-members') {
     const zone = b.natureSanctuaries?.find(zone => zone.sourceId === body.actorId);
-    check(gm && !b.pending && zone, 'The GM confirms which allies are inside Nature’s Sanctuary.');
+    check(gm && !b.pending && zone, 'MG potwierdza, którzy sojusznicy są w Nature’s Sanctuary.');
     zone.members = sanctuaryMembers(b, body.targetIds);
     syncNatureSanctuary(b);
     return true;
@@ -111,19 +111,19 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   state.wildShapeUses = uses;
   if (body.kind === 'moonlight-step' || body.kind === 'moonlight-step-recover') {
     const caster = casterData(db, f.characterId);
-    check(isMoonDruid(character) && character.level >= 10 && caster.ability != null, 'Moonlight Step requires Circle of the Moon level 10.');
+    check(isMoonDruid(character) && character.level >= 10 && caster.ability != null, 'Moonlight Step wymaga 10. poziomu druida Circle of the Moon.');
     const max = Math.max(1, caster.ability);
     const spent = Math.min(max, state.moonlightStepSpent ?? 0);
     if (body.kind === 'moonlight-step-recover') {
       check(spent > 0 && caster.slots.some(slot => slot.source === 'slot' && slot.level === body.level && slot.level >= 2 && slot.remaining > 0),
-        'Moonlight Step requires an expended use and a level 2+ slot.');
+        'Moonlight Step: odnowienie wymaga zużytej zdolności i miejsca na czar co najmniej 2. kręgu.');
       state.spent[body.level - 1] = (state.spent[body.level - 1] ?? 0) + 1;
       state.moonlightStepSpent = spent - 1;
     } else {
-      check(spent < max && !f.bonus && body.confirmed === true, 'Moonlight Step requires an available bonus action and a confirmed destination within 30 feet.');
+      check(spent < max && !f.bonus && body.confirmed === true, 'Moonlight Step wymaga wolnej akcji dodatkowej i potwierdzonego miejsca w 30 stopach.');
       const companion = body.targetId == null ? null : b.fighters.find(target => target.id === body.targetId);
       check(body.targetId == null || character.level >= 14 && companion && companion.id !== f.id && companion.deathFailures < 3 && body.confirmedCompanion === true,
-        'Shared Moonlight requires a willing companion and a confirmed destination.');
+        'Shared Moonlight wymaga chętnego towarzysza i potwierdzonego miejsca.');
       state.moonlightStepSpent = spent + 1;
       f.moonlightStepAdvantage = true;
       f.bonus = 'Moonlight Step';
@@ -137,7 +137,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
     const move = body.kind === 'nature-sanctuary-move';
     const previous = b.natureSanctuaries?.find(zone => zone.sourceId === f.id);
     check(ward && character.level >= 14 && body.confirmed === true && (move ? previous && !f.bonus : uses > 0 && !f.action),
-      'Nature’s Sanctuary requires confirmed ground within range and the available action.');
+      'Nature’s Sanctuary wymaga wolnej akcji i potwierdzonego miejsca w zasięgu.');
     const members = sanctuaryMembers(b, body.targetIds);
     if (move) {
       previous.members = members;
@@ -157,7 +157,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   if (body.kind === 'lands-aid') {
     const caster = casterData(db, f.characterId);
     check(isLandDruid(character) && character.level >= 3 && uses > 0 && !f.action && body.confirmed === true,
-      "Land's Aid requires an available Magic action, Wild Shape use and confirmed area.");
+      'Land’s Aid wymaga wolnej akcji Magic, użycia Wild Shape i potwierdzonego obszaru.');
     const targets = Array.isArray(body.targetIds) ? body.targetIds.map(id => b.fighters.find(target => target.id === id)) : null;
     const heal = body.healTargetId == null ? null : b.fighters.find(target => target.id === body.healTargetId);
     const dice = character.level >= 14 ? 4 : character.level >= 10 ? 3 : 2;
@@ -165,7 +165,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
       targets.every(target => target && target.deathFailures < 3 && !cannotHarm(f, target) &&
         (automaticSaveFailure(target, 'con') || target.saves?.con != null)) && (!targets.length || caster.dc != null) &&
       (body.healTargetId == null || heal && heal.deathFailures < 3 && !healingBlocked(heal) && validDice(body.healRolls, dice, 6)),
-      "Land's Aid requires valid damage targets and, for healing, one target and the healing dice.");
+      'Land’s Aid wymaga poprawnych celów obrażeń, a przy leczeniu jednego celu i wyników kości.');
     const healAmount = heal ? body.healRolls.reduce((total, roll) => total + roll, 0) : 0;
     if (targets.length) {
       b.pending = { kind: 'spell', actorId: f.id, castingId: randomUUID(), spellName: "Land's Aid", dc: caster.dc, stage: 'save',
@@ -259,12 +259,12 @@ export function restDruid(character, state, rest) {
 
 export function convertDruidResources(db, caster, body) {
   const { character, state } = caster;
-  check(isDruid(character) && character.level >= 5, 'Wild Resurgence requires Druid level 5.');
+  check(isDruid(character) && character.level >= 5, 'Wild Resurgence wymaga 5. poziomu druida.');
   const uses = wildShapeUses(character, state);
   let remaining;
   if (body.kind === 'wild-resurgence-shape') {
     check(uses === 0 && caster.slots.some(slot => slot.level === body.level && slot.source === 'slot' && slot.remaining > 0),
-      'Wild Resurgence requires zero Wild Shape uses and an available spell slot.');
+      'Wild Resurgence wymaga zużycia wszystkich użyć Wild Shape i wolnego miejsca na czar.');
     state.spent[body.level - 1] = (state.spent[body.level - 1] ?? 0) + 1;
     remaining = 1;
   } else {
@@ -273,7 +273,7 @@ export function convertDruidResources(db, caster, body) {
     const level = nature ? 2 * count : 1;
     const flag = nature ? 'natureMagicianUsed' : 'wildResurgenceSlotUsed';
     check((!nature || character.level >= 20) && !state[flag] && Number.isInteger(count) && count >= 1 && count <= uses && level <= 9,
-      'Converting Wild Shape requires enough uses and an available feature.');
+      'Zamiana Wild Shape wymaga wystarczającej liczby użyć i dostępnej zdolności.');
     state.druidCreatedSlots ??= {};
     state.druidCreatedSlots[level] = (state.druidCreatedSlots[level] ?? 0) + 1;
     state[flag] = true;
@@ -286,7 +286,7 @@ export function convertDruidResources(db, caster, body) {
 
 function sanctuaryMembers(b, ids) {
   check(Array.isArray(ids) && new Set(ids).size === ids.length && ids.every(id => b.fighters.some(f => f.id === id)),
-    'Select the allies inside the sanctuary.');
+    'Wybierz sojuszników wewnątrz sanktuarium.');
   return ids;
 }
 

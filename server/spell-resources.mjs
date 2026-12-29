@@ -1,3 +1,4 @@
+import { RuleError, ruleMessage } from '../shared/errors.mjs';
 import { activeBattleInGame, inActiveCombat } from './active-battle.mjs';
 import { selectedFightingStyles, wizardCantrips } from '../shared/fighting-style.mjs';
 import { fighterProfile } from './fighter.mjs';
@@ -188,14 +189,14 @@ export function spendSpell(db, id, spellId, level, source, options = {}) {
     return { ...c, spell, castingLevel: level };
   }
   const spell = c.spells.find(s => s.id === spellId);
-  if (c.state.wildShape?.expiresAt > Date.now() && !canCastInWildShape(c.character, spell)) throw new Error('This spell cannot be cast in Wild Shape.');
-  if (c.error || !spell) throw new Error(c.error || 'Ten czar nie jest przygotowany ani dostępny dla postaci.');
-  if (spell.ritualOnly && !options.ritual) throw new Error('Ten czar jest dostępny wyłącznie jako rytuał poza walką.');
-  if (!spell.action && !options.outsideCombat) throw new Error('Ten czar wymaga dłuższego czasu rzucania; rozstrzyga go GM.');
+  if (c.state.wildShape?.expiresAt > Date.now() && !canCastInWildShape(c.character, spell)) throw new RuleError('Tego czaru nie można rzucić w Wild Shape.');
+  if (c.error || !spell) throw new RuleError(c.error || 'Ten czar nie jest przygotowany ani dostępny dla postaci.');
+  if (spell.ritualOnly && !options.ritual) throw new RuleError('Ten czar jest dostępny wyłącznie jako rytuał poza walką.');
+  if (!spell.action && !options.outsideCombat) throw new RuleError('Ten czar wymaga dłuższego czasu rzucania; rozstrzyga go GM.');
   if (source === 'ritual') {
-    if (!options.outsideCombat || !options.ritual || !(spell.ritualOnly || /\bor Ritual\b/i.test(spell.castingTime)) || level !== spell.level) throw new Error('Rytuał jest niedostępny albo ma niepoprawny krąg.');
+    if (!options.outsideCombat || !options.ritual || !(spell.ritualOnly || /\bor Ritual\b/i.test(spell.castingTime)) || level !== spell.level) throw new RuleError('Rytuał jest niedostępny albo ma niepoprawny krąg.');
   } else if (source === 'legacy') {
-    if (!spell.legacyFreeCast || level !== spell.level) throw new Error('Czar gatunku: brak bezpłatnego użycia lub niepoprawny krąg czaru.');
+    if (!spell.legacyFreeCast || level !== spell.level) throw new RuleError('Czar gatunku: brak bezpłatnego użycia lub niepoprawny krąg czaru.');
     const speciesGrant = c.profile.automatic.find(s => s.id === spellId && s.speciesFreeMaximum);
     if (speciesGrant) {
       c.state.speciesSpellUses ??= {};
@@ -206,32 +207,32 @@ export function spendSpell(db, id, spellId, level, source, options = {}) {
     }
     saveResources(db, id, c.state);
   } else if (spell.originFreeCast && source === 'origin') {
-    if (level !== spell.level) throw new Error('Bezpłatny czar atutu używa swojego podstawowego kręgu.');
+    if (level !== spell.level) throw new RuleError('Bezpłatny czar atutu używa swojego podstawowego kręgu.');
     const grant = originSpellGrants(selectedOriginFeats(c.character, c.stats.traits), c.stats.traits).find(g => g.id === spellId && g.freeCast && !c.state.originSpellUses?.[g.reason]);
     c.state.originSpellUses ??= {};
     c.state.originSpellUses[grant.reason] = true;
     saveResources(db, id, c.state);
   } else if (source === 'signature') {
-    if (!spell.signatureFreeCast || level !== spell.level) throw new Error('Signature Spells wymaga wolnego użycia czaru z 3. kręgu.');
+    if (!spell.signatureFreeCast || level !== spell.level) throw new RuleError('Signature Spells wymaga wolnego użycia czaru z 3. kręgu.');
     c.state.signatureSpellUses ??= {};
     c.state.signatureSpellUses[spellId] = true;
     saveResources(db, id, c.state);
   } else if (source === 'natural-recovery') {
-    if (!spell.naturalRecoveryFreeCast || level !== spell.level) throw new Error('Natural Recovery wymaga dostępnego użycia czaru kręgu w jego podstawowym kręgu.');
+    if (!spell.naturalRecoveryFreeCast || level !== spell.level) throw new RuleError('Natural Recovery wymaga dostępnego użycia czaru kręgu w jego podstawowym kręgu.');
     c.state.naturalRecoveryCastUsed = true;
     saveResources(db, id, c.state);
   } else if (source === 'paladin-smite') {
-    if (spellId !== 'divine-smite' || level !== 1 || !paladinResources(c.character, c.state).smiteAvailable) throw new Error('Paladin Smite unavailable.');
+    if (spellId !== 'divine-smite' || level !== 1 || !paladinResources(c.character, c.state).smiteAvailable) throw new RuleError('Paladin’s Smite jest teraz niedostępny.');
     c.state.paladinSmiteUsed = true; saveResources(db, id, c.state);
   } else if (spell.level === 0) {
-    if (level !== 0) throw new Error('Sztuczki nie zużywają miejsc na czary.');
+    if (level !== 0) throw new RuleError('Sztuczki nie zużywają miejsc na czary.');
   } else if (source === 'arcanum') {
-    if (!spell.arcanum || !spell.arcanumRemaining || level !== spell.level) throw new Error('Mystic Arcanum jest niedostępne.');
+    if (!spell.arcanum || !spell.arcanumRemaining || level !== spell.level) throw new RuleError('Mystic Arcanum jest niedostępne.');
     c.state.arcanum[spell.id] = true; saveResources(db, id, c.state);
   } else {
     // Pact Magic has a single pool whose level is set by the class progression.
     const slot = c.slots.find(s => s.source === source && s.remaining > 0 && (source === 'pact' || s.level === level));
-    if (!slot || slot.level < spell.level) throw new Error('Brak miejsca na czar odpowiedniego kręgu.');
+    if (!slot || slot.level < spell.level) throw new RuleError('Brak miejsca na czar odpowiedniego kręgu.');
     level = slot.level;
     if (source === 'pact') c.state.pactSpent++; else c.state.spent[level - 1] = (c.state.spent[level - 1] ?? 0) + 1;
     saveResources(db, id, c.state);
@@ -250,23 +251,23 @@ export function handleSpellResources(db, user, path, method, body, send) {
       db.exec('SAVEPOINT druid_conversion');
       try {
         const c = casterData(db, id);
-        if (body.version !== c.state.version) throw new Error('Refresh the character resources.');
-        if (inActiveCombat(db, id)) throw new Error('Use the battle action during combat.');
+        if (body.version !== c.state.version) throw new RuleError('Zasoby zmieniły się. Odśwież kartę postaci.');
+        if (inActiveCombat(db, id)) throw new RuleError('W trakcie walki użyj akcji walki.');
         convertDruidResources(db, c, body);
         const spellcasting = publicCaster(db, id);
         db.exec('RELEASE druid_conversion');
         return reply(200, { spellcasting });
       } catch (error) {
         db.exec('ROLLBACK TO druid_conversion; RELEASE druid_conversion');
-        return reply(409, { error: error.message });
+        return reply(409, { error: ruleMessage(error) });
       }
     }
     if (method === 'POST' && body.kind === 'bard-font') {
       db.exec('SAVEPOINT bard_font');
       try {
         const c = casterData(db, id);
-        if (body.version !== c.state.version) throw new Error('Zasoby zmieniły się. Odśwież kartę.');
-        if (inActiveCombat(db, id)) throw new Error('W trakcie walki użyj akcji walki.');
+        if (body.version !== c.state.version) throw new RuleError('Zasoby zmieniły się. Odśwież kartę.');
+        if (inActiveCombat(db, id)) throw new RuleError('W trakcie walki użyj akcji walki.');
         recoverInspiration(c, body.level);
         saveResources(db, id, c.state);
         const spellcasting = publicCaster(db, id);
@@ -274,13 +275,13 @@ export function handleSpellResources(db, user, path, method, body, send) {
         return reply(200, { spellcasting });
       } catch (error) {
         db.exec('ROLLBACK TO bard_font; RELEASE bard_font');
-        return reply(409, { error: error.message });
+        return reply(409, { error: ruleMessage(error) });
       }
     }
     if (method === 'POST' && body.kind === 'species-outside') {
       db.exec('SAVEPOINT outside_species');
       try { speciesOutside(db, id, body); db.exec('RELEASE outside_species'); return reply(200, { spellcasting: publicCaster(db, id) }); }
-      catch (error) { db.exec('ROLLBACK TO outside_species; RELEASE outside_species'); return reply(409, { error: error.message }); }
+      catch (error) { db.exec('ROLLBACK TO outside_species; RELEASE outside_species'); return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && ['end-concentration', 'dismiss-effect'].includes(body.kind)) {
       const state = resourceState(db, id);
@@ -304,8 +305,8 @@ export function handleSpellResources(db, user, path, method, body, send) {
       db.exec('SAVEPOINT outside_spell');
       try {
         const caster = casterData(db, id);
-        if (caster.blocked || !(caster.stats.values.hp > 0) || isIncapacitated({ hp: caster.stats.values.hp, manualConditions: caster.state.manualConditions, timedEffects: caster.state.activeEffects })) throw new Error('Pancerz lub stan postaci blokuje czarowanie.');
-        if (body.targetIds?.some(targetId => targetId !== id)) throw new Error('Poza walką automatyczne efekty dotyczą własnej postaci; inne cele rozstrzyga MG.');
+        if (caster.blocked || !(caster.stats.values.hp > 0) || isIncapacitated({ hp: caster.stats.values.hp, manualConditions: caster.state.manualConditions, timedEffects: caster.state.activeEffects })) throw new RuleError('Pancerz lub stan postaci blokuje czarowanie.');
+        if (body.targetIds?.some(targetId => targetId !== id)) throw new RuleError('Poza walką automatyczne efekty dotyczą własnej postaci; inne cele rozstrzyga MG.');
         const cast = spendSpell(db, id, body.spellId, body.level, body.source, { outsideCombat: true, ritual: body.source === 'ritual', interventionRolls: body.interventionRolls });
         endProtectiveSpell(db, { characterId: id, timedEffects: cast.state.activeEffects ?? [] }, 'sanctuary');
         const source = { id: `character:${id}`, characterId: id, initiative: 0 };
@@ -317,8 +318,8 @@ export function handleSpellResources(db, user, path, method, body, send) {
         saveResources(db, id, latest);
         const definition = timedSpellDefinitions[cast.spell.id];
         if (definition && !definition.save && !definition.hostile) {
-          if (definition.ward && cast.dc == null) throw new Error('Uzupełnij ST Sanctuary.');
-          if (definition.mageArmor && (cast.stats.values.dex == null || cast.equipment.some(item => item.equipped && item.armorCategory && item.armorCategory !== 'shield'))) throw new Error('Mage Armor wymaga celu bez pancerza i znanego DEX.');
+          if (definition.ward && cast.dc == null) throw new RuleError('Uzupełnij ST Sanctuary.');
+          if (definition.mageArmor && (cast.stats.values.dex == null || cast.equipment.some(item => item.equipped && item.armorCategory && item.armorCategory !== 'shield'))) throw new RuleError('Mage Armor wymaga celu bez pancerza i znanego DEX.');
           applyTimedEffect(db, { round: 0, sessionId: null, startedAt: null }, source, source, cast.spell, cast.castingLevel, randomUUID(), { effectChoice: body.effectChoice, dc: cast.dc });
           record.resolution = 'Aktywny efekt zastosowany do własnej postaci.';
         }
@@ -326,7 +327,7 @@ export function handleSpellResources(db, user, path, method, body, send) {
         return reply(200, { spellcasting: publicCaster(db, id), cast: record });
       } catch (error) {
         db.exec('ROLLBACK TO outside_spell; RELEASE outside_spell');
-        return reply(409, { error: error.message });
+        return reply(409, { error: ruleMessage(error) });
       }
     }
     if (method === 'POST' && ['dark-ones-own-luck', 'magical-cunning', 'contact-patron', 'fiendish-resilience', 'clairvoyant-recover', 'awakened-mind'].includes(body.kind)) {
@@ -334,17 +335,17 @@ export function handleSpellResources(db, user, path, method, body, send) {
       if (body.version !== state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę postaci.' });
       if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki użyj kontrolek walki; obrzędy wykonuj poza walką.' });
       try { const result = useWarlockFeature(db, id, body); return reply(200, { spellcasting: publicCaster(db, id), ...result }); }
-      catch (error) { return reply(409, { error: error.message }); }
+      catch (error) { return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && body.kind === 'ritual') {
       const c = casterData(db, id), spell = c.spells.find(s => s.id === body.spellId && s.ritualOnly);
-      if (c.error || !spell) return reply(409, { error: c.error || 'Ritual unavailable.' });
-      if (inActiveCombat(db, id)) return reply(409, { error: 'Complete rituals outside combat.' });
-      if (c.blocked) return reply(409, { error: 'Spellcasting is blocked.' });
+      if (c.error || !spell) return reply(409, { error: c.error || 'Ten rytuał jest niedostępny.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'Rytuały wykonuj poza walką.' });
+      if (c.blocked) return reply(409, { error: 'Pancerz blokuje rzucanie czarów.' });
       if (spell.description?.includes('Concentration') || spell.id === 'beast-sense') {
         c.state.concentration = spell.name; saveResources(db, id, c.state);
       }
-      return reply(200, { spellcasting: publicCaster(db, id), ritual: { spellId: spell.id, ability: 'wis', additionalMinutes: 10, castingTime: spell.castingTime, resolution: 'GM confirms casting time, components, targets and effects.' } });
+      return reply(200, { spellcasting: publicCaster(db, id), ritual: { spellId: spell.id, ability: 'wis', additionalMinutes: 10, castingTime: spell.castingTime, resolution: 'MG potwierdza czas rzucania, komponenty, cele i skutki.' } });
     }
     if (method !== 'GET') return reply(405, { error: 'Niedozwolona metoda.' });
     return reply(200, { spellcasting: publicCaster(db, id), species: speciesResourceState(db, id) });

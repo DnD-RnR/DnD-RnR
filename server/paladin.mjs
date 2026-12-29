@@ -1,9 +1,9 @@
+import { check } from '../shared/errors.mjs';
 import { healingBlocked } from './spell-conditions.mjs';
 import { endCondition } from './conditions.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 export const vengeanceEnabled = character => character?.class === 'Paladyn (Paladin)' && character.level >= 3 && character.subclass === 'Oath of Vengeance';
 
 export function vowAttackAdvantage(actor, target) {

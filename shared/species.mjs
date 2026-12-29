@@ -1,3 +1,4 @@
+import { RuleError } from './errors.mjs';
 // SRD 5.2.1 pp. 84–86; Aasimar: https://dnd2024.wikidot.com/species:aasimar
 export const elvenLineages = [
   { id: 'drow', label: 'Drow', spells: ['dancing-lights', 'faerie-fire', 'darkness'] },
@@ -17,7 +18,7 @@ export function speciesSaveAdvantage(f, ability, condition) {
 }
 export function speciesD20(f, roll, reroll) {
   if (reroll == null) return roll;
-  if (f.species !== 'Niziołek (Halfling)' || roll !== 1 || !Number.isInteger(reroll) || reroll < 1 || reroll > 20) throw new Error('Luck: przerzut k20 jest dostępny Niziołkowi tylko dla wyniku 1.');
+  if (f.species !== 'Niziołek (Halfling)' || roll !== 1 || !Number.isInteger(reroll) || reroll < 1 || reroll > 20) throw new RuleError('Luck: przerzut k20 jest dostępny Niziołkowi tylko dla wyniku 1.');
   return reroll;
 }
 export const speciesNotes = {

@@ -1,3 +1,4 @@
+import { check, RuleError } from '../shared/errors.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { isIncapacitated, canSeeConditionTarget } from '../shared/conditions.mjs';
 import { hasSpellCondition } from './spell-conditions.mjs';
@@ -36,7 +37,6 @@ export function recoverInspiration(caster, level) {
   caster.state.bardicSpent = bard.max - bard.remaining - 1;
 }
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const die = (value, sides) => Number.isInteger(value) && value >= 1 && value <= sides;
 const mindConditions = new Set(['charmed', 'frightened', 'fear', 'hypnotic-pattern']);
 
@@ -122,6 +122,6 @@ export function handleBard({ db, b, body, canControl, activeMember, casterData, 
     if (current) current.countercharm = true;
     adjustBattleRoll(b, r, (save.rerollDisadvantage ? body.roll : Math.max(body.roll, body.roll2)) + save.rerollModifier);
     log(b, `${actor.name}: Countercharm — powtórzony rzut obronny.`);
-  } else throw new Error('Nieznana zdolność Barda.');
+  } else throw new RuleError('Nieznana zdolność Barda.');
   return true;
 }

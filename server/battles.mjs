@@ -1,3 +1,4 @@
+import { check as requireValue, RuleError, ruleMessage } from '../shared/errors.mjs';
 import { resolveOnBehalf } from './on-behalf.mjs';
 import { clericResources, handleCleric, syncTurnUndead, validDice } from './cleric.mjs';
 import { bardResources, handleBard, restoreInitiativeInspiration } from './bard.mjs';
@@ -54,7 +55,6 @@ import { applyMonsterDefenses, defenseFromMultiplier, resolveDamageParts, weapon
 import { draconicOriginDamageTypes, hasDraconicOrigin } from '../shared/monster-usage.mjs';
 
 const int = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
-const requireValue = (ok, message) => { if (!ok) throw new Error(message); };
 const reactionActions = new Set([
   'protection', 'protective-field', 'barb-branches', 'barb-revivification', 'species-stone', 'species-storm',
   'fall-water', 'bard-cutting', 'bard-countercharm', 'casting-pass', 'monster-counterspell-config',
@@ -437,7 +437,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       const plan = planEquipmentChange(db, actor.characterId, body, { combat: true, weaponOnly: true });
       applyEquipmentChange(db, plan);
       return reply(200, { attacks: refreshCombatGear(db, actor).attacks });
-    } catch (error) { return reply(409, { error: error.message }); }
+    } catch (error) { return reply(409, { error: ruleMessage(error) }); }
     finally { db.exec('ROLLBACK TO preview_equipment; RELEASE preview_equipment'); }
   }
   const publicLog = () => {
@@ -489,6 +489,9 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     let damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? pendingBefore?.sourceId ?? pendingBefore?.actorId ?? null : null;
     requireValue(body.sessionId === session.id, 'Sesja zmieniła się. Odśwież widok.');
     requireValue(body.version === (battle?.version ?? 0), 'Walka została zaktualizowana. Odświeżono widok; powtórz wybór.');
+    requireValue(action !== 'act' || typeof body.kind === 'string', 'Wybierz działanie.');
+    requireValue([body.damageType, body.attack?.id].every(value => value == null || typeof value === 'string')
+      && (body.excludedIds == null || Array.isArray(body.excludedIds)), 'Niepoprawne dane działania.');
     if (battle && ['next', 'end'].includes(action)) delete battle.weaponAfterAttack;
     if (action === 'start') {
       requireValue(gm && !battle?.active, 'Tylko GM może rozpocząć nową walkę, gdy inna nie trwa.');
@@ -496,6 +499,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       const seen = new Set();
       const monsterStatBlocks = {};
       const findMonster = battleMonsterCatalog(db, user.id, gameId);
+      requireValue(body.fighters.every(entry => entry && typeof entry === 'object' && (!entry.memberId || Number.isSafeInteger(entry.memberId))), 'Niepoprawna lista uczestników.');
       const fighters = body.fighters.map(entry => {
         if (entry.initiativeRoll == null) requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
         let f;
@@ -628,9 +632,9 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         if (kind === 'move' && conditionSourcesOf(acting, 'frightened').length) requireValue(body.confirmedFearSafe === true, 'Frightened: MG musi potwierdzić, że dobrowolny ruch nie zbliża do żadnego źródła strachu.');
         syncVows(b);
         if (!['tactical-mind', 'bard-use', 'bard-cutting', 'bard-peerless'].includes(kind)) b.fighters.forEach(f => { f.lastAbilityCheck = null; });
-        if (acting && (body.slot === 'reaction' || ['protection', 'protective-field'].includes(kind)) && hasSpellCondition(acting, 'no-reactions')) throw new Error('Arms of Hadar: reakcje są zablokowane.');
-        if (acting && body.kind === 'request' && body.slot === 'reaction' && hasSpellCondition(acting, 'shocking-grasp') && body.opportunityAttack) throw new Error('Shocking Grasp: brak ataków okazyjnych.');
-        if (acting && hasTimedModifier(acting, 'slow') && ['action-surge'].includes(kind)) throw new Error('Slow blokuje dodatkowe akcje.');
+        if (acting && (body.slot === 'reaction' || ['protection', 'protective-field'].includes(kind)) && hasSpellCondition(acting, 'no-reactions')) throw new RuleError('Arms of Hadar: reakcje są zablokowane.');
+        if (acting && body.kind === 'request' && body.slot === 'reaction' && hasSpellCondition(acting, 'shocking-grasp') && body.opportunityAttack) throw new RuleError('Shocking Grasp: brak ataków okazyjnych.');
+        if (acting && hasTimedModifier(acting, 'slow') && ['action-surge'].includes(kind)) throw new RuleError('Slow blokuje dodatkowe akcje.');
         const hasteState = prepareHasteAction(b, body, canControl);
         const surgeState = prepareSurgeAction(b, body, canControl);
         if (kind === 'monster-damage-origin') {
@@ -798,7 +802,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 requireValue(isDruid(caster?.character) && actor.level >= 7 && caster.stats.spells.choices.elementalFury === 'strike' &&
                   actor.id === current.id && !actor.primalStrikeUsed && p.attack.id !== 'unarmed' &&
                   (!p.attack.id.startsWith('beast:') || actor.wildShape) && ['Cold', 'Fire', 'Lightning', 'Thunder'].includes(body.primalStrikeType) &&
-                  validDice(body.primalStrikeRolls, dice, 8), 'Primal Strike requires a weapon or Wild Shape hit on your turn and valid dice.');
+                  validDice(body.primalStrikeRolls, dice, 8), 'Primal Strike wymaga trafienia bronią lub w Wild Shape w swojej turze oraz poprawnych kości.');
                 actor.primalStrikeUsed = true;
                 extraDamage.push({ amount: body.primalStrikeRolls.reduce((sum, roll) => sum + roll, 0), type: body.primalStrikeType });
               }
@@ -806,12 +810,12 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
               if (body.lunarRadiance === true || body.improvedLunarRolls != null) {
                 const character = actor.characterId && db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(actor.characterId);
                 requireValue(isMoonDruid(character) && actor.level >= 6 && actor.wildShape && p.attack.id.startsWith('beast:'),
-                  'Lunar Radiance requires a Moon Druid in Wild Shape.');
+                  'Lunar Radiance wymaga druida Circle of the Moon w Wild Shape.');
                 if (body.lunarRadiance === true) attackType = 'Radiant';
                 if (body.improvedLunarRolls != null) {
                   const turn = `${b.round}:${current.id}`;
                   requireValue(actor.level >= 14 && actor.improvedLunarTurn !== turn && validDice(body.improvedLunarRolls, p.critical ? 4 : 2, 10),
-                    'Improved Lunar Radiance requires level 14 and is available once per turn.');
+                    'Improved Lunar Radiance wymaga 14. poziomu i działa raz na turę.');
                   actor.improvedLunarTurn = turn;
                   extraDamage.push({ amount: body.improvedLunarRolls.reduce((sum, roll) => sum + roll, 0), type: 'Radiant' });
                 }
@@ -838,7 +842,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
               barbarianHit({ db, b, actor, target, p, body, log });
               speciesHit({ db, b, actor, target, body, damage, log, attackRoll: true, critical: p.critical, dealt: target.lastDamage?.amount ?? amount });
               if (body.criticalMoveFeet != null) {
-                requireValue(actor.fighter?.athlete && p.critical && body.confirmedMovement === true, 'Remarkable Athlete requires a critical hit and confirmed movement.');
+                requireValue(actor.fighter?.athlete && p.critical && body.confirmedMovement === true, 'Remarkable Athlete wymaga trafienia krytycznego i potwierdzonego ruchu.');
                 fighterShift(b, actor, body.criticalMoveFeet, log, 'Remarkable Athlete');
               }
               const masteryPending = applyWeaponMastery(b, actor, target, p, body, target.lastDamage?.amount ?? 0, log);
@@ -963,7 +967,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                   const offer = b.cleave;
                   requireValue(offer?.actorId === actor.id && offer.attackId === attack.id && attack.mastery === 'Cleave' &&
                     body.targetId !== offer.targetId && body.confirmedCleave === true && body.attackRange !== 'ranged' && slot === 'action',
-                    'Cleave requires a different creature within 5 feet of the first target and within reach.');
+                    'Cleave wymaga innego stworzenia w zasięgu broni, najwyżej 5 stóp od pierwszego celu.');
                   actor.cleaveTurn = `${b.round}:${current.id}`;
                   b.cleave = null;
                   attack = { ...attack, damageBonus: attack.damageBonus - Math.max(0, actor.attackAbilityModifiers?.[attack.ability] ?? 0) };
@@ -1065,7 +1069,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 requireValue(actor.secondWindUses > 0, 'Brak dostępnych użyć Drugiego oddechu.');
                 requireValue(int(body.roll, 1, 10), 'Podaj wynik k10 (1–10).');
                 if (body.shiftFeet != null) {
-                  requireValue(actor.fighter?.tacticalShift && body.confirmedMovement === true, 'Tactical Shift requires confirmed movement at Fighter level 5.');
+                  requireValue(actor.fighter?.tacticalShift && body.confirmedMovement === true, 'Tactical Shift wymaga 5. poziomu wojownika i potwierdzonego ruchu.');
                   fighterShift(b, actor, body.shiftFeet, log, 'Tactical Shift');
                 }
                 const healed = healingBlocked(actor) ? 0 : Math.min(actor.maxHp - actor.hp, body.roll + actor.level);
@@ -1211,5 +1215,5 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     saveBattleLog(db, battle);
     db.exec('RELEASE battle_action');
     return reply(200, response());
-  } catch (e) { db.exec('ROLLBACK TO battle_action; RELEASE battle_action'); return reply(409, { error: e.message, ...(unresolved && { unresolved }) }); }
+  } catch (e) { db.exec('ROLLBACK TO battle_action; RELEASE battle_action'); return reply(409, { error: ruleMessage(e), ...(unresolved && { unresolved }) }); }
 }

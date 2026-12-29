@@ -1,7 +1,7 @@
+import { check } from '../shared/errors.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { legendaryMaximum, monsterFeatureRemaining, monsterFeatures } from '../shared/monster-usage.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 const blockFor = (b, f) => !f.characterId && b.monsterStatBlocks?.[f.monsterStatBlockId];
 
 export function openLegendaryWindow(b, current) {

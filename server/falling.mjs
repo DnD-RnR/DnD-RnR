@@ -1,3 +1,4 @@
+import { check } from '../shared/errors.mjs';
 import { hasTimedModifier } from '../shared/timed-effects.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { resolveDamageParts } from './damage-defenses.mjs';
@@ -6,7 +7,6 @@ import { resourceState, saveResources } from './spell-resources.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { handleBarbarian } from './barbarian.mjs';
 
-const check = (ok, message) => { if (!ok) throw new Error(message); };
 export function syncFallingChecks(b) {
   for (const f of b.fighters) if (f.falling && f.fallWaterTried && f.lastAbilityCheck?.fallWater) f.fallWaterSuccess = f.lastAbilityCheck.total >= 15;
 }

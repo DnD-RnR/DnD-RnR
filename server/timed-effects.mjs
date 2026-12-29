@@ -1,3 +1,4 @@
+import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { activeBattleForCharacter } from './active-battle.mjs';
 import { takeDeathWard } from './death-ward.mjs';
@@ -86,7 +87,7 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
   if (definition.concentration && (!source.concentration || !source.concentrationKey)) return false;
   const modifiers = { ...definition };
   if (definition.energyProtection) {
-    if (!definition.effectOptions.includes(options.effectChoice)) throw new Error('Wybierz Acid, Cold, Fire, Lightning albo Thunder.');
+    if (!definition.effectOptions.includes(options.effectChoice)) throw new RuleError('Wybierz Acid, Cold, Fire, Lightning albo Thunder.');
     modifiers.resistances = [damageTypeName(options.effectChoice)];
   }
   if (definition.armorOfAgathys) {
@@ -97,12 +98,12 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
     if (stats) { stats.values.tempHp = target.tempHp; db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), target.characterId); }
   }
   if (definition.fireShield) {
-    if (!definition.effectOptions.includes(options.effectChoice)) throw new Error('Wybierz ciepłą albo zimną tarczę.');
+    if (!definition.effectOptions.includes(options.effectChoice)) throw new RuleError('Wybierz ciepłą albo zimną tarczę.');
     modifiers.retaliationType = options.damageType ?? (options.effectChoice === 'warm' ? 'Fire' : 'Cold');
     modifiers.resistances = [options.effectChoice === 'warm' ? 'zimno' : 'ogień'];
   }
   if (definition.sizeChange) {
-    if (!definition.effectOptions.includes(options.effectChoice)) throw new Error('Wybierz Enlarge albo Reduce.');
+    if (!definition.effectOptions.includes(options.effectChoice)) throw new RuleError('Wybierz Enlarge albo Reduce.');
     modifiers.sizeDelta = options.effectChoice === 'enlarge' ? 1 : -1;
     modifiers.strAdvantage = modifiers.sizeDelta > 0; modifiers.strDisadvantage = modifiers.sizeDelta < 0;
   }

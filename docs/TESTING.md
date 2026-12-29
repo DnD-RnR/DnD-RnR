@@ -29,6 +29,7 @@ Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, admini
 - Zmiany sesji, walki i usuwania sprawdzaj razem, nie tylko w jednym module.
 - E2E obejmuje kilka najważniejszych przebiegów. Warianty reguł testuj na poziomie serwera.
 - Testy używają wyłącznie danych syntetycznych.
+- Zniekształcone dane mają dać 400 lub 409 z polskim komunikatem, nigdy 500. Pilnuje tego `server/errors.test.mjs`.
 - Testy E2E mają wspólną bazę. Zaczynaj od `freshSession` lub `endSession` z `tests/e2e/helpers.mjs` i loguj się przez `login`, bo serwer ogranicza liczbę prób logowania.
 
 ## Znane luki

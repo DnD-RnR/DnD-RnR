@@ -93,8 +93,8 @@ połączenia zwraca 503. Nowe dane z innego procesu są pobierane przy następny
 wykonywać przez API, które aktualizuje wspólny numer wersji.
 
 To rozwiązanie dla niewielkiej aplikacji: każdy proces przechowuje w pamięci
-widok wszystkich danych, odświeżany po zmianie wersji. Jedno żądanie może zmienić
-maksymalnie 450 dokumentów. Większa skala wymaga zapytań bezpośrednio do kolekcji.
+widok wszystkich danych, odświeżany po zmianie wersji. Jedno żądanie może zapisać
+około 8 MB zmian, w całości albo wcale. Większa skala wymaga zapytań bezpośrednio do kolekcji.
 
 Jednorazowa migracja ze starej SQLite: zatrzymaj stare API, ustaw `DB_PATH`
 (domyślnie `data/dnd.sqlite`) i wykonaj `npm run db:migrate`.

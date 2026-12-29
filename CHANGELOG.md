@@ -4,6 +4,16 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+### Etap 2: bezpieczeństwo i niezawodność
+
+- Odmowa wynikająca z reguł gry jest oddzielona od awarii. Wcześniej ukryty błąd programu wyglądał w walce jak odmowa reguły.
+- Awaria pokazuje polski komunikat z kodem zgłoszenia. Ten sam kod jest w logach serwera, które nie zawierają treści żądań, danych graczy ani sekretów.
+- Pozostałe angielskie komunikaty zasad druida, wojownika i czarów są po polsku.
+- Usunięcie dużej kampanii lub konta nie kończy się już błędem po przekroczeniu 450 rekordów. Zmiana zapisuje się w całości albo wcale.
+- Gdy widoku nie da się wyświetlić, zamiast pustej strony pojawia się wyjaśnienie i przycisk ponownego wczytania.
+
+## 29 grudnia 2026
+
 ### Etap 1: stabilizacja walki i sesji
 
 - Kopia danych jest szyfrowana i zapisywana poza repozytorium. `npm run db:backup:verify` sprawdza jej odtworzenie na emulatorze. Klucz może odczytać tylko właściciel, a kopia z pominiętymi danymi jest oznaczana jako niekompletna. Zastępuje to niezaszyfrowany plik w `backups/`.
