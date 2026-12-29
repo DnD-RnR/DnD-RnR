@@ -52,36 +52,83 @@ test('GM rolls concentration for a player who left the session and the battle go
     logged(rolled, /^MG rozstrzyga za gracza: Bella — koncentracja\.$/);
     logged(rolled, /Bella: koncentracja — utrzymana\.$/);
     assert.equal(rolled.controlledIds.includes(bella.id), false);
+    assert.deepEqual(rolled.absentIds, [bella.id]);
     const next = call('next');
     assert.equal(next.status, 200, next.error);
     assert.equal(next.battle.turn, 1);
   } finally { db.close(); }
 });
 
-test('GM can settle concentration without a roll, and the log says so', () => {
-  for (const [decision, kept] of [['keep', true], ['break', false]]) {
-    const { db, call, change, logged, bella } = fixture();
-    try {
-      change(concentrating);
-      const decided = call('act', { kind: 'concentration', actorId: bella.id, decision, onBehalf: true });
-      assert.equal(decided.status, 200, decided.error);
-      assert.equal(decided.battle.fighters[0].concentrationDC, null);
-      logged(decided, new RegExp(`koncentracja — ${kept ? 'utrzymana' : 'przerwana'} decyzją MG, bez rzutu`));
-      if (!kept) assert.equal(decided.battle.fighters[0].concentration ?? null, null);
-    } finally { db.close(); }
-  }
+test('concentration is never settled without a roll', () => {
+  const { db, call, change, disconnect, bella } = fixture();
+  try {
+    change(concentrating); disconnect(1);
+    for (const decision of ['keep', 'break']) {
+      assert.equal(call('act', { kind: 'concentration', actorId: bella.id, decision, onBehalf: true }).status, 409);
+      const { battle } = call();
+      assert.equal(battle.fighters[0].concentrationDC, 10);
+      assert.equal(battle.fighters[0].concentration, 'Haste');
+    }
+    // A supplied decision has no influence on the dice.
+    const failed = call('act', { kind: 'concentration', actorId: bella.id, decision: 'keep', roll: 1, onBehalf: true });
+    assert.equal(failed.status, 200, failed.error);
+    assert.equal(failed.battle.fighters[0].concentration ?? null, null);
+  } finally { db.close(); }
 });
 
-test('players cannot resolve rolls for others, and owners cannot skip their own roll', () => {
+test('GM must confirm rolling for a player who is still in the session', () => {
+  const { db, call, change, logged, bella } = fixture();
+  try {
+    change(concentrating);
+    assert.deepEqual(call().absentIds, []);
+    assert.equal(call('', {}, player).absentIds, undefined);
+    const roll = { kind: 'concentration', actorId: bella.id, roll: 15, onBehalf: true };
+    for (const confirmedTakeover of [undefined, false, 'true', 1]) {
+      const refused = call('act', { ...roll, confirmedTakeover });
+      assert.equal(refused.status, 409);
+      assert.match(refused.error, /Bella: gracz jest w sesji/);
+    }
+    assert.equal(call().battle.fighters[0].concentrationDC, 10);
+    const taken = call('act', { ...roll, confirmedTakeover: true });
+    assert.equal(taken.status, 200, taken.error);
+    logged(taken, /^MG rozstrzyga za gracza obecnego w sesji: Bella — koncentracja\.$/);
+  } finally { db.close(); }
+});
+
+test('GM cannot overwrite a roll the player has just made', () => {
   const { db, call, change, bella } = fixture();
   try {
     change(concentrating);
-    for (const body of [{ roll: 20 }, { roll: 20, onBehalf: true }, { decision: 'keep', onBehalf: true }]) {
+    const { version } = call().battle;
+    assert.equal(call('act', { kind: 'concentration', actorId: bella.id, roll: 15 }, player).status, 200);
+    const late = call('act', { kind: 'concentration', actorId: bella.id, roll: 1, onBehalf: true, confirmedTakeover: true, version });
+    assert.equal(late.status, 409);
+    const { battle } = call();
+    assert.equal(battle.fighters[0].concentration, 'Haste');
+    assert.equal(battle.log.some(entry => /MG rozstrzyga/.test(entry)), false);
+  } finally { db.close(); }
+});
+
+test('optional abilities with limited uses stay with the player', () => {
+  const { db, call, change, disconnect, bella, bruno } = fixture();
+  try {
+    change(concentrating); disconnect(1); disconnect(2);
+    for (const extra of [{ luckRoll: 5 }, { indomitableRoll: 15 }, { fanaticalRoll: 15 }, { psiRoll: 4 }, { giantStrike: true }, { reckless: true }])
+      assert.match(call('act', { kind: 'concentration', actorId: bella.id, roll: 15, onBehalf: true, ...extra }).error, /decyduje tylko gracz/);
+    assert.match(call('act', { kind: 'barb-fanatical', actorId: bruno.id, roll: 15, onBehalf: true }).error, /decyduje tylko gracz/);
+    assert.equal(call().battle.fighters[0].concentrationDC, 10);
+  } finally { db.close(); }
+});
+
+test('players cannot resolve rolls for others or act as the GM', () => {
+  const { db, call, change, bella } = fixture();
+  try {
+    change(concentrating);
+    for (const body of [{ roll: 20 }, { roll: 20, onBehalf: true, confirmedTakeover: true }]) {
       assert.equal(call('act', { kind: 'concentration', actorId: bella.id, ...body }, other).status, 409);
       assert.notEqual(call('act', { kind: 'concentration', actorId: bella.id, ...body }, stranger).status, 200);
     }
-    assert.equal(call('act', { kind: 'concentration', actorId: bella.id, decision: 'keep' }, player).status, 409);
-    assert.equal(call('act', { kind: 'concentration', actorId: bella.id, decision: 'keep', onBehalf: true }, player).status, 409);
+    assert.equal(call('act', { kind: 'concentration', actorId: bella.id, roll: 20, onBehalf: true, confirmedTakeover: true }, player).status, 409);
     assert.equal(call().battle.fighters[0].concentrationDC, 10);
     assert.equal(call('act', { kind: 'concentration', actorId: bella.id, roll: 20 }, player).status, 200);
   } finally { db.close(); }
@@ -94,12 +141,12 @@ test('acting for a player never starts a new action and changes no other charact
       assert.match(call('act', { ...body, actorId: bella.id, onBehalf: true }).error, /tylko oczekujące/);
     assert.match(call('act', { kind: 'concentration', actorId: ogre.id, roll: 10, onBehalf: true }).error, /Wybierz postać/);
     change(concentrating);
-    assert.equal(call('act', { kind: 'concentration', actorId: bruno.id, roll: 10, onBehalf: true }).status, 409);
+    assert.equal(call('act', { kind: 'concentration', actorId: bruno.id, roll: 10, onBehalf: true, confirmedTakeover: true }).status, 409);
     assert.equal(call().battle.log.some(entry => /MG rozstrzyga/.test(entry)), false);
   } finally { db.close(); }
 });
 
-test('GM resolves Relentless Rage for an absent player, also during legendary actions', () => {
+test('GM rolls Relentless Rage for an absent player, also during legendary actions', () => {
   for (const legendary of [false, true]) {
     const { db, call, change, logged, disconnect, bruno } = fixture();
     try {
@@ -109,10 +156,12 @@ test('GM resolves Relentless Rage for an absent player, also during legendary ac
       });
       disconnect(2);
       assert.match(call('next').error, /Relentless Rage/);
-      const declined = call('act', { kind: 'relentless-rage', actorId: bruno.id, decline: true, onBehalf: true });
-      assert.equal(declined.status, 200, declined.error);
-      assert.equal(declined.battle.fighters[1].relentlessRagePending ?? null, null);
-      logged(declined, /MG rozstrzyga za gracza: Bruno — Relentless Rage/);
+      assert.match(call('act', { kind: 'relentless-rage', actorId: bruno.id, decline: true, onBehalf: true }).error, /wymaga rzutu/);
+      const rolled = call('act', { kind: 'relentless-rage', actorId: bruno.id, roll: 15, onBehalf: true });
+      assert.equal(rolled.status, 200, rolled.error);
+      assert.equal(rolled.battle.fighters[1].relentlessRagePending ?? null, null);
+      assert.equal(rolled.battle.fighters[1].hp, 24);
+      logged(rolled, /MG rozstrzyga za gracza: Bruno — Relentless Rage/);
       const next = call('next');
       assert.equal(next.status, 200, next.error);
     } finally { db.close(); }

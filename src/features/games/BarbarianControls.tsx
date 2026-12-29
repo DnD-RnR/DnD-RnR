@@ -12,7 +12,7 @@ import { rageDescription, primalSkills, barbarianSaveAdvantage, dangerSenseDescr
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 type Controller = ReturnType<typeof useBattle>;
 
-export function RelentlessForm({ f, controller }: { f: Combatant; controller: Controller }) {
+export function RelentlessForm({ f, controller, canDecline = true }: { f: Combatant; controller: Controller; canDecline?: boolean }) {
   const [timed, setTimed] = useState<Record<string, number>>({});
   const [fanaticalRoll, setFanaticalRoll] = useState(''), [fanaticalRoll2, setFanaticalRoll2] = useState('');
   const [roll, setRoll] = useState('');
@@ -24,7 +24,7 @@ export function RelentlessForm({ f, controller }: { f: Combatant; controller: Co
     <label><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label>
     <label><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>
     {(advantage || barbarianSaveAdvantage(f, 'con')) !== (disadvantage || brutalSaveDisadvantage(f)) && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
-    <button disabled={controller.pending}>Rozstrzygnij</button><button type="button" disabled={controller.pending} onClick={() => void controller.mutate('act', { kind: 'relentless-rage', actorId: f.id, decline: true })}>Zrezygnuj</button>
+    <button disabled={controller.pending}>Rozstrzygnij</button>{canDecline && <button type="button" disabled={controller.pending} onClick={() => void controller.mutate('act', { kind: 'relentless-rage', actorId: f.id, decline: true })}>Zrezygnuj</button>}
   </form>;
 }
 

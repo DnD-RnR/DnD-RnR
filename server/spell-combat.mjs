@@ -301,11 +301,8 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   }
   if (body.kind === 'concentration') {
     check(controlled(caster) && caster.hp > 0 && caster.concentrationDC, 'Brak testu koncentracji do wykonania.');
-    // Without dice the GM can only decide for an absent player.
-    const decided = body.onBehalf === true && ['keep', 'break'].includes(body.decision);
-    const success = decided ? body.decision === 'keep'
-      : barbarianSaveTotal(db, b, caster, 'con', body, 0, null, null, { dc: caster.concentrationDC, log }) >= caster.concentrationDC;
-    log(b, `${caster.name}: koncentracja — ${success ? 'utrzymana' : 'przerwana'}${decided ? ' decyzją MG, bez rzutu' : ''}.`);
+    const success = barbarianSaveTotal(db, b, caster, 'con', body, 0, null, null, { dc: caster.concentrationDC, log }) >= caster.concentrationDC;
+    log(b, `${caster.name}: koncentracja — ${success ? 'utrzymana' : 'przerwana'}.`);
     if (!success) endConcentration(db, caster);
     else caster.concentrationChecks = (caster.concentrationChecks ?? [caster.concentrationDC]).slice(1);
     caster.concentrationDC = caster.concentrationChecks[0] ?? null;
