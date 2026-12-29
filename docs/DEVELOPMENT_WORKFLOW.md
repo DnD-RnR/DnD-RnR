@@ -88,7 +88,7 @@ npm run db:backup -- --production=<FIREBASE_PROJECT_ID>
 - Drugi egzemplarz kopii trzymaj na innym urządzeniu. Klucza nie przesyłaj razem z nią.
 - Kopia zawiera prywatne dane i skróty haseł, ale nie aktywne logowania. Nie dodawaj jej do Issue ani Pull Requesta.
 
-Wykonuj ją przed każdą zmianą danych i regularnie według ustaleń współtwórców.
+Przed zmianą danych dodaj argument `--przed-zmiana`. Harmonogram i czas przechowywania opisuje [BACKUP_POLICY.md](BACKUP_POLICY.md).
 
 ### Próba odtworzenia
 

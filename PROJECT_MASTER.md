@@ -40,7 +40,7 @@ Ograniczenia: reakcje w walce są wyłączone, odpoczynek jest niepełny, a wspa
 
 ## Stan rozwoju
 
-Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026. Trwa Etap 1: stabilizacja walki i sesji. Pełne raporty nie są publiczne.
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 wdrożono 29 grudnia 2026. Trwa Etap 2: bezpieczeństwo i niezawodność. Pełne raporty nie są publiczne.
 
 ## Roadmapa
 
@@ -62,6 +62,7 @@ Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypych
 | [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md) | zgodność z D&D 2024 |
 | [docs/HOMEBREW.md](docs/HOMEBREW.md) | zasady domowe |
 | [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) | środowiska, gałęzie, kopie danych |
+| [docs/BACKUP_POLICY.md](docs/BACKUP_POLICY.md) | propozycja harmonogramu i przechowywania kopii |
 | [docs/TESTING.md](docs/TESTING.md) | testy i CI |
 | pozostałe pliki w [docs/](docs/) oraz `server/*.md` | opisy poszczególnych mechanik |
 

@@ -7,7 +7,7 @@ import { emptyStatistics } from './statistics.mjs';
 
 async function fixture(work) {
   const db = openDatabase(':memory:');
-  db.exec(`INSERT INTO users VALUES (1,'owner','Owner','unused','player'),(2,'stranger','Stranger','unused','player');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1,'owner','Owner','unused','player'),(2,'stranger','Stranger','unused','player');
     INSERT INTO characters (id,user_id,name,class,level) VALUES (1,1,'Hero','Wojownik (Fighter)',1);`);
   const base = emptyStatistics();
   base.traits.languages = ['elvish', 'dwarvish'];
@@ -15,7 +15,7 @@ async function fixture(work) {
   Object.assign(base.values, { str: 16, dex: 15, con: 12, int: 11, wis: 13, cha: 8, hp: 11, maxHp: 11 });
   db.prepare('INSERT INTO character_statistics VALUES (1, ?)').run(JSON.stringify(base));
   for (const [token, id] of [['tab-a', 1], ['tab-b', 1], ['stranger', 2]]) {
-    db.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(createHash('sha256').update(token).digest('hex'), id, Date.now() + 60000);
+    db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)').run(createHash('sha256').update(token).digest('hex'), id, Date.now() + 60000);
   }
   const app = createApp(db);
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));

@@ -23,6 +23,8 @@ after(() => firestore.terminate());
 test('a backup restores every record into an empty root and the application opens it', async () => {
   const db = await seedEmulator(firestore);
   await db.run(() => db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run('synthetic', Date.now() + 1000));
+  // Login counters are temporary and deliberately left out of a complete backup.
+  await firestore.doc('dnd_rnr/main/login_attempts/synthetic').set({ count: 1, until: 1 });
   const backup = JSON.parse(JSON.stringify(await createBackup(firestore, { projectId: 'demo-dnd-rnr' })));
   assert.equal(backup.counts.users, 4);
   assert.deepEqual(backup.rows.sessions, []);

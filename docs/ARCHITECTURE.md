@@ -14,7 +14,7 @@ Wszystkie kampanie dzielą jedną rewizję i jeden widok danych. To rozwiązanie
 
 | Obszar | Serwer | Interfejs |
 |---|---|---|
-| Logowanie, konta, postacie, ekwipunek | `server/index.mjs`, `inventory-equipment.mjs`, `items.mjs` | `src/features/auth`, `admin`, `characters` |
+| Logowanie, konta, postacie, ekwipunek | `server/index.mjs`, `accounts.mjs`, `login-limits.mjs`, `inventory-equipment.mjs`, `items.mjs` | `src/features/auth`, `admin`, `characters` |
 | Kampanie i sesje | `games.mjs`, `game-sessions.mjs` | `src/features/games` |
 | Walka | `battles.mjs`, `spell-combat.mjs`, moduły klas, stanów i czarów | `BattlePage.tsx`, `LiveBattle.tsx` |
 | Karta, wybory, awans | `statistics.mjs`, `advancement.mjs` | `src/features/game` |

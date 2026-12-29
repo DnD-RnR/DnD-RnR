@@ -9,7 +9,7 @@ const gm = { id: 1, role: 'gm' }, player = { id: 2, role: 'player' }, other = { 
 // Uses the application's default configuration, so reactions stay disabled.
 function fixture() {
   const db = openDatabase(':memory:');
-  db.exec(`INSERT INTO users VALUES (1,'gm','GM','unused','gm'), (2,'hero','Hero','unused','player'), (3,'other','Other','unused','player'), (4,'gm2','GM2','unused','gm');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1,'gm','GM','unused','gm'), (2,'hero','Hero','unused','player'), (3,'other','Other','unused','player'), (4,'gm2','GM2','unused','gm');
     INSERT INTO games (id,gm_id,name) VALUES (1,1,'Game');
     INSERT INTO game_sessions (id,game_id,started_at) VALUES (1,1,1);
     INSERT INTO characters (id,user_id,name,class,level) VALUES (1,2,'Bella','Czarodziej (Wizard)',5),(2,3,'Bruno','Barbarzyńca (Barbarian)',12);

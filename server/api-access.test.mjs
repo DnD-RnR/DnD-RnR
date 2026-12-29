@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { connect } from 'node:net';
 import { openDatabase } from './db.mjs';
 import { createApp } from './index.mjs';
+import { readRequestBody } from './request-body.mjs';
 import { emptyStatistics } from './statistics.mjs';
 
 const origin = 'http://127.0.0.1:5173';
@@ -151,6 +152,15 @@ test('requests from other sites and malformed requests stop before the database'
   assert.equal(queries, 0);
   assert.equal(logged.mock.callCount(), 0);
 }));
+
+test('a body already parsed by the hosting platform follows the same rules', async () => {
+  const read = body => readRequestBody({ headers: { 'content-type': 'application/json' }, body });
+  assert.deepEqual(await read({ a: 1 }), { body: { a: 1 } });
+  assert.deepEqual(await read('{"a":1}'), { body: { a: 1 } });
+  for (const body of ['{', '[]', [], null]) assert.equal((await read(body)).status, 400);
+  assert.equal((await read({ a: 'x'.repeat(70000) })).status, 413);
+  assert.equal((await readRequestBody({ headers: { 'content-type': 'application/json' }, get body() { throw new Error('Invalid JSON'); } })).status, 400);
+});
 
 test('an unfinished upload holds up nobody else and is not a failure', async t => {
   const logged = t.mock.method(console, 'error', () => {});

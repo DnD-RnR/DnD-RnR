@@ -12,7 +12,7 @@ test('SRD monster actions spend per-instance uses, check recharge once and enfor
   const db = openDatabase(':memory:');
   const gm = { id: 1, role: 'gm' };
   try {
-    db.exec(`INSERT INTO users VALUES (1, 'gm', 'GM', 'unused', 'gm');
+    db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1, 'gm', 'GM', 'unused', 'gm');
       INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Game');
       INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
       INSERT INTO game_monster_entries VALUES (1,'dummy','Dummy',50,10,30,'','{}');`);
@@ -71,7 +71,7 @@ test('SRD monster actions spend per-instance uses, check recharge once and enfor
 
 test('private monster catalogs share an owner’s games, isolate other GMs and survive persistence', () => {
   const db = openDatabase(':memory:');
-  db.exec(`INSERT INTO users VALUES (1, 'gm', 'GM', 'unused', 'gm'), (2, 'other', 'Other', 'unused', 'gm');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1, 'gm', 'GM', 'unused', 'gm'), (2, 'other', 'Other', 'unused', 'gm');
     INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'First'), (2, 2, 'Second'), (3, 1, 'Third');`);
   const call = (gameId, action = '', body = {}, user = { id: 1, role: 'gm' }) => {
     let result;
@@ -111,7 +111,7 @@ test('private monster catalogs share an owner’s games, isolate other GMs and s
 
 test('legacy catalogs preserve colliding IDs across games and move ownership to the GM', () => {
   const db = openDatabase(':memory:');
-  db.exec(`INSERT INTO users VALUES (1, 'gm', 'GM', 'unused', 'gm');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1, 'gm', 'GM', 'unused', 'gm');
     INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Legacy'), (2, 1, 'Empty');`);
   const monster = { id: 'legacy', name: 'Legacy monster', hp: 33, ac: 12, speed: 30, notes: 'Notes', saves: { str: 1, dex: 2, con: 0, int: -1, wis: 0, cha: 0 } };
   db.prepare('INSERT INTO game_monsters VALUES (?, ?)').run(1, JSON.stringify([monster]));
@@ -155,7 +155,7 @@ test('public SRD and editable private copies work side by side in the same fight
   const gm = { id: 1, role: 'gm' };
   const player = { id: 2, role: 'player' };
   const id = 'srd521-aboleth';
-  db.exec(`INSERT INTO users VALUES (1, 'gm', 'GM', 'unused', 'gm'), (2, 'player', 'Player', 'unused', 'player'), (3, 'gm2', 'GM 2', 'unused', 'gm');
+  db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1, 'gm', 'GM', 'unused', 'gm'), (2, 'player', 'Player', 'unused', 'player'), (3, 'gm2', 'GM 2', 'unused', 'gm');
     INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'First'), (2, 1, 'Second'), (3, 3, 'Other GM');
     INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
     INSERT INTO characters (id, user_id, name, class) VALUES (1, 2, 'Hero', 'Fighter');

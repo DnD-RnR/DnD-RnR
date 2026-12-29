@@ -35,7 +35,7 @@ export default async function handler(req, res) {
         const origin = preview
           ? 'https://' + (req.headers.host || process.env.VERCEL_URL)
           : (process.env.APP_ORIGIN || 'https://dnd-rnr.vercel.app');
-        return createApp(db, origin, { previewGmLogin: preview }).listeners('request')[0];
+        return createApp(db, origin, { previewGmLogin: preview, trustProxy: true }).listeners('request')[0];
       }).catch((error) => {
         listenerPromise = undefined;
         throw error;

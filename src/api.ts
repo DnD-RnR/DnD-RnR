@@ -1,4 +1,4 @@
-export type User = { id: number; username: string; name: string; role: 'admin' | 'player' | 'gm' };
+export type User = { id: number; username: string; name: string; role: 'admin' | 'player' | 'gm'; mustChangePassword?: boolean };
 export type Character = { id: number; name: string; class: string; level: number; species: string; background: string; subclass: string; gameName?: string | null; activeSessionId?: number | null; participating?: number; weaponMastery?: string[]; pendingAdvancement?: number };
 export type CharacterSession = { game: { id: number; name: string } | null; activeSession: { id: number; startedAt: number; participating: boolean } | null };
 export type InventoryItem = { id: number; name: string; description: string; quantity: number; quantityUnit?: string; slot: string; equipped: number; weight?: number | null; cost?: string; grip: 'one' | 'two' | 'none'; weapon?: Weapon | null; armor?: { id: string; category: 'light' | 'medium' | 'heavy' | 'shield' } | null };
