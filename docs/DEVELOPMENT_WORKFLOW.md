@@ -48,6 +48,12 @@ Vercel tworzy podgląd dla wypchniętej gałęzi. API podglądu używa wyłączn
 - **Kod:** przywróć poprzednie wdrożenie w Vercelu, a potem dodaj commit `git revert`.
 - **Dane:** zmiana danych wymaga wcześniejszej, sprawdzonej kopii i opisu wycofania w Pull Requeście.
 
+## Dostęp do danych produkcyjnych na komputerze
+
+- Plik `.env` i plik konta usługi Firebase może czytać i zmieniać tylko właściciel komputera.
+- Agenci AI w piaskownicy nie mają do nich dostępu. Pracują przez `npm run local`, `npm run test:emulator` i `npm run test:e2e`, na emulatorze i danych testowych.
+- Kompilacja, testy i lokalna aplikacja nie potrzebują `.env`.
+
 ## Kopie danych
 
 Kopia tylko odczytuje bazę. Na dysk trafia wyłącznie zaszyfrowany plik (AES-256-GCM):

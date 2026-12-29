@@ -25,6 +25,10 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 - Udane logowania nie wyczerpują już limitu prób osób korzystających z tej samej sieci.
 
+### Środowisko lokalne
+
+- Kompilacja, testy i `npm run local` działają bez dostępu do `.env`.
+
 ### Zależności
 
 - Zaktualizowano zależności w pliku blokady npm. Po pobraniu zmian uruchom `npm ci`.
