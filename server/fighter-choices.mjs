@@ -13,7 +13,7 @@ export function fighterChoiceUpdate(db, character, previous, choices) {
   const additional = choices.additionalFightingStyle ?? '';
   if (!additionalFightingStyleValid(character, style, additional)) return { error: 'Choose a distinct Fighting Style for Champion level 7.' };
   if (!tracksFighterChoices(character)) return { history: previous?.fighterChoices };
-  if (isPaladin(character) && style && previous?.spells?.choices?.style === 'magic') return { error: 'Blessed Warrior zast?puje Fighting Style.' };
+  if (isPaladin(character) && style && previous?.spells?.choices?.style === 'magic') return { error: 'Blessed Warrior zastępuje Fighting Style.' };
   const before = old.weaponMastery ?? [];
   const after = choices.weaponMastery ?? [];
   const history = { ...prior };

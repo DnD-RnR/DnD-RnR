@@ -209,7 +209,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     } : previousChoices ?? { weaponMastery: [], fightingStyle: '', arcaneWarrior: emptyArcaneWarrior() };
     if (!choices || !weaponMasteryChoicesValid(character, choices.weaponMastery ?? []) || !fightingStyleChoicesValid(character, choices.fightingStyle ?? '')
       || ([choices.fightingStyle, choices.additionalFightingStyle].includes('arcane-warrior') && !validArcaneWarrior(choices.arcaneWarrior))) { send(400, { error: 'Wybierz poprawne wybory Weapon Mastery i Fighting Style.' }); return true; }
-    if (character.class === 'Paladyn (Paladin)' && spells.choices.style === 'magic' && choices.fightingStyle) { send(400, { error: 'Blessed Warrior zast?puje Fighting Style.' }); return true; }
+    if (character.class === 'Paladyn (Paladin)' && spells.choices.style === 'magic' && choices.fightingStyle) { send(400, { error: 'Blessed Warrior zastępuje Fighting Style.' }); return true; }
     const fighterUpdate = fighterChoiceUpdate(db, character, stored ? JSON.parse(stored.data) : null, choices);
     if (fighterUpdate.error) { send(400, { error: fighterUpdate.error }); return true; }
     // Store only supported fields, never arbitrary properties from the request.

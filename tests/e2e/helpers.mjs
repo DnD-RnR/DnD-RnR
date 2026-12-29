@@ -7,7 +7,7 @@ export async function login(page, username) {
   if (signedIn.has(username)) {
     await page.context().addCookies(signedIn.get(username));
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Wyloguj się' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(Moje postacie|Twoje gry)$/ })).toBeVisible();
     return;
   }
   await page.goto('/');
@@ -47,6 +47,14 @@ export async function join(page) {
 export async function act(page, body, action = 'act') {
   const { battle } = await read(page, '/games/1/battle');
   return send(page, `/games/1/battle/${action}`, { sessionId: battle.sessionId, version: battle.version, ...body });
+}
+// Leaves the suggestions open, exactly as after choosing with a mouse.
+export async function addGoblin(gm) {
+  await gm.goto('/?gmGame=1&battle=1');
+  await gm.getByLabel('Wyszukaj przeciwnika').fill('goblin boss');
+  await gm.getByRole('option', { name: /Goblin Boss/ }).click();
+  await expect(gm.getByRole('listitem').filter({ hasText: 'Goblin Boss' })).toHaveCount(1);
+  await expect(gm.getByRole('listbox')).toBeVisible();
 }
 export async function startBattle(gm, initiatives) {
   const { activeSession, members } = await read(gm, '/games/1');

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { act, endSession, freshSession, join, login, openPages, startBattle } from './helpers.mjs';
+import { act, addGoblin, endSession, freshSession, join, login, openPages, startBattle } from './helpers.mjs';
 
 test('zakończenie sesji w trakcie walki kończy walkę u wszystkich i nie blokuje następnej', async ({ browser }) => {
   const [gm, player] = await openPages(browser, 2);
@@ -52,5 +52,41 @@ test('MG rozstrzyga koncentrację nieobecnego gracza i walka idzie dalej', async
   await expect(gm.getByText('MG rozstrzyga za gracza: Testowa Czarodziejka — koncentracja.')).toBeVisible();
   await gm.getByRole('button', { name: 'Następna tura' }).click();
   await expect(gm.getByRole('status').filter({ hasText: 'Tura:' })).toContainText('Goblin Boss');
+  await endSession(gm);
+});
+
+for (const [device, options] of [['komputerze', {}], ['telefonie', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) {
+  test(`przygotowanie walki: jedno kliknięcie „Dalej” wystarcza na ${device}`, async ({ browser }) => {
+    const gm = await (await browser.newContext(options)).newPage();
+    await login(gm, 'test-gm');
+    await freshSession(gm);
+    await addGoblin(gm);
+    const next = gm.getByRole('button', { name: 'Dalej: postacie' });
+    // A real press at the button's current position, as a person would do it.
+    await next.scrollIntoViewIfNeeded();
+    const box = await next.boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    if (options.hasTouch) await gm.touchscreen.tap(x, y);
+    else { await gm.mouse.move(x, y); await gm.mouse.down(); await gm.waitForTimeout(80); await gm.mouse.up(); }
+    await expect(gm.getByRole('heading', { name: '2. Postacie z aktywnej sesji' })).toBeVisible();
+    await endSession(gm);
+  });
+}
+
+test('lista przeciwników: klawiatura działa, a kliknięcie obok i Tab ją zamykają', async ({ browser }) => {
+  const [gm] = await openPages(browser, 1);
+  await login(gm, 'test-gm');
+  await freshSession(gm);
+  await addGoblin(gm);
+  const list = gm.getByRole('listbox');
+  await gm.getByRole('heading', { name: 'Przygotowanie walki' }).click();
+  await expect(list).toHaveCount(0);
+  await gm.getByLabel('Wyszukaj przeciwnika').click();
+  await expect(list).toBeVisible();
+  await gm.keyboard.press('ArrowDown');
+  await gm.keyboard.press('Enter');
+  await expect(gm.getByRole('listitem').filter({ hasText: 'Goblin Boss' })).toHaveCount(2);
+  await gm.keyboard.press('Tab');
+  await expect(list).toHaveCount(0);
   await endSession(gm);
 });

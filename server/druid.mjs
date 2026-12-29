@@ -100,7 +100,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   const state = resourceState(db, f.characterId);
   const uses = wildShapeUses(character, state);
   if (druidConversionKinds.includes(body.kind)) {
-    check(body.kind !== 'wild-resurgence-shape' || !f.wildResurgenceUsed, 'Wild Resurgence: odzyskano ju? przemian? w tej turze.');
+    check(body.kind !== 'wild-resurgence-shape' || !f.wildResurgenceUsed, 'Wild Resurgence: odzyskano już przemianę w tej turze.');
     convertDruidResources(db, casterData(db, f.characterId), body);
     const updated = resourceState(db, f.characterId);
     f.wildShapeUses = wildShapeUses(character, updated);

@@ -564,7 +564,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       syncRepeatSpells(db, b);
       // The synchronisation above may bring some of them back.
       if (action === 'end' && gm && body.discardUnresolved === true) discardUnresolved(b);
-      if (action === 'end') { requireValue(!b.fighters.some(f => f.falling), 'Rozlicz l?dowanie lub zatrzymaj spadanie przed zako?czeniem walki.'); requireValue(b.pending?.kind !== 'casting', 'Najpierw rozstrzygnij rzucany czar.'); requireValue(!b.spellZones?.some(z => z.fires?.some(f => !f.expired)), 'Rozlicz wypalanie płonących fragmentów Web albo koniec czaru przed zakończeniem walki.'); requireValue(gm, 'Tylko GM może zakończyć walkę.'); requireValue(!b.fighters.some(f => f.spellConditions?.some(e => e.kind === 'heated-metal')), 'Dokończ krótki skutek Heat Metal do początku następnej tury rzucającego.'); requireValue(b.pending?.stage !== 'heat-save', 'Najpierw rozlicz CON po Heat Metal.'); requireValue(!b.pending?.reactive && !b.retaliations?.length && !b.retaliationSuspended, 'Najpierw rozlicz automatyczne obrażenia osłon.'); requireValue(!b.pending?.zoneId, 'Najpierw rozlicz działanie strefy.'); requireValue(!(b.delayedSpellDamage ?? []).length, 'Dokończ tury celów i rozlicz obrażenia opóźnione przed zakończeniem walki.'); requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.'); b.active = false; b.pending = null; b.suspendedAction = null; log(b, 'GM zakończył walkę.'); }
+      if (action === 'end') { requireValue(!b.fighters.some(f => f.falling), 'Rozlicz lądowanie lub zatrzymaj spadanie przed zakończeniem walki.'); requireValue(b.pending?.kind !== 'casting', 'Najpierw rozstrzygnij rzucany czar.'); requireValue(!b.spellZones?.some(z => z.fires?.some(f => !f.expired)), 'Rozlicz wypalanie płonących fragmentów Web albo koniec czaru przed zakończeniem walki.'); requireValue(gm, 'Tylko GM może zakończyć walkę.'); requireValue(!b.fighters.some(f => f.spellConditions?.some(e => e.kind === 'heated-metal')), 'Dokończ krótki skutek Heat Metal do początku następnej tury rzucającego.'); requireValue(b.pending?.stage !== 'heat-save', 'Najpierw rozlicz CON po Heat Metal.'); requireValue(!b.pending?.reactive && !b.retaliations?.length && !b.retaliationSuspended, 'Najpierw rozlicz automatyczne obrażenia osłon.'); requireValue(!b.pending?.zoneId, 'Najpierw rozlicz działanie strefy.'); requireValue(!(b.delayedSpellDamage ?? []).length, 'Dokończ tury celów i rozlicz obrażenia opóźnione przed zakończeniem walki.'); requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.'); b.active = false; b.pending = null; b.suspendedAction = null; log(b, 'GM zakończył walkę.'); }
       else if (action === 'next' && b.legendaryWindow) {
         requireValue(gm && !b.pending && !b.fighters.some(f => f.concentrationDC), 'MG musi rozstrzygnąć akcje legendarne przed następną turą.');
         beginNextTurn(db, b);
@@ -725,7 +725,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
             requireValue(!b.pending && actor.characterId && actor.hp === 0 && actor.deathFailures < 3 && actor.deathSuccesses < 3 && !actor.action, 'Rzut przeciw śmierci jest teraz niedostępny.');
             requireValue(int(body.roll, 1, 20), 'Podaj wynik k20 (1–20).');
             const survivor = actor.fighter?.survivor;
-            requireValue(!survivor || int(body.roll2, 1, 20), 'Defy Death wymaga dwoch kosci k20.');
+            requireValue(!survivor || int(body.roll2, 1, 20), 'Defy Death wymaga dwóch kości k20.');
             const first = speciesD20(actor, body.roll, body.halflingRoll);
             body = { ...body, roll: survivor ? Math.max(first, speciesD20(actor, body.roll2, body.halflingRoll2)) : first };
             const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor);
@@ -787,7 +787,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 const dice = (actor.level >= 14 ? 2 : 1) * (p.critical ? 2 : 1);
                 requireValue(profile?.strikes === 'strike' && actor.id === current.id && !actor.divineStrikeUsed &&
                   p.attack.id !== 'unarmed' && !p.attack.id.startsWith('beast:') && ['Necrotic', 'Radiant'].includes(body.divineStrikeType) &&
-                  validDice(body.divineStrikeRolls, dice, 8), 'Divine Strike wymaga trafienia broni? we w?asnej turze, w?a?ciwych ko?ci i typu obra?e?.');
+                  validDice(body.divineStrikeRolls, dice, 8), 'Divine Strike wymaga trafienia bronią we własnej turze, właściwych kości i typu obrażeń.');
                 actor.divineStrikeUsed = true;
                 extraDamage.push({ amount: body.divineStrikeRolls.reduce((sum, roll) => sum + roll, 0), type: body.divineStrikeType });
               }
@@ -1018,7 +1018,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 endProtectiveSpell(db, actor, 'sanctuary');
                 recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
                 let advantage = Boolean(master.advantage || studiedAdvantage(actor, target) || actor.id === current.id && actor.moonlightStepAdvantage || conditionModifiers.advantage || body.advantage || hasSpellCondition(target, 'guiding-bolt') || hasSpellCondition(target, 'paralyzed') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target, attack.ability) || wolfAttackAdvantage(b, actor, target));
-                if (body.brutal) { requireValue(actor.rageProfile?.brutalDice && actor.recklessActive && attack.ability === 'str' && actor.id === current.id && !actor.brutalStrikeUsed && advantage && !disadvantage, 'Brutal Strike wymaga Reckless Attack, ataku STR z u?atwieniem, bez utrudnienia; raz na tur?.'); advantage = false; actor.brutalStrikeUsed = true; }
+                if (body.brutal) { requireValue(actor.rageProfile?.brutalDice && actor.recklessActive && attack.ability === 'str' && actor.id === current.id && !actor.brutalStrikeUsed && advantage && !disadvantage, 'Brutal Strike wymaga Reckless Attack, ataku STR z ułatwieniem, bez utrudnienia; raz na turę.'); advantage = false; actor.brutalStrikeUsed = true; }
                 requireValue(int(body.roll, 1, 20) && (disadvantage === advantage || int(body.roll2, 1, 20)), 'Podaj wynik k20; przy ułatwieniu lub utrudnieniu podaj dwie kości.');
                 const first = speciesD20(actor, body.roll, body.halflingRoll), second = speciesD20(actor, body.roll2, body.halflingRoll2);
                 const roll = disadvantage === advantage ? first : disadvantage ? Math.min(first, second) : Math.max(first, second);

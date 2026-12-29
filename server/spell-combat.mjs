@@ -203,7 +203,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const targets = spec.self ? [caster] : Array.isArray(body.targetIds) ? body.targetIds.map(id => b.fighters.find(f => f.id === id)) : [];
     const projectiles = spec.cantripBeams ? c.character.level >= 17 ? 4 : c.character.level >= 11 ? 3 : c.character.level >= 5 ? 2 : 1 : spec.projectiles ? spec.projectiles + (body.level - c.spell.level) * (spec.projectilesPerLevel ?? 0) : 0;
     const words = isBard(c.character) && c.character.level >= 20 && ['power-word-heal', 'power-word-kill'].includes(c.spell.id);
-    if (words && targets.length === 2) check(body.confirmedSecondTarget === true, 'Words of Creation: potwierd?, ?e cele s? w odleg?o?ci do 10 st?p od siebie.');
+    if (words && targets.length === 2) check(body.confirmedSecondTarget === true, 'Words of Creation: potwierdź, że cele są w odległości do 10 stóp od siebie.');
     const maxTargets = words ? 2 : spec.maxTargets ? spec.maxTargets + (body.level - c.spell.level) * (spec.targetsPerLevel ?? 0) : spec.extraTargets ? body.level - 1 : spec.area ? 50 : 1;
     check(projectiles ? targets.length === projectiles && targets.every(Boolean) : (targets.length > 0 || spec.zone || spec.optionalTarget) && targets.length <= maxTargets && targets.every(Boolean) && new Set(targets.map(t => t.id)).size === targets.length, 'Wybierz właściwe cele czaru i cel dla każdego promienia.');
     if (spec.willingOnly) check(body.willing === true, 'Ten czar wymaga dobrowolnego celu, co potwierdza MG.');
@@ -221,7 +221,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
         if (target.hp > 100) continue;
         const hpBefore = target.hp, killed = instantDeath(db, target, persistVitals);
         if (killed && hpBefore > 0) target.fiendDefeatPending = { sourceId: caster.id };
-        log(b, `${c.spell.name} ? ${target.name}: ${killed ? 'natychmiastowa ?mier? bez obra?e?' : 'Death Ward neguje efekt i ko?czy si?'}.`);
+        log(b, `${c.spell.name} — ${target.name}: ${killed ? 'natychmiastowa śmierć bez obrażeń' : 'Death Ward neguje efekt i kończy się'}.`);
         targets.splice(index, 1);
       }
       if (!targets.length) return true;
@@ -254,7 +254,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const damageCantrip = c.spell.level === 0 && c.spell.classes.includes('cleric') &&
       c.stats.spells?.selections?.cantrips?.includes(c.spell.id) && ['attack', 'save'].includes(spec.mode);
     if (cleric?.strikes === 'potent' && damageCantrip) {
-      check(c.ability != null, 'Potent Spellcasting wymaga M?dro?ci.');
+      check(c.ability != null, 'Potent Spellcasting wymaga Mądrości.');
       spec.bonus += c.ability;
       if (c.character.level >= 14) spec.clericVitality = Math.max(0, 2 * c.ability);
     }
@@ -447,7 +447,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
             { manual: t.defenses })[0].amount : 0;
           if (amount > 0) damage(db, target, amount, false, 'Radiant', true);
           if (target.deathFailures < 3) applyTurnUndead(b, actor, target, t.conditionImmune);
-          log(b, `${target.name}: Turn Undead ? pora?ka, cel ma oddala? si? od kleryka${amount ? `, Sear Undead ${amount} obra?e?` : ''}.`);
+          log(b, `${target.name}: Turn Undead — porażka, cel ma oddalać się od kleryka${amount ? `, Sear Undead ${amount} obrażeń` : ''}.`);
         }
         continue;
       }
@@ -522,7 +522,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   if (vitality && dealtDamage) {
     vitality.tempHp = Math.max(vitality.tempHp ?? 0, p.spec.clericVitality);
     persistVitals(db, vitality);
-    log(b, `${vitality.name}: Improved Potent Spellcasting ? ${vitality.tempHp} tymczasowych PW.`);
+    log(b, `${vitality.name}: Improved Potent Spellcasting — ${vitality.tempHp} tymczasowych PW.`);
   }
   if (p.spec.gmNote) log(b, `${p.spellName}: ${p.spec.gmNote}`);
   if (p.spec.heatMetal && p.targets.some(t => t.heatDamaged)) { p.heatSaves = p.targets.filter(t => t.heatDamaged).map(t => ({ id: t.id, canDrop: t.canDrop })); p.stage = 'heat-save'; return true; }

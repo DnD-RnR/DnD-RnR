@@ -15,6 +15,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Po utracie sieci lub chwilowej awarii serwera widoki same wracają do aktualnego stanu. Nieudane pobranie jest ponawiane po 1, 2, 4… do 30 sekund oraz od razu po powrocie sieci.
 - Jeden pasek u góry informuje o braku połączenia. Ostatnie wczytane dane pozostają widoczne, a awaria sieci nie pokazuje już ekranu logowania.
 - Gdy połączenie zerwie się w trakcie zapisu, aplikacja ostrzega, że nie wiadomo, czy zmiana została zapisana.
+- Pierwsze kliknięcie „Dalej: postacie” po wyborze przeciwnika działa na komputerze i telefonie. Ta sama poprawka objęła bestiariusz i przydzielanie ekwipunku.
+- Naprawiono komunikaty z uszkodzonymi polskimi znakami. Nowy test wykrywa takie uszkodzenia.
 - Walka, z której wcześniej zniknęła postać, znów się otwiera i można ją dokończyć.
 
 ### Zależności

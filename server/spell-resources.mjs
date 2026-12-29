@@ -265,8 +265,8 @@ export function handleSpellResources(db, user, path, method, body, send) {
       db.exec('SAVEPOINT bard_font');
       try {
         const c = casterData(db, id);
-        if (body.version !== c.state.version) throw new Error('Zasoby zmieni?y si?. Od?wie? kart?.');
-        if (inActiveCombat(db, id)) throw new Error('W trakcie walki u?yj akcji walki.');
+        if (body.version !== c.state.version) throw new Error('Zasoby zmieniły się. Odśwież kartę.');
+        if (inActiveCombat(db, id)) throw new Error('W trakcie walki użyj akcji walki.');
         recoverInspiration(c, body.level);
         saveResources(db, id, c.state);
         const spellcasting = publicCaster(db, id);

@@ -396,7 +396,7 @@ function TurnActionForm({ controller, slot, opportunityActor, useActionSurge = f
       <HalflingLuck species={actor.species} />
       <TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} />
       {target && <label><input type="checkbox" checked={within5Feet} onChange={e => setWithin5Feet(e.target.checked)} />MG: atak z odległości do 5 stóp (Prone / trafienie w bezbronnego).</label>}
-      {!!actor.rageProfile?.brutalDice && <label><input type="checkbox" checked={brutal} onChange={e => setBrutal(e.target.checked)} />Brutal Strike: zrezygnuj z u?atwienia jednego ataku STR (Reckless Attack, bez utrudnienia).</label>}
+      {!!actor.rageProfile?.brutalDice && <label><input type="checkbox" checked={brutal} onChange={e => setBrutal(e.target.checked)} />Brutal Strike: zrezygnuj z ułatwienia jednego ataku STR (Reckless Attack, bez utrudnienia).</label>}
       {canReckless && <label className="battle-check"><input type="checkbox" checked={reckless} onChange={e => setReckless(e.target.checked)} />Reckless Attack — wybór przy pierwszym rzucie na atak. Ataki z Siły i ataki przeciwko tobie mają ułatwienie do początku twojej następnej tury.</label>}
       {automaticAdvantage && <p>Reckless Attack: automatyczne ułatwienie tego ataku.</p>}
       {!actor.characterId && availableAttacks.length > 0 && <label>Atak potwora
