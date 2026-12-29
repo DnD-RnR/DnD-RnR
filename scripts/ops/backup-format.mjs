@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { resolveFirestoreTarget } from '../../server/firestore-target.mjs';
-import { firestoreLayout, readRows, rowId, tables } from '../../server/firestore.mjs';
+import { changesBetween, firestoreLayout, openFirestoreDatabase, readRows, rowId, tables } from '../../server/firestore.mjs';
 
 const checksum = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 
@@ -13,7 +13,9 @@ export async function createBackup(firestore, { projectId, rootId = 'main' }) {
     return { meta: { schemaVersion: 1, revision: snapshot.get('revision') }, rows: await readRows(transaction, collection) };
   }, { readOnly: true });
   rows.sessions = [];
-  return { format: 'dnd-rnr-backup', version: 1, createdAt: new Date().toISOString(), projectId, rootId, meta,
+  // A collection added by a newer version must not disappear from backups unnoticed.
+  const unknownCollections = (await root.listCollections()).map(entry => entry.id).filter(id => !tables.includes(id));
+  return { format: 'dnd-rnr-backup', version: 1, createdAt: new Date().toISOString(), projectId, rootId, meta, unknownCollections,
     counts: Object.fromEntries(tables.map(table => [table, rows[table].length])), sha256: checksum(rows), rows };
 }
 
@@ -55,4 +57,16 @@ export async function restoreBackup(firestore, backup, rootId) {
   }
   await root.create({ schemaVersion: 1, revision: backup.meta.revision + 1 });
   return documents.length;
+}
+
+// Emulator only (restoreBackup refuses "main" elsewhere): restore, compare
+// every record with the backup, then open the data the way the application does.
+export async function rehearseRestore(firestore, backup) {
+  const documents = await restoreBackup(firestore, backup, 'main');
+  const { collection } = restoreLayout(firestore, 'main');
+  const restored = await firestore.runTransaction(transaction => readRows(transaction, collection), { readOnly: true });
+  const differences = changesBetween(backup.rows, restored).length;
+  if (differences) throw new Error(`Odtworzone dane różnią się od kopii. Liczba różnic: ${differences}.`);
+  (await openFirestoreDatabase(firestore)).close();
+  return { createdAt: backup.createdAt, documents, counts: backup.counts };
 }

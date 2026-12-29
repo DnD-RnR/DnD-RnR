@@ -50,33 +50,33 @@ Vercel tworzy podgląd dla wypchniętej gałęzi. API podglądu używa wyłączn
 
 ## Kopie danych
 
-Kopia tylko odczytuje bazę i zapisuje plik w ignorowanym katalogu `backups/`:
+Kopia tylko odczytuje bazę. Na dysk trafia wyłącznie zaszyfrowany plik (AES-256-GCM):
 
 ```sh
 npm run db:backup -- --production=<FIREBASE_PROJECT_ID>
 ```
 
-Plik zawiera prywatne dane i skróty haseł. Przechowuj go w zaszyfrowanym miejscu, nie w repozytorium ani w Issue. Kopia nie zawiera aktywnych logowań.
+| Co | Domyślne miejsce | Zmiana |
+|---|---|---|
+| Zaszyfrowana kopia | `~/DnD-RnR-kopie/firestore-<data>.dndbak` | `--dir=…` |
+| Klucz, tworzony przy pierwszej kopii | `~/.dnd-rnr/backup.key` | `--key=…` |
+
+- Skrypt odmawia zapisu kopii lub klucza w repozytorium oraz klucza obok kopii.
+- Klucz zapisz też w menedżerze haseł. Bez niego kopii nie da się odczytać.
+- Drugi egzemplarz kopii trzymaj na innym urządzeniu. Klucza nie przesyłaj razem z nią.
+- Kopia zawiera prywatne dane i skróty haseł, ale nie aktywne logowania. Nie dodawaj jej do Issue ani Pull Requesta.
 
 Wykonuj ją przed każdą zmianą danych i regularnie według ustaleń współtwórców.
 
-### Próba odtworzenia na emulatorze
-
-Uruchom emulator w pierwszym terminalu:
+### Próba odtworzenia
 
 ```sh
-npx firebase-tools@14.26.0 emulators:start --only firestore --project demo-dnd-rnr
+npm run db:backup:verify
 ```
 
-W drugim terminalu (PowerShell):
+Polecenie odtwarza najnowszą kopię w jednorazowym emulatorze, porównuje każdy rekord i otwiera dane tak jak aplikacja. Wypisuje tylko liczby rekordów. Inny plik wskaż zmienną `BACKUP_FILE`.
 
-```powershell
-$env:FIREBASE_PROJECT_ID = 'demo-dnd-rnr'
-$env:FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085'
-node scripts/ops/restore-firestore.mjs backups/<plik>.json main
-```
-
-Skrypt sprawdza sumę kontrolną i odtwarza dane tylko do pustego miejsca. Nigdy nie zapisuje kopii w przestrzeni `preview-…`, bo podglądy mogłyby pokazać prawdziwe dane. Na koniec zamknij oba terminale.
+Do ręcznego odtwarzania służy `scripts/ops/restore-firestore.mjs`. Zapisuje tylko do pustego miejsca i nigdy do przestrzeni `preview-…`, bo podglądy mogłyby pokazać prawdziwe dane.
 
 ### Awaria produkcji
 

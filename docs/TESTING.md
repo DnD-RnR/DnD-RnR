@@ -5,7 +5,7 @@
 | `npm test` | reguły, API, uprawnienia, transakcje | w pamięci |
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
-| `npm run test:emulator` | kopia i odtworzenie danych, izolacja podglądów, odmowa w nieznanym środowisku Vercela | emulator |
+| `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, izolacja podglądów, odmowa w nieznanym środowisku Vercela | emulator |
 | `npm run test:e2e` | logowanie, uprawnienia i dołączanie do sesji w przeglądarce | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.

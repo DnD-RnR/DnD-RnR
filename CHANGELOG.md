@@ -4,6 +4,10 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+### Etap 1: stabilizacja walki i sesji
+
+- Kopia danych jest szyfrowana i zapisywana poza repozytorium. `npm run db:backup:verify` sprawdza jej odtworzenie na emulatorze. Zastępuje to niezaszyfrowany plik w `backups/`.
+
 ### Zależności
 
 - Zaktualizowano zależności w pliku blokady npm. Po pobraniu zmian uruchom `npm ci`.
