@@ -18,4 +18,4 @@ export function logError(event, error, context = {}) {
 }
 
 // Replaces identifiers, so a route groups the same requests and names nobody.
-export const routeOf = url => new URL(url, 'http://localhost').pathname.replace(/\/\d+(?=\/|$)/g, '/:id').slice(0, 120);
+export const routeOf = url => (URL.parse(url, 'http://localhost')?.pathname ?? '/:invalid').replace(/\/\d+(?=\/|$)/g, '/:id').slice(0, 120);

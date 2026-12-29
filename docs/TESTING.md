@@ -6,7 +6,7 @@
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
 | `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, izolacja podglądów, odmowa w nieznanym środowisku Vercela | emulator |
-| `npm run test:e2e` | logowanie, sesja, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz | emulator |
+| `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.
 
@@ -30,6 +30,8 @@ Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, admini
 - E2E obejmuje kilka najważniejszych przebiegów. Warianty reguł testuj na poziomie serwera.
 - Testy używają wyłącznie danych syntetycznych.
 - Zniekształcone dane mają dać 400 lub 409 z polskim komunikatem, nigdy 500. Pilnuje tego `server/errors.test.mjs`.
+- Nowy adres API dopisz do tabeli w `server/api-access.test.mjs`. Test sprawdza, że odmawia on pozostałym kontom.
+- E2E działa na zbudowanej aplikacji z nagłówkami z `vercel.json`. Nowe zewnętrzne źródło skryptu, obrazu lub połączenia wymaga zmiany `Content-Security-Policy`.
 - Testy E2E mają wspólną bazę. Zaczynaj od `freshSession` lub `endSession` z `tests/e2e/helpers.mjs` i loguj się przez `login`, bo serwer ogranicza liczbę prób logowania.
 
 ## Znane luki

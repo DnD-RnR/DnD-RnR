@@ -12,6 +12,10 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Usunięcie dużej kampanii lub konta nie kończy się już błędem po przekroczeniu 450 rekordów. Zmiana zapisuje się w całości albo wcale.
 - Gdy widoku nie da się wyświetlić, zamiast pustej strony pojawia się wyjaśnienie i przycisk ponownego wczytania.
 
+- Wolne lub przerwane połączenie jednej osoby nie wpływa na pozostałych graczy.
+- Strona wysyła nagłówki bezpieczeństwa zapisane w `vercel.json`. Testy E2E sprawdzają z nimi zbudowaną aplikację.
+- Nowe testy pilnują, które konto może użyć każdego adresu API i co dostaje w odpowiedzi.
+
 ## 29 grudnia 2026
 
 ### Etap 1: stabilizacja walki i sesji

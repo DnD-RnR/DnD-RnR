@@ -25,6 +25,7 @@ import { fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { consumePreviewGmLink } from './preview-gm-login.mjs';
 import { logError, routeOf } from './log.mjs';
+import { readRequestBody } from './request-body.mjs';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 function characterError(body) {
@@ -44,7 +45,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
   const dummyHash = hashPassword(randomBytes(32).toString('hex'));
   const allowedOrigins = new Set([origin]);
   if (!process.env.APP_ORIGIN && origin === 'http://127.0.0.1:5173') allowedOrigins.add('http://localhost:5173');
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     requestCount++;
     const started = performance.now();
     res.once('finish', () => {
@@ -61,7 +62,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     let respond;
-    let requestBody;
+    let requestBody = {};
     // Reserve once per HTTP request, even when Firestore retries execute().
     let loginAttempt;
     let loginSucceeded = false;
@@ -76,41 +77,23 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       cookie(session, maxAge);
       return send(200, { user: publicUser(account) });
     };
+    // Everything that needs no data is settled before the shared database queue.
+    const { pathname: path } = URL.parse(req.url, 'http://localhost') ?? {};
+    const prepare = async () => {
+      if (!path) return send(400, { error: 'Niepoprawny adres.' });
+      if (!['GET', 'POST'].includes(req.method)) return send(405, { error: 'Niedozwolona metoda.' });
+      if (req.method !== 'POST') return;
+      if (!allowedOrigins.has(req.headers.origin)) return send(403, { error: 'Niedozwolone źródło żądania.' });
+      const { body, status, error } = await readRequestBody(req);
+      if (status) return send(status, { error });
+      requestBody = body;
+    };
     const execute = async () => {
       respond = undefined;
       loginSucceeded = false;
       res.removeHeader('Set-Cookie');
-      const path = new URL(req.url, 'http://localhost').pathname;
-      if (!['GET', 'POST'].includes(req.method)) return send(405, { error: 'Niedozwolona metoda.' });
-      if (req.method === 'POST' && !allowedOrigins.has(req.headers.origin)) return send(403, { error: 'Niedozwolone źródło żądania.' });
-      let body = {};
-      if (req.method === 'POST' && requestBody !== undefined) body = structuredClone(requestBody);
-      else if (req.method === 'POST') {
-        if (!req.headers['content-type']?.startsWith('application/json')) return send(415, { error: 'Wymagany format JSON.' });
-        // Vercel Functions pre-parse JSON requests and consume the request stream.
-        // Support that form as well as the raw Node HTTP stream used locally.
-        if (req.body !== undefined) {
-          const raw = typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
-          if (Buffer.byteLength(raw, 'utf8') > 65536) return send(413, { error: 'Za duże żądanie.' });
-          try { body = typeof req.body === 'string' ? JSON.parse(raw) : req.body; }
-          catch { return send(400, { error: 'Niepoprawne dane.' }); }
-        } else {
-          const chunks = [];
-          let bodySize = 0;
-          for await (const chunk of req) {
-            const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-            bodySize += buffer.length;
-            if (bodySize > 65536) return send(413, { error: 'Za duże żądanie.' });
-            chunks.push(buffer);
-          }
-          try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-          catch { return send(400, { error: 'Niepoprawne dane.' }); }
-        }
-        if (!body || typeof body !== 'object' || Array.isArray(body)) return send(400, { error: 'Niepoprawne dane.' });
-        // The incoming stream can be consumed only once; transaction retries
-        // must validate the same request against the latest committed state.
-        requestBody = structuredClone(body);
-      }
+      // Transaction retries validate the same request against the latest state.
+      const body = structuredClone(requestBody);
       const token = req.headers.cookie?.split(';').map(v => v.trim()).find(v => v.startsWith('session='))?.slice(8) || '';
       if (path === '/api/preview-login') {
         if (!previewGmLogin || req.method !== 'POST') return send(404, { error: 'Nie znaleziono tej strony.' });
@@ -386,6 +369,13 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       send(404, { error: 'Nie znaleziono zasobu.' });
     };
     try {
+      try { await prepare(); }
+      catch (error) {
+        // The client left before sending everything; nobody waits for an answer.
+        if (req.destroyed && !req.complete) return;
+        throw error;
+      }
+      if (respond) return respond();
       if (db.run) await db.run(execute);
       else await execute();
       if (loginSucceeded && loginAttempt) {
@@ -411,6 +401,8 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       }
     }
   });
+  server.requestTimeout = 30_000;
+  return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const db = await openFirestoreDatabase();

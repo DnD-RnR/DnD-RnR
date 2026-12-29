@@ -25,7 +25,7 @@ export default async function handler(req, res) {
   // Readiness checks verify that Firestore is configured and accessible.
   // No database content or credentials are included in the response.
   const isHealth = req.method === 'GET' &&
-    new URL(req.url, 'http://localhost').pathname === '/api/health';
+    URL.parse(req.url, 'http://localhost')?.pathname === '/api/health';
 
   try {
     if (!listenerPromise) {
