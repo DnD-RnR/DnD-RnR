@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { battleFixture } from './test-fixtures/battle.mjs';
 import { restRequestWithRations } from './test-fixtures/rest.mjs';
 import { handleGames } from './games.mjs';
+import { handleMonsters } from './monsters.mjs';
 import { handleSpellResources, resourceState } from './spell-resources.mjs';
 
 function using(check) {
@@ -65,4 +66,34 @@ test('a deleted campaign leaves no settings for a campaign that reuses its numbe
   const { id } = games('', { name: 'Krótka kampania' });
   db.prepare('DELETE FROM games WHERE id = ?').run(id);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM game_settings').get().n, 0);
+}));
+
+test('settings belong to one campaign, not to its number, whatever an older version did', () => using(({ db, games }) => {
+  games('/1/settings', { rationsRequired: false });
+  const mark = db.prepare('SELECT data FROM game_monsters WHERE game_id = 1').get().data;
+  assert.deepEqual([JSON.parse(mark), /^[ \t\n\r]{64}\[\]$/.test(mark)], [[], true]);
+  games('/1/settings', { rationsRequired: false });
+  assert.equal(db.prepare('SELECT data FROM game_monsters WHERE game_id = 1').get().data, mark);
+  const row = db.prepare('SELECT data FROM game_settings WHERE game_id = 1').get().data;
+  // The older version deletes the campaign with its monster list and leaves the settings.
+  db.exec('DELETE FROM game_monsters');
+  assert.deepEqual(games('/1').settings, { rationsRequired: true });
+  games('/1/settings', { rationsRequired: false });
+  assert.deepEqual(games('/1').settings, { rationsRequired: false });
+  db.prepare('UPDATE game_settings SET data = ? WHERE game_id = 1').run(row);
+  assert.deepEqual(games('/1').settings, { rationsRequired: true });
+}));
+
+test('the mark of a campaign leaves its old private monsters as they are', () => using(({ db, games, gm }) => {
+  const monster = { id: 'old', name: 'Stary potwór', hp: 5, ac: 10, speed: 30, notes: '', saves: {} };
+  db.prepare('INSERT OR REPLACE INTO game_monsters VALUES (1, ?)').run(JSON.stringify([monster]));
+  games('/1/settings', { rationsRequired: false });
+  let listed;
+  handleMonsters(db, gm, '/api/monsters/private', 'GET', undefined, (status, data) => { listed = data.monsters; });
+  assert.ok(listed.some(entry => entry.name === 'Stary potwór'));
+  let deleted;
+  handleMonsters(db, gm, '/api/monsters/private/delete', 'POST', { id: listed.find(entry => entry.name === 'Stary potwór').id }, status => { deleted = status; });
+  assert.equal(deleted, 200);
+  assert.deepEqual(JSON.parse(db.prepare('SELECT data FROM game_monsters WHERE game_id = 1').get().data), []);
+  assert.deepEqual(games('/1').settings, { rationsRequired: false });
 }));

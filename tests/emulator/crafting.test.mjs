@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { twoServers } from './two-servers.mjs';
 const { emptyStatistics } = await import('../../server/statistics.mjs');
+const { saveGameSettings } = await import('../../server/game-settings.mjs');
 const { resourceState, saveResources } = await import('../../server/spell-resources.mjs');
 
 test('crafting, handing over and resting at once through two servers never lose or remove another item', async t => {
@@ -10,8 +11,8 @@ test('crafting, handing over and resting at once through two servers never lose 
       INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Gra');
       INSERT INTO game_members (id, game_id, character_id, status) VALUES (1, 1, 1, 'accepted'), (2, 1, 2, 'accepted');
       INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
-      INSERT INTO session_participants VALUES (1, 1, 1), (1, 2, 1);
-      INSERT INTO game_settings VALUES (1, '{"rationsRequired":false}');`);
+      INSERT INTO session_participants VALUES (1, 1, 1), (1, 2, 1);`);
+    saveGameSettings(db, 1, { rationsRequired: false });
     const stats = emptyStatistics();
     Object.assign(stats.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp: 10, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1 });
     stats.traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] };

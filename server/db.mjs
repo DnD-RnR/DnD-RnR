@@ -296,11 +296,13 @@ export function initializeDatabase(db) {
   if (!inventoryColumns.has('catalog_item_id')) db.exec('ALTER TABLE character_items ADD COLUMN catalog_item_id INTEGER REFERENCES item_catalog(id)');
   // SQLite may give the number of a deleted item to a new one. A crafted item
   // therefore has its own permanent id, tied to the item only while it exists.
+  // The crafter remembers that id in his own state, so a new character with the
+  // number of a deleted one does not take over the item.
   // No foreign key: an older version deletes items without knowing this table.
-  db.exec(`CREATE TABLE IF NOT EXISTS crafted_items (id TEXT PRIMARY KEY, item_id INTEGER NOT NULL UNIQUE, crafter_id INTEGER NOT NULL);
+  db.exec(`CREATE TABLE IF NOT EXISTS crafted_items (id TEXT PRIMARY KEY, item_id INTEGER NOT NULL UNIQUE);
     CREATE TRIGGER IF NOT EXISTS crafted_item_deleted AFTER DELETE ON character_items BEGIN DELETE FROM crafted_items WHERE item_id = OLD.id; END;
     CREATE TRIGGER IF NOT EXISTS item_number_reused AFTER INSERT ON character_items BEGIN DELETE FROM crafted_items WHERE item_id = NEW.id; END;
-    CREATE TRIGGER IF NOT EXISTS crafter_deleted AFTER DELETE ON characters BEGIN DELETE FROM crafted_items WHERE crafter_id = OLD.id; END`);
+    CREATE TRIGGER IF NOT EXISTS crafter_deleted AFTER DELETE ON character_spell_resources BEGIN DELETE FROM crafted_items WHERE id = json_extract(OLD.data, '$.craftedItem'); END`);
   db.prepare(`UPDATE character_items SET weapon_id = (
     SELECT w.id FROM weapon_catalog w WHERE w.name = character_items.name
   ) WHERE weapon_id IS NULL`).run();

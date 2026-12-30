@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { battleFixture } from './test-fixtures/battle.mjs';
 import { restRequestWithRations } from './test-fixtures/rest.mjs';
-import { handleSpellResources, resourceState } from './spell-resources.mjs';
+import { handleSpellResources, resourceState, saveResources } from './spell-resources.mjs';
 import { exportRows, hydrate } from './firestore.mjs';
 import { removeItemQuantity } from './items.mjs';
 import { handleStatistics } from './statistics.mjs';
@@ -82,7 +82,8 @@ test('an item given to another player also falls apart, while bought items and r
   using({}, f => {
     // A link left behind by a version that does not know the table.
     const bought = f.give('bucket');
-    f.db.prepare("INSERT INTO crafted_items VALUES ('old', ?, 1)").run(bought);
+    f.db.prepare("INSERT INTO crafted_items VALUES ('old', ?)").run(bought);
+    saveResources(f.db, 1, { ...resourceState(f.db, 1), craftedItem: 'old' });
     assert.equal(f.choices().crafting.crafted, null);
     f.rest('long');
     assert.equal(f.items('Wiadro').length, 1);
@@ -94,7 +95,7 @@ test('a crafted item has a permanent id that never passes to another item with t
   f.rest('long'); f.craft('item:bucket');
   const [first] = f.crafted();
   assert.match(first.id, /^[0-9a-f-]{36}$/);
-  assert.equal(first.crafter_id, 1);
+  assert.equal(resourceState(f.db, 1).craftedItem, first.id);
   // Thrown away: SQLite gives its number to the next item.
   f.db.prepare('DELETE FROM character_items WHERE id = ?').run(first.item_id);
   assert.deepEqual(f.crafted(), []);
@@ -157,3 +158,13 @@ test('the GM can award every tool of the Fast Crafting table and every result ex
     }
   });
 });
+
+test('a new character with the number of the deleted crafter does not take over the item', () => using({}, f => {
+  f.rest('long'); f.craft('item:bucket');
+  f.db.prepare('UPDATE character_items SET character_id = 2 WHERE id = ?').run(f.crafted()[0].item_id);
+  // What an older version leaves: the item with its link, a new character without memory of it.
+  f.db.exec("UPDATE character_spell_resources SET data = json_remove(data, '$.craftedItem') WHERE character_id = 1");
+  assert.equal(f.choices().crafting.crafted, null);
+  f.rest('long');
+  assert.equal(f.items('Wiadro').length, 1);
+}));

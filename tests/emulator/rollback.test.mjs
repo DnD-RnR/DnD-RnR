@@ -219,3 +219,89 @@ test('withdrawing the deployment keeps campaign rules, lowered values, knockouts
     assert.deepEqual(await db.run(() => db.prepare('SELECT * FROM crafted_items').all()), []);
   });
 });
+
+test('records deleted and created again by the previous version take over nothing from the deleted ones', async () => {
+  const rootId = `preview-rollback-reuse-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  const crafter = { name: 'Rzemieślnik', characterClass: 'Łotrzyk (Rogue)', level: 1, species: 'Ork (Orc)', background: 'Rzemieślnik (Artisan)', subclass: '' };
+  const complete = async (request, id) => {
+    const { statistics, revision } = (await request(`/characters/${id}/statistics`, player)).data;
+    Object.assign(statistics.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp: 10, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1 });
+    statistics.traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] };
+    const saved = await request(`/characters/${id}/statistics`, player, { ...statistics, expectedRevision: revision });
+    assert.equal(saved.status, 200, saved.data.error);
+  };
+  const enter = async (request, gm, id) => {
+    assert.ok((await request('/games/1/invitations', gm, { characterId: id })).status < 300);
+    const { invitations } = (await request('/invitations', player)).data;
+    assert.equal((await request(`/invitations/${invitations[0].id}/accept`, player, {})).status, 200);
+  };
+  const joinSession = async (request, gm, ids) => {
+    assert.ok((await request('/games/1/sessions/start', gm, {})).status < 300);
+    const { activeSession } = (await request('/games/1', gm)).data;
+    for (const id of ids) assert.equal((await request(`/characters/${id}/session/join`, player, { sessionId: activeSession.id })).status, 200);
+  };
+  const rest = async (request, gm) => {
+    const rested = await request('/games/1/spell-rest', gm, { rest: 'long', intervalConfirmed: true, version: (await request('/games/1', gm)).data.longRest.version });
+    assert.equal(rested.status, 200, rested.data.error);
+  };
+  const inventory = async (request, id) => (await request(`/characters/${id}/inventory`, player)).data.items;
+  let admin, player, bucket;
+
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => { for (const [name, role] of [['szef', 'admin'], ['ania', 'player'], ['mg', 'gm']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(name, name, hashed, role); });
+    admin = (await login('szef', password)).cookie; player = (await login('ania', password)).cookie;
+    const gm = (await login('mg', password)).cookie;
+    assert.equal((await request('/games', gm, { name: 'Kampania' })).data.id, 1);
+    assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: false });
+    for (const [id, name] of [[1, 'Towarzysz'], [2, 'Rzemieślnik']]) {
+      assert.equal((await request('/characters', player, { ...crafter, name })).data.id, id);
+      await complete(request, id);
+      await enter(request, gm, id);
+    }
+    const tools = (await request('/games/1/equipment', gm)).data.items.find(item => item.name === 'Narzędzia kowalskie');
+    assert.ok((await request('/games/1/equipment/batch', gm, { characterIds: [2], items: [{ itemId: tools.id, quantity: 1 }], gold: 0 })).status < 300);
+    await joinSession(request, gm, [1, 2]);
+    await rest(request, gm);
+    const { version } = (await request('/characters/2/choices', player)).data.crafting;
+    assert.equal((await request('/characters/2/spell-resources', player, { kind: 'fast-craft', option: 'item:bucket', version })).status, 200);
+    bucket = (await inventory(request, 2)).find(item => item.name === 'Wiadro').id;
+    assert.equal((await request(`/characters/2/inventory/${bucket}/transfer`, player, { recipientId: 1, quantity: 1 })).status, 200);
+  });
+
+  // The same numbers, the same names, other records.
+  let gm;
+  await run(previous, rootId, async ({ request, login }) => {
+    assert.equal((await request('/admin/characters/2/delete', admin, {})).status, 200);
+    assert.equal((await request('/admin/players/3/delete', admin, {})).status, 200);
+    const created = await request('/admin/players', admin, { username: 'mag', name: 'mg', password, role: 'gm' });
+    assert.equal(created.status, 201, created.data.error);
+    gm = (await login('mag', password)).cookie;
+    const changed = await request('/account/password', gm, { currentPassword: password, newPassword: `${password}-nowe` });
+    assert.equal(changed.status, 200, changed.data.error);
+    gm = changed.cookie ?? gm;
+    assert.equal((await request('/games', gm, { name: 'Kampania' })).data.id, 1);
+    assert.equal((await request('/characters', player, crafter)).data.id, 2);
+    await complete(request, 2);
+  });
+
+  await run(current, rootId, async ({ db, request }) => {
+    // The new campaign was created by the previous version, so it has its rules.
+    assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: true });
+    assert.equal((await request('/games/1/settings', gm, { rationsRequired: false })).status, 200);
+    assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: false });
+    const { crafting } = (await request('/characters/2/choices', player)).data;
+    assert.deepEqual([crafting.open, crafting.crafted], [false, null]);
+    for (const id of [1, 2]) await enter(request, gm, id);
+    await joinSession(request, gm, [1, 2]);
+    await rest(request, gm);
+    assert.ok((await inventory(request, 1)).some(item => item.id === bucket));
+    assert.equal((await db.run(() => db.prepare('SELECT COUNT(*) AS n FROM characters').get())).n, 2);
+  });
+
+  // The rule chosen for the new campaign survives another withdrawal.
+  await run(previous, rootId, async ({ request }) => assert.equal((await request('/games/1', gm)).status, 200));
+  await run(current, rootId, async ({ request }) => assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: false }));
+});

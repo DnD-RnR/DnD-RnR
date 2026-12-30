@@ -27,6 +27,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Atakiem wręcz (bronią, bez broni lub czarem) można ogłuszyć cel zamiast go zabić. Budzi go krótki odpoczynek, odzyskanie PW albo pierwsza pomoc.
 - Większa pula tymczasowych PW zostaje automatycznie. Gracz wybiera tylko wtedy, gdy większa pula wygaśnie wcześniej, np. dar Path of the World Tree.
 - Przedmiot z Fast Crafting ma własny trwały identyfikator. Odpoczynek nie usunie przez pomyłkę innego przedmiotu.
+- Ustawienia kampanii i wytworzony przedmiot są powiązane z konkretną kampanią i postacią, a nie z numerem. Nowy rekord z tym samym numerem niczego nie przejmie, także po wycofaniu i ponownym wdrożeniu.
 - Gracz stosuje w walce wszystkie osiem właściwości Weapon Mastery. Doszły Graze po pudle, Push z potwierdzeniem rozmiaru celu i Topple z rzutem obronnym.
 - Formularz ataku i czaru prosi o drugą k20, gdy wymaga jej Vex, Sap albo inny wcześniejszy efekt. Wcześniej serwer odrzucał taki atak bez podpowiedzi.
 - Wojownik od 9. poziomu zmienia właściwość ataku na Push, Sap lub Slow (Tactical Master).
