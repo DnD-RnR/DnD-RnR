@@ -139,3 +139,23 @@ test('Artysta na telefonie gra po odpoczynku i raz daje sojusznikowi heroiczną 
     await send(admin, `/admin/characters/${ally.id}/delete`, {});
   }
 }, { build: { species: 'Człowiek (Human)', background: 'Artysta (Entertainer)' }, traits: { musician: ['Lute', 'Lyre', 'Drum'] } }));
+
+test('Łowca na telefonie używa Tireless na karcie i w walce', ({ browser }) => withHero(browser, 'Testowy Tropiciel', 60, async ({ gm, player, name, statisticsNow }) => {
+  await player.getByRole('navigation', { name: 'Zakładki postaci' }).getByRole('button', { name: 'Walka' }).click();
+  await player.getByText(/Zasoby gatunku.*Tireless/).click();
+  await player.getByRole('combobox', { name: 'Zdolność', exact: true }).selectOption('ranger-tireless');
+  await player.getByLabel(/Wynik k8/).fill('3');
+  await fitsPhone(player);
+  await player.getByRole('button', { name: 'Użyj poza walką' }).click();
+  await expect.poll(async () => (await statisticsNow()).tempHp).toBe(6);
+  await startBattle(gm, { [name]: 20, goblin: 1 });
+  await player.goto('/');
+  await player.getByRole('button', { name: 'Wróć do sesji' }).click();
+  await player.getByText('Zdolności gatunku i inspiracja, Tireless').click();
+  await player.getByRole('combobox', { name: 'Zdolność', exact: true }).selectOption('ranger-tireless');
+  await player.getByLabel(/Wynik k8/).fill('8');
+  await fitsPhone(player);
+  await player.getByRole('button', { name: 'Użyj zdolności' }).click();
+  await expect.poll(async () => (await statisticsNow()).tempHp).toBe(11);
+  await act(gm, {}, 'end');
+}, { build: { characterClass: 'Łowca (Ranger)', subclass: 'Hunter', level: 10, weaponMastery: ['longbow', 'shortsword'] }, values: { wis: 16, hp: 60, maxHp: 80, hitDice: 10 } }));

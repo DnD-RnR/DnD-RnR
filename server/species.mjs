@@ -1,6 +1,6 @@
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
-import { resourceState, saveResources, proficiencyBonus } from './spell-resources.mjs';
+import { publicCaster, resourceState, saveResources, proficiencyBonus } from './spell-resources.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { healingBlocked, spellClimbSpeed, spellFlySpeed, spellSpeed } from './spell-conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
@@ -107,7 +107,7 @@ export function speciesHit({ db, b, actor, target, body, damage, log, attackRoll
   }
 }
 export function handleSpecies({ db, b, body, gm, canControl, activeMember, damage, persistVitals, log }) {
-  if (!body.kind?.startsWith('species-')) return false;
+  if (!body.kind?.startsWith('species-') && body.kind !== 'ranger-tireless') return false;
   const f = b.fighters.find(t => t.id === (body.actorId ?? b.fighters[b.turn].id));
   const gmRadiance = gm && ['species-radiance-targets', 'species-breath-targets', 'species-hide-end'].includes(body.kind);
   check(f?.characterId && (canControl(f) || gmRadiance) && activeMember(db, b.sessionId, f), 'Nie możesz sterować tą postacią.');
@@ -146,6 +146,14 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
   } else if (body.kind === 'species-stonecunning') {
     ownTurn(); confirm(); check(f.species === 'Krasnolud (Dwarf)' && (state.stonecunningUses ?? 0) < pb, 'Stonecunning niedostępne.');
     slot('bonus', 'Stonecunning'); state.stonecunningUses = (state.stonecunningUses ?? 0) + 1; start('stonecunning', 600);
+  } else if (body.kind === 'ranger-tireless') {
+    ownTurn();
+    const { tireless } = publicCaster(db, f.characterId);
+    check(tireless?.remaining > 0, 'Tireless niedostępne.');
+    check(tireless.bonus != null, 'Uzupełnij Mądrość w Statystykach.');
+    check(die(body.roll, 8), 'Podaj wynik k8.');
+    slot('action', 'Tireless'); state.tirelessSpent = (state.tirelessSpent ?? 0) + 1;
+    gainTempHp(f, Math.max(1, body.roll + tireless.bonus)); persistVitals(db, f);
   } else if (body.kind === 'species-adrenaline') {
     ownTurn(); check(f.species === 'Ork (Orc)' && (state.adrenalineRushUses ?? pb) > 0, 'Adrenaline Rush niedostępne.');
     slot('bonus', 'Adrenaline Rush'); state.adrenalineRushUses = (state.adrenalineRushUses ?? pb) - 1; f.adrenalineRushUses = state.adrenalineRushUses;

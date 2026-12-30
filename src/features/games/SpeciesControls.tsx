@@ -11,7 +11,7 @@ export function SpeciesControls({ controller }: { controller: Controller }) {
   const actors = response.battle.fighters.filter(f => f.species && (response.controlledIds.includes(f.id) || response.gm && (f.speciesEffects?.revelation?.form === 'radiance' || f.conditionSources?.some(e => e.kind === 'invisible') || response.battle!.pending?.kind === 'request' && response.battle!.pending.actorId === f.id)));
   const actor = actors.find(f => f.id === actorId) ?? actors[0];
   if (!actor) return null;
-  return <details className="combat-reactions"><summary>Zdolności gatunku i inspiracja</summary>
+  return <details className="combat-reactions"><summary>Zdolności gatunku i inspiracja{actor.spellcasting?.tireless ? ', Tireless' : ''}</summary>
     <label>Postać<select value={actor.id} onChange={e => setActorId(e.target.value)}>{actors.map(f => <option key={f.id} value={f.id}>{f.name} — {f.species}</option>)}</select></label>
     <SpeciesForm key={actor.id} actor={actor} controller={controller} /><CheckForm key={`check-${actor.id}`} f={actor} controller={controller} />
   </details>;
@@ -35,6 +35,8 @@ function SpeciesForm({ actor, controller }: { actor: Combatant; controller: Cont
   }
   if (actor.species === 'Krasnolud (Dwarf)') options.push(['species-stonecunning', 'Stonecunning — akcja dodatkowa']);
   if (actor.spellcasting?.species?.heroicInspirationAvailable) options.push(['species-inspiration', 'Heroiczna inspiracja — przerzuć kość']);
+  const tireless = actor.spellcasting?.tireless;
+  if (tireless?.remaining) options.push(['ranger-tireless', `Tireless — tymczasowe PW, akcja Magia (${tireless.remaining}/${tireless.max})`]);
   if (actor.species === 'Niziołek (Halfling)') options.push(['species-hide', 'Naturally Stealthy — Hide']);
   if (actor.goliathAncestry?.id === 'cloud') options.push(['species-cloud', 'Cloud’s Jaunt — akcja dodatkowa']);
   if (b.reactionsEnabled && actor.goliathAncestry?.id === 'stone') options.push(['species-stone', 'Stone’s Endurance — reakcja na oczekujące obrażenia']);
@@ -51,10 +53,10 @@ function SpeciesForm({ actor, controller }: { actor: Combatant; controller: Cont
     {selected === 'species-revelation' && <label>Postać objawienia<select value={form} onChange={e => setForm(e.target.value)}><option value="wings">Heavenly Wings — lot</option><option value="radiance">Inner Radiance — blask 10 stóp</option><option value="shroud">Necrotic Shroud — strach, CHA</option></select></label>}
     {selected === 'species-healing-hands' && <><label>Cel w zasięgu dotyku<select value={targetId} onChange={e => setTargetId(e.target.value)}>{b.fighters.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label><label>Wyniki k4 (liczba kości równa premii biegłości)<input required value={rolls} onChange={e => setRolls(e.target.value)} placeholder="3 2" /></label></>}
     {selected === 'species-inspiration' && <InspirationRoll sides={sides} onSides={setSides} roll={roll} onRoll={setRoll} />}
-    {['species-stone', 'species-storm', 'species-hide'].includes(selected) && <label>{selected === 'species-hide' ? 'Wynik testu Stealth z premiami' : selected === 'species-stone' ? 'Wynik k12' : 'Wynik k8'}<input required type="number" value={roll} onChange={e => setRoll(e.target.value)} /></label>}
+    {['species-stone', 'species-storm', 'species-hide', 'ranger-tireless'].includes(selected) && <label>{selected === 'ranger-tireless' ? 'Wynik k8 (Mądrość dodamy)' : selected === 'species-hide' ? 'Wynik testu Stealth z premiami' : selected === 'species-stone' ? 'Wynik k12' : 'Wynik k8'}<input required type="number" value={roll} onChange={e => setRoll(e.target.value)} /></label>}
     {multiple && <fieldset><legend>{selected === 'species-radiance-targets' ? 'MG: wszystkie istoty w promieniu 10 stóp, łącznie z Aasimarem' : 'Wszystkie istoty inne niż sojusznicy w promieniu 10 stóp'}</legend>{b.fighters.map(f => <div key={f.id}><label><input type="checkbox" checked={targetIds.includes(f.id)} onChange={e => setTargetIds(previous => e.target.checked ? [...previous, f.id] : previous.filter(id => id !== f.id))} />{f.name}</label></div>)}</fieldset>}
     {selected === 'species-end' && <label>Efekt<select value={effect} onChange={e => setEffect(e.target.value)}><option value="flight">Draconic Flight</option><option value="large">Large Form</option><option value="revelation">Celestial Revelation</option></select></label>}
-    {selected !== 'species-inspiration' && <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Potwierdzono z MG zasięg, widoczność i warunki zdolności (kontakt z kamieniem, miejsce na przemianę, osłona większej istoty).</label>}
+    {!['species-inspiration', 'ranger-tireless'].includes(selected) && <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Potwierdzono z MG zasięg, widoczność i warunki zdolności (kontakt z kamieniem, miejsce na przemianę, osłona większej istoty).</label>}
     {actor.speciesEffects && <p>Aktywne efekty: {Object.keys(actor.speciesEffects).join(', ') || 'brak'}.</p>}
     <button disabled={controller.pending}>Użyj zdolności</button>
   </form>;

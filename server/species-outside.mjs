@@ -28,7 +28,7 @@ export function speciesOutside(db, id, body) {
     }
     saveResources(db, id, state); return;
   }
-  if (!['species-adrenaline', 'species-stonecunning', 'species-healing-hands', 'species-revelation', 'species-large', 'species-flight', 'species-end', 'species-inspiration'].includes(body.ability)) throw new RuleError('Ta zdolność jest dostępna w panelu walki.');
+  if (!['species-adrenaline', 'species-stonecunning', 'species-healing-hands', 'species-revelation', 'species-large', 'species-flight', 'species-end', 'species-inspiration', 'ranger-tireless'].includes(body.ability)) throw new RuleError('Ta zdolność jest dostępna w panelu walki.');
   if (body.ability === 'species-revelation' && body.form === 'shroud') throw new RuleError('Necrotic Shroud wymaga celów i rzutów obronnych — użyj panelu walki.');
   const traits = characterTraits(character, stats);
   const f = { ...subject, id: `character:${id}`, characterId: id, species: character.species, level: character.level, hp: stats.values.hp, maxHp: c.effectiveStats.maxHp, tempHp: stats.values.tempHp ?? 0, deathFailures: stats.values.deathFailures ?? 0, deathSuccesses: stats.values.deathSuccesses ?? 0, action: '', bonus: '', reaction: '', speed: c.effectiveStats.speed ?? traits.baseSpeed, speciesEffects: c.species.effects, speciesCha: stats.values.cha == null ? null : Math.floor((stats.values.cha - 10) / 2) };

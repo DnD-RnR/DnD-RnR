@@ -16,7 +16,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Po krótkim odpoczynku gracz wydaje Kości Wytrzymałości na swojej karcie, po jednej. Możliwość znika z początkiem walki, po przesunięciu czasu i po długim odpoczynku.
 - Odpoczynek nie uzupełnia pustych PW ani Kości Wytrzymałości. MG widzi, czego brakuje na kartach.
 - Awans dodaje jedną Kość Wytrzymałości, jeśli pole na karcie jest wypełnione.
-- Krótki odpoczynek zmniejsza wyczerpanie Łowcy od 10. poziomu (Tireless).
+- Tireless Łowcy od 10. poziomu: krótki odpoczynek zmniejsza wyczerpanie, a akcja daje tymczasowe PW, w walce i poza nią.
 - Przypomnienie o długim odpoczynku podaje 16 godzin przerwy według zasad 2024, a nie 24 godziny z edycji 2014.
 - Fast Crafting: jeden przedmiot po długim odpoczynku, tylko z narzędzi, które postać ma i zna. Przedmiot rozpada się po następnym długim odpoczynku. Wcześniej wytworzone przedmioty zostają.
 - MG może przydzielić osiem zestawów narzędzi rzemieślniczych z tabeli Fast Crafting.

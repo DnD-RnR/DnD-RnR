@@ -45,8 +45,10 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
     statistics.traits = structuredClone(traits);
     // A choice can remove an option from another group, so fill them one at a time.
     for (let group; (group = characterTraits({ ...hero, class: hero.characterClass }, statistics).groups.find(entry => (statistics.traits[entry.id]?.length ?? 0) < entry.limit));) {
-      const used = Object.values(statistics.traits).flat();
-      statistics.traits[group.id] = [...statistics.traits[group.id] ?? [], group.options.find(option => !used.includes(option.id)).id];
+      const used = Object.values(statistics.traits).flat(), own = statistics.traits[group.id] ?? [];
+      // Expertise picks from the skills chosen before.
+      const free = group.options.find(option => !used.includes(option.id)) ?? group.options.find(option => !own.includes(option.id));
+      statistics.traits[group.id] = [...own, free.id];
     }
     await send(player, `/characters/${id}/statistics`, { ...statistics, expectedRevision: revision });
     await send(gm, '/games/1/invitations', { characterId: id });
