@@ -2,6 +2,7 @@ import { RuleError, ruleMessage } from '../shared/errors.mjs';
 import { handleGames } from './games.mjs';
 import { handleAdvancement } from './advancement.mjs';
 import { handleSpellResources } from './spell-resources.mjs';
+import { handleGmVitals } from './gm-vitals.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
 import { handleBattles } from './battles.mjs';
 import { handleMonsters } from './monsters.mjs';
@@ -196,6 +197,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       if (handleMonsters(db, user, path, req.method, body, send)) return;
       if (handleBattles(db, user, path, req.method, body, send)) return;
       if (handleSpellResources(db, user, path, req.method, body, send)) return;
+      if (handleGmVitals(db, user, path, req.method, body, send)) return;
       if (handleGames(db, user, path, req.method, body, send)) return;
       if (handleItems(db, user, path, req.method, body, send)) return;
       if (handleStatistics(db, user, path, req.method, body, send)) return;

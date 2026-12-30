@@ -11,7 +11,8 @@ import definitions from '../../../shared/statistics.json' with { type: 'json' };
 
 const signed = (value: number | null) => value === null ? '—' : value >= 0 ? `+${value}` : String(value);
 const display = (value: number | null) => value ?? '—';
-type StatisticsSnapshot = { statistics: CharacterStatistics; revision: string; effective?: { hp: number | null; maxHp: number | null; speed: number | null; ac: number | null; showPassivePerception: boolean; heroicInspirationAvailable: boolean } };
+type Reduction = { stat: string; label: string; amount: number };
+type StatisticsSnapshot = { statistics: CharacterStatistics; revision: string; effective?: { reductions: Reduction[]; hp: number | null; maxHp: number | null; speed: number | null; ac: number | null; showPassivePerception: boolean; heroicInspirationAvailable: boolean } };
 type StatisticsDraft = CharacterStatistics & { expectedRevision: string };
 
 export function StatisticsTab({ character, active }: { character: Character; active: boolean }) {
@@ -90,6 +91,7 @@ export function StatisticsTab({ character, active }: { character: Character; act
     <div className="inventory-section-heading"><div><p className="eyebrow">KARTA BOHATERA</p><h2>Statystyki</h2></div>{!draft && <div className="admin-actions"><button className="text-button" disabled={exporting} onClick={() => void exportPdf()}>{exporting ? 'Przygotowywanie PDF…' : 'Eksportuj PDF'}</button><button className="primary-button" disabled={exporting} onClick={() => { setDraft({ ...structuredClone(stats), expectedRevision: snapshot!.revision }); setConflict(false); setMessage(''); setError(''); }}>Uzupełnij / edytuj</button></div>}</div>
     {error && <p className="form-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
     {draft && conflict && <div className="stack-form"><p>Twoje niezapisane zmiany pozostają w formularzu. Możesz je skopiować przed wczytaniem aktualnej karty.</p><button type="button" className="text-button" disabled={pending} onClick={() => void discardAndReload()}>Odrzuć moje zmiany i wczytaj aktualne dane</button></div>}
+    {!!snapshot?.effective?.reductions?.length && <p role="note">Obniżone wartości: {snapshot.effective.reductions.map(entry => `${entry.label} −${entry.amount}`).join(', ')}. Wrócą po długim odpoczynku. Jeśli wpiszesz tu nową wartość, zastąpi ona zapisane obniżenie.</p>}
     {rageProfile(character).dangerSense && <p>{dangerSenseDescription}</p>}
     {rageProfile(character).primalKnowledge && <p>Primal Knowledge: wybierz dodatkową biegłość z listy umiejętności barbarzyńcy w sekcji cech postaci. W Szale możesz używać Siły do Akrobatyki, Zastraszania, Percepcji, Skradania się i Sztuki przetrwania, zachowując biegłość lub ekspertyzę oraz ułatwienie Szału.</p>}
     {draft ? <form className="stack-form statistics-editor" onSubmit={save}><fieldset disabled={pending}>

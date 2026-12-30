@@ -13,6 +13,7 @@ import { characterTraits, emptyTraitSelection, validateTraitSelection } from '..
 import { armorClassFromEquipment, armorSpeedPenalty, armorTrainingEffects, defensiveEquipment, equipmentAcBonus, hasArmorTraining, hasStealthDisadvantage, speedFromEquipment } from './armor-class.mjs';
 import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
 import { arcaneWarriorChoicesValid as validArcaneWarrior, fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
+import { forgetEditedReductions, reductionsOf } from './gm-vitals.mjs';
 import { craftingView } from './crafting.mjs';
 import { pactMagicUpdate, invocationUpdate } from './warlock.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
@@ -28,7 +29,7 @@ function effectiveSnapshot(character, stats, equipment, timedEffects, conditionS
     wearingArmor: equipment.some(i => i.equipped && i.armorCategory && i.armorCategory !== 'shield'),
     equipmentShieldBonus: stats.untrainedShield ? 0 : Number.parseInt(equipment.find(i => i.equipped && i.armorCategory === 'shield')?.armorClass ?? '0', 10) || 0,
   });
-  return { hp: stats.values.hp, maxHp: maxHp == null ? null : maxHp + timedHpBonus(timedEffects), speed: conditionSpeedZero({ hp: stats.values.hp, timedEffects, zoneConditions: conditionState.zoneConditions, conditionSources: conditionState.conditionSources, manualConditions: conditionState.manualConditions }) ? 0 : speed == null ? null : Math.floor(Math.max(0, speed + timedSpeedBonus({ timedEffects }) - 5 * (conditionState.exhaustion ?? 0)) * timedSpeedMultiplier({ timedEffects })), ac,
+  return { reductions: reductionsOf(conditionState), hp: stats.values.hp, maxHp: maxHp == null ? null : maxHp + timedHpBonus(timedEffects), speed: conditionSpeedZero({ hp: stats.values.hp, timedEffects, zoneConditions: conditionState.zoneConditions, conditionSources: conditionState.conditionSources, manualConditions: conditionState.manualConditions }) ? 0 : speed == null ? null : Math.floor(Math.max(0, speed + timedSpeedBonus({ timedEffects }) - 5 * (conditionState.exhaustion ?? 0)) * timedSpeedMultiplier({ timedEffects })), ac,
     showPassivePerception: viewer.role === 'gm',
     heroicInspirationAvailable: conditionState.heroicInspirationAvailable ?? character.species === 'Człowiek (Human)',
   };
@@ -211,6 +212,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     const equipment = defensiveEquipment(db, characterId);
     if (stats.values.speed !== null) stats.values.speed += armorSpeedPenalty(stats, equipment);
     db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?) ON CONFLICT(character_id) DO UPDATE SET data = excluded.data').run(characterId, JSON.stringify(stats));
+    if (stored) forgetEditedReductions(db, characterId, JSON.parse(stored.data).values, stats.values);
     const outputTraits = characterTraits(character, stats);
     const outputEffects = armorTrainingEffects(outputTraits, equipment);
     stats.values.ac = armorClassFromEquipment(stats, equipment.map(item => ({ ...item, trained: hasArmorTraining(outputTraits, item.armorCategory) })), character);

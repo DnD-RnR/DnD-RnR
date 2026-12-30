@@ -354,3 +354,18 @@ test('every supported class can choose its first subclass and complete level thr
     } finally { db.close(); }
   }
 });
+
+test('a level is not completed while an ability score or the Hit Point maximum is lowered', () => {
+  const db = fixture();
+  try {
+    grant(db);
+    const draft = { subclass: '', hpMode: 'fixed' };
+    const set = reductions => db.prepare("UPDATE character_spell_resources SET data = json_set(data, '$.reductions', json(?))").run(JSON.stringify(reductions));
+    set({ con: 2 });
+    const refused = submit(db, 'complete', get(db), draft);
+    assert.equal(refused.status, 409);
+    assert.match(refused.error, /obniżone wartości/);
+    set({});
+    assert.doesNotMatch(submit(db, 'complete', get(db), draft).error ?? '', /obniżone wartości/);
+  } finally { db.close(); }
+});

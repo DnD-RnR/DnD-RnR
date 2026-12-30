@@ -3,6 +3,8 @@ import { defensiveEquipment } from './armor-class.mjs';
 import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './items.mjs';
 import { longRestPlan } from './rest-food.mjs';
 import { missingVitals } from './rest-vitals.mjs';
+import { reductionsOf } from './gm-vitals.mjs';
+import { resourceState } from './spell-resources.mjs';
 import { gameSettings, newGameSettings, saveGameSettings } from './game-settings.mjs';
 import { canRest, spellRecovery } from './rest-recovery.mjs';
 import { activeBattleInGame, inActiveCombat } from './active-battle.mjs';
@@ -204,6 +206,8 @@ export function handleGames(db, user, path, method, body, send) {
         member.character = db.prepare('SELECT id, name, class, level, species, background, subclass FROM characters WHERE id = ?').get(member.characterId);
         const saved = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(member.characterId);
         const equipment = defensiveEquipment(db, member.characterId);
+        const resources = resourceState(db, member.characterId, { persistDefault: false });
+        member.reductions = reductionsOf(resources); member.resourceVersion = resources.version;
         member.statistics = statisticsSummary(member.character, saved ? JSON.parse(saved.data) : null, equipment);
         member.items = db.prepare(`SELECT i.id, i.name, i.description, i.quantity, i.slot, i.equipped, i.weight, i.cost, i.armor_id AS armorId,
           COALESCE(i.source_id, c.source_id) AS sourceId FROM character_items i

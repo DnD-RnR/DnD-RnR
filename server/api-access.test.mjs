@@ -67,7 +67,7 @@ const routes = [
     '/games/1/monsters/create', '/games/1/monsters/update', '/games/1/monsters/delete', '/games/1/sessions/start', '/games/1/sessions/end',
   ].map(path => [path, {}, ['gm']]),
   ...['start', 'next', 'end'].map(action => [`/games/1/battle/${action}`, { sessionId: 1, version: 0 }, ['gm', 'player', 'member']]),
-  ['/games/1/battle', , ['gm', 'player', 'member']],
+  ['/games/1/battle', , ['gm', 'player', 'member']], ['/games/1/vitals', { characterId: 1 }, ['gm']],
   ['/monsters/srd', , everyone], ['/monsters/private', , gms], ['/monsters/private/create', {}, gms], ['/monsters/private/copy', {}, gms],
   ['/items', , [...gms, 'admin']], ['/items', {}, ['admin']], ['/items/1/rations', {}, ['admin']], ['/equipment-catalog', , gms],
   ...['/admin/players', '/admin/gms', '/admin/characters'].map(path => [path, , ['admin']]),

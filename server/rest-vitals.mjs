@@ -1,5 +1,6 @@
 import { check } from '../shared/errors.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
+import { restoreReductions } from './gm-vitals.mjs';
 import { timedHpBonus } from '../shared/timed-effects.mjs';
 
 // SRD 5.2.1, Rules Glossary: Short Rest, Long Rest, Hit Point Dice, Temporary Hit Points.
@@ -18,6 +19,7 @@ export function missingVitals(character, stats, state = {}) {
 }
 
 export function finishLongRest(character, stats, state) {
+  restoreReductions(stats, state);
   const { values, maxHp, total } = vitalsProfile(character, stats, state);
   if (values.hp != null && maxHp != null) {
     values.hp = Math.max(values.hp, maxHp);

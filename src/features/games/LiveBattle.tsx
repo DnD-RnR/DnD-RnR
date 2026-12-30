@@ -9,6 +9,7 @@ import { hasTimedModifier, weaponSizeModifier } from '../../../shared/timed-effe
 import { HasteActionForm } from './HasteActionForm';
 import { RepeatSpellControls, HeatMetalSaveForm } from './RepeatSpellControls';
 import { SpellZoneControls } from './SpellZoneControls';
+import { ReductionControls } from './ReductionControls';
 import { ConditionControls } from './ConditionControls';
 import { canSeeConditionTarget, conditionAttackModifiers } from '../../../shared/conditions.mjs';
 import { canMakeLightAttack } from '../../../shared/light-attack.mjs';
@@ -132,6 +133,8 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       <dl className="gm-secondary gm-exploration">{definitions.abilities.map(a => <div key={a.id}><dt>Rzut obronny: {a.short}</dt><dd>{f.saves[a.id] == null ? '—' : signed(f.saves[a.id]!)}</dd></div>)}</dl>
       {f.dodge && <p>Unik: ataki widzianych przeciwników mają utrudnienie, a rzuty obronne na Zręczność ułatwienie.</p>}{f.action === 'Atak' && f.attacksLeft > 0 && <p>Pozostałe ataki: {f.attacksLeft}</p>}
       {f.concentration && <p>Koncentracja: {f.concentration}</p>}
+      {f.characterId && (response.gm ? <ReductionControls name={f.name} reductions={f.reductions ?? []} disabled={pending || Boolean(battle.pending)} onSubmit={body => mutate('act', { kind: 'reduced-values', targetId: f.id, ...body })} />
+        : f.reductions?.map(entry => <p key={entry.stat}>{entry.label}: −{entry.amount} do długiego odpoczynku.</p>))}
       {statBlock && <details className="trait-details"><summary>Karta {statBlock.source} · CR {statBlock.challengeRating}</summary>
         {response.gm && hasDraconicOrigin(statBlock) && <label>Odporność ze smoczego pochodzenia
           <select value={f.draconicDamageType ?? ''} disabled={pending || Boolean(battle.pending)}
