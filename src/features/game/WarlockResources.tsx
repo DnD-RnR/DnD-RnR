@@ -10,7 +10,7 @@ export function WarlockResources({ characterId, state, onChange }: { characterId
   if (!p?.enabled) return null;
   async function use(kind: string) {
     setPending(true); setError('');
-    try { const data = await api<{ spellcasting: SpellcastingState }>(`/characters/${characterId}/spell-resources`, { method: 'POST', body: JSON.stringify({ kind, version: state.resourceVersion, damageType, targetName, confirmed, luckRoll: Number(luckRoll), rollId }) }); onChange(data.spellcasting); if (kind === 'dark-ones-own-luck') { setLuckRoll(''); setRollId(''); } }
+    try { const data = await api<{ spellcasting: SpellcastingState }>(`/characters/${characterId}/spell-resources`, { kind, version: state.resourceVersion, damageType, targetName, confirmed, luckRoll: Number(luckRoll), rollId }); onChange(data.spellcasting); if (kind === 'dark-ones-own-luck') { setLuckRoll(''); setRollId(''); } }
     catch (e) { setError(e instanceof Error ? e.message : 'Błąd zdolności Warlocka.'); }
     finally { setPending(false); }
   }
