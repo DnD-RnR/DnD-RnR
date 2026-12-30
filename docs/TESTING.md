@@ -26,6 +26,7 @@ Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, admini
 
 ## Zasady
 
+- `npm test` sam znajduje pliki `server/*.test.mjs` i `scripts/ops/*.test.mjs`. Walkę do testu przygotuje `server/test-fixtures/battle.mjs`.
 - Poprawka błędu zaczyna się od testu, który ten błąd pokazuje.
 - Mechanika D&D ma test zgodny z kryteriami akceptacji i odnośnik do źródła w rejestrze.
 - Zmiany sesji, walki i usuwania sprawdzaj razem, nie tylko w jednym module.
@@ -39,7 +40,6 @@ Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, admini
 ## Znane luki
 
 - `battles.test.mjs` włącza reakcje, które w aplikacji są wyłączone. Konfigurację aplikacji sprawdzają testy E2E oraz `battle-lifecycle.test.mjs` i `on-behalf.test.mjs`.
-- Nowe pliki `server/*.test.mjs` trzeba dopisać do skryptu `test` w `package.json`.
 - Brak testów E2E awansu i odpoczynku.
 
 ## Znane ostrzeżenia
