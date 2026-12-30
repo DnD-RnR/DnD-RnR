@@ -30,6 +30,7 @@ import { timedAc, timedHpBonus, timedSpeedBonus, timedSpellDefinitions } from '.
 import { endConcentration, startConcentration } from './concentration.mjs';
 import { removeItemQuantity } from './items.mjs';
 import { longRestPlan, selectLongRestFood } from './rest-food.mjs';
+import { craftItem, finishLongRestCrafting } from './crafting.mjs';
 import { finishLongRest, hitDiceStatus, spendHitDie } from './rest-vitals.mjs';
 import { canRest, isWizard, spellRecovery, validRecoveryLevels } from './rest-recovery.mjs';
 import { randomUUID } from 'node:crypto';
@@ -178,7 +179,7 @@ export function publicCaster(db, id) {
   effectiveStats.darkvision = timedDarkvision({ darkvision: form ? form.darkvision ?? 0 : traits.darkvision, timedEffects });
   effectiveStats.swimSpeed = spellClimbSpeed({ ...conditionSubject, speed: walk ?? 0, climbSpeed: form ? form.swim ?? 0 : traits.swimSpeed == null ? 0 : walk ?? 0 });
   effectiveStats.climbSpeed = spellClimbSpeed({ ...conditionSubject, speed: form?.speed ?? summary.speed ?? 0, climbSpeed: form?.climb ?? (traits.climbSpeed == null ? 0 : summary.speed ?? 0) });
-  return { conditions, effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), activeEffects: c.state.activeEffects ?? [], concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: isDruid(c.character) && c.character.level >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: isMoonDruid(c.character) && c.character.level >= 10 ? Math.max(0, Math.max(1, c.ability ?? 0) - (c.state.moonlightStepSpent ?? 0)) : 0, forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, resourceVersion: c.state.version };
+  return { conditions, effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), fastCraftOpen: c.state.fastCraftOpen === true, activeEffects: c.state.activeEffects ?? [], concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: isDruid(c.character) && c.character.level >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: isMoonDruid(c.character) && c.character.level >= 10 ? Math.max(0, Math.max(1, c.ability ?? 0) - (c.state.moonlightStepSpent ?? 0)) : 0, forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, resourceVersion: c.state.version };
 }
 export function spendSpell(db, id, spellId, level, source, options = {}) {
   const c = casterData(db, id);
@@ -288,6 +289,16 @@ export function handleSpellResources(db, user, path, method, body, send) {
         saveStatistics(db, id, c.stats);
         saveResources(db, id, c.state);
         return reply(200, { spellcasting: publicCaster(db, id), healed });
+      } catch (error) { return reply(409, { error: ruleMessage(error) }); }
+    }
+    if (method === 'POST' && body.kind === 'fast-craft') {
+      const c = casterData(db, id);
+      if (body.version !== c.state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki nie można wytwarzać przedmiotów.' });
+      try {
+        const crafted = craftItem(db, c.character, c.stats, c.state, body.option);
+        saveResources(db, id, c.state);
+        return reply(200, { spellcasting: publicCaster(db, id), crafted });
       } catch (error) { return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && body.kind === 'species-outside') {
@@ -413,8 +424,8 @@ function partyRest(db, gameId, body) {
     advanceSpeciesTime(db, characterIds, body.seconds);
     for (const id of characterIds) {
       const state = resourceState(db, id);
-      const shapeChanged = advanceWildShape(state, body.seconds) || state.hitDiceOpen;
-      delete state.hitDiceOpen;
+      const shapeChanged = advanceWildShape(state, body.seconds) || state.hitDiceOpen || state.fastCraftOpen;
+      delete state.hitDiceOpen; delete state.fastCraftOpen;
       if (!state.bardicInspiration) {
         if (shapeChanged) saveResources(db, id, state);
         continue;
@@ -440,8 +451,9 @@ function partyRest(db, gameId, body) {
     if (body.rest === 'long') {
       delete state.hitDiceOpen;
       if (stats) finishLongRest(character, stats, state);
+      finishLongRestCrafting(db, character, stats, state);
     } else {
-      state.hitDiceOpen = true;
+      state.hitDiceOpen = true; delete state.fastCraftOpen;
       // Ranger, level 10: Tireless.
       if (character.class?.includes('Ranger') && character.level >= 10) {
         state.exhaustion = Math.max(0, (state.exhaustion ?? 0) - 1);

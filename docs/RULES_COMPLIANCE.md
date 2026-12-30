@@ -62,7 +62,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Ork: Adrenaline Rush | VERIFIED | 30.12.2026, `server/temp-hp.test.mjs`: Zryw jako akcja bonusowa, tymczasowe PW równe premii z biegłości, większa pula zostaje, użycia wracają po obu odpoczynkach | [Ork](https://dnd2024.wikidot.com/species:orc) | RUL-05 |
 | Backgrounds | NOT VERIFIED | premie i atut pochodzenia są w danych | [backgrounds](https://dnd2024.wikidot.com/background:all) | — |
 | Atuty pochodzenia | PARTIAL | wybór i część efektów | [atuty](https://dnd2024.wikidot.com/feat:all) | — |
-| Crafter: Fast Crafting | INCORRECT | brak powiązania z długim odpoczynkiem i trwałości przedmiotu | [Crafter](https://dnd2024.wikidot.com/feat:crafter) | RUL-06 |
+| Crafter: Fast Crafting | VERIFIED | 30.12.2026, `server/crafting.test.mjs`: jeden przedmiot po długim odpoczynku, wymagana biegłość i narzędzia w ekwipunku, przedmiot znika po następnym długim odpoczynku twórcy. Rabat 20% rozlicza MG | [Crafter](https://dnd2024.wikidot.com/feat:crafter) | RUL-06 |
 | Atuty ogólne | PARTIAL | brak pełnej listy | [atuty](https://dnd2024.wikidot.com/feat:all) | DEC-04 |
 | Awans postaci | PARTIAL | poziomy 1–20 w jednej klasie; kreator nieobjęty testem w przeglądarce | strony klas | — |
 | Wieloklasowość | NOT IMPLEMENTED | — | [multiclassing](https://dnd2024.wikidot.com/class:multiclassing) | DEC-04 |

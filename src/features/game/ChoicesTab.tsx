@@ -2,14 +2,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Character, type CharacterStatistics } from '../../api';
 import { weaponMasteryCount, weaponMasteryEligible, weaponMasterySwapsOne, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
 import { arcaneWarriorChoicesValid, fightingStyleCount, fightingStyles, selectedFightingStyles, wizardCantrips } from '../../../shared/fighting-style.mjs';
+import { watchData } from '../../lib/live-sync';
+import { FastCrafting, type Crafting } from './FastCrafting';
 import { formatDice } from '../../lib/dice';
 
 type Choices = CharacterStatistics['choices'];
 type ChoicesData = {
   choices: Choices;
   abilityScores: Record<string, number | null>;
-  hasCrafter: boolean;
-  fastCraftingOptions: { value: string; name: string; toolLabel: string }[];
+  crafting: Crafting | null;
 };
 
 const castingAbilities = [
@@ -31,13 +32,8 @@ export function ChoicesTab({ character, active }: { character: Character; active
 
   useEffect(() => {
     if (!active) return;
-    let current = true;
-    api<ChoicesData>(route).then(result => {
-      if (current) { setData(result); setError(''); }
-    }).catch(e => {
-      if (current) setError(e instanceof Error ? e.message : 'Nie udało się wczytać wyborów.');
-    });
-    return () => { current = false; };
+    return watchData(() => api<ChoicesData>(route), setData,
+      e => setError(e instanceof Error ? e.message : 'Nie udało się wczytać wyborów.'));
   }, [route, active, loadAttempt]);
 
   function change(patch: Partial<Choices>) {
@@ -54,8 +50,8 @@ export function ChoicesTab({ character, active }: { character: Character; active
     }}>Ponów wczytanie</button></> : <p role="status">Wczytywanie wyborów…</p>}
   </section>;
 
-  const { choices: saved, hasCrafter, fastCraftingOptions, abilityScores } = data;
-  if (!count && !hasFightingStyle && !hasCrafter) return <section className="choices-panel">
+  const { choices: saved, crafting, abilityScores } = data;
+  if (!count && !hasFightingStyle && !crafting) return <section className="choices-panel">
     <h2>Wybory</h2><p>Ta postać nie ma obecnie wyborów zależnych od odpoczynku ani awansu.</p>
   </section>;
 
@@ -146,16 +142,7 @@ export function ChoicesTab({ character, active }: { character: Character; active
           </label>)}</div>
         </section>}
 
-        {hasCrafter && <section className="card choices-card" aria-labelledby="choices-crafting-heading">
-          <div className="choices-card-heading"><h3 id="choices-crafting-heading">Szybkie wytwarzanie</h3><span>Długi odpoczynek</span></div>
-          {fastCraftingOptions.length ? <>
-            <p className="choices-help">Wybrany przedmiot trafi do plecaka po zapisaniu.</p>
-            <label>Przedmiot do wytworzenia<select value={selected.fastCrafting ?? ''} onChange={event => change({ fastCrafting: event.target.value })}>
-              <option value="">Nie wytwarzaj</option>
-              {fastCraftingOptions.map(option => <option key={option.value} value={option.value}>{option.name} · {option.toolLabel}</option>)}
-            </select></label>
-          </> : <p className="choices-help">Wybierz narzędzia w sekcji Crafter albo dodaj odpowiednie narzędzie do plecaka.</p>}
-        </section>}
+        {crafting && <FastCrafting characterId={character.id} crafting={crafting} onCrafted={() => setLoadAttempt(attempt => attempt + 1)} />}
       </fieldset>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="choices-footer">

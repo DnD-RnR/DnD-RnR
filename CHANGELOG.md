@@ -18,6 +18,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Awans dodaje jedną Kość Wytrzymałości, jeśli pole na karcie jest wypełnione.
 - Krótki odpoczynek zmniejsza wyczerpanie Łowcy od 10. poziomu (Tireless).
 - Przypomnienie o długim odpoczynku podaje 16 godzin przerwy według zasad 2024, a nie 24 godziny z edycji 2014.
+- Fast Crafting: jeden przedmiot po długim odpoczynku, tylko z narzędzi, które postać ma i zna. Przedmiot rozpada się po następnym długim odpoczynku. Wcześniej wytworzone przedmioty zostają.
+- MG może przydzielić osiem zestawów narzędzi rzemieślniczych z tabeli Fast Crafting.
 - Barbarzyńca, jak Wojownik, wymienia jedną broń Weapon Mastery po długim odpoczynku. Wcześniej mógł zmieniać wszystkie w dowolnej chwili.
 
 ## 29 grudnia 2026

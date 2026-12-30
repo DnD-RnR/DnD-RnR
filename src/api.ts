@@ -38,7 +38,6 @@ export type CharacterStatistics = {
   untrainedArmor?: boolean; untrainedShield?: boolean; d20StrengthDexDisadvantage?: boolean; spellcastingBlocked?: boolean;
   notes: Record<string, string>;
   choices: { weaponMastery: string[]; fightingStyle: string; additionalFightingStyle?: string; arcaneWarrior?: { cantrips: string[]; ability: string }; fastCrafting?: string };
-  fastCraftingOptions?: { value: string; name: string; toolLabel: string }[];
   hasCrafter?: boolean;
 };
 

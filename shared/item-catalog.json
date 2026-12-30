@@ -759,5 +759,69 @@
     "cost": "",
     "weaponId": "dagger",
     "extraDamage": { "dice": 2, "sides": 4, "type": "promieniste" }
+  },
+  {
+    "id": "carpenters-tools",
+    "name": "Narzędzia ciesielskie",
+    "description": "Narzędzia rzemieślnicze do wyrobu przedmiotów z drewna, na przykład drabiny.",
+    "slot": "backpack",
+    "weight": 6,
+    "cost": "8 GP"
+  },
+  {
+    "id": "leatherworkers-tools",
+    "name": "Narzędzia rymarskie",
+    "description": "Narzędzia rzemieślnicze do wyrobu przedmiotów z skóry, na przykład sakiewki.",
+    "slot": "backpack",
+    "weight": 5,
+    "cost": "5 GP"
+  },
+  {
+    "id": "masons-tools",
+    "name": "Narzędzia murarskie",
+    "description": "Narzędzia rzemieślnicze do wyrobu przedmiotów z kamienia.",
+    "slot": "backpack",
+    "weight": 8,
+    "cost": "10 GP"
+  },
+  {
+    "id": "potters-tools",
+    "name": "Narzędzia garncarskie",
+    "description": "Narzędzia rzemieślnicze do wyrobu przedmiotów z gliny, na przykład dzbana.",
+    "slot": "backpack",
+    "weight": 3,
+    "cost": "10 GP"
+  },
+  {
+    "id": "smiths-tools",
+    "name": "Narzędzia kowalskie",
+    "description": "Narzędzia rzemieślnicze do wyrobu przedmiotów z metalu, na przykład wiadra.",
+    "slot": "backpack",
+    "weight": 8,
+    "cost": "20 GP"
+  },
+  {
+    "id": "tinkers-tools",
+    "name": "Narzędzia majsterkowicza",
+    "description": "Narzędzia rzemieślnicze do wyrobu przedmiotów z małych części, na przykład dzwonka.",
+    "slot": "backpack",
+    "weight": 10,
+    "cost": "50 GP"
+  },
+  {
+    "id": "weavers-tools",
+    "name": "Narzędzia tkackie",
+    "description": "Narzędzia rzemieślnicze do wyrobu przedmiotów z włókien, na przykład liny.",
+    "slot": "backpack",
+    "weight": 5,
+    "cost": "1 GP"
+  },
+  {
+    "id": "woodcarvers-tools",
+    "name": "Narzędzia snycerskie",
+    "description": "Narzędzia rzemieślnicze do wyrobu przedmiotów z rzeźbionego drewna, na przykład kija.",
+    "slot": "backpack",
+    "weight": 5,
+    "cost": "1 GP"
   }
 ]
