@@ -1,5 +1,7 @@
 import { dodgeAttackDisadvantage, dodging } from './dodge.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
+import { canKnockOut, knockedOut } from '../shared/knockout.mjs';
+import { handleFirstAid, knockOut, storedKnockout, syncKnockouts } from './knockout.mjs';
 import { check as requireValue, RuleError, ruleMessage } from '../shared/errors.mjs';
 import { resolveOnBehalf } from './on-behalf.mjs';
 import { clericResources, handleCleric, syncTurnUndead, validDice } from './cleric.mjs';
@@ -156,7 +158,7 @@ function characterFighter(db, sessionId, memberId) {
   requireValue(s.hp !== null && s.maxHp !== null && s.ac !== null, `Uzupełnij PW i KP postaci ${c.name} przed walką.`);
   const secondWindMax = secondWindMaximum(c);
   const speciesResources = speciesResourceState(db, c.id, c);
-  const fighter = fresh({ id: randomUUID(), name: c.name, memberId, characterId: c.id, ownerId: c.user_id, level: c.level, timedEffects, appliedTimedHpBonus: timedHpBonus(timedEffects), hp: s.hp, maxHp: s.maxHp + timedHpBonus(timedEffects), tempHp: s.tempHp ?? 0,
+  const fighter = fresh({ id: randomUUID(), name: c.name, memberId, characterId: c.id, ownerId: c.user_id, level: c.level, timedEffects, appliedTimedHpBonus: timedHpBonus(timedEffects), hp: s.hp, maxHp: s.maxHp + timedHpBonus(timedEffects), tempHp: s.tempHp ?? 0, knockedOut: storedKnockout(resources, s.hp),
     ...gear, ...attackSequenceProfile(c, stats, resources), dexModifier: s.abilities.dex.modifier, sneakAttackDice: rogueSneakDice(c), fastHands: fastHands(c),
     conditionSources: resources.conditionSources ?? [], exhaustion: resources.exhaustion ?? 0, seenInvisibleIds: [], manualConditions: resources.manualConditions ?? [], prone: resources.prone === true, concentrationKey: resources.concentrationKey ?? null, saves: s.savingThrows, notes: '', concentration: resources.concentration ?? null,
     divineSense: resources.divineSense?.expiresAt > Date.now() ? resources.divineSense : null,
@@ -253,10 +255,12 @@ function damage(db, f, amount, critical = false, damageType = null, alreadyResol
   f.tempHp -= absorbed;
   if (f.tempHp === 0) endProtectiveSpell(db, f, 'armor-of-agathys');
   const remaining = amount - absorbed;
-  const excess = Math.max(0, remaining - before);
+  const spared = f.sparing === true && before > 0 && remaining >= before;
+  const excess = spared ? 0 : Math.max(0, remaining - before);
   f.lastDamage = { amount, hpBefore: before, tempHpAbsorbed: absorbed, hpLost: Math.min(before, remaining), excess };
   f.overkillDamage = (f.overkillDamage ?? 0) + excess;
   f.hp = Math.max(0, f.hp - remaining);
+  if (spared) { knockOut(f); f.lastDamage.hpLost = before - 1; }
   if (f.revivification) { if (before > 0 && f.hp === 0) { f.hp = Math.min(f.maxHp, f.revivification.hp); f.lastDamage.revivification = true; f.lastDamage.hpLost = Math.max(0, before - f.hp); f.deathFailures = 0; f.deathSuccesses = 0; } f.revivification = null; }
   const ward = before > 0 && f.hp === 0 && consumeDeathWard(db, f);
   if (ward) { f.hp = 1; f.lastDamage.deathWard = true; f.lastDamage.hpLost = before - 1; }
@@ -273,7 +277,7 @@ function damage(db, f, amount, critical = false, damageType = null, alreadyResol
     if (f.deathSuccesses >= 3) { f.deathSuccesses = 0; f.deathFailures = 0; }
     f.deathFailures = Math.min(3, f.deathFailures + (critical ? 2 : 1));
   }
-  if (!ward && !f.lastDamage.revivification && f.characterId && remaining - before >= f.maxHp) f.deathFailures = 3;
+  if (!ward && !spared && !f.lastDamage.revivification && f.characterId && remaining - before >= f.maxHp) f.deathFailures = 3;
   if (f.hp === 0) {
     f.dodge = false;
     if (before > 0 && f.rage && f.rageProfile?.relentless && f.deathFailures < 3 && f.saves.con != null) f.relentlessRagePending = { dc: f.relentlessRageDC ?? 10 };
@@ -283,7 +287,7 @@ function damage(db, f, amount, critical = false, damageType = null, alreadyResol
     if (f.hp === 0) {
       f.concentration = null; f.concentrationDC = null; f.concentrationChecks = [];
       if (f.characterId) { const state = resourceState(db, f.characterId); state.concentration = null; saveResources(db, f.characterId, state); }
-    } else {
+    } else if (!spared) {
       f.concentrationChecks = [...(f.concentrationChecks ?? (f.concentrationDC ? [f.concentrationDC] : [])), Math.min(30, Math.max(10, Math.floor(amount / 2)))];
       f.concentrationDC = f.concentrationChecks[0];
     }
@@ -293,6 +297,21 @@ function damage(db, f, amount, critical = false, damageType = null, alreadyResol
 }
 const takesPart = (db, sessionId, f) => !f.characterId || Boolean(db.prepare(`SELECT 1 FROM session_participants p JOIN game_members m ON m.id = p.member_id
   WHERE p.session_id = ? AND p.member_id = ? AND m.character_id = ? AND m.status = 'accepted'`).get(sessionId, f.memberId, f.characterId));
+
+// The attacker decides before the damage lands; it covers every part of this action.
+function spare(b, target, body, allowed) {
+  requireValue(body.knockOut == null || typeof body.knockOut === 'boolean', 'Niepoprawny wybór ogłuszenia.');
+  if (!body.knockOut) return;
+  requireValue(allowed, 'Ogłuszyć można tylko atakiem wręcz.');
+  target.sparing = true;
+}
+
+function finishSparing(b) {
+  for (const f of b.fighters) {
+    if (f.sparing && knockedOut(f)) log(b, `${f.name} traci przytomność zamiast zginąć.`);
+    delete f.sparing;
+  }
+}
 
 function removeDeadMonsters(b) {
   const previous = b.fighters;
@@ -471,6 +490,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       defeatedMonsters: gm ? battle.defeatedMonsters : battle.defeatedMonsters?.map(f => ({ id: f.id, name: f.name, damageTaken: f.damageTaken })),
       fighters: battle.fighters.map(f => !gm && !f.characterId ? {
         id: f.id, name: f.name, hidden: true, ...(f.falling ? { falling: true } : {}), attackDisadvantage: dodgeAttackDisadvantage(f, battle.fighters.find(a => a.id === battle.pending?.actorId) ?? battle.fighters[battle.turn]),
+        ...(knockedOut(f) ? { knockedOut: true } : {}),
         ...(f.seenInvisibleIds?.length ? { seenInvisibleIds: f.seenInvisibleIds } : {}),
         ...(conditionsOf(f).size ? { visibleConditions: [...conditionsOf(f)] } : {}),
         damageTaken: f.damageTaken ?? Math.max(0, f.maxHp - f.hp),
@@ -668,6 +688,8 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
           // Landing is confirmed by the GM; falling geometry stays manual.
         } else if (handleSourceConditions({ db, b, body, gm, canControl, activeMember, log, persistVitals })) {
           // Source-aware conditions and grapple escape.
+        } else if (handleFirstAid({ db, b, body, gm, canControl, activeMember, log })) {
+          // A successful check wakes a creature that was knocked out.
         } else if (handleRepeatSpell({ db, b, body, gm, log, canControl, activeMember })) {
           // Sustained spells spend a bonus action, never another spell slot.
         } else if (handleSpellZone({ db, b, body, gm, log, canControl, activeMember, persistVitals })) {
@@ -691,7 +713,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         } else if (handleBarbarianFeatures({ db, b, body, gm, canControl, activeMember, persistVitals, damage, log })) {
         } else if (handleBarbarian({ db, b, body, gm, canControl, activeMember, persistVitals, log })) {
           // Barbarian actions share the battle transaction.
-        } else if (handleCombatSpell({ db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log })) {
+        } else if (handleCombatSpell({ db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log, spare })) {
           // The spell handler shares this action's SQL savepoint and cloud commit.
         } else if (kind === 'resolve') {
           requireValue(gm && (!b.pending || b.pending.kind === 'request' && !b.pending.warlockBond), 'Najpierw rozlicz trafienie.');
@@ -720,6 +742,8 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
               const rageBonus = strengthAttack ? rageAttackDamage(source, 'str') : 0;
               const damageType = damageTypeName(body.damageType || (pendingBefore?.breathWeapon ? source?.breathWeaponType : null));
               if (source) damageSourceId = source.id;
+              // The GM confirms that the described attack was a melee attack.
+              spare(b, target, body, true);
               damage(db, target, body.amount + rageBonus, false, damageType, false, null, {
                 manual: { [damageType]: defenseFromMultiplier(body.multiplier) }, ignorePhysicalResistance: source?.epicOffense,
               });
@@ -847,6 +871,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                   type: actor.hex.damageType ?? 'nekrotyczne',
                 });
               }
+              spare(b, target, body, canKnockOut(p));
               queueRetaliations(b, target, actor, p.hit);
               if (amount > 0) endProtectiveSpell(db, actor, 'sanctuary');
               const damageParts = damage(db, target, Math.max(0, amount + (p.epicOverwhelming ? actor.epicOffenseScore ?? 0 : 0) - (p.cuttingWordsReduction ?? 0)), p.critical, attackType, false, extraDamage, weaponDamageContext(actor, p.attack));
@@ -1074,6 +1099,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 if (hit) b.pending = attackPending;
                 else if (attack.mastery === 'Graze' && body.graze === true) {
                   const modifier = Math.max(0, actor.attackAbilityModifiers?.[attack.ability] ?? 0);
+                  spare(b, target, body, attackRange === 'melee' || attackRange !== 'ranged' && attack.melee === true);
                   damage(db, target, modifier, false, attack.type, false, null, weaponDamageContext(actor, attack));
                   b.lastRoll = null;
                   log(b, `${missMessage.slice(0, -1)}, Graze zadaje ${target.lastDamage.amount} obrażeń.`);
@@ -1185,6 +1211,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       const source = battle.fighters.find(f => f.id === (save.sourceId ?? save.actorId));
       if (source?.rage && save.targets.some(t => rageEnemy(source, battle.fighters.find(f => f.id === t.id)))) extendRage(battle, source);
     }
+    finishSparing(battle);
     syncFallingChecks(battle);
     syncSourceConditions(db, battle);
     syncRage(db, battle);
@@ -1224,9 +1251,11 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       endedAt: Date.now(), rounds: battle.round,
       defeatedMonsterCount: battle.defeatedMonsters?.length ?? 0,
       remainingMonsterCount: battle.fighters.filter(f => !f.characterId).length,
+      knockedOutMonsterCount: battle.fighters.filter(f => !f.characterId && knockedOut(f)).length,
     };
     if (!battle.pending) battle.fighters.forEach(f => { f.psiReduction = 0; });
     reconcileAttackMiss(battle);
+    syncKnockouts(db, battle, log);
     battle.version++;
     const battleState = { ...battle, log: undefined, reactionsEnabled: undefined };
     db.prepare(`INSERT INTO session_battles (session_id, data) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET data = excluded.data`).run(session.id, JSON.stringify(battleState));

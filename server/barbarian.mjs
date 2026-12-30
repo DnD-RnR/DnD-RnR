@@ -67,6 +67,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     f.manualConditions = (f.manualConditions ?? []).filter(c => c !== body.condition);
     if (body.enabled) f.manualConditions.push(body.condition);
     f[body.condition] = body.enabled;
+    if (body.condition === 'unconscious' && !body.enabled) f.knockedOut = null;
     persistConditionState(db, f);
     if (isIncapacitated(f) && (hasCondition(f, 'unconscious') || !p?.persistent)) endRage(f);
     if (isIncapacitated(f)) {

@@ -31,6 +31,8 @@ import { MonsterUsageControls } from './MonsterUsageControls';
 import { draconicOriginDamageTypes, hasDraconicOrigin } from '../../../shared/monster-usage.mjs';
 import { CombatEquipmentFields, CombatEquipmentForm, equipmentActions, type EquipmentChange } from './CombatEquipment';
 import type { Attack, Combatant, CombatResponse } from './battle-types';
+import { canKnockOut } from '../../../shared/knockout.mjs';
+import { FirstAidForm, KnockOutChoice } from './KnockoutControls';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 import { SpellCastForm, SpellResolution, ConcentrationForm, SpellDefenses, canReplaceAttackWithSpell } from './CombatSpellForms';
 
@@ -85,13 +87,13 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
   if (!battle.active) return <BattleSummary controller={controller} onReturnToExploration={onReturnToExploration} />;
   const actor = battle.fighters[battle.turn];
   const controls = response.controlledIds.includes(actor.id);
-  const canShowTurn = controls && !actor.incapacitated && !actor.unconscious;
+  const canShowTurn = controls && !actor.incapacitated && !actor.unconscious && !actor.knockedOut;
   const turnBlocked = Boolean(battle.pending || battle.legendaryWindow || battle.fighters.some(f => f.relentlessRagePending));
   return <section aria-label="Aktywna walka">
     <header className="page-heading"><p className="eyebrow">WSPÓLNA WALKA</p><h1>Runda {battle.round}</h1><p role="status">Tura: <strong>{actor.name}</strong> · {controls ? 'Wybierz działanie lub zakończ turę.' : 'Czekasz na działanie uczestnika.'}</p></header>
     {error && <p role="alert" className="form-error">{error}</p>}
     {battle.fighters.filter(f => f.concentrationDC && response.controlledIds.includes(f.id)).map(f => <Card key={`${f.id}-${f.concentrationChecks?.length}`} title="Sprawdzenie koncentracji"><ConcentrationForm actor={f} controller={controller} /></Card>)}
-    {response.gm && !battle.delayedSpellDamage?.length && !battle.fighters.some(f => !f.characterId) && <EndBattlePrompt key={`${battle.sessionId}-${battle.startedAt ?? 0}`} controller={controller} />}
+    {response.gm && !battle.delayedSpellDamage?.length && !battle.fighters.some(f => !f.characterId && !f.knockedOut) && <EndBattlePrompt key={`${battle.sessionId}-${battle.startedAt ?? 0}`} controller={controller} />}
     <div className="battle-toolbar">
       {(response.gm || controls && !battle.legendaryWindow) && <button className="primary-button" disabled={pending || Boolean(battle.pending && (battle.legendaryWindow || !response.gm || battle.pending.kind === 'spell' && (battle.pending.delayedDamageId || battle.pending.zoneId)))} onClick={() => { if (!battle.pending || window.confirm('Pominąć nierozstrzygnięte działanie i przejść dalej?')) void mutate('next'); }}>{battle.legendaryWindow ? 'Zamknij akcje legendarne i przejdź dalej' : response.gm ? 'Następna tura' : 'Zakończ turę'}</button>}
       {response.gm && <button className="text-button danger-button" disabled={pending} onClick={() => { if (window.confirm('Zakończyć walkę? Zapisane obrażenia pozostaną na kartach postaci.')) void mutate('end'); }}>Zakończ walkę</button>}
@@ -118,6 +120,8 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     <SpeciesControls controller={controller} /><BarbarianControls controller={controller} /><BarbarianFeatures controller={controller} /><WarlockControls controller={controller} />
     {battle.reactionsEnabled && <SpellReactions controller={controller} />}
     {battle.pending?.kind === 'request' && !battle.pending.warlockBond && <Card title="Rozstrzygnięcie GM"><p>{battle.fighters.find(f => f.id === battle.pending?.actorId)?.name}: {battle.pending.description}</p>{battle.pending.roll && <p>Wynik k20: {battle.pending.roll}</p>}{response.gm ? <ResolveForm controller={controller} /> : <p>GM rozstrzyga działanie.</p>}</Card>}
+    {controls && actor.knockedOut && <p role="status">{actor.name} jest bez przytomności i pomija turę. Zakończ turę, aby przejść dalej.</p>}
+    {canShowTurn && !turnBlocked && <FirstAidForm controller={controller} />}
     {canShowTurn && (actor.hp > 0 ? <TurnForm key={`${actor.id}-${battle.round}`} controller={controller} blocked={turnBlocked} /> : !turnBlocked && (actor.characterId && actor.deathFailures < 3 && actor.deathSuccesses < 3 && !actor.action ? <DeathForm controller={controller} /> : <p>Uczestnik jest {actor.deathFailures >= 3 ? 'martwy' : actor.deathSuccesses >= 3 ? 'ustabilizowany' : 'niezdolny do działania'}. Możesz zakończyć turę.</p>))}
     {battle.reactionsEnabled && !turnBlocked && <ProtectionReactionForm controller={controller} excludeActorId={actor.id} />}
     {battle.reactionsEnabled && !turnBlocked && response.controlledIds.some(id => id !== actor.id && battle.fighters.some(f => f.id === id && f.hp > 0 && !f.reaction)) && <ReactionForm controller={controller} />}
@@ -125,6 +129,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     <div className="session-characters gm-character-row">{battle.fighters.map((f, index) => {
       const statBlock = f.monsterStatBlockId && battle.monsterStatBlocks?.[f.monsterStatBlockId];
       return <div key={f.id} className={index === battle.turn ? 'battle-current' : ''}><Card title={`${index + 1}. ${f.name}`} eyebrow={f.hidden ? 'POTWÓR' : `${f.characterId ? 'POSTAĆ' : 'POTWÓR'} · INICJATYWA ${f.initiative}`}>
+      {f.knockedOut && <p><strong>Ogłuszenie:</strong> istota jest nieprzytomna przy 1 PW. Ocknie się po krótkim odpoczynku, odzyskaniu PW albo udanej pierwszej pomocy.</p>}
       {f.hidden ? <dl className="gm-vitals"><div><dt>Otrzymane obrażenia</dt><dd>{f.damageTaken ?? 0}</dd></div></dl> : <>
       <ConditionControls controller={controller} actor={f} /><SpellConditionControls controller={controller} actor={f} /><TimedEffectControls controller={controller} actor={f} />
       {f.creatureType && <p>Typ stworzenia: {f.creatureType}</p>}
@@ -177,7 +182,7 @@ function BattleLog({ entries }: { entries: string[] }) {
 function EndBattlePrompt({ controller }: { controller: Controller }) {
   const [dismissed, setDismissed] = useState(false);
   if (dismissed) return null;
-  return <div role="alertdialog" aria-labelledby="end-battle-question" className="card"><h2 id="end-battle-question">Na polu bitwy nie ma już potworów. Zakończyć walkę?</h2><div className="battle-toolbar"><button className="primary-button" disabled={controller.pending} onClick={() => void controller.mutate('end')}>Tak, zakończ i pokaż podsumowanie</button><button className="text-button" disabled={controller.pending} onClick={() => setDismissed(true)}>Kontynuuj walkę</button></div></div>;
+  return <div role="alertdialog" aria-labelledby="end-battle-question" className="card"><h2 id="end-battle-question">Na polu bitwy nie ma już potworów zdolnych do walki. Zakończyć walkę?</h2><div className="battle-toolbar"><button className="primary-button" disabled={controller.pending} onClick={() => void controller.mutate('end')}>Tak, zakończ i pokaż podsumowanie</button><button className="text-button" disabled={controller.pending} onClick={() => setDismissed(true)}>Kontynuuj walkę</button></div></div>;
 }
 
 function BattleSummary({ controller, onReturnToExploration }: { controller: Controller; onReturnToExploration?: () => void }) {
@@ -186,8 +191,8 @@ function BattleSummary({ controller, onReturnToExploration }: { controller: Cont
   return <section aria-labelledby="battle-summary-title"><header className="page-heading"><p className="eyebrow">WALKA ZAKOŃCZONA</p><h1 id="battle-summary-title">Podsumowanie walki</h1></header>
     {onReturnToExploration && <button className="primary-button battle-start" onClick={onReturnToExploration}>Powrót</button>}
     {controller.error && <p role="alert" className="form-error">{controller.error}</p>}
-    <dl className="gm-vitals"><div><dt>Liczba rund</dt><dd>{b.summary?.rounds ?? b.round}</dd></div><div><dt>Pokonane potwory</dt><dd>{b.summary?.defeatedMonsterCount ?? defeated.length}</dd></div><div><dt>Potwory pozostałe na polu bitwy</dt><dd>{b.summary?.remainingMonsterCount ?? b.fighters.filter(f => f.hidden || !f.characterId).length}</dd></div></dl>
-    <Card title="Postacie po walce"><ul>{b.fighters.filter(f => f.characterId).map(f => <li key={f.id}><strong>{f.name}</strong> · {f.hp}/{f.maxHp} PW{f.deathFailures >= 3 ? ' · Śmierć' : f.hp === 0 ? ' · Nieprzytomność' : ''}</li>)}</ul></Card>
+    <dl className="gm-vitals"><div><dt>Liczba rund</dt><dd>{b.summary?.rounds ?? b.round}</dd></div><div><dt>Pokonane potwory</dt><dd>{b.summary?.defeatedMonsterCount ?? defeated.length}</dd></div><div><dt>Potwory pozostałe na polu bitwy</dt><dd>{b.summary?.remainingMonsterCount ?? b.fighters.filter(f => f.hidden || !f.characterId).length}</dd></div>{Boolean(b.summary?.knockedOutMonsterCount) && <div><dt>W tym ogłuszone</dt><dd>{b.summary!.knockedOutMonsterCount}</dd></div>}</dl>
+    <Card title="Postacie po walce"><ul>{b.fighters.filter(f => f.characterId).map(f => <li key={f.id}><strong>{f.name}</strong> · {f.hp}/{f.maxHp} PW{f.deathFailures >= 3 ? ' · Śmierć' : f.hp === 0 || f.knockedOut ? ' · Nieprzytomność' : ''}</li>)}</ul></Card>
     {!!defeated.length && <Card title="Pokonane potwory"><ul>{defeated.map(f => <li key={f.id}>{f.name}{f.damageTaken == null ? '' : ` · ${f.damageTaken} otrzymanych obrażeń`}</li>)}</ul></Card>}
     <BattleLog key={b.startedAt} entries={b.log} />
   </section>;
@@ -502,6 +507,7 @@ export function DamageForm({ controller }: { controller: Controller }) {
   const [sneakRolls, setSneakRolls] = useState<string[]>([]);
   const [psiRoll, setPsiRoll] = useState('');
   const [psiConfirmed, setPsiConfirmed] = useState(false);
+  const [knockOut, setKnockOut] = useState(false);
   const b = controller.response!.battle!;
   if (p.kind !== 'damage') return null;
   const actor = b.fighters.find(f => f.id === p.actorId)!;
@@ -512,7 +518,7 @@ export function DamageForm({ controller }: { controller: Controller }) {
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
     void controller.mutate('act', {
-      kind: 'damage', ...speciesDamage, ...barbarianDamage,
+      kind: 'damage', ...(canKnockOut(p) && { knockOut }), ...speciesDamage, ...barbarianDamage,
       sizeRolls: sizeRolls.map(Number), hexRolls: hexRolls.map(Number),
       hexEnfeeblementRoll: Number(hexEnfeeblementRoll), psiEnfeeblementRoll: Number(psiEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll),
       ...(psiRoll ? { psiRoll: Number(psiRoll), psiConfirmed } : {}),
@@ -548,6 +554,7 @@ export function DamageForm({ controller }: { controller: Controller }) {
     {extraDamage && <fieldset><legend>Dodatkowe obrażenia: {attackDamageLabel(extraCount, extraDamage.sides, extraDamage.modifier ?? 0)} ({extraDamage.type})</legend>
       <div className="battle-fields">{Array.from({ length: extraCount }, (_, i) => <label key={i}>Kość {i + 1} (k{extraDamage.sides})<input required type="number" min={1} max={extraDamage.sides} value={extraDamageRolls[i] ?? ''} onChange={e => setExtraDamageRolls(previous => { const next = [...previous]; next[i] = e.target.value; return next; })} /></label>)}</div>
     </fieldset>}
+    {canKnockOut(p) && <KnockOutChoice value={knockOut} onChange={setKnockOut} />}
     <button className="primary-button" disabled={controller.pending}>Zastosuj obrażenia</button>
   </form>;
 }
@@ -564,6 +571,7 @@ function ResolveForm({ controller }: { controller: Controller }) {
   const [sourceId, setSourceId] = useState('');
   const [rageTrigger, setRageTrigger] = useState('');
   const [continueFeature, setContinueFeature] = useState(false);
+  const [knockOut, setKnockOut] = useState(false);
   const target = fighters.find(f => f.id === targetId);
   const source = fighters.find(f => f.id === (sourceId || request?.actorId));
   const canConfirmRage = target && source?.rage && source.id !== target.id && ['damage', 'none'].includes(effect);
@@ -576,13 +584,13 @@ function ResolveForm({ controller }: { controller: Controller }) {
     const saved = await controller.mutate('act', {
       kind: 'resolve', sourceId: source?.id, note, targetId, effect, amount: Number(amount),
       damageType: effect === 'damage' && selectedType !== 'unspecified' ? selectedType : '',
-      ...(effect === 'damage' && { multiplier: Number(multiplier) }),
+      ...(effect === 'damage' && { multiplier: Number(multiplier), knockOut }),
       rageTrigger: canConfirmRage ? rageTrigger : '',
       continueMonsterFeature: Boolean(feature && targetId && continueFeature),
     });
     if (saved) {
       setNote(feature ?? ''); setAmount(''); setDamageType(''); setMultiplier('1'); setTargetId('');
-      setEffect('damage'); setSourceId(''); setRageTrigger(''); setContinueFeature(false);
+      setEffect('damage'); setSourceId(''); setRageTrigger(''); setContinueFeature(false); setKnockOut(false);
     }
   }}>
     <label>Opis rozstrzygnięcia<textarea required maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
@@ -606,6 +614,7 @@ function ResolveForm({ controller }: { controller: Controller }) {
           <option value="0">Uwzględnij niewrażliwość</option><option value="2">Uwzględnij podatność</option>
         </select>
       </label>}
+      {effect === 'damage' && <KnockOutChoice value={knockOut} onChange={setKnockOut} meleeOnly />}
       {chooseSource && <label>{needsPsychicSource ? 'Sprawca obrażeń (Thought Shield)' : 'Sprawca efektu'}
         <select required={needsPsychicSource} value={source?.id === target.id ? '' : source?.id ?? ''} onChange={e => { setSourceId(e.target.value); setRageTrigger(''); }}>
           <option value="">Wybierz sprawcę</option>

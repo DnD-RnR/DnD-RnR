@@ -13,6 +13,8 @@ import { useState } from 'react';
 import { barbarianSaveAdvantage, barbarianAttackAdvantage } from '../../../shared/barbarian.mjs';
 import type { Combatant, SpellChoice } from './battle-types';
 import type { useBattle } from './LiveBattle';
+import { canKnockOut } from '../../../shared/knockout.mjs';
+import { KnockOutChoice } from './KnockoutControls';
 type Controller = ReturnType<typeof useBattle>;
 
 export function DelayedSpellControls({ controller }: { controller: Controller }) {
@@ -150,6 +152,7 @@ export function SpellCastForm({ controller, actor, slot, replaceAttack = false, 
 
 export function SpellResolution({ controller }: { controller: Controller }) {
   const b = controller.response!.battle!, p = b.pending;
+  const [knockOut, setKnockOut] = useState(false);
   const [roll, setRoll] = useState('');
   const [roll2, setRoll2] = useState('');
   const [advantage, setAdvantage] = useState(false);
@@ -185,7 +188,7 @@ export function SpellResolution({ controller }: { controller: Controller }) {
   const defensesReady = ['heal', 'temp-hp'].includes(p.spec.mode) || p.targets.every(t => t.saved && !p.spec.half && !p.spec.successRider || t.defenseReady);
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
-    void controller.mutate('act', p.stage === 'effect' ? { kind: 'spell-effect', ...speciesDamage, speciesTargetId: speciesTargetId || p.targets[0]?.id, hexEnfeeblementRoll: Number(hexEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll), hexRolls: hexRolls.map(Number), rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])) }
+    void controller.mutate('act', p.stage === 'effect' ? { kind: 'spell-effect', ...(canKnockOut(p) && { knockOut }), ...speciesDamage, speciesTargetId: speciesTargetId || p.targets[0]?.id, hexEnfeeblementRoll: Number(hexEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll), hexRolls: hexRolls.map(Number), rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])) }
       : { kind: p.stage === 'attack' ? 'spell-attack' : 'spell-save', ...halflingFields(e.currentTarget), attackRange, within5Feet, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), reckless: Boolean(canReckless && reckless), targetId: target?.id, ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll), roll2: Number(roll2), advantage, disadvantage });
   }}>
     {p.stage !== 'effect' && <HalflingLuck species={p.stage === 'save' ? savingTarget?.species : caster.species} />}
@@ -212,6 +215,7 @@ export function SpellResolution({ controller }: { controller: Controller }) {
       {needsTwo && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
     </> : ['condition', 'timed-save', 'timed-condition'].includes(p.spec.mode) ? <p>Po potwierdzeniu odporności przez MG zastosuj wynik rzutów obronnych. Ten czar nie zadaje obrażeń.</p> : <><p>{p.spec.mode === 'temp-hp' ? 'Tymczasowe PW' : p.spec.mode === 'heal' ? 'Leczenie' : 'Obrażenia'}: {p.spec.components ? p.spec.components.map(c => `${c.dice}k${c.sides} ${c.type}`).join(' + ') : `${count}k${p.spec.sides}`}{p.spec.bonus ? ` + ${p.spec.bonus}` : ''}{p.critical ? ' · krytyk' : ''}. Podaj same kości; serwer doda premię i zastosuje wynik rzutu obronnego.</p><div className="battle-fields">{Array.from({ length: count }, (_, i) => <label key={i}>Kość {i + 1}<input required type="number" min={1} max={damageDice[i].sides} placeholder={`k${damageDice[i].sides} ${damageDice[i].type ?? ''}`} value={rolls[i] ?? ''} onChange={e => setRolls(old => { const next = [...old]; next[i] = e.target.value; return next; })} /></label>)}</div></>}
     {p.stage === 'effect' && !defensesReady && <p role="status">Oczekiwanie na GM. W panelu „GM: odporności i podatności” prowadzący musi zatwierdzić efekt obrażeń dla: {p.targets.filter(t => !t.defenseReady && !(t.saved && !p.spec.half)).map(t => b.fighters.find(f => f.id === t.id)?.name).join(', ')}. Domyślnie aplikacja stosuje obronę zapisaną dla celu. Wpisane kości pozostaną zachowane.</p>}
+    {p.stage === 'effect' && canKnockOut(p) && <KnockOutChoice value={knockOut} onChange={setKnockOut} />}
     <button className="primary-button" disabled={controller.pending || p.stage === 'effect' && !defensesReady}>{p.stage === 'effect' && !defensesReady ? 'Oczekiwanie na zatwierdzenie GM' : 'Zatwierdź rzuty'}</button>
   </form>;
 }

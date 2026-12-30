@@ -31,6 +31,7 @@ import { endConcentration, startConcentration } from './concentration.mjs';
 import { removeItemQuantity } from './items.mjs';
 import { longRestPlan, selectLongRestFood } from './rest-food.mjs';
 import { craftItem, finishLongRestCrafting } from './crafting.mjs';
+import { advanceKnockout, storedKnockout } from './knockout.mjs';
 import { finishLongRest, hitDiceStatus, spendHitDie } from './rest-vitals.mjs';
 import { gameSettings } from './game-settings.mjs';
 import { canRest, isWizard, spellRecovery, validRecoveryLevels } from './rest-recovery.mjs';
@@ -157,7 +158,7 @@ export function publicCaster(db, id) {
   const summary = statisticsSummary(c.character, c.stats, c.equipment);
   const timedEffects = c.state.activeEffects ?? [];
   const speciesEffects = c.species.effects;
-  const conditionSubject = { poisonConditionImmune: Boolean(landWard(c.character, c.stats.spells.choices)), speciesEffects, zoneConditions: characterZoneConditions(db, id), hp: summary.hp, conditionSources: c.state.conditionSources, exhaustion: c.state.exhaustion, manualConditions: c.state.manualConditions, timedEffects, prone: c.state.prone };
+  const conditionSubject = { poisonConditionImmune: Boolean(landWard(c.character, c.stats.spells.choices)), speciesEffects, zoneConditions: characterZoneConditions(db, id), hp: summary.hp, knockedOut: c.state.knockedOut, conditionSources: c.state.conditionSources, exhaustion: c.state.exhaustion, manualConditions: c.state.manualConditions, timedEffects, prone: c.state.prone };
   if (isIncapacitated(conditionSubject)) delete speciesEffects.flight;
   const conditions = [...conditionsOf(conditionSubject)];
   const form = c.state.wildShape?.expiresAt > Date.now() ? druidForms.find(f => f.id === c.state.wildShape.formId) : null;
@@ -180,7 +181,7 @@ export function publicCaster(db, id) {
   effectiveStats.darkvision = timedDarkvision({ darkvision: form ? form.darkvision ?? 0 : traits.darkvision, timedEffects });
   effectiveStats.swimSpeed = spellClimbSpeed({ ...conditionSubject, speed: walk ?? 0, climbSpeed: form ? form.swim ?? 0 : traits.swimSpeed == null ? 0 : walk ?? 0 });
   effectiveStats.climbSpeed = spellClimbSpeed({ ...conditionSubject, speed: form?.speed ?? summary.speed ?? 0, climbSpeed: form?.climb ?? (traits.climbSpeed == null ? 0 : summary.speed ?? 0) });
-  return { conditions, effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), fastCraftOpen: c.state.fastCraftOpen === true, activeEffects: c.state.activeEffects ?? [], concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: isDruid(c.character) && c.character.level >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: isMoonDruid(c.character) && c.character.level >= 10 ? Math.max(0, Math.max(1, c.ability ?? 0) - (c.state.moonlightStepSpent ?? 0)) : 0, forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, resourceVersion: c.state.version };
+  return { conditions, knockedOut: Boolean(storedKnockout(c.state, summary.hp)), effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), fastCraftOpen: c.state.fastCraftOpen === true, activeEffects: c.state.activeEffects ?? [], concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: isDruid(c.character) && c.character.level >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: isMoonDruid(c.character) && c.character.level >= 10 ? Math.max(0, Math.max(1, c.ability ?? 0) - (c.state.moonlightStepSpent ?? 0)) : 0, forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, resourceVersion: c.state.version };
 }
 export function spendSpell(db, id, spellId, level, source, options = {}) {
   const c = casterData(db, id);
@@ -250,6 +251,11 @@ export function handleSpellResources(db, user, path, method, body, send) {
   if (own) {
     const id = Number(own[1]);
     if (!db.prepare('SELECT 1 FROM characters WHERE id = ? AND user_id = ?').get(id, user.id)) return reply(404, { error: 'Nie znaleziono postaci.' });
+    if (method === 'POST') {
+      const saved = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
+      if (saved && !inActiveCombat(db, id) && storedKnockout(resourceState(db, id, { persistDefault: false }), JSON.parse(saved.data).values?.hp))
+        return reply(409, { error: 'Postać jest nieprzytomna. Ocknie się po krótkim odpoczynku, odzyskaniu PW albo pierwszej pomocy.' });
+    }
     if (method === 'POST' && druidConversionKinds.includes(body.kind)) {
       db.exec('SAVEPOINT druid_conversion');
       try {
@@ -425,7 +431,7 @@ function partyRest(db, gameId, body) {
     advanceSpeciesTime(db, characterIds, body.seconds);
     for (const id of characterIds) {
       const state = resourceState(db, id);
-      const shapeChanged = advanceWildShape(state, body.seconds) || state.hitDiceOpen || state.fastCraftOpen;
+      const shapeChanged = [advanceWildShape(state, body.seconds), advanceKnockout(state, body.seconds)].some(Boolean) || state.hitDiceOpen || state.fastCraftOpen;
       delete state.hitDiceOpen; delete state.fastCraftOpen;
       if (!state.bardicInspiration) {
         if (shapeChanged) saveResources(db, id, state);
@@ -451,6 +457,7 @@ function partyRest(db, gameId, body) {
     const state = resourceState(db, id);
     // Read again: effects that ended during the rest may have changed Hit Points.
     const stats = JSON.parse(readCharacter.get(id).savedStats ?? 'null');
+    delete state.knockedOut;
     if (body.rest === 'long') {
       delete state.hitDiceOpen;
       if (stats) finishLongRest(character, stats, state);

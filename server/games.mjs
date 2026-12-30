@@ -4,6 +4,7 @@ import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './item
 import { longRestPlan } from './rest-food.mjs';
 import { missingVitals } from './rest-vitals.mjs';
 import { reductionsOf } from './gm-vitals.mjs';
+import { storedKnockout } from './knockout.mjs';
 import { resourceState } from './spell-resources.mjs';
 import { gameSettings, newGameSettings, saveGameSettings } from './game-settings.mjs';
 import { canRest, spellRecovery } from './rest-recovery.mjs';
@@ -208,6 +209,7 @@ export function handleGames(db, user, path, method, body, send) {
         const equipment = defensiveEquipment(db, member.characterId);
         const resources = resourceState(db, member.characterId, { persistDefault: false });
         member.reductions = reductionsOf(resources); member.resourceVersion = resources.version;
+        member.knockedOut = Boolean(storedKnockout(resources, saved && JSON.parse(saved.data).values?.hp));
         member.statistics = statisticsSummary(member.character, saved ? JSON.parse(saved.data) : null, equipment);
         member.items = db.prepare(`SELECT i.id, i.name, i.description, i.quantity, i.slot, i.equipped, i.weight, i.cost, i.armor_id AS armorId,
           COALESCE(i.source_id, c.source_id) AS sourceId FROM character_items i

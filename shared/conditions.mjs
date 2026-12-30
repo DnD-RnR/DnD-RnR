@@ -1,4 +1,5 @@
 import { strongestEffects } from './timed-effects.mjs';
+import { knockedOut } from './knockout.mjs';
 
 // SRD 5.2, Rules Glossary. Spatial and sensory exceptions are confirmed by the GM.
 export const conditionDefinitions = {
@@ -28,7 +29,7 @@ export function conditionsOf(fighter) {
   for (const name of Object.keys(conditionDefinitions)) if (fighter[name] === true) result.add(name);
   for (const e of fighter.spellConditions ?? []) if (conditionDefinitions[e.kind]) result.add(e.kind);
   for (const e of strongestEffects(fighter.timedEffects)) if (e.modifiers.condition) result.add(e.modifiers.condition);
-  if (fighter.hp === 0 && !fighter.relentlessRagePending) result.add('unconscious');
+  if (fighter.hp === 0 && !fighter.relentlessRagePending || knockedOut(fighter)) result.add('unconscious');
   if (result.has('unconscious')) result.add('prone');
   if (['paralyzed', 'petrified', 'stunned', 'unconscious'].some(c => result.has(c))) result.add('incapacitated');
   if (fighter.rage && fighter.rageProfile?.berserker && fighter.level >= 6) { result.delete('charmed'); result.delete('frightened'); }

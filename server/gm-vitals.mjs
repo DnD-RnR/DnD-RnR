@@ -2,6 +2,7 @@ import definitions from '../shared/statistics.json' with { type: 'json' };
 import { check, ruleMessage } from '../shared/errors.mjs';
 import { timedHpBonus } from '../shared/timed-effects.mjs';
 import { inActiveCombat } from './active-battle.mjs';
+import { firstAidOutsideCombat, storedKnockout } from './knockout.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 
 const labels = { maxHp: 'Maksimum PW', ...Object.fromEntries(definitions.abilities.map(({ id, label }) => [id, label])) };
@@ -39,6 +40,7 @@ export function forgetEditedReductions(db, characterId, before, after) {
 export function changeReductions(db, characterId, body) {
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(characterId);
   const stats = row && JSON.parse(row.data), state = resourceState(db, characterId);
+  if (state.knockedOut && !storedKnockout(state, stats?.values?.hp)) delete state.knockedOut;
   let note;
   if (body.restore === true) {
     check(reductionsOf(state).length, 'Ta postać nie ma obniżonych wartości.');
@@ -64,6 +66,7 @@ export function handleGmVitals(db, user, path, method, body, send) {
   if (inActiveCombat(db, body.characterId)) return reply(409, { error: 'W trakcie walki zmień to na karcie postaci w panelu walki.' });
   if (body.version !== resourceState(db, body.characterId).version) return reply(409, { error: 'Karta zmieniła się. Odśwież drużynę i spróbuj ponownie.' });
   try {
+    if (body.firstAidTotal != null) return reply(200, { conscious: firstAidOutsideCombat(db, body.characterId, body.firstAidTotal) });
     changeReductions(db, body.characterId, body);
     return reply(200, { reductions: reductionsOf(resourceState(db, body.characterId)) });
   } catch (error) { return reply(409, { error: ruleMessage(error) }); }

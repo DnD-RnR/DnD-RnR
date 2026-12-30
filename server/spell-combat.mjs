@@ -34,6 +34,7 @@ import { defenseFromMultiplier, resolveDamageParts } from './damage-defenses.mjs
 import { beginDelayedSpellDamage, scheduleSpellDamage } from './delayed-spells.mjs';
 import { beginZoneDamage, createSpellZone, syncSpellZones } from './spell-zones.mjs';
 import { endWildShape } from './druid.mjs';
+import { canKnockOut, meleeAttackSpells } from '../shared/knockout.mjs';
 import { createRepeatSpell } from './repeat-spells.mjs';
 
 const die = (n, sides = 20) => Number.isInteger(n) && n >= 1 && n <= sides;
@@ -53,7 +54,7 @@ function advanceProjectile(b, p) {
   }
   b.pending = null;
 }
-export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log, resumingCast = null }) {
+export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log, spare, resumingCast = null }) {
   const context = { db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log };
   if (handleMonsterCasting(context)) return true;
   const casting = handleCasting(context);
@@ -407,7 +408,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     b.lastRoll = { kind: 'spell-attack', actorId: actor.id, targetId: target.id, natural: roll, total: hitSnapshot.attackTotal, dc: timedAc(target), hit, pending: hitSnapshot, missMessage };
     if (!hit && p.spec.missHalf) { p.missed = true; p.targets[0].saved = true; p.stage = 'effect'; p.critical = false; p.hexDice = 0; }
     else if (!hit) advanceProjectile(b, p);
-    else { p.stage = 'effect'; p.critical = roll === 20 || conditions.criticalOnHit; p.hit = { melee: body.attackRange === 'melee' || body.attackRange !== 'ranged' && ['chill-touch','shocking-grasp','thorn-whip','spiritual-weapon'].includes(p.spellId), within5Feet: body.within5Feet === true }; p.attackTotal = roll - exhaustionPenalty(actor) + p.attackBonus + attackModifier; p.hexDice = hexActive(actor, target) ? (p.critical ? 2 : 1) : 0; }
+    else { p.stage = 'effect'; p.critical = roll === 20 || conditions.criticalOnHit; p.hit = { melee: body.attackRange === 'melee' || body.attackRange !== 'ranged' && meleeAttackSpells.includes(p.spellId), within5Feet: body.within5Feet === true }; p.attackTotal = roll - exhaustionPenalty(actor) + p.attackBonus + attackModifier; p.hexDice = hexActive(actor, target) ? (p.critical ? 2 : 1) : 0; }
     return true;
   }
   check(p.stage === 'effect', 'Najpierw wykonaj atak lub rzuty obronne.');
@@ -472,6 +473,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       const manual = t.defenses ?? { [p.spec.type]: defenseFromMultiplier(t.multiplier) };
       const parts = resolveDamageParts(target, rawParts, { saved: t.saved, half: p.spec.half, manual, ignorePhysicalResistance: actor.epicOffense });
       const amount = parts.reduce((sum, part) => sum + part.amount, 0);
+      spare(b, target, body, canKnockOut(p));
       queueRetaliations(b, target, actor, p.hit);
       if (amount > 0) endProtectiveSpell(db, actor, 'sanctuary');
       damage(db, target, amount, p.critical, null, true);
