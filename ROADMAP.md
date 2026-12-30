@@ -40,7 +40,7 @@ Utrzymanie kont, danych i zależności. Wdrożony 29 grudnia 2026, commit `cfd7e
 
 ## Etap 3: podstawowe mechaniki D&D 2024
 
-Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026. Wszystkie zmiany czekają na przegląd w jednym Pull Requeście. Decyzje DEC-01, DEC-02 i DEC-03 podjęto 30 grudnia 2026; opisuje je [HOMEBREW.md](docs/HOMEBREW.md).
+Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026. Wszystkie zmiany czekają na przegląd w jednym Pull Requeście. Decyzje DEC-01, DEC-02 i DEC-03 podjęto 30 grudnia 2026; opisuje je [HOMEBREW.md](docs/HOMEBREW.md). Tam też czekają na potwierdzenie interpretacje INT-01 i INT-02. We wszystkich etapach obowiązuje zasada kompletności mechanik z [AGENTS.md](AGENTS.md).
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -52,6 +52,7 @@ Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 g
 | RUL-06 | Fast Crafting zgodne z atutem Crafter | P2 | RUL-02 | [#23](https://github.com/DnD-RnR/DnD-RnR/issues/23) |
 | DEC-02 | Ogłuszanie atakiem wręcz zamiast zabicia | P4 | — | [#24](https://github.com/DnD-RnR/DnD-RnR/issues/24) |
 | DEC-03 | Automatyczne trafienie Championa w zakresie krytycznym: przyjęta interpretacja | P4 | — | [#25](https://github.com/DnD-RnR/DnD-RnR/issues/25) |
+| RUL-09 | Musician i pełna heroiczna inspiracja | P2 | RUL-02 | [#81](https://github.com/DnD-RnR/DnD-RnR/issues/81) |
 
 ## Etap 4: modernizacja silnika walki
 
