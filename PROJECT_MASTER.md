@@ -41,7 +41,7 @@ Ograniczenia: reakcje w walce są wyłączone, a wsparcie klas nierówne. Stan z
 
 ## Stan rozwoju
 
-Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) wdrożono 30 grudnia 2026 (commit `f739a0c`), a jego ustalenia zatwierdzili obaj współtwórcy. Pełne raporty nie są publiczne.
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) wdrożono 30 grudnia 2026 (commit `f739a0c`), a jego ustalenia zatwierdzili obaj współtwórcy. Etap 4 ma pomiary i plan do akceptacji, przebudowa się nie zaczęła. Pełne raporty nie są publiczne.
 
 ## Roadmapa
 
@@ -66,6 +66,7 @@ Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypych
 | [docs/BACKUP_POLICY.md](docs/BACKUP_POLICY.md) | propozycja harmonogramu i przechowywania kopii |
 | [docs/ALERTS.md](docs/ALERTS.md) | propozycja powiadomień o awariach |
 | [docs/TESTING.md](docs/TESTING.md) | testy i CI |
+| [docs/ETAP_4_PLAN.md](docs/ETAP_4_PLAN.md) | pomiary wydajności i plan etapu 4 |
 | pozostałe pliki w [docs/](docs/) oraz `server/*.md` | opisy poszczególnych mechanik |
 
 Gdy dokumenty się różnią, pierwszeństwo mają ten plik i dokumenty z tabeli. Starsze opisy popraw przy najbliższej zmianie danego obszaru.

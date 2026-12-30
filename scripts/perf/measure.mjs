@@ -1,0 +1,146 @@
+// Cost and speed of the application on the Firestore emulator, synthetic data only:
+//   npm run perf:emulator
+//   PERF_ARGS="--campaigns=1,20 --players=6 --latency=0,100" npm run perf:emulator
+// "latency" is added to every Firestore call, because the emulator answers at once.
+import { performance } from 'node:perf_hooks';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
+delete process.env.FIRESTORE_DATABASE_ID;
+delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
+delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+const { requireEmulator } = await import('../../server/firestore-target.mjs');
+const { changesBetween, connectFirestore, exportRows, firestoreLayout, hydrate, openFirestoreDatabase, rowId, tables } = await import('../../server/firestore.mjs');
+const { createApp } = await import('../../server/index.mjs');
+const { syntheticRows } = await import('./synthetic.mjs');
+requireEmulator();
+
+const args = [...process.argv, ...(process.env.PERF_ARGS ?? '').split(' ')];
+const option = (name, fallback) => args.find(argument => argument.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
+const list = (name, fallback) => option(name, fallback).split(',').map(Number);
+const origin = 'http://127.0.0.1:5173', turns = Number(option('turns', 2)), instances = Number(option('instances', 1)), idle = Number(option('idle', 0));
+// An alternative adapter can be compared without changing the application.
+const alternative = option('adapter') && await import(pathToFileURL(option('adapter')).href);
+const open = alternative ? alternative.openFirestoreDatabase : openFirestoreDatabase;
+const at = (values, share) => { const sorted = [...values].sort((a, b) => a - b); return Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0); };
+const spread = values => `${at(values, 0.5)} / ${at(values, 0.95)}`;
+
+// Delays each round trip the way a distant database does.
+function withLatency(firestore, delay) {
+  if (!delay) return firestore;
+  return new Proxy(firestore, { get(target, key) {
+    if (key === 'latency') return delay;
+    if (key === 'runTransaction') return (work, settings) => target.runTransaction(async transaction => {
+      const result = await work({ get: async reference => { await sleep(delay); return transaction.get(reference); },
+        set: (...a) => transaction.set(...a), update: (...a) => transaction.update(...a), delete: (...a) => transaction.delete(...a) });
+      await sleep(delay);
+      return result;
+    }, settings);
+    const value = target[key];
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+}
+async function store(firestore, rootId, rows) {
+  const { root, collection } = firestoreLayout(firestore, rootId), writer = firestore.bulkWriter();
+  for (const table of tables) for (const row of rows[table]) void writer.set(collection(table).doc(rowId(table, row)), row);
+  await writer.close();
+  await root.create({ revision: 1, schemaVersion: 1, trackedRevision: 1, tableRevisions: Object.fromEntries(tables.map(table => [table, 1])) });
+}
+// Work done in memory by every request, whatever the network.
+function localWork(rows) {
+  const times = { export: [], hydrate: [], compare: [] }, db = hydrate(rows);
+  const timed = (key, work) => { const started = performance.now(), result = work(); times[key].push(performance.now() - started); return result; };
+  for (let i = 0; i < 15; i++) { const before = timed('export', () => exportRows(db)); timed('hydrate', () => hydrate(before)).close(); timed('compare', () => changesBetween(before, before)); }
+  db.close();
+  return Object.fromEntries(Object.entries(times).map(([key, values]) => [key, Number([...values].sort((a, b) => a - b)[7].toFixed(1))]));
+}
+
+async function scenario({ campaigns, players, latency }) {
+  const firestore = connectFirestore(), rootId = `preview-perf-${Date.now()}`;
+  const { rows, tokens, gameId, sessionId, members } = syntheticRows({ campaigns, players });
+  await store(firestore, rootId, rows);
+  const records = Object.values(rows).reduce((sum, list) => sum + list.length, 0);
+  const bytes = Buffer.byteLength(JSON.stringify(rows));
+  const coldStarted = performance.now(), first = await open(withLatency(firestore, latency), rootId), coldMs = performance.now() - coldStarted;
+  const cold = { ms: Math.round(coldMs), reads: first.metrics().documentReads };
+  const databases = [first];
+  while (databases.length < instances) databases.push(await open(withLatency(firestore, latency), rootId));
+  const apps = await Promise.all(databases.map(db => new Promise(resolve => { const app = createApp(db, origin); alternative?.wrap?.(app); app.listen(0, '127.0.0.1', () => resolve(app)); })));
+  const base = client => `http://127.0.0.1:${apps[client % apps.length].address().port}/api`;
+  const timings = {};
+  const request = async (client, path, body) => {
+    const started = performance.now();
+    const response = await fetch(base(client) + path, { headers: { Cookie: `session=${tokens[client]}`, Origin: origin, ...(body && { 'Content-Type': 'application/json' }) }, ...(body && { method: 'POST', body: JSON.stringify(body) }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(`${path} ${JSON.stringify(body)}: ${data.error}`);
+    return { data, ms: performance.now() - started, bytes: Number(response.headers.get('content-length')) || JSON.stringify(data).length };
+  };
+  const sample = async (name, client, path, body) => { const result = await request(client, path, body); (timings[name] ??= []).push(result.ms); return result; };
+
+  // What the open tabs do in a battle: the GM reads the game and the battle, a
+  // player the participation and the battle, after every signal from the server.
+  const clients = tokens.map((_, index) => index), abort = new AbortController(), signals = clients.map(() => 0), lastId = [];
+  const views = client => client === 0 ? [`/games/${gameId}`, `/games/${gameId}/battle`] : [`/characters/${members[client - 1].characterId}/session`, `/games/${gameId}/battle`];
+  let expected = 0, finished, waiting = new Set();
+  const refresh = async client => { const seen = await Promise.all(views(client).map(path => sample('odczyt po zmianie', client, path))); if ((seen[1].data.battle?.version ?? 0) >= expected && waiting.delete(client) && !waiting.size) finished?.(); };
+  const errors = [];
+  // The server ends a stream after 45 seconds and the browser opens the next one.
+  const listen = async client => {
+    while (!abort.signal.aborted) {
+      const stream = await fetch(`${base(client)}/sync/events`, { headers: { Cookie: `session=${tokens[client]}` }, signal: abort.signal });
+      const decoder = new TextDecoder();
+      for await (const chunk of stream.body) {
+        const text = decoder.decode(chunk);
+        if (!/event: (ready|change)/.test(text)) continue;
+        signals[client]++;
+        // Like the browser: a known identifier means that nothing has changed.
+        const id = text.match(/id: (\S+)/)?.[1];
+        if (id && id === lastId[client]) continue;
+        lastId[client] = id;
+        refresh(client).catch(error => errors.push(error));
+      }
+      await sleep(1000);
+    }
+  };
+  for (const client of clients) listen(client).catch(error => { if (!abort.signal.aborted) errors.push(error); });
+  while (signals.some(count => !count)) await sleep(20);
+  await sleep(300 + latency * 10);
+
+  for (let i = 0; i < 8; i++) { await sample('GET /me', 1, '/me'); await sample('GET walka', 1, `/games/${gameId}/battle`); }
+  const fighters = [...members.map((member, i) => ({ memberId: member.id, initiative: 40 - i })), ...Array.from({ length: 4 }, () => ({ enemyId: 'srd521-goblin-boss', enemySource: 'srd', initiative: 1 }))];
+  let { battle } = (await request(0, `/games/${gameId}/battle/start`, { sessionId, version: 0, fighters })).data;
+  await sleep(500 + latency * 20);
+  const before = databases.map(db => db.metrics()), sync = [];
+  const act = async (action, body) => {
+    const actor = battle.fighters[battle.turn], client = actor.characterId ? members.findIndex(member => member.id === actor.memberId) + 1 : 0;
+    expected = battle.version + 1; waiting = new Set(clients);
+    const all = new Promise(resolve => { finished = resolve; }), started = performance.now();
+    ({ battle } = (await sample('działanie w walce', client, `/games/${gameId}/battle/${action}`, { sessionId, version: battle.version, ...body })).data);
+    if (await Promise.race([all.then(() => true), sleep(20_000).then(() => false)])) sync.push(performance.now() - started); else errors.push(new Error('Synchronizacja trwała ponad 20 s.'));
+  };
+  const started = performance.now(); let actions = 0;
+  for (let turn = 0; turn < turns; turn++) {
+    const actor = battle.fighters[battle.turn];
+    await act('act', { kind: 'move', feet: 5, confirmedGrounded: true }); actions++;
+    if (actor.characterId) { await act('act', { kind: 'attack', slot: 'action', attackId: 'unarmed', targetId: battle.fighters.find(f => !f.characterId && f.id !== actor.id).id, attackRange: 'melee', roll: 2, roll2: 2 }); actions++; }
+    await act('next', {}); actions++;
+  }
+  const minutes = (performance.now() - started) / 60_000;
+  await sleep(300 + latency * 5);
+  const total = key => databases.reduce((sum, db, i) => sum + db.metrics()[key] - before[i][key], 0);
+  const perAction = key => Number((total(key) / actions).toFixed(1));
+  const beforeIdle = databases.reduce((sum, db) => sum + db.metrics().documentReads, 0);
+  await sleep(idle * 1000);
+  const idleReads = databases.reduce((sum, db) => sum + db.metrics().documentReads, 0) - beforeIdle;
+  abort.abort();
+  for (const app of apps) { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); }
+  databases.forEach(db => db.close());
+  const battleBytes = Buffer.byteLength(JSON.stringify(battle));
+  if (errors.length) console.error(`Błędy: ${errors.length}. ${errors[0].message}`);
+  await firestore.recursiveDelete(firestoreLayout(firestore, rootId).root);
+  return { campaigns, players, instances, latency, records, 'baza kB': Math.round(bytes / 1024), 'walka kB': Math.round(battleBytes / 1024), local: localWork(rows), cold,
+    ...Object.fromEntries(Object.entries(timings).map(([key, values]) => [key, spread(values)])), 'wszyscy widzą zmianę': spread(sync),
+    'na działanie': { odczyty: perAction('documentReads'), zapisy: perAction('documentWrites'), usunięcia: perAction('documentDeletes'), transakcje: perAction('transactions'), próby: perAction('attempts') },...(idle && { 'odczyty na godzinę bezczynności': Math.round(idleReads * 3600 / idle) }), actions, minutes: Number(minutes.toFixed(2)) };
+}
+for (const campaigns of list('campaigns', '1')) for (const players of list('players', '6')) for (const latency of list('latency', '0,100')) console.log(JSON.stringify(await scenario({ campaigns, players, latency })));
+process.exit(0);

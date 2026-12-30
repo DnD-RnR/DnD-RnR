@@ -30,7 +30,7 @@ Aplikacja działa dziś w opisany sposób, ale nikt nie potwierdził, że to cel
 
 | ID | Zachowanie aplikacji | Pytanie |
 |---|---|---|
-| INIT-01 | Remis inicjatywy rozstrzyga kolejność dodania uczestników. | Czy MG ma ustalać kolejność przy remisie? |
+| INIT-01 | Remis inicjatywy rozstrzyga kolejność dodania uczestników. | Czy MG ma ustalać kolejność przy remisie? Propozycja: przy remisie MG ustawia kolejność przed rozpoczęciem walki. W zasadach 2024 remisy postaci rozstrzygają gracze, a pozostałe MG. |
 
 ## Szablon wpisu
 

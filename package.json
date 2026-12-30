@@ -21,6 +21,7 @@
     "db:backup:daily": "node --env-file-if-exists=.env scripts/ops/daily-backup.mjs",
     "db:backup:verify": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"node scripts/ops/verify-backup.mjs\"",
     "perf:firestore": "node --test --test-name-pattern=\"cost benchmark\" server/firestore.test.mjs",
+    "perf:emulator": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"node --disable-warning=ExperimentalWarning scripts/perf/measure.mjs\"",
     "build": "tsc -b && vite build",
     "spells:sync": "node scripts/sync-spell-catalog.mjs --refresh-descriptions",
     "spells:check": "node scripts/sync-spell-catalog.mjs --check",

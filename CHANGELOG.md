@@ -4,6 +4,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- Plan etapu 4 z pomiarami wydajności i `npm run perf:emulator`, które je powtarza na danych syntetycznych.
 - Test wycofania wdrożenia porównuje się z wersją z 30 grudnia 2026 (etap 3).
 - Test bezczynności konta nie zależy już od odświeżenia wysłanego tuż przed kliknięciem.
 

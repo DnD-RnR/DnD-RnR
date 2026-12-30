@@ -19,10 +19,10 @@
 
 ## Rekomendacja
 
-1. **Po wdrożeniu etapu 2:** darmowy monitoring zewnętrzny adresu `https://dnd-rnr.vercel.app/api/health` co 5 minut, z e-mailem do obu współtwórców. Szukany tekst: `"ok":true`. Nie wymaga zmian w aplikacji ani dostępu do Vercela. Usługa poznaje tylko publiczny adres i wasze adresy e-mail.
+1. **Teraz:** darmowy monitoring zewnętrzny adresu `https://dnd-rnr.vercel.app/api/health` co 5 minut, z e-mailem do obu współtwórców. Szukany tekst: `"ok":true`. Nie wymaga zmian w aplikacji ani dostępu do Vercela. Usługa poznaje tylko publiczny adres i wasze adresy e-mail.
 2. **Alerty Vercela** tylko wtedy, gdy projekt ma już plan Pro. Dla samych alertów nie warto go kupować.
 
-Sprawdzanie co 5 minut to około 288 odczytów Firestore dziennie z darmowego limitu 50 000. **Włącz je dopiero po wdrożeniu tej wersji.** Poprzednia po każdym uśpieniu serwera wczytuje całą bazę, około 330 rekordów. W najgorszym razie to 95 000 odczytów dziennie, czyli więcej niż darmowy limit.
+Sprawdzanie co 5 minut to około 288 odczytów Firestore dziennie z darmowego limitu 50 000. Ta wersja działa na produkcji od 29 grudnia 2026, więc można je włączyć. Poprzednia po każdym uśpieniu serwera wczytywała całą bazę, około 330 rekordów. W najgorszym razie było to 95 000 odczytów dziennie, czyli więcej niż darmowy limit.
 
 ## Do decyzji
 

@@ -6,6 +6,7 @@
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
 | `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii etapu 1, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia, przekazywanie złota, wytwarzanie, odpoczynek i pieśń po odpoczynku przez dwa serwery naraz, rekordy odtworzone z tym samym numerem | emulator |
+| `npm run perf:emulator` | czas odpowiedzi, synchronizacja walki, odczyty i zapisy; opcje w `scripts/perf/measure.mjs` | emulator |
 | `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota; na telefonie: odpoczynki z przerwaniem i wznowieniem, osiem właściwości broni, mistrzostwo broni, zdolność gatunku poza walką, Fast Crafting, ogłuszanie z pierwszą pomocą, obniżone maksimum PW i wybór puli tymczasowych PW | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.

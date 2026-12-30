@@ -56,7 +56,7 @@ Poprawić potwierdzone rozbieżności w podstawowych zasadach. Wdrożony 30 grud
 
 ## Etap 4: modernizacja silnika walki
 
-Umożliwić dalszy rozwój bez ryzyka regresji.
+Umożliwić dalszy rozwój bez ryzyka regresji. Pomiary i plan opisuje [docs/ETAP_4_PLAN.md](docs/ETAP_4_PLAN.md); przebudowa zaczyna się po jego akceptacji.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
