@@ -29,7 +29,7 @@ export function GameMemberCard({ member: m, gameId, pending, onRemoved, onKick }
       {m.knockedOut && <form className="stack-form" onSubmit={event => { event.preventDefault(); void changeValues({ firstAidTotal: Number(firstAid) }); }}>
         <p role="status"><strong>Nieprzytomność po ogłuszeniu.</strong> Mija po krótkim odpoczynku, odzyskaniu PW albo udanej pierwszej pomocy (akcja, Medycyna ST 10).</p>
         <label>Wynik testu Medycyny z premią<input required type="number" min={-10} max={50} value={firstAid} onChange={event => setFirstAid(event.target.value)} /></label>
-        <button disabled={pending || saving}>Rozstrzygnij pierwszą pomoc</button>
+        <button className="primary-button" disabled={pending || saving}>Rozstrzygnij pierwszą pomoc</button>
       </form>}
       <ReductionControls name={m.name} reductions={m.reductions ?? []} disabled={pending || saving} onSubmit={changeValues} />
       {error && <p role="alert" className="form-error">{error}</p>}

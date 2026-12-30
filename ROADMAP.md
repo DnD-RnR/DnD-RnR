@@ -40,18 +40,18 @@ Utrzymanie kont, danych i zależności. Wdrożony 29 grudnia 2026, commit `cfd7e
 
 ## Etap 3: podstawowe mechaniki D&D 2024
 
-Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026. Zmiany RUL-01, RUL-02, RUL-04, RUL-05 i RUL-06 czekają na przegląd. Racje w RUL-02 zależą od decyzji DEC-01. Warianty DEC-01 i DEC-02 opisuje [HOMEBREW.md](docs/HOMEBREW.md).
+Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026. Wszystkie zmiany czekają na przegląd w jednym Pull Requeście. Decyzje DEC-01, DEC-02 i DEC-03 podjęto 30 grudnia 2026; opisuje je [HOMEBREW.md](docs/HOMEBREW.md).
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
 | RUL-01 | Weapon Mastery dla Paladyna, Łowcy i Łotrzyka | P1 | — | [#18](https://github.com/DnD-RnR/DnD-RnR/issues/18) |
-| DEC-01 | Decyzja: racje i częstotliwość długiego odpoczynku (**decyzja**) | P1 | — | [#19](https://github.com/DnD-RnR/DnD-RnR/issues/19) |
+| DEC-01 | Racje jako ustawienie kampanii, 16 godzin przerwy potwierdza MG | P1 | — | [#19](https://github.com/DnD-RnR/DnD-RnR/issues/19) |
 | RUL-02 | Pełne działanie krótkiego i długiego odpoczynku | P1 | DEC-01 | [#20](https://github.com/DnD-RnR/DnD-RnR/issues/20) |
 | RUL-04 | Unik: ułatwienie w rzutach obronnych na Zręczność | P2 | — | [#21](https://github.com/DnD-RnR/DnD-RnR/issues/21) |
 | RUL-05 | Adrenaline Rush nie zmniejsza tymczasowych PW | P2 | — | [#22](https://github.com/DnD-RnR/DnD-RnR/issues/22) |
 | RUL-06 | Fast Crafting zgodne z atutem Crafter | P2 | RUL-02 | [#23](https://github.com/DnD-RnR/DnD-RnR/issues/23) |
-| DEC-02 | Decyzja: ogłuszanie potworów przy 0 PW (**decyzja**) | P4 | — | [#24](https://github.com/DnD-RnR/DnD-RnR/issues/24) |
-| DEC-03 | Decyzja: trafienie krytyczne Championa a automatyczne trafienie (**decyzja**) | P4 | — | [#25](https://github.com/DnD-RnR/DnD-RnR/issues/25) |
+| DEC-02 | Ogłuszanie atakiem wręcz zamiast zabicia | P4 | — | [#24](https://github.com/DnD-RnR/DnD-RnR/issues/24) |
+| DEC-03 | Automatyczne trafienie Championa w zakresie krytycznym: przyjęta interpretacja | P4 | — | [#25](https://github.com/DnD-RnR/DnD-RnR/issues/25) |
 
 ## Etap 4: modernizacja silnika walki
 

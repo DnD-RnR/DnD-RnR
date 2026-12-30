@@ -21,6 +21,12 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Fast Crafting: jeden przedmiot po długim odpoczynku, tylko z narzędzi, które postać ma i zna. Przedmiot rozpada się po następnym długim odpoczynku. Wcześniej wytworzone przedmioty zostają.
 - MG może przydzielić osiem zestawów narzędzi rzemieślniczych z tabeli Fast Crafting.
 - Barbarzyńca, jak Wojownik, wymienia jedną broń Weapon Mastery po długim odpoczynku. Wcześniej mógł zmieniać wszystkie w dowolnej chwili.
+- MG decyduje w „Edytuj grę”, czy długi odpoczynek wymaga racji. W nowych kampaniach wymóg jest wyłączony, w istniejących zostaje.
+- Przed długim odpoczynkiem MG potwierdza, że od poprzedniego minęło co najmniej 16 godzin.
+- MG może zapisać obniżone maksimum PW lub cechę postaci. Długi odpoczynek przywraca je do normy.
+- Atakiem wręcz (bronią, bez broni lub czarem) można ogłuszyć cel zamiast go zabić. Budzi go krótki odpoczynek, odzyskanie PW albo pierwsza pomoc.
+- Większa pula tymczasowych PW zostaje automatycznie. Gracz wybiera tylko wtedy, gdy większa pula wygaśnie wcześniej, np. dar Path of the World Tree.
+- Przedmiot z Fast Crafting ma własny trwały identyfikator. Odpoczynek nie usunie przez pomyłkę innego przedmiotu.
 
 ## 29 grudnia 2026
 

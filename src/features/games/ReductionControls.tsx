@@ -18,7 +18,7 @@ export function ReductionControls({ name, reductions, disabled, onSubmit }: {
     <form className="stack-form" onSubmit={event => { event.preventDefault(); setAmount(''); void onSubmit({ stat, amount: Number(amount) }); }}>
       <label>Co obniżyć<select value={stat} onChange={event => setStat(event.target.value)}>{stats.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}</select></label>
       <label>O ile<input required type="number" inputMode="numeric" min={1} max={999} value={amount} onChange={event => setAmount(event.target.value)} /></label>
-      <button disabled={disabled}>Obniż</button>
+      <button className="primary-button" disabled={disabled}>Obniż</button>
     </form>
   </details>;
 }

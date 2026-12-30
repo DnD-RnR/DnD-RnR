@@ -90,7 +90,11 @@ Skutki cofnięcia etapu 3 do etapu 2 (`cfd7e4b`):
 | PW i Kości Wytrzymałości po odpoczynku | zwykłe wartości na karcie | bez zmian |
 | Mistrzostwo broni Paladyna, Łowcy i Łotrzyka | wybór zostaje, ale nie działa. Zapis Statystyk i Wyborów takiej postaci kończy się błędem | wybór działa, karta znów się zapisuje |
 | Prawo do wydania Kości Wytrzymałości i wytworzenia przedmiotu | nieużywane | wraca, jeśli nie minęło |
-| Wytworzony przedmiot | zwykły przedmiot, nie znika po odpoczynku | znika po następnym długim odpoczynku |
+| Wytworzony przedmiot | zwykły przedmiot, nie znika po odpoczynku | znika po następnym długim odpoczynku. Inny przedmiot, który przejął jego numer, zostaje |
+| Ustawienie racji | nieużywane: każda kampania znów wymaga racji | wraca |
+| Obniżone maksimum PW i cechy | niższe wartości na karcie; długi odpoczynek ich nie przywraca | wracają po następnym długim odpoczynku |
+| Ogłuszona postać | przytomna, ma 1 PW | znów nieprzytomna, jeśli nadal ma 1 PW i nie skończyła odpoczynku |
+| Ogłuszony potwór w trwającej walce | przytomny, ma 1 PW | jak wyżej; bezpieczniej zakończyć walki przed cofnięciem |
 | Narzędzia rzemieślnicze w katalogu | zostają | zostają |
 
 Tabela poniżej dotyczy starszego cofnięcia, z etapu 2 do etapu 1:

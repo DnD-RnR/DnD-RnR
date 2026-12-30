@@ -40,7 +40,7 @@ Ograniczenia: reakcje w walce są wyłączone, a wsparcie klas nierówne. Stan z
 
 ## Stan rozwoju
 
-Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Trwa Etap 3: podstawowe mechaniki D&D 2024. Pełne raporty nie są publiczne.
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) jest gotowy do przeglądu, ale nie jest wdrożony. Pełne raporty nie są publiczne.
 
 ## Roadmapa
 

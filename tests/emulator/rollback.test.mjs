@@ -13,6 +13,7 @@ const { connectFirestore, openFirestoreDatabase, firestoreLayout } = await impor
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
 const { createApp } = await import('../../server/index.mjs');
 const { hashPassword } = await import('../../server/db.mjs');
+const { reductionsOf } = await import('../../server/gm-vitals.mjs');
 const { resourceState, saveResources } = await import('../../server/spell-resources.mjs');
 const { emptyStatistics } = await import('../../server/statistics.mjs');
 
@@ -145,5 +146,76 @@ test('withdrawing the deployment keeps weapon masteries, rest state and crafted 
     const healed = await request('/characters/2/spell-resources', cookie, { kind: 'spend-hit-die', roll: 4, version: spellcasting.resourceVersion });
     assert.equal(healed.status, 200, healed.data.error);
     assert.equal((await request('/characters/2/statistics', cookie)).data.statistics.values.hp, 10);
+  });
+});
+
+test('withdrawing the deployment keeps campaign rules, lowered values, knockouts and other items', async () => {
+  const rootId = `preview-rollback-decisions-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  const rest = async (request, gm, extra = {}) => request('/games/1/spell-rest', gm, { rest: 'long', intervalConfirmed: true, version: (await request('/games/1', gm)).data.longRest.version, ...extra });
+  const values = async (request, id, cookie) => (await request(`/characters/${id}/statistics`, cookie)).data.statistics.values;
+  let gm, player, bucket;
+
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => { for (const [name, role] of [['mg', 'gm'], ['ania', 'player']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(name, name, hashed, role); });
+    gm = (await login('mg', password)).cookie; player = (await login('ania', password)).cookie;
+    assert.equal((await request('/games', gm, { name: 'Nowa kampania' })).status, 201);
+    await db.run(() => {
+      for (const [id, name, hp] of [[1, 'Rzemieślnik', 10], [2, 'Ogłuszony', 1]]) {
+        db.prepare("INSERT INTO characters (id, user_id, name, class, level, species, background, subclass) VALUES (?, 2, ?, 'Łotrzyk (Rogue)', 1, 'Ork (Orc)', 'Rzemieślnik (Artisan)', '')").run(id, name);
+        const stats = emptyStatistics();
+        Object.assign(stats.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1 });
+        stats.traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] };
+        db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(stats));
+        db.prepare("INSERT INTO game_members (id, game_id, character_id, status) VALUES (?, 1, ?, 'accepted')").run(id, id);
+      }
+      db.exec('INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1); INSERT INTO session_participants VALUES (1, 1, 1), (1, 2, 1)');
+      db.prepare(`INSERT INTO character_items (character_id, name, quantity, slot, source_id, catalog_item_id)
+        SELECT 1, name, 1, 'backpack', source_id, id FROM item_catalog WHERE source_id = 'smiths-tools'`).run();
+      saveResources(db, 1, { ...resourceState(db, 1), fastCraftOpen: true });
+      saveResources(db, 2, { ...resourceState(db, 2), knockedOut: { remainingSeconds: 3600 } });
+    });
+    const members = (await request('/games/1', gm)).data.members;
+    assert.equal(members[1].knockedOut, true);
+    assert.equal((await request('/games/1/vitals', gm, { characterId: 1, version: members[0].resourceVersion, stat: 'maxHp', amount: 4 })).status, 200);
+    const { version } = (await request('/characters/1/choices', player)).data.crafting;
+    assert.equal((await request('/characters/1/spell-resources', player, { kind: 'fast-craft', option: 'item:bucket', version })).status, 200);
+    bucket = (await request('/characters/1/inventory', player)).data.items.find(item => item.name === 'Wiadro').id;
+  });
+
+  await run(previous, rootId, async ({ request }) => {
+    // The lowered value stays on the sheet, the campaign needs rations again.
+    assert.deepEqual([(await values(request, 1, player)).maxHp, (await values(request, 1, player)).hp], [6, 6]);
+    const { longRest } = (await request('/games/1', gm)).data;
+    assert.ok(longRest.requiredUnits > 0);
+    // The crafted item is thrown away and the GM awards an ordinary one: it gets the same number.
+    assert.equal((await request(`/characters/1/inventory/${bucket}/delete`, player, {})).status, 200);
+    const { items } = (await request('/games/1/equipment', gm)).data;
+    const awarded = await request('/games/1/equipment/batch', gm, { characterIds: [1], items: [{ itemId: items.find(item => item.name === 'Wiadro').id, quantity: 1 }], gold: 0 });
+    assert.ok(awarded.status < 300, awarded.data.error);
+    assert.equal((await request('/characters/1/inventory', player)).data.items.find(item => item.name === 'Wiadro').id, bucket);
+    // A write of the previous version keeps the parts it does not know.
+    for (const id of [1, 2]) {
+      const version = (await request(`/characters/${id}/spell-resources`, player)).data.spellcasting.resourceVersion;
+      const rush = await request(`/characters/${id}/spell-resources`, player, { kind: 'species-outside', ability: 'species-adrenaline', confirmed: true, version });
+      assert.equal(rush.status, 200, rush.data.error);
+    }
+  });
+
+  await run(current, rootId, async ({ db, request }) => {
+    const { settings, members } = (await request('/games/1', gm)).data;
+    assert.deepEqual(settings, { rationsRequired: false });
+    assert.equal(members[1].knockedOut, true);
+    assert.deepEqual(await db.run(() => reductionsOf(resourceState(db, 1))), [{ stat: 'maxHp', label: 'Maksimum PW', amount: 4 }]);
+    assert.equal((await request('/characters/1/choices', player)).data.crafting.crafted, null);
+    const rested = await rest(request, gm);
+    assert.equal(rested.status, 200, rested.data.error);
+    assert.deepEqual([(await values(request, 1, player)).hp, (await values(request, 1, player)).maxHp], [10, 10]);
+    assert.equal((await request('/games/1', gm)).data.members[1].knockedOut, false);
+    // The ordinary item with the reused number stays.
+    assert.ok((await request('/characters/1/inventory', player)).data.items.some(item => item.id === bucket));
+    assert.deepEqual(await db.run(() => db.prepare('SELECT * FROM crafted_items').all()), []);
   });
 });

@@ -52,7 +52,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Zakres | Status | Uwagi |
 |---|---|---|
 | Podklasy dostępne w formularzu postaci | NOT VERIFIED | część cech działa (np. Champion, Psi Warrior, Evoker, Oath of Vengeance, Fiend); każda podklasa potrzebuje osobnego porównania |
-| Champion: trafienie krytyczne 19–20, od 15. poziomu 18–20 | NOT VERIFIED | zakres zgodny ze [źródłem](https://dnd2024.wikidot.com/fighter:champion) według przeglądu kodu; automatyczne trafienie wymaga decyzji DEC-03 |
+| Champion: trafienie krytyczne 19–20, od 15. poziomu 18–20 | VERIFIED | 30.12.2026, `server/champion.test.mjs`: zakres zgodny ze [źródłem](https://dnd2024.wikidot.com/fighter:champion). Automatyczne trafienie w tym zakresie to przyjęta interpretacja DEC-03, zob. [HOMEBREW.md](HOMEBREW.md) |
 
 ## Tworzenie i rozwój postaci
 
@@ -62,7 +62,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Ork: Adrenaline Rush | VERIFIED | 30.12.2026, `server/temp-hp.test.mjs`: Zryw jako akcja bonusowa, tymczasowe PW równe premii z biegłości, większa pula zostaje, użycia wracają po obu odpoczynkach | [Ork](https://dnd2024.wikidot.com/species:orc) | RUL-05 |
 | Backgrounds | NOT VERIFIED | premie i atut pochodzenia są w danych | [backgrounds](https://dnd2024.wikidot.com/background:all) | — |
 | Atuty pochodzenia | PARTIAL | wybór i część efektów | [atuty](https://dnd2024.wikidot.com/feat:all) | — |
-| Crafter: Fast Crafting | VERIFIED | 30.12.2026, `server/crafting.test.mjs`: jeden przedmiot po długim odpoczynku, wymagana biegłość i narzędzia w ekwipunku, przedmiot znika po następnym długim odpoczynku twórcy. Rabat 20% rozlicza MG | [Crafter](https://dnd2024.wikidot.com/feat:crafter) | RUL-06 |
+| Crafter: Fast Crafting | VERIFIED | 30.12.2026, `server/crafting.test.mjs`: jeden przedmiot po długim odpoczynku, wymagana biegłość i narzędzia w ekwipunku, przedmiot znika po następnym długim odpoczynku twórcy, także przekazany innej postaci. Każdy ma własny trwały identyfikator. Rabat 20% rozlicza MG | [Crafter](https://dnd2024.wikidot.com/feat:crafter) | RUL-06 |
 | Atuty ogólne | PARTIAL | brak pełnej listy | [atuty](https://dnd2024.wikidot.com/feat:all) | DEC-04 |
 | Awans postaci | PARTIAL | poziomy 1–20 w jednej klasie; kreator nieobjęty testem w przeglądarce | strony klas | — |
 | Wieloklasowość | NOT IMPLEMENTED | — | [multiclassing](https://dnd2024.wikidot.com/class:multiclassing) | DEC-04 |
@@ -92,8 +92,9 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Rzuty obronne | NOT VERIFIED | premie i biegłości działają w testach | SRD 5.2.1 | — |
 | Stany i wyczerpanie | NOT VERIFIED | zaimplementowane, zob. [conditions.md](conditions.md) | SRD 5.2.1 | — |
 | Rzuty przeciw śmierci i masywne obrażenia | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |
-| Potwór przy 0 PW | NOT VERIFIED | zawsze ginie; wymaga decyzji | SRD 5.2.1 | DEC-02 |
-| Tymczasowe PW: brak sumowania | VERIFIED | 30.12.2026, wspólna funkcja `shared/temp-hp.mjs` dla wszystkich źródeł. Zostaje większa pula; aplikacja nie pyta o wybór mniejszej | SRD 5.2.1 | RUL-05 |
+| Potwór przy 0 PW | VERIFIED | 30.12.2026, `server/knockout.test.mjs`: ginie, chyba że atakujący wręcz wybrał ogłuszenie | SRD 5.2.1 (Instant Death) | DEC-02 |
+| Ogłuszenie atakiem wręcz | VERIFIED | 30.12.2026, `server/knockout.test.mjs`: broń, cios bez broni i czar z atakiem wręcz; cel zostaje z 1 PW i jest nieprzytomny. Stan mija po krótkim odpoczynku, po odzyskaniu PW albo po pierwszej pomocy (akcja, Medycyna ST 10). Atak dystansowy i rzut obronny są odrzucane. Skrócony opis w słowniku SRD pomija koniec odpoczynku; przyjęto pełny opis z rozdziału o walce. Zasięg potwierdza MG | SRD 5.2.1 (Knocking Out a Creature) | DEC-02 |
+| Tymczasowe PW: brak sumowania | VERIFIED | 30.12.2026, `server/temp-hp.test.mjs`, wspólna funkcja `shared/temp-hp.mjs` dla wszystkich źródeł. Większa pula zostaje automatycznie. Wybór pojawia się tylko wtedy, gdy większa pula wygasa wcześniej, dziś dotyczy to daru Path of the World Tree. SRD pozwala wybrać zawsze; mniejsza pula o tych samych warunkach nigdy nie jest lepsza | SRD 5.2.1 (Temporary Hit Points) | RUL-05 |
 | Pozycje, dystans i osłona | PARTIAL | potwierdza je MG, brak mapy | — | — |
 
 ## Zasoby i odpoczynek
@@ -103,7 +104,10 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Zasoby klas: liczba na poziom | VERIFIED | tabele zgodne dla wszystkich klas, które je mają | strony klas | — |
 | Zasoby klas: użycie i odnawianie | PARTIAL | brak u części klas, zob. tabela klas | strony klas | RUL-07 |
 | Długi odpoczynek: PW, Kości Wytrzymałości, tymczasowe PW, wyczerpanie | VERIFIED | 30.12.2026, `server/rests.test.mjs`: wymaga 1 PW, przywraca wszystkie PW i Kości Wytrzymałości, kończy tymczasowe PW, zmniejsza wyczerpanie o 1. Puste pola karty zostają puste | SRD 5.2.1 (Long Rest) | RUL-02 |
-| Długi odpoczynek: racje i 16 godzin przerwy | PARTIAL | SRD nie wymaga racji, a następny odpoczynek pozwala zacząć po 16 godzinach. Aplikacja wymaga racji i tylko przypomina o przerwie | SRD 5.2.1 (Long Rest, Malnutrition) | DEC-01 |
+| Długi odpoczynek: przywrócenie obniżonego maksimum PW i cech | VERIFIED | 30.12.2026, `server/gm-vitals.test.mjs`: obniżenie zapisuje MG, wartości wracają po długim odpoczynku | SRD 5.2.1 (Long Rest) | RUL-02 |
+| Długi odpoczynek: 16 godzin przerwy | VERIFIED | 30.12.2026, `server/game-settings.test.mjs`: bez potwierdzenia MG serwer odrzuca odpoczynek. Aplikacja nie liczy czasu świata gry | SRD 5.2.1 (Long Rest) | DEC-01 |
+| Długi odpoczynek: racje | HOMEBREW | 30.12.2026, `server/game-settings.test.mjs`: ustawienie kampanii, domyślnie wyłączone w nowych i włączone w istniejących. Decyzja Michała; zgoda drugiego współtwórcy jeszcze niezapisana. Zob. [HOMEBREW.md](HOMEBREW.md) | SRD 5.2.1 (Long Rest, Malnutrition) | DEC-01 |
+| Przerwany odpoczynek | NOT IMPLEMENTED | skutki przerwania rozlicza MG, zatwierdzając tylko ukończony odpoczynek | SRD 5.2.1 (Short Rest, Long Rest) | — |
 | Krótki odpoczynek: Kości Wytrzymałości | VERIFIED | 30.12.2026, `server/rests.test.mjs`: gracz wydaje kości pojedynczo, rzut + Kondycja, co najmniej 1 PW, nie powyżej maksimum | SRD 5.2.1 (Short Rest) | RUL-02 |
 | Przerwany odpoczynek | NOT IMPLEMENTED | rozstrzyga MG: po przerwanym długim odpoczynku trwającym co najmniej godzinę zatwierdza krótki | SRD 5.2.1 | — |
 | Dodatkowa Kość Wytrzymałości przy awansie | VERIFIED | 30.12.2026, `server/advancement.test.mjs`; puste pole zostaje puste | SRD 5.2.1 (Level Advancement) | RUL-02 |

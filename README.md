@@ -196,9 +196,16 @@ przed zastosowaniem obrażeń trafienia.
 Na ekranie sesji MG zatwierdza ukończony odpoczynek w sekcji **Odpoczynek i upływ
 czasu** i potwierdza jego warunki w świecie gry; czas komputera nie jest czasem gry.
 Długi odpoczynek przywraca PW, wszystkie Kości Wytrzymałości, miejsca na czary
-i zasoby, kończy tymczasowe PW i zmniejsza wyczerpanie o 1. Po krótkim gracz wydaje
+i zasoby, kończy tymczasowe PW, zmniejsza wyczerpanie o 1 oraz przywraca obniżone
+maksimum PW i cechy. MG potwierdza przy tym 16 godzin przerwy od poprzedniego. Wymóg
+racji włącza lub wyłącza w **Edytuj grę**; nowe kampanie go nie mają. Po krótkim gracz wydaje
 Kości Wytrzymałości na swojej karcie, po jednej, i sam wpisuje wynik rzutu. Pustych
 PW ani Kości Wytrzymałości aplikacja nie uzupełnia; MG widzi, czego brakuje.
+
+Przy trafieniu wręcz atakujący może zaznaczyć **Ogłusz zamiast zabić**. Cel, który
+spadłby do 0 PW, zostaje z 1 PW i jest nieprzytomny do końca krótkiego odpoczynku,
+odzyskania PW albo udanej pierwszej pomocy (akcja, Medycyna ST 10). W ręcznym
+rozstrzygnięciu MG sam odpowiada za to, że atak był wręcz.
 
 Postać z atutem Crafter po długim odpoczynku wytwarza jeden przedmiot w zakładce
 **Wybory**. Musi mieć biegłość i narzędzia w ekwipunku. Przedmiot znika po
