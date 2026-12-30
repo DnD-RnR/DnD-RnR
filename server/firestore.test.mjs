@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase } from './db.mjs';
-import { openFirestoreDatabase, exportRows, tables, rowId, hydrate } from './firestore.mjs';
+import { openFirestoreDatabase, exportRows, tables, tablesAddedLater, rowId, hydrate } from './firestore.mjs';
 import { createApp } from './index.mjs';
 import { handleMonsters } from './monsters.mjs';
 import { handleAdvancement } from './advancement.mjs';
@@ -629,5 +629,14 @@ test('milestone completion and history commit together, roll back on cloud failu
         assert.equal(advancement.status, 'completed'); assert.equal(advancement.before.level, 1);
       });
     } finally { reopened.close(); }
+  } finally { db.close(); }
+});
+
+test('every table of the database is saved in Firestore', () => {
+  const db = hydrate({});
+  try {
+    const existing = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map(row => row.name);
+    assert.deepEqual(existing.sort(), [...tables].sort());
+    assert.deepEqual(tablesAddedLater.filter(table => !tables.includes(table)), []);
   } finally { db.close(); }
 });

@@ -10,7 +10,7 @@ import { attemptsCollection, firestoreAttempts } from './login-limits.mjs';
 // constraints in RAM; it never opens the former local database in this runtime.
 export const tables = ['users', 'sessions', 'characters', 'games', 'game_members',
   'game_sessions', 'session_participants', 'weapon_catalog', 'armor_catalog',
-  'item_catalog', 'character_items', 'character_statistics', 'game_monsters', 'game_monster_entries', 'game_monster_stat_blocks', 'session_battles', 'session_battle_logs', 'character_spell_resources', 'origin_feat_catalog', 'character_advancements', 'gm_monsters', 'temporary_passwords'];
+  'item_catalog', 'character_items', 'character_statistics', 'game_monsters', 'game_monster_entries', 'game_monster_stat_blocks', 'session_battles', 'session_battle_logs', 'character_spell_resources', 'origin_feat_catalog', 'character_advancements', 'gm_monsters', 'temporary_passwords', 'game_settings'];
 // Earlier versions copy records field by field and drop the fields they do not
 // know, so new data goes to new tables. Backups made earlier do not have these.
 export const tablesAddedLater = ['temporary_passwords', 'game_settings'];
