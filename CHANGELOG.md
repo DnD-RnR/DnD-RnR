@@ -10,6 +10,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Paladyn, Łowca i Łotrzyk wybierają dwa rodzaje broni do Weapon Mastery. Istniejące postacie uzupełnią wybór w zakładce „Wybory”; do tego czasu ich karta się nie zmienia. Przy najbliższym awansie wybór jest wymagany.
 - Lista broni pokazuje tylko te, z którymi klasa ma biegłość.
 - Adrenaline Rush nie zmniejsza już większej puli tymczasowych PW. Wszystkie źródła tymczasowych PW liczą je tak samo.
+- Zdolności gatunku i czarnoksiężnika używane poza walką znów działają. Przyciski wysyłały niepoprawne żądanie, a serwer je odrzucał.
 - Barbarzyńca, jak Wojownik, wymienia jedną broń Weapon Mastery po długim odpoczynku. Wcześniej mógł zmieniać wszystkie w dowolnej chwili.
 
 ## 29 grudnia 2026

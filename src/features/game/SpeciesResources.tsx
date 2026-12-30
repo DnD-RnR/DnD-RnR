@@ -28,7 +28,7 @@ export function SpeciesResources({ characterId, state, onChange }: { characterId
   const submit = async (extra: Record<string, unknown> = {}) => {
     setBusy(true); setError('');
     try {
-      const result = await api<{ spellcasting: SpellcastingState }>(`/characters/${characterId}/spell-resources`, { method: 'POST', body: JSON.stringify({ kind: 'species-outside', ability: selected, version: state.resourceVersion, confirmed, rolls: rolls.split(/[ ,;]+/).filter(Boolean).map(Number), roll: Number(rolls), form, effect, description, deviceEffect, ...extra }) });
+      const result = await api<{ spellcasting: SpellcastingState }>(`/characters/${characterId}/spell-resources`, { kind: 'species-outside', ability: selected, version: state.resourceVersion, confirmed, rolls: rolls.split(/[ ,;]+/).filter(Boolean).map(Number), roll: Number(rolls), form, effect, description, deviceEffect, ...extra });
       onChange(result.spellcasting);
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się użyć zdolności.'); } finally { setBusy(false); }
   };
