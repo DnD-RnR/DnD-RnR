@@ -11,7 +11,8 @@ import definitions from '../../../shared/statistics.json' with { type: 'json' };
 
 const signed = (value: number | null) => value === null ? '—' : value >= 0 ? `+${value}` : String(value);
 const display = (value: number | null) => value ?? '—';
-type StatisticsSnapshot = { statistics: CharacterStatistics; revision: string; effective?: { hp: number | null; maxHp: number | null; speed: number | null; ac: number | null; showPassivePerception: boolean; heroicInspirationAvailable: boolean } };
+type Reduction = { stat: string; label: string; amount: number };
+type StatisticsSnapshot = { statistics: CharacterStatistics; revision: string; effective?: { reductions: Reduction[]; hp: number | null; maxHp: number | null; speed: number | null; ac: number | null; showPassivePerception: boolean; heroicInspirationAvailable: boolean } };
 type StatisticsDraft = CharacterStatistics & { expectedRevision: string };
 
 export function StatisticsTab({ character, active }: { character: Character; active: boolean }) {
@@ -54,12 +55,12 @@ export function StatisticsTab({ character, active }: { character: Character; act
     if (exporting) return;
     setExporting(true); setError(''); setMessage('');
     try {
-      const [{ statistics: saved }, { items }, { downloadCharacterPdf }] = await Promise.all([
-        api<{ statistics: CharacterStatistics }>(path),
+      const [{ statistics: saved, effective }, { items }, { downloadCharacterPdf }] = await Promise.all([
+        api<StatisticsSnapshot>(path),
         api<{ items: InventoryItem[] }>(`/characters/${character.id}/inventory`),
         import('./characterPdf'),
       ]);
-      await downloadCharacterPdf(character, saved, items);
+      await downloadCharacterPdf(character, { ...saved, values: { ...saved.values, inspiration: Number(Boolean(effective?.heroicInspirationAvailable)) } }, items);
       setMessage('Karta PDF została przygotowana do pobrania.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się wyeksportować karty PDF.'); }
     finally { setExporting(false); }
@@ -90,6 +91,7 @@ export function StatisticsTab({ character, active }: { character: Character; act
     <div className="inventory-section-heading"><div><p className="eyebrow">KARTA BOHATERA</p><h2>Statystyki</h2></div>{!draft && <div className="admin-actions"><button className="text-button" disabled={exporting} onClick={() => void exportPdf()}>{exporting ? 'Przygotowywanie PDF…' : 'Eksportuj PDF'}</button><button className="primary-button" disabled={exporting} onClick={() => { setDraft({ ...structuredClone(stats), expectedRevision: snapshot!.revision }); setConflict(false); setMessage(''); setError(''); }}>Uzupełnij / edytuj</button></div>}</div>
     {error && <p className="form-error" role="alert">{error}</p>}{message && <p role="status">{message}</p>}
     {draft && conflict && <div className="stack-form"><p>Twoje niezapisane zmiany pozostają w formularzu. Możesz je skopiować przed wczytaniem aktualnej karty.</p><button type="button" className="text-button" disabled={pending} onClick={() => void discardAndReload()}>Odrzuć moje zmiany i wczytaj aktualne dane</button></div>}
+    {!!snapshot?.effective?.reductions?.length && <p role="note">Obniżone wartości: {snapshot.effective.reductions.map(entry => `${entry.label} −${entry.amount}`).join(', ')}. Wrócą po długim odpoczynku. Jeśli wpiszesz tu nową wartość, zastąpi ona zapisane obniżenie.</p>}
     {rageProfile(character).dangerSense && <p>{dangerSenseDescription}</p>}
     {rageProfile(character).primalKnowledge && <p>Primal Knowledge: wybierz dodatkową biegłość z listy umiejętności barbarzyńcy w sekcji cech postaci. W Szale możesz używać Siły do Akrobatyki, Zastraszania, Percepcji, Skradania się i Sztuki przetrwania, zachowując biegłość lub ekspertyzę oraz ułatwienie Szału.</p>}
     {draft ? <form className="stack-form statistics-editor" onSubmit={save}><fieldset disabled={pending}>
@@ -97,7 +99,7 @@ export function StatisticsTab({ character, active }: { character: Character; act
       <h3>Cechy</h3><div className="statistics-fields">{definitions.abilities.map(field => numberField(field.id, field.label, 1, 30))}</div>
       <label>Podstawa klasy pancerza<select value={draft.armorClassBase ?? 'class'} onChange={event => setDraft({ ...draft, armorClassBase: event.target.value as 'standard' | 'class' })}><option value="standard">Standardowa: 10 + modyfikator Zręczności</option><option value="class">Z klasy: Obrona bez pancerza (jeśli dostępna)</option></select></label>
       <p>Założona zbroja określa podstawę KP. Obrona bez pancerza barbarzyńcy dodaje Kondycję, a mnicha — Mądrość i wymaga braku tarczy. Różne podstawy KP nie sumują się. Brak wymaganej cechy oznacza brak wyniku KP.</p>
-      <h3>Walka i zasoby</h3><p>Inicjatywa: <strong>{signed(dex === null ? null : dex + traits.initiativeBonus)}</strong></p><div className="statistics-fields">{definitions.numbers.filter(field => field.id !== 'ac').map(field => numberField(field.id, field.label, field.min, field.max))}</div>
+      <h3>Walka i zasoby</h3><p>Inicjatywa: <strong>{signed(dex === null ? null : dex + traits.initiativeBonus)}</strong></p><div className="statistics-fields">{definitions.numbers.filter(field => !['ac', 'inspiration'].includes(field.id)).map(field => numberField(field.id, field.label, field.min, field.max))}</div>
       <section><h3>Magia</h3>{spellMetrics}</section>
       <SpellSelection character={character} value={draft.spells} traits={draft.traits} onChange={spells => setDraft({ ...draft, spells })} legacyNotes={draft.notes.spells} />
       <TraitSelection character={character} statistics={draft} onChange={traits => setDraft({ ...draft, traits })} />

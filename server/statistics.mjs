@@ -13,7 +13,10 @@ import { characterTraits, emptyTraitSelection, validateTraitSelection } from '..
 import { armorClassFromEquipment, armorSpeedPenalty, armorTrainingEffects, defensiveEquipment, equipmentAcBonus, hasArmorTraining, hasStealthDisadvantage, speedFromEquipment } from './armor-class.mjs';
 import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
 import { arcaneWarriorChoicesValid as validArcaneWarrior, fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
-import { fastCraftingOptions } from '../shared/crafter.mjs';
+import { hasInspiration } from './inspiration.mjs';
+import { forgetEditedKnockout } from './knockout.mjs';
+import { forgetEditedReductions, reductionsOf } from './gm-vitals.mjs';
+import { craftingView } from './crafting.mjs';
 import { pactMagicUpdate, invocationUpdate } from './warlock.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
 import { timedAc, timedHpBonus, timedSpeedBonus } from '../shared/timed-effects.mjs';
@@ -28,9 +31,9 @@ function effectiveSnapshot(character, stats, equipment, timedEffects, conditionS
     wearingArmor: equipment.some(i => i.equipped && i.armorCategory && i.armorCategory !== 'shield'),
     equipmentShieldBonus: stats.untrainedShield ? 0 : Number.parseInt(equipment.find(i => i.equipped && i.armorCategory === 'shield')?.armorClass ?? '0', 10) || 0,
   });
-  return { hp: stats.values.hp, maxHp: maxHp == null ? null : maxHp + timedHpBonus(timedEffects), speed: conditionSpeedZero({ hp: stats.values.hp, timedEffects, zoneConditions: conditionState.zoneConditions, conditionSources: conditionState.conditionSources, manualConditions: conditionState.manualConditions }) ? 0 : speed == null ? null : Math.floor(Math.max(0, speed + timedSpeedBonus({ timedEffects }) - 5 * (conditionState.exhaustion ?? 0)) * timedSpeedMultiplier({ timedEffects })), ac,
+  return { reductions: reductionsOf(conditionState), hp: stats.values.hp, maxHp: maxHp == null ? null : maxHp + timedHpBonus(timedEffects), speed: conditionSpeedZero({ hp: stats.values.hp, knockedOut: conditionState.knockedOut, timedEffects, zoneConditions: conditionState.zoneConditions, conditionSources: conditionState.conditionSources, manualConditions: conditionState.manualConditions }) ? 0 : speed == null ? null : Math.floor(Math.max(0, speed + timedSpeedBonus({ timedEffects }) - 5 * (conditionState.exhaustion ?? 0)) * timedSpeedMultiplier({ timedEffects })), ac,
     showPassivePerception: viewer.role === 'gm',
-    heroicInspirationAvailable: conditionState.heroicInspirationAvailable ?? character.species === 'Człowiek (Human)',
+    heroicInspirationAvailable: hasInspiration(conditionState, character),
   };
 }
 
@@ -86,35 +89,21 @@ export function handleStatistics(db, user, path, method, body, send) {
       const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(characterId);
       const currentStats = stored ? JSON.parse(stored.data) : emptyStatistics();
       const choices = currentStats.choices ?? {};
-      const craftingProfile = characterTraits(character, currentStats);
-      const ownedTools = new Set(db.prepare('SELECT name FROM character_items WHERE character_id = ?').all(characterId).map(item => item.name));
-      const craftingOptions = craftingProfile.feats.includes('Crafter') ? fastCraftingOptions([...new Set([...craftingProfile.tools, ...ownedTools])]).map(option => {
-        const catalog = option.kind === 'item'
-          ? db.prepare('SELECT name FROM item_catalog WHERE source_id = ?').get(option.id)
-          : db.prepare('SELECT name FROM weapon_catalog WHERE id = ?').get(option.id);
-        return { value: `${option.kind}:${option.id}`, name: catalog?.name ?? option.id, toolLabel: option.toolLabel };
-      }).filter(option => option.name) : [];
-      const hasCrafter = craftingProfile.feats.includes('Crafter') || character.background === 'Rzemieślnik (Artisan)';
-      send(200, { hasCrafter, choices: {
+      send(200, { choices: {
         weaponMastery: choices.weaponMastery ?? [],
         fightingStyle: choices.fightingStyle ?? '',
         ...(choices.additionalFightingStyle ? { additionalFightingStyle: choices.additionalFightingStyle } : {}),
         arcaneWarrior: choices.arcaneWarrior ?? emptyArcaneWarrior(),
         fastCrafting: choices.fastCrafting ?? '',
-      }, abilityScores: Object.fromEntries(['int', 'wis', 'cha'].map(id => [id, currentStats.values?.[id] ?? null])), fastCraftingOptions: craftingOptions });
+      }, abilityScores: Object.fromEntries(['int', 'wis', 'cha'].map(id => [id, currentStats.values?.[id] ?? null])), crafting: craftingView(db, character, currentStats, resourceState(db, characterId, { persistDefault: false })) });
     } else if (method === 'POST') {
       const arcaneWarrior = body?.arcaneWarrior;
       const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(characterId);
       const currentStats = stored ? JSON.parse(stored.data) : emptyStatistics();
-      const profile = characterTraits(character, currentStats);
-      const ownedTools = new Set(db.prepare('SELECT name FROM character_items WHERE character_id = ?').all(characterId).map(item => item.name));
-      const availableCrafting = (profile.feats.includes('Crafter') || character.background === 'Rzemieślnik (Artisan)')
-        ? fastCraftingOptions([...new Set([...profile.tools, ...ownedTools])])
-        : [];
-      const fastCrafting = Object.hasOwn(body, 'fastCrafting') ? body.fastCrafting : currentStats.choices?.fastCrafting ?? '';
+      // Kept as saved by earlier versions; crafting itself now follows a Long Rest.
+      const fastCrafting = currentStats.choices?.fastCrafting ?? '';
+      if (body?.fastCrafting && body.fastCrafting !== fastCrafting) { send(409, { error: 'Przedmiot wytworzysz teraz po długim odpoczynku. Odśwież stronę.' }); return true; }
       if (!body || !weaponMasteryChoicesValid(character, body.weaponMastery) || !fightingStyleChoicesValid(character, body.fightingStyle ?? '')
-        || typeof fastCrafting !== 'string'
-        || (fastCrafting !== '' && !availableCrafting.some(option => `${option.kind}:${option.id}` === fastCrafting))
         || ([body.fightingStyle, body.additionalFightingStyle ?? currentStats.choices?.additionalFightingStyle].includes('arcane-warrior') && !validArcaneWarrior(arcaneWarrior ?? currentStats.choices?.arcaneWarrior))) {
         send(400, { error: 'Wybierz poprawne, niepowtarzające się bronie do Weapon Mastery.' }); return true;
       }
@@ -123,21 +112,6 @@ export function handleStatistics(db, user, path, method, body, send) {
       if (fighterUpdate.error) { send(400, { error: fighterUpdate.error }); return true; }
       const stats = currentStats;
       if (fighterUpdate.history) stats.fighterChoices = fighterUpdate.history;
-      if (fastCrafting !== '' && fastCrafting !== stats.choices?.fastCrafting) {
-        const [kind, id] = fastCrafting.split(':');
-        db.exec('BEGIN IMMEDIATE');
-        try {
-          const option = availableCrafting.find(value => value.kind === kind && value.id === id);
-          const item = kind === 'item'
-            ? db.prepare('SELECT id, name, description, weight, cost FROM item_catalog WHERE source_id = ?').get(id)
-            : db.prepare('SELECT id, name, weight, cost FROM weapon_catalog WHERE id = ?').get(id);
-          if (!option || !item) { db.exec('ROLLBACK'); send(409, { error: 'Wybrany przedmiot nie jest już dostępny w tabeli Szybkie wytwarzanie.' }); return true; }
-          db.prepare(`INSERT INTO character_items
-            (character_id, name, description, quantity, slot, equipped, weapon_id, weight, cost, catalog_item_id)
-            VALUES (?, ?, ?, 1, 'backpack', 0, ?, ?, ?, ?)`).run(characterId, item.name, item.description ?? '', kind === 'weapon' ? item.id : null, item.weight, item.cost, kind === 'item' ? item.id : null);
-          db.exec('COMMIT');
-        } catch (error) { db.exec('ROLLBACK'); throw error; }
-      }
       stats.choices = {
         weaponMastery: body.weaponMastery,
         fightingStyle: body.fightingStyle ?? '',
@@ -240,6 +214,11 @@ export function handleStatistics(db, user, path, method, body, send) {
     const equipment = defensiveEquipment(db, characterId);
     if (stats.values.speed !== null) stats.values.speed += armorSpeedPenalty(stats, equipment);
     db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?) ON CONFLICT(character_id) DO UPDATE SET data = excluded.data').run(characterId, JSON.stringify(stats));
+    if (stored) {
+      const before = JSON.parse(stored.data).values;
+      forgetEditedReductions(db, characterId, before, stats.values);
+      forgetEditedKnockout(db, characterId, before, stats.values);
+    }
     const outputTraits = characterTraits(character, stats);
     const outputEffects = armorTrainingEffects(outputTraits, equipment);
     stats.values.ac = armorClassFromEquipment(stats, equipment.map(item => ({ ...item, trained: hasArmorTraining(outputTraits, item.armorCategory) })), character);

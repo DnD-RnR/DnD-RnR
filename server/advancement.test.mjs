@@ -66,7 +66,7 @@ test('draft survives reopening, completion is atomic, preserves spent resources,
     const after = get(db);
     assert.equal(after.statistics.values.maxHp, 22);
     assert.equal(after.statistics.values.hp, 17);
-    assert.equal(after.statistics.values.hitDice, 0);
+    assert.equal(after.statistics.values.hitDice, 1);
     assert.equal(db.prepare('SELECT data FROM character_spell_resources WHERE character_id=1').get().data, resource);
     assert.equal(after.pending, null);
     assert.equal(after.history[0].status, 'completed');
@@ -353,4 +353,19 @@ test('every supported class can choose its first subclass and complete level thr
       assert.equal(get(db).character.subclass, cls.subclasses[0]);
     } finally { db.close(); }
   }
+});
+
+test('a level is not completed while an ability score or the Hit Point maximum is lowered', () => {
+  const db = fixture();
+  try {
+    grant(db);
+    const draft = { subclass: '', hpMode: 'fixed' };
+    const set = reductions => db.prepare("UPDATE character_spell_resources SET data = json_set(data, '$.reductions', json(?))").run(JSON.stringify(reductions));
+    set({ con: 2 });
+    const refused = submit(db, 'complete', get(db), draft);
+    assert.equal(refused.status, 409);
+    assert.match(refused.error, /obniżone wartości/);
+    set({});
+    assert.doesNotMatch(submit(db, 'complete', get(db), draft).error ?? '', /obniżone wartości/);
+  } finally { db.close(); }
 });

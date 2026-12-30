@@ -1,6 +1,6 @@
 import type { TimedEffect } from './timed-effects.mjs';
 export type ConditionSource = { id: string; kind: string; sourceId: string; sourceCharacterId?: number; sourceName?: string; visible?: boolean; escapeDC?: number };
-export type ConditionSubject = { zoneConditions?: { kind: string; zoneId: string }[]; id?: string; exhaustion?: number; seenInvisibleIds?: string[]; conditionSources?: ConditionSource[]; hp?: number; relentlessRagePending?: { dc: number } | null; visibleConditions?: string[]; manualConditions?: string[]; spellConditions?: { kind: string }[]; timedEffects?: TimedEffect[]; incapacitated?: boolean; unconscious?: boolean; prone?: boolean };
+export type ConditionSubject = { knockedOut?: unknown; zoneConditions?: { kind: string; zoneId: string }[]; id?: string; exhaustion?: number; seenInvisibleIds?: string[]; conditionSources?: ConditionSource[]; hp?: number; relentlessRagePending?: { dc: number } | null; visibleConditions?: string[]; manualConditions?: string[]; spellConditions?: { kind: string }[]; timedEffects?: TimedEffect[]; incapacitated?: boolean; unconscious?: boolean; prone?: boolean };
 export const conditionDefinitions: Record<string, { label: string; description: string }>;
 export function conditionsOf(fighter?: ConditionSubject): Set<string>;
 export function hasCondition(fighter: ConditionSubject | undefined, kind: string): boolean;

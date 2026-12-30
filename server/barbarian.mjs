@@ -1,3 +1,4 @@
+import { dodgeSaveAdvantage } from './dodge.mjs';
 import { check } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
 import { barbarianRageStarted, barbarianSaveTotal } from './barbarian-features.mjs';
@@ -17,6 +18,8 @@ import { characterTraits } from '../shared/character-traits.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
+
+const knowledgeSkills = ['history', 'medicine'];
 
 export function recordAttackRoll(b, actor, target, body, log) {
   const ownTurn = b.fighters[b.turn].id === actor.id;
@@ -66,6 +69,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     f.manualConditions = (f.manualConditions ?? []).filter(c => c !== body.condition);
     if (body.enabled) f.manualConditions.push(body.condition);
     f[body.condition] = body.enabled;
+    if (body.condition === 'unconscious' && !body.enabled) f.knockedOut = null;
     persistConditionState(db, f);
     if (isIncapacitated(f) && (hasCondition(f, 'unconscious') || !p?.persistent)) endRage(f);
     if (isIncapacitated(f)) {
@@ -118,7 +122,11 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
       bonus = s.abilities.str.modifier + s.proficiency * traits.effectiveSkills[skill.id] + extra;
     }
     check(bonus != null, 'Uzupełnij cechę postaci.');
-    const automaticAdvantage = body.kind === 'saving-throw' ? (speciesSaveAdvantage(f, ability, body.condition) || barbarianSaveAdvantage(f, ability) || conditionSaveAdvantage(f, ability)) : (Boolean((f.rage || f.speciesEffects?.large) && ability === 'str') || f.species === 'Goliat (Goliath)' && body.kind === 'ability-check' && body.escapeGrapple === true || conditionCheckAdvantage(f, ability) || f.fighter?.athlete && skill?.id === 'athletics' && ability === 'str') || body.kind === 'ability-check' && socialAdvantage(f, b.fighters.find(t => t.id === body.socialTargetId));
+    // Arcane Undertaker, Knowledge from the Dead: an optional 1d4.
+    check(body.knowledgeRoll == null || Number.isInteger(body.knowledgeRoll) && body.knowledgeRoll >= 1 && body.knowledgeRoll <= 4
+      && knowledgeSkills.includes(skill?.id) && characterTraits(c, stored).feats.includes('Arcane Undertaker'), 'Knowledge from the Dead dodaje 1k4 do testu Historii lub Medycyny.');
+    bonus += body.knowledgeRoll ?? 0;
+    const automaticAdvantage = body.kind === 'saving-throw' ? (speciesSaveAdvantage(f, ability, body.condition) || barbarianSaveAdvantage(f, ability) || conditionSaveAdvantage(f, ability) || dodgeSaveAdvantage(f, ability)) : (Boolean((f.rage || f.speciesEffects?.large) && ability === 'str') || f.species === 'Goliat (Goliath)' && body.kind === 'ability-check' && body.escapeGrapple === true || conditionCheckAdvantage(f, ability) || f.fighter?.athlete && skill?.id === 'athletics' && ability === 'str') || body.kind === 'ability-check' && socialAdvantage(f, b.fighters.find(t => t.id === body.socialTargetId));
     body = { ...body, hexDisadvantage: hexDisadvantage(b, f, ability, body.kind === 'saving-throw') || hasSpellCondition(f, 'enfeebled') && ability === 'str' || body.kind === 'ability-check' && (conditionCheckDisadvantage(f, ability) || body.skill === 'perception' && body.requiresSight && body.lightlyObscured === true) || body.kind === 'saving-throw' && (brutalSaveDisadvantage(f) || conditionSaveDisadvantage(f, ability)) };
     const selectedRoll = d20(automaticAdvantage);
     const rawTotal = selectedRoll - exhaustionPenalty(f) + (body.kind === 'saving-throw' ? timedSaveModifier(f, ability) : 0) + bonus + luckBonus(db, f.characterId, body.luckRoll) + (body.kind === 'saving-throw' ? timedRollModifier(f, body) : 0) - (body.kind === 'saving-throw' ? consumeSavePenalty(f, body.mindSliverRoll) : 0);

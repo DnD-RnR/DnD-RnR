@@ -11,6 +11,7 @@ Projekt tworzą Michał Ronowski i Radek. Jest niezależny od EverdiceAI.
 - Zasady D&D 2024 ze źródłem przy każdej mechanice. Zasady domowe są osobne i zatwierdzone.
 - Serwer rozstrzyga reguły i uprawnienia, a gracz nie otrzymuje ukrytych danych MG.
 - Interfejs po polsku, na komputer, tablet i telefon.
+- Rozpoczęta mechanika powstaje w całości: serwer, interfejs i testy. Znane braki odkłada się tylko z uzasadnieniem technicznym albo za zgodą Michała. Szczegóły: [AGENTS.md](AGENTS.md).
 - Mała, zaufana drużyna, nie masowa usługa.
 - Publiczne repozytorium, prywatne dane i prywatny rejestr spraw bezpieczeństwa.
 
@@ -36,11 +37,11 @@ React 19, TypeScript i Vite po stronie przeglądarki. Node.js bez frameworka po 
 - Bestiariusz SRD 5.2.1 i prywatny katalog potworów.
 - Aktualizacje na żywo i wykrywanie konfliktów edycji.
 
-Ograniczenia: reakcje w walce są wyłączone, odpoczynek jest niepełny, a wsparcie klas nierówne. Stan zasad opisuje [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md). Nie ma notatek kampanii, materiałów dla graczy, mapy ani rzutnika kości.
+Ograniczenia: reakcje w walce są wyłączone, a wsparcie klas nierówne. Stan zasad opisuje [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md). Nie ma notatek kampanii, materiałów dla graczy, mapy ani rzutnika kości.
 
 ## Stan rozwoju
 
-Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 wdrożono 29 grudnia 2026. Trwa Etap 2: bezpieczeństwo i niezawodność. Pełne raporty nie są publiczne.
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) jest gotowy do przeglądu, a jego ustalenia zatwierdzili obaj współtwórcy. Nie jest jeszcze wdrożony. Pełne raporty nie są publiczne.
 
 ## Roadmapa
 

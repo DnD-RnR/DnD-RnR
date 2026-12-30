@@ -6,7 +6,7 @@ import { characterTraits, validateTraitSelection, dragonbornAncestries, dragonbo
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
 import { speciesSaveAdvantage, speciesD20 } from '../shared/species.mjs';
 import { publicCaster, spendSpell, resourceState, saveResources, handleSpellResources } from './spell-resources.mjs';
-import { restRequestWithRations } from './test-fixtures/rest.mjs';
+import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import { handleBattles } from './battles.mjs';
 import { exportRows, hydrate } from './firestore.mjs';
 
@@ -32,7 +32,7 @@ function fixture(species, traits = {}, level = 5) {
     if (result.battle) version = result.battle.version; return result;
   };
   const start = () => call('start', { fighters: [{ memberId: 1, initiative: 20 }, { enemyId: 'ogre', initiative: 10 }] });
-  const rest = type => { let result; handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1]), (status, data) => { result = { status, ...data }; }); return result; };
+  const rest = type => { let result; completeRest(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1]), (status, data) => { result = { status, ...data }; }); return result; };
   const outside = body => { let result; handleSpellResources(db, player, '/api/characters/1/spell-resources', 'POST', { kind: 'species-outside', version: resourceState(db, 1).version, confirmed: true, ...body }, (status, data) => { result = { status, ...data }; }); return result; };
   return { db, stats, call, start, rest, outside, gm, player };
 }
@@ -291,7 +291,7 @@ test('Elf free spells, Aasimar healing and species effects respect long rest and
     assert.equal(aasimar.outside({ ability: 'species-revelation', form: 'wings' }).status, 200);
     assert.equal(publicCaster(aasimar.db, 1).effectiveStats.flySpeed, 30);
     let response;
-    handleSpellResources(aasimar.db, aasimar.gm, '/api/games/1/spell-rest', 'POST', { rest: 'time', seconds: 61 }, (status, data) => { response = { status, ...data }; });
+    completeRest(aasimar.db, aasimar.gm, '/api/games/1/spell-rest', 'POST', { rest: 'time', seconds: 61 }, (status, data) => { response = { status, ...data }; });
     assert.equal(response.status, 200); assert.equal(publicCaster(aasimar.db, 1).effectiveStats.flySpeed, 0);
     aasimar.rest('short'); assert.equal(resourceState(aasimar.db, 1).healingHandsUsed, true);
     aasimar.rest('long'); assert.equal(resourceState(aasimar.db, 1).healingHandsUsed, false);

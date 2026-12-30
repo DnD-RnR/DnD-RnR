@@ -82,7 +82,26 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 - Nowa tabela nie może mieć klucza obcego do starej. Poprzednia wersja usunie rekord nadrzędny i nie posprząta po nim.
 - `tests/emulator/rollback.test.mjs` uruchamia kod ostatniego wdrożenia na danych nowej wersji, a potem wraca. Po każdym wdrożeniu produkcyjnym zmień w nim `previousRelease`.
 
-Skutki cofnięcia etapu 2 do etapu 1:
+Poprzednia wersja przy starcie usuwa z rekordów pola, których nie zna. Nowe dane trafiają więc do nowych tabel albo do pól JSON, a nie do nowych kolumn.
+
+Skutki cofnięcia etapu 3 do etapu 2 (`cfd7e4b`):
+
+| Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
+|---|---|---|
+| Konta, hasła, sesje, wymóg zmiany hasła | bez zmian | bez zmian |
+| PW i Kości Wytrzymałości po odpoczynku | zwykłe wartości na karcie | bez zmian |
+| Mistrzostwo broni Paladyna, Łowcy i Łotrzyka | wybór zostaje, ale nie działa. Zapis Statystyk i Wyborów takiej postaci kończy się błędem | wybór działa, karta znów się zapisuje |
+| Prawo do wydania Kości Wytrzymałości, wytworzenia przedmiotu i zagrania pieśni (Musician) | nieużywane | wraca, jeśli nie minęło |
+| Heroiczna inspiracja i nadmiarowa inspiracja do oddania | inspiracja zostaje; nadmiarowej nie widać i nie można jej oddać | nadmiarowa wraca, jeśli nie minęła |
+| Wytworzony przedmiot | zwykły przedmiot, nie znika po odpoczynku | znika po następnym długim odpoczynku twórcy. Inny przedmiot ani nowa postać z tym samym numerem nie przejmują powiązania |
+| Ustawienie racji | nieużywane: każda kampania znów wymaga racji | wraca. Nowa kampania z numerem usuniętej nie przejmuje jej ustawień |
+| Trwający odpoczynek | niewidoczny; MG zatwierdza odpoczynek w całości jak dawniej | trwa dalej, chyba że w międzyczasie zapisano odpoczynek lub walkę albo skończyła się sesja |
+| Obniżone maksimum PW i cechy | niższe wartości na karcie; długi odpoczynek ich nie przywraca | wracają po następnym długim odpoczynku |
+| Ogłuszona postać | przytomna, ma 1 PW | znów nieprzytomna, jeśli nadal ma 1 PW i nie skończyła odpoczynku |
+| Ogłuszony potwór w trwającej walce | przytomny, ma 1 PW | jak wyżej; bezpieczniej zakończyć walki przed cofnięciem |
+| Narzędzia rzemieślnicze w katalogu | zostają | zostają |
+
+Tabela poniżej dotyczy starszego cofnięcia, z etapu 2 do etapu 1:
 
 | Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
 |---|---|---|

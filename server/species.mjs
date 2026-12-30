@@ -1,7 +1,9 @@
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
-import { resourceState, saveResources, proficiencyBonus } from './spell-resources.mjs';
+import { hasInspiration } from './inspiration.mjs';
+import { publicCaster, resourceState, saveResources, proficiencyBonus } from './spell-resources.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
-import { healingBlocked, spellSpeed } from './spell-conditions.mjs';
+import { healingBlocked, spellClimbSpeed, spellFlySpeed, spellSpeed } from './spell-conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { timedSize } from '../shared/timed-effects.mjs';
 
@@ -106,12 +108,14 @@ export function speciesHit({ db, b, actor, target, body, damage, log, attackRoll
   }
 }
 export function handleSpecies({ db, b, body, gm, canControl, activeMember, damage, persistVitals, log }) {
-  if (!body.kind?.startsWith('species-')) return false;
+  if (!body.kind?.startsWith('species-') && body.kind !== 'ranger-tireless') return false;
   const f = b.fighters.find(t => t.id === (body.actorId ?? b.fighters[b.turn].id));
   const gmRadiance = gm && ['species-radiance-targets', 'species-breath-targets', 'species-hide-end'].includes(body.kind);
   check(f?.characterId && (canControl(f) || gmRadiance) && activeMember(db, b.sessionId, f), 'Nie możesz sterować tą postacią.');
-  check(!b.fighters.some(t => t.concentrationDC || t.relentlessRagePending), 'Najpierw rozstrzygnij oczekujące rzuty.');
-  check(gmRadiance || f.hp > 0 && f.deathFailures < 3 && !isIncapacitated(f), 'Ta postać nie może teraz działać.');
+  // SRD 5.2.1: Heroic Inspiration rerolls any die just rolled, so also a death or a concentration save.
+  const inspiration = body.kind === 'species-inspiration';
+  check(inspiration || !b.fighters.some(t => t.concentrationDC || t.relentlessRagePending), 'Najpierw rozstrzygnij oczekujące rzuty.');
+  check(gmRadiance || f.deathFailures < 3 && (inspiration || f.hp > 0 && !isIncapacitated(f)), 'Ta postać nie może teraz działać.');
   const state = resourceState(db, f.characterId), pb = proficiencyBonus(f.level);
   const ownTurn = () => check(f.id === b.fighters[b.turn].id && !b.pending, 'Wymagana własna tura bez oczekującego działania.');
   const slot = (key, label) => { check(!f[key] && !(key === 'reaction' && f.reactionDeferred), 'Działanie zostało wykorzystane.'); f[key] = label; };
@@ -134,17 +138,28 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
   } else if (body.kind === 'species-end') {
     check(!b.pending && ['flight', 'large', 'revelation'].includes(body.effect) && f.speciesEffects?.[body.effect], 'Brak efektu do zakończenia.');
     delete f.speciesEffects[body.effect]; state.speciesEffects = f.speciesEffects;
-  } else if (body.kind === 'species-inspiration') {
-    check((state.heroicInspirationAvailable ?? f.species === 'Człowiek (Human)') && die(body.roll, 20), 'Brak inspiracji albo wyniku przerzutu k20.');
+  } else if (inspiration) {
+    const sides = body.sides ?? 20;
+    check([4, 6, 8, 10, 12, 20, 100].includes(sides) && die(body.roll, sides), 'Podaj rodzaj przerzuconej kości i jej nowy wynik.');
+    check(hasInspiration(state, f), 'Postać nie ma heroicznej inspiracji.');
     state.heroicInspirationAvailable = false;
-    log(b, `${f.name}: Heroic Inspiration — nowy wynik k20: ${body.roll}; użyj go w rozstrzyganym teście.`);
+    log(b, `${f.name}: Heroiczna inspiracja, nowy wynik k${sides}: ${body.roll}. Zastępuje przerzuconą kość.`);
   } else if (body.kind === 'species-stonecunning') {
     ownTurn(); confirm(); check(f.species === 'Krasnolud (Dwarf)' && (state.stonecunningUses ?? 0) < pb, 'Stonecunning niedostępne.');
     slot('bonus', 'Stonecunning'); state.stonecunningUses = (state.stonecunningUses ?? 0) + 1; start('stonecunning', 600);
+  } else if (body.kind === 'ranger-tireless') {
+    ownTurn();
+    const { tireless } = publicCaster(db, f.characterId);
+    check(tireless?.remaining > 0, 'Tireless niedostępne.');
+    check(tireless.bonus != null, 'Uzupełnij Mądrość w Statystykach.');
+    check(die(body.roll, 8), 'Podaj wynik k8.');
+    slot('action', 'Tireless'); state.tirelessSpent = (state.tirelessSpent ?? 0) + 1;
+    gainTempHp(f, Math.max(1, body.roll + tireless.bonus)); persistVitals(db, f);
   } else if (body.kind === 'species-adrenaline') {
     ownTurn(); check(f.species === 'Ork (Orc)' && (state.adrenalineRushUses ?? pb) > 0, 'Adrenaline Rush niedostępne.');
     slot('bonus', 'Adrenaline Rush'); state.adrenalineRushUses = (state.adrenalineRushUses ?? pb) - 1; f.adrenalineRushUses = state.adrenalineRushUses;
-    f.extraMove = (f.extraMove ?? 0) + spellSpeed(f); f.tempHp = Math.max(f.tempHp ?? 0, pb); persistVitals(db, f);
+    f.extraMove = (f.extraMove ?? 0) + spellSpeed(f); f.extraFlyMove = (f.extraFlyMove ?? 0) + spellFlySpeed(f); f.extraClimbMove = (f.extraClimbMove ?? 0) + spellClimbSpeed(f);
+    gainTempHp(f, pb); persistVitals(db, f);
   } else if (body.kind === 'species-healing-hands') {
     ownTurn(); confirm(); check(f.species === 'Aasimar' && !state.healingHandsUsed, 'Healing Hands niedostępne.');
     const target = b.fighters.find(t => t.id === body.targetId);

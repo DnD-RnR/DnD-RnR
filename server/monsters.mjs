@@ -1,6 +1,7 @@
 import samples from '../shared/sample-monsters.json' with { type: 'json' };
 import bestiary from '../shared/monsters_extended_srd521.json' with { type: 'json' };
 import { damageTypeName } from '../shared/warlock.mjs';
+import { listMark } from './game-settings.mjs';
 
 const bestiaryById = new Map(bestiary.map(card => [card.id, card]));
 const bestiaryIndex = bestiary.map(({ id, name, size, type, challengeRating }) => ({ id, name, size, type, challengeRating }))
@@ -89,7 +90,7 @@ function removeLegacy(db, gameId, id) {
   if (!blob) return;
   const entries = JSON.parse(blob.data);
   const remaining = entries.filter(monster => monster.id !== id);
-  if (remaining.length !== entries.length) db.prepare('UPDATE game_monsters SET data = ? WHERE game_id = ?').run(JSON.stringify(remaining), gameId);
+  if (remaining.length !== entries.length) db.prepare('UPDATE game_monsters SET data = ? WHERE game_id = ?').run(listMark(blob.data) + JSON.stringify(remaining), gameId);
 }
 
 function savePrivate(db, gmId, monster) {

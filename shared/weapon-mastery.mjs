@@ -12,17 +12,36 @@ export const masteryProperties = {
   Vex: 'Po zadaniu obrażeń masz ułatwienie do następnego rzutu na atak przeciwko tej istocie.',
 };
 
+// These classes always know two kinds, so the source tables have no column for them.
+const fixedCounts = { 'Paladyn (Paladin)': 2, 'Łowca (Ranger)': 2, 'Łotrzyk (Rogue)': 2 };
 const classEntry = character => Object.values(data.classes).find(entry => entry.name === character.class);
 
 export function weaponMasteryCount(character) {
+  if (Object.hasOwn(fixedCounts, character.class)) return character.level >= 1 ? fixedCounts[character.class] : 0;
   const resource = classEntry(character)?.resources?.find(entry => entry.name === 'Weapon Mastery');
   return Number(resource?.levels.find(entry => entry.level === character.level)?.value ?? 0);
 }
 
+export function weaponProficient(proficiencies, weapon) {
+  return proficiencies.some(entry => {
+    const text = entry.toLowerCase();
+    return text.includes(weapon.category) && (weapon.category !== 'martial' || !text.includes('that have')
+      || text.includes('finesse') && weapon.properties.includes('finezyjna') || text.includes('light') && weapon.properties.includes('lekka'));
+  });
+}
+
+export function weaponMasteryEligible(character, weapon) {
+  return weaponProficient([classEntry(character)?.core['Weapon Proficiencies'] ?? ''], weapon)
+    && (!character.class?.includes('Barbarian') || weapon.type !== 'dystansowa');
+}
+
+// Barbarian and Fighter swap one kind per Long Rest; the others may change all of them.
+export const weaponMasterySwapsOne = character => !Object.hasOwn(fixedCounts, character.class);
+
 export function weaponMasteryChoicesValid(character, values) {
   const count = weaponMasteryCount(character);
   return Array.isArray(values) && values.length <= count && new Set(values).size === values.length &&
-    values.every(id => weapons.some(weapon => weapon.id === id && (!character.class?.includes('Barbarian') || weapon.type !== 'dystansowa')));
+    values.every(id => weapons.some(weapon => weapon.id === id && weaponMasteryEligible(character, weapon)));
 }
 
 export function weaponMasteryReplacementCount(previous, selected) {

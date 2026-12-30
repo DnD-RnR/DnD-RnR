@@ -13,6 +13,9 @@ export type WeaponMasteryWeapon = {
 };
 export const masteryProperties: Record<string, string>;
 export function weaponMasteryCount(character: { class: string; level: number }): number;
+export function weaponProficient(proficiencies: readonly string[], weapon: Pick<WeaponMasteryWeapon, 'category' | 'properties'>): boolean;
+export function weaponMasteryEligible(character: { class: string }, weapon: WeaponMasteryWeapon): boolean;
+export function weaponMasterySwapsOne(character: { class: string }): boolean;
 export function weaponMasteryChoicesValid(character: { class: string; level: number }, values: unknown): boolean;
 export function weaponMasteryReplacementCount(previous: readonly string[], selected: readonly string[]): number;
 export function weaponById(id: string): WeaponMasteryWeapon | undefined;

@@ -22,6 +22,7 @@ export function syncConditionConsequences(db, b) {
 }
 export function endCondition(db, fighter, kind) {
   fighter[kind] = false;
+  if (kind === 'unconscious') fighter.knockedOut = null;
   fighter.conditionSources = (fighter.conditionSources ?? []).filter(e => e.kind !== kind);
   if (kind === 'exhaustion') fighter.exhaustion = 0;
   fighter.manualConditions = (fighter.manualConditions ?? []).filter(c => c !== kind);

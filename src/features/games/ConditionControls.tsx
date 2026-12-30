@@ -3,13 +3,18 @@ import { conditionDefinitions, conditionsOf, conditionSpeedZero, hasCondition } 
 import type { Combatant } from './battle-types';
 import type { useBattle } from './LiveBattle';
 
+export function ActiveConditions({ actor }: { actor: Combatant }) {
+  const active = conditionsOf(actor);
+  return active.size ? <details open><summary>Stany</summary>{[...active].map(id => <p key={id}><strong>{conditionDefinitions[id]?.label ?? id}</strong>: {conditionDefinitions[id]?.description}</p>)}</details> : null;
+}
+
 export function ConditionControls({ actor, controller }: { actor: Combatant; controller: ReturnType<typeof useBattle> }) {
-  const b = controller.response!.battle!, active = conditionsOf(actor);
+  const b = controller.response!.battle!;
   const ownTurn = actor.id === b.fighters[b.turn].id && controller.response!.controlledIds.includes(actor.id);
   return <>
     {actor.flightNeedsReview && <p role="alert">Fly zakończony w powietrzu: MG rozstrzyga upadek lub jego zatrzymanie, wysokość i ewentualne obrażenia.</p>}
     <SourceConditions actor={actor} controller={controller} />
-    {!!active.size && <details open><summary>Stany postaci</summary>{[...active].map(id => <p key={id}><strong>{conditionDefinitions[id]?.label ?? id}</strong>: {conditionDefinitions[id]?.description}</p>)}</details>}
+    <ActiveConditions actor={actor} />
     {ownTurn && hasCondition(actor, 'prone') && <button disabled={controller.pending || Boolean(b.pending) || conditionSpeedZero(actor) || actor.speed === 0} onClick={() => void controller.mutate('act', { kind: 'stand-up' })}>Wstań — koszt połowy szybkości</button>}
     {controller.response!.gm && <details><summary>MG: ręczne źródła stanów</summary><p>Usunięcie ręcznego źródła nie usuwa stanu z aktywnego czaru. Nakładanie i usuwanie stanów nie zużywa akcji postaci.</p>{Object.entries(conditionDefinitions).filter(([id]) => !['charmed', 'frightened', 'grappled', 'exhaustion'].includes(id)).map(([id, definition]) => <label className="battle-check" key={id}><input type="checkbox" checked={(actor.manualConditions ?? []).includes(id) || id === 'incapacitated' && actor.incapacitated === true || id === 'unconscious' && actor.unconscious === true || id === 'prone' && actor.prone === true} disabled={controller.pending || Boolean(b.pending)} onChange={e => void controller.mutate('act', { kind: 'condition', actorId: actor.id, condition: id, enabled: e.target.checked })} />{definition.label}</label>)}</details>}
   </>;

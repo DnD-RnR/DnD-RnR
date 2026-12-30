@@ -4,6 +4,56 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+### Etap 3: podstawowe mechaniki D&D 2024
+
+- Test wycofania wdrożenia porównuje się z wersją z 29 grudnia 2026 (etap 2).
+- Paladyn, Łowca i Łotrzyk wybierają dwa rodzaje broni do Weapon Mastery. Istniejące postacie uzupełnią wybór w zakładce „Wybory”; do tego czasu ich karta się nie zmienia. Przy najbliższym awansie wybór jest wymagany.
+- Lista broni pokazuje tylko te, z którymi klasa ma biegłość.
+- Adrenaline Rush nie zmniejsza już większej puli tymczasowych PW. Wszystkie źródła tymczasowych PW liczą je tak samo.
+- Unik daje ułatwienie w rzutach obronnych na Zręczność. Utrudnia tylko ataki przeciwników, których postać widzi, i nie działa przy obezwładnieniu ani szybkości 0.
+- Zdolności gatunku i czarnoksiężnika używane poza walką znów działają. Przyciski wysyłały niepoprawne żądanie, a serwer je odrzucał.
+- Długi odpoczynek przywraca PW i Kości Wytrzymałości oraz kończy tymczasowe PW.
+- Po krótkim odpoczynku gracz wydaje Kości Wytrzymałości na swojej karcie, po jednej. Możliwość znika z początkiem walki, po przesunięciu czasu i po długim odpoczynku.
+- Odpoczynek nie uzupełnia pustych PW ani Kości Wytrzymałości. MG widzi, czego brakuje na kartach.
+- Awans dodaje jedną Kość Wytrzymałości, jeśli pole na karcie jest wypełnione.
+- Tireless Łowcy od 10. poziomu: krótki odpoczynek zmniejsza wyczerpanie, a akcja daje tymczasowe PW, w walce i poza nią.
+- Przypomnienie o długim odpoczynku podaje 16 godzin przerwy według zasad 2024, a nie 24 godziny z edycji 2014.
+- Fast Crafting: jeden przedmiot po długim odpoczynku, tylko z narzędzi, które postać ma i zna. Przedmiot rozpada się po następnym długim odpoczynku. Wcześniej wytworzone przedmioty zostają.
+- MG może przydzielić osiem zestawów narzędzi rzemieślniczych z tabeli Fast Crafting.
+- Barbarzyńca, jak Wojownik, wymienia jedną broń Weapon Mastery po długim odpoczynku. Wcześniej mógł zmieniać wszystkie w dowolnej chwili.
+- MG decyduje w „Edytuj grę”, czy długi odpoczynek wymaga racji. W nowych kampaniach wymóg jest wyłączony, w istniejących zostaje.
+- Przed długim odpoczynkiem MG potwierdza, że od poprzedniego minęło co najmniej 16 godzin.
+- MG może zapisać obniżone maksimum PW lub cechę postaci. Długi odpoczynek przywraca je do normy.
+- Atakiem wręcz (bronią, bez broni lub czarem) można ogłuszyć cel zamiast go zabić. Budzi go krótki odpoczynek, odzyskanie PW albo pierwsza pomoc.
+- Większa pula tymczasowych PW zostaje automatycznie. Gracz wybiera tylko wtedy, gdy większa pula wygaśnie wcześniej, np. dar Path of the World Tree.
+- Przedmiot z Fast Crafting ma własny trwały identyfikator. Odpoczynek nie usunie przez pomyłkę innego przedmiotu.
+- Ustawienia kampanii i wytworzony przedmiot są powiązane z konkretną kampanią i postacią, a nie z numerem. Nowy rekord z tym samym numerem niczego nie przejmie, także po wycofaniu i ponownym wdrożeniu.
+- MG rozpoczyna i kończy odpoczynek, a w razie potrzeby go przerywa, wznawia lub porzuca. Podaje, ile minut trwał.
+- Przerwany krótki odpoczynek nic nie daje. Długi po co najmniej godzinie daje korzyści krótkiego i można go od razu wznowić; trwa wtedy o godzinę dłużej za każde przerwanie.
+- Racje znikają raz, przy zakończeniu, i tylko tym, którzy skończyli odpoczynek. Powtórzone kliknięcie ani druga karta niczego nie odnowią ponownie.
+- Podczas odpoczynku walka i czar inny niż sztuczka wymagają najpierw oznaczenia przerwania.
+- Elf kończy długi odpoczynek po 4 godzinach, a reszta drużyny może odpoczywać dalej.
+- Postać z atutem Musician po ukończonym odpoczynku wybiera na karcie, komu z drużyny da heroiczną inspirację: najwyżej tylu osobom, ile wynosi premia z biegłości, raz po każdym odpoczynku. MG widzi inspirację na kartach postaci.
+- MG może przydzielić dziesięć instrumentów muzycznych.
+- Heroiczna inspiracja przerzuca dowolną kość, a nie tylko k20. Można jej użyć także przy 0 PW i przed rozstrzygnięciem koncentracji.
+- MG przyznaje lub cofa heroiczną inspirację na karcie postaci, także w walce.
+- Kto dostaje heroiczną inspirację, a już ją ma, może oddać nową postaci z sesji, która jej nie ma. Dotyczy to każdego źródła: MG, pieśni, długiego odpoczynku Człowieka i atutów. Oddać można raz; inspiracji nie da się gromadzić.
+- Nadmiarową inspirację rozstrzyga gracz na karcie lub w walce albo MG za nieobecnego gracza. W walce następna tura czeka na tę decyzję. Poza walką możliwość mija z początkiem walki, po przesunięciu czasu, z następnym odpoczynkiem i z końcem sesji.
+- Atut Arcane Artist: po rzuceniu czaru Iluzji gracz wybiera sojusznika, który dostaje heroiczną inspirację, raz na długi odpoczynek.
+- Atut Arcane Undertaker: pierwsza pomoc udzielona umierającemu daje heroiczną inspirację, raz na długi odpoczynek. W walce do testu Medycyny lub Historii można dodać 1k4.
+- Pierwsza pomoc w walce stabilizuje też postać, która ma 0 PW i wykonuje rzuty przeciw śmierci.
+- Ze Statystyk zniknęło ręczne pole „Heroiczna inspiracja (0 / 1)”, które nie wpływało na grę. Eksport PDF pokazuje prawdziwy stan.
+- Strona otwarta przed aktualizacją nie zapisze odpoczynku. Trzeba ją odświeżyć.
+- Gracz stosuje w walce wszystkie osiem właściwości Weapon Mastery. Doszły Graze po pudle, Push z potwierdzeniem rozmiaru celu i Topple z rzutem obronnym.
+- Formularz ataku i czaru prosi o drugą k20, gdy wymaga jej Vex, Sap albo inny wcześniejszy efekt. Wcześniej serwer odrzucał taki atak bez podpowiedzi.
+- Wojownik od 9. poziomu zmienia właściwość ataku na Push, Sap lub Slow (Tactical Master).
+- Karty w walce pokazują działające Sap, Slow i Vex. Topple nie powala potwora odpornego na Prone.
+- Gracz widzi stany potwora, np. Prone, na jego karcie w walce.
+- Po nieudanym rzucie przeciw Topple gracz nie czeka już na zatwierdzanie odporności przez MG.
+- Heroiczną inspirację w walce może wydać każda postać, która ją ma, a nie tylko Człowiek.
+
+## 29 grudnia 2026
+
 ### Etap 2: bezpieczeństwo i niezawodność
 
 - Odmowa wynikająca z reguł gry jest oddzielona od awarii. Wcześniej ukryty błąd programu wyglądał w walce jak odmowa reguły.
@@ -27,8 +77,6 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Przygotowano codzienną kopię w Harmonogramie zadań Windows. Zadanie nie jest zarejestrowane ani włączone.
 - `/api/health` wykrywa utratę bazy także po uruchomieniu serwera. Dodano propozycję powiadomień o awariach.
 - Zaktualizowano `firebase-admin` i typy React. Po pobraniu zmian uruchom `npm ci`. Podatna zależność zatrzymuje teraz CI.
-
-## 29 grudnia 2026
 
 ### Etap 1: stabilizacja walki i sesji
 

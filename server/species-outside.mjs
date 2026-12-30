@@ -1,5 +1,6 @@
 import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
+import { understandingOfDeath } from './inspiration.mjs';
 import { handleSpecies } from './species.mjs';
 import { resourceState, saveResources, publicCaster } from './spell-resources.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
@@ -13,7 +14,7 @@ export function speciesOutside(db, id, body) {
   const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
   const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)?.data ?? '{}');
   const subject = { hp: stats.values?.hp, manualConditions: state.manualConditions, conditionSources: state.conditionSources, timedEffects: state.activeEffects };
-  if (!(subject.hp > 0) || isIncapacitated(subject)) throw new RuleError('Postać nie może teraz używać zdolności.');
+  if (body.ability !== 'species-inspiration' && (!(subject.hp > 0) || isIncapacitated(subject))) throw new RuleError('Postać nie może teraz używać zdolności.');
   if (body.ability === 'gnome-device' || body.ability === 'gnome-dismantle') {
     if (character.species !== 'Gnom (Gnome)' || stats.traits?.gnomeLineage?.[0] !== 'rock' || !body.confirmed) throw new RuleError('Urządzenie wymaga skalnego Gnoma i potwierdzenia czasu / dotyku z MG.');
     const devices = (state.gnomeDevices ?? []).filter(d => d.expiresAt > Date.now());
@@ -28,7 +29,12 @@ export function speciesOutside(db, id, body) {
     }
     saveResources(db, id, state); return;
   }
-  if (!['species-adrenaline', 'species-stonecunning', 'species-healing-hands', 'species-revelation', 'species-large', 'species-flight', 'species-end', 'species-inspiration'].includes(body.ability)) throw new RuleError('Ta zdolność jest dostępna w panelu walki.');
+  if (body.ability === 'understanding-of-death') {
+    if (body.confirmed !== true) throw new RuleError('Potwierdź z MG akcję Pomoc, która ma ustabilizować istotę z 0 PW.');
+    if (!understandingOfDeath(db, id)) throw new RuleError('Understanding of Death działa raz na długi odpoczynek.');
+    return;
+  }
+  if (!['species-adrenaline', 'species-stonecunning', 'species-healing-hands', 'species-revelation', 'species-large', 'species-flight', 'species-end', 'species-inspiration', 'ranger-tireless'].includes(body.ability)) throw new RuleError('Ta zdolność jest dostępna w panelu walki.');
   if (body.ability === 'species-revelation' && body.form === 'shroud') throw new RuleError('Necrotic Shroud wymaga celów i rzutów obronnych — użyj panelu walki.');
   const traits = characterTraits(character, stats);
   const f = { ...subject, id: `character:${id}`, characterId: id, species: character.species, level: character.level, hp: stats.values.hp, maxHp: c.effectiveStats.maxHp, tempHp: stats.values.tempHp ?? 0, deathFailures: stats.values.deathFailures ?? 0, deathSuccesses: stats.values.deathSuccesses ?? 0, action: '', bonus: '', reaction: '', speed: c.effectiveStats.speed ?? traits.baseSpeed, speciesEffects: c.species.effects, speciesCha: stats.values.cha == null ? null : Math.floor((stats.values.cha - 10) / 2) };

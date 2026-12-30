@@ -4,7 +4,7 @@ import { api, type Character, type CharacterStatistics } from '../../api';
 import { advancementPreview, advancementSource, hasLevelFeat, levelFeatOptions, type AdvancementDraft } from '../../../shared/advancement.mjs';
 import options from '../../../shared/character-options.json';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
-import { weaponMasteryCount, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
+import { weaponMasteryCount, weaponMasteryEligible, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
 import { arcaneWarriorChoicesValid, fightingStyleCount, fightingStyles, selectedFightingStyles, wizardCantrips } from '../../../shared/fighting-style.mjs';
 import { characterTraits } from '../../../shared/character-traits.mjs';
 import { spellById, spellcastingProfile } from '../../../shared/spellcasting.mjs';
@@ -63,7 +63,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
   const next = preview.character, stats = preview.statistics;
   const choices = stats.choices;
   const masteryCount = weaponMasteryCount(next);
-  const masteryWeapons = weaponsSortedByName.filter(weapon => !next.class.includes('Barbarian') || weapon.type !== 'dystansowa');
+  const masteryWeapons = weaponsSortedByName.filter(weapon => weaponMasteryEligible(next, weapon));
   const savedMasteries = data.statistics.choices.weaponMastery ?? [];
   const selectedMasteries = choices.weaponMastery ?? [];
   const subclassOptions = options.classes.find(c => c.name === next.class)?.subclasses ?? [];

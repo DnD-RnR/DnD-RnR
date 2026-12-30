@@ -4,7 +4,7 @@ import { openDatabase } from './db.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { handleBattles } from './battles.mjs';
 import { handleSpellResources, resourceState, publicCaster, saveResources, speciesResourceState, spendSpell } from './spell-resources.mjs';
-import { restRequestWithRations } from './test-fixtures/rest.mjs';
+import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import progression from '../shared/spell-progression.json' with { type: 'json' };
 import { exportRows, hydrate } from './firestore.mjs';
 import { enfeeblementReduction, syncSpellConditions } from './spell-conditions.mjs';
@@ -2610,7 +2610,7 @@ test('GM game-time advancement expires effects and rolls back Aid HP without usi
     chooseTimedSpell(db, 'aid');
     const target = start().battle.fighters[2].id;
     call('act', { kind: 'cast', slot: 'action', spellId: 'aid', source: 'slot', level: 2, targetIds: [target] });
-    const advance = user => { let r; handleSpellResources(db, user, '/api/games/1/spell-rest', 'POST', { rest: 'time', seconds: 28800 }, (status, data) => { r = { status, ...data }; }); return r; };
+    const advance = user => { let r; completeRest(db, user, '/api/games/1/spell-rest', 'POST', { rest: 'time', seconds: 28800 }, (status, data) => { r = { status, ...data }; }); return r; };
     assert.equal(advance(gm).status, 409);
     call('end', {}, gm);
     assert.equal(advance(player).status, 404);
@@ -3167,7 +3167,7 @@ test('Origin spells use the selected ability and one free cast, renewed by a lon
     assert.throws(() => spendSpell(db, 1, 'witch-bolt', 1, 'origin'));
     assert.doesNotThrow(() => spendSpell(db, 1, 'witch-bolt', 1, 'slot'));
     let result;
-    handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, 'long', [1, 2]), (status, data) => { result = { status, ...data }; });
+    completeRest(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, 'long', [1, 2]), (status, data) => { result = { status, ...data }; });
     assert.equal(result.status, 200);
     assert.equal(publicCaster(db, 1).spells.find(s => s.id === 'witch-bolt').originFreeCast, true);
   } finally { db.close(); }
@@ -3235,7 +3235,7 @@ function setup(classId = 'bard', level = 3) {
   const start = () => call('start', { fighters: [{ memberId: 1, initiative: 20 }, { enemyId: 'enemy', initiative: 10 }, { memberId: 2, initiative: 5 }] }, gm);
   const rest = (type, user = gm) => {
     let result;
-    handleSpellResources(db, user, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1, 2]), (status, data) => { result = { status, ...data }; });
+    completeRest(db, user, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1, 2]), (status, data) => { result = { status, ...data }; });
     return result;
   };
   return { db, gm, player, ally, call, start, rest };
@@ -3391,7 +3391,7 @@ test('Arcane Recovery restores selected expended slots on one Short Rest per Lon
     const setSpent = () => saveResources(db, 1, { ...resourceState(db, 1), spent: [2, 1, 0, 0, 1, 1, 0, 0, 0] });
     const recover = (levels, kind = 'short') => {
       let result;
-      handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', { rest: kind, arcaneRecovery: { 1: levels } }, (status, data) => { result = { status, ...data }; });
+      completeRest(db, gm, '/api/games/1/spell-rest', 'POST', { rest: kind, arcaneRecovery: { 1: levels } }, (status, data) => { result = { status, ...data }; });
       return result.status;
     };
     setSpent();
@@ -3838,7 +3838,7 @@ test('Natural Recovery keeps the free Circle spell and short-rest recovery indep
     assert.equal(call('end', {}, gm).status, 200);
     const recover = slots => {
       let status;
-      handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', { rest: 'short', naturalRecovery: { 1: slots } }, code => { status = code; });
+      completeRest(db, gm, '/api/games/1/spell-rest', 'POST', { rest: 'short', naturalRecovery: { 1: slots } }, code => { status = code; });
       return status;
     };
     assert.equal(recover([2, 2]), 409);

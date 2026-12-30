@@ -127,6 +127,9 @@ export function initializeDatabase(db) {
     COMMIT;`);
   // No foreign key: an earlier version can delete an account and leave its mark.
   db.exec('CREATE TABLE IF NOT EXISTS temporary_passwords (user_id INTEGER PRIMARY KEY, password_digest TEXT NOT NULL)');
+  // SQLite gives the number of a deleted game to a new one, so its settings go too.
+  db.exec(`CREATE TABLE IF NOT EXISTS game_settings (game_id INTEGER PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+    CREATE TRIGGER IF NOT EXISTS game_settings_end AFTER DELETE ON games BEGIN DELETE FROM game_settings WHERE game_id = OLD.id; END`);
   const columns = new Set(db.prepare('PRAGMA table_info(characters)').all().map(column => column.name));
   for (const column of ['species', 'background', 'subclass']) {
     if (!columns.has(column)) db.exec(`ALTER TABLE characters ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
@@ -291,6 +294,15 @@ export function initializeDatabase(db) {
   const inventoryColumns = new Set(db.prepare('PRAGMA table_info(character_items)').all().map(column => column.name));
   if (!inventoryColumns.has('source_id')) db.exec('ALTER TABLE character_items ADD COLUMN source_id TEXT');
   if (!inventoryColumns.has('catalog_item_id')) db.exec('ALTER TABLE character_items ADD COLUMN catalog_item_id INTEGER REFERENCES item_catalog(id)');
+  // SQLite may give the number of a deleted item to a new one. A crafted item
+  // therefore has its own permanent id, tied to the item only while it exists.
+  // The crafter remembers that id in his own state, so a new character with the
+  // number of a deleted one does not take over the item.
+  // No foreign key: an older version deletes items without knowing this table.
+  db.exec(`CREATE TABLE IF NOT EXISTS crafted_items (id TEXT PRIMARY KEY, item_id INTEGER NOT NULL UNIQUE);
+    CREATE TRIGGER IF NOT EXISTS crafted_item_deleted AFTER DELETE ON character_items BEGIN DELETE FROM crafted_items WHERE item_id = OLD.id; END;
+    CREATE TRIGGER IF NOT EXISTS item_number_reused AFTER INSERT ON character_items BEGIN DELETE FROM crafted_items WHERE item_id = NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS crafter_deleted AFTER DELETE ON character_spell_resources BEGIN DELETE FROM crafted_items WHERE id = json_extract(OLD.data, '$.craftedItem'); END`);
   db.prepare(`UPDATE character_items SET weapon_id = (
     SELECT w.id FROM weapon_catalog w WHERE w.name = character_items.name
   ) WHERE weapon_id IS NULL`).run();

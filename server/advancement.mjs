@@ -6,6 +6,7 @@ import { characterTraits, validateTraitSelection } from '../shared/character-tra
 import { spellcastingProfile, validateSpellSelection } from '../shared/spellcasting.mjs';
 import options from '../shared/character-options.json' with { type: 'json' };
 import { emptyStatistics } from './statistics.mjs';
+import { reductionsOf } from './gm-vitals.mjs';
 import { resourceState } from './spell-resources.mjs';
 import { druidChoiceUpdate } from './druid.mjs';
 import { paladinChoiceUpdate } from './paladin.mjs';
@@ -184,6 +185,8 @@ export function handleAdvancement(db, user, path, method, body, send) {
   if (!db.prepare("SELECT id FROM game_members WHERE game_id=? AND character_id=? AND status='accepted'").get(pending.gameId, id)) return reply(409, { error: 'Postać nie należy już do gry przyznającej awans.' });
   if (!draftShape(body.draft)) return reply(400, { error: 'Niepoprawne dane kreatora.' });
   const draft = Object.fromEntries(['subclass','hpMode','hpRoll','featMode','feat','increases','spells','traits','choices'].filter(key => Object.hasOwn(body.draft, key)).map(key => [key, body.draft[key]]));
+  if (characterRoute[2] === 'complete' && reductionsOf(resourceState(db, id, { persistDefault: false })).length)
+    return reply(409, { error: 'Najpierw odzyskaj obniżone wartości: długim odpoczynkiem albo przez MG. Awans liczy PW z normalnych cech.' });
   if (characterRoute[2] === 'draft') {
     pending.draft = draft; pending.version++; save(db, pending);
     return reply(200, { pending: publicRow(pending) });

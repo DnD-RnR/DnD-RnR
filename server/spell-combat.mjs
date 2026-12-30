@@ -1,3 +1,5 @@
+import { dodgeAttackDisadvantage, dodgeSaveAdvantage } from './dodge.mjs';
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
 import { consumeMasteryAttack, fighterIndomitable, masteryAttackFlags, studiedAdvantage, studiedResult } from './fighter.mjs';
 import { persistConditionState } from './conditions.mjs';
@@ -32,6 +34,7 @@ import { defenseFromMultiplier, resolveDamageParts } from './damage-defenses.mjs
 import { beginDelayedSpellDamage, scheduleSpellDamage } from './delayed-spells.mjs';
 import { beginZoneDamage, createSpellZone, syncSpellZones } from './spell-zones.mjs';
 import { endWildShape } from './druid.mjs';
+import { canKnockOut, meleeAttackSpells } from '../shared/knockout.mjs';
 import { createRepeatSpell } from './repeat-spells.mjs';
 
 const die = (n, sides = 20) => Number.isInteger(n) && n >= 1 && n <= sides;
@@ -51,7 +54,7 @@ function advanceProjectile(b, p) {
   }
   b.pending = null;
 }
-export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log, resumingCast = null }) {
+export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log, spare, resumingCast = null }) {
   const context = { db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log };
   if (handleMonsterCasting(context)) return true;
   const casting = handleCasting(context);
@@ -81,7 +84,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const save = timed ? timed.modifiers.repeatSave : effect?.save;
     check(effect && caster.saves[save] != null, 'Brak powtórnego rzutu obronnego.');
     const advantage = Boolean(body.advantage || speciesSaveAdvantage(caster, save, timed?.modifiers.condition ?? effect.kind) ||
-      barbarianSaveAdvantage(caster, save) || conditionSaveAdvantage(caster, save));
+      barbarianSaveAdvantage(caster, save) || conditionSaveAdvantage(caster, save) || dodgeSaveAdvantage(caster, save));
     const disadvantage = Boolean(body.disadvantage || brutalSaveDisadvantage(caster) || conditionSaveDisadvantage(caster, save) || hexDisadvantage(b, caster, save));
     let success = false;
     if (!automaticSaveFailure(caster, save)) {
@@ -359,7 +362,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       t.saved = false;
       target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'mind-sliver');
     } else {
-      t.rerollAdvantage = Boolean(body.advantage || speciesSaveAdvantage(target, p.spec.save, p.conditionChoice ?? p.spec.condition ?? p.spec.rider) || barbarianSaveAdvantage(target, p.spec.save) || conditionSaveAdvantage(target, p.spec.save));
+      t.rerollAdvantage = Boolean(body.advantage || speciesSaveAdvantage(target, p.spec.save, p.conditionChoice ?? p.spec.condition ?? p.spec.rider) || barbarianSaveAdvantage(target, p.spec.save) || conditionSaveAdvantage(target, p.spec.save) || dodgeSaveAdvantage(target, p.spec.save));
       t.rerollDisadvantage = Boolean(body.disadvantage || brutalSaveDisadvantage(target) || conditionSaveDisadvantage(target, p.spec.save) || hexDisadvantage(b, target, p.spec.save) || hasSpellCondition(target, 'enfeebled') && p.spec.save === 'str');
       const roll = d20({ ...body, speciesSubject: target, advantage: t.rerollAdvantage, disadvantage: t.rerollDisadvantage });
       t.rerollModifier = -exhaustionPenalty(target) + target.saves[p.spec.save] + timedSaveModifier(target, p.spec.save) + timedRollModifier(target, body) + (target.characterId ? luckBonus(db, target.characterId, body.luckRoll) : 0) - consumeSavePenalty(target, body.mindSliverRoll);
@@ -387,7 +390,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const master = masteryAttackFlags(actor, target);
     endProtectiveSpell(db, actor, 'sanctuary');
     recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
-    const roll = d20({ ...body, speciesSubject: actor, advantage: body.advantage || master.advantage || studiedAdvantage(actor, target) || actor.id === b.fighters[b.turn].id && actor.moonlightStepAdvantage || conditions.advantage || hasSpellCondition(target, 'guiding-bolt') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target) }, master.disadvantage || conditions.disadvantage || spellDisadvantage(actor) || bondAdvantage(target, actor) || target.dodge || target.attackDisadvantage || lionDisadvantage(b, actor, target) || Boolean(actor.mockery));
+    const roll = d20({ ...body, speciesSubject: actor, advantage: body.advantage || master.advantage || studiedAdvantage(actor, target) || actor.id === b.fighters[b.turn].id && actor.moonlightStepAdvantage || conditions.advantage || hasSpellCondition(target, 'guiding-bolt') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target) }, master.disadvantage || conditions.disadvantage || spellDisadvantage(actor) || bondAdvantage(target, actor) || dodgeAttackDisadvantage(target, actor) || target.attackDisadvantage || lionDisadvantage(b, actor, target) || Boolean(actor.mockery));
     if (actor.id === b.fighters[b.turn].id) actor.moonlightStepAdvantage = false;
     target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'guiding-bolt');
     consumeSpellAttack(actor);
@@ -405,7 +408,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     b.lastRoll = { kind: 'spell-attack', actorId: actor.id, targetId: target.id, natural: roll, total: hitSnapshot.attackTotal, dc: timedAc(target), hit, pending: hitSnapshot, missMessage };
     if (!hit && p.spec.missHalf) { p.missed = true; p.targets[0].saved = true; p.stage = 'effect'; p.critical = false; p.hexDice = 0; }
     else if (!hit) advanceProjectile(b, p);
-    else { p.stage = 'effect'; p.critical = roll === 20 || conditions.criticalOnHit; p.hit = { melee: body.attackRange === 'melee' || body.attackRange !== 'ranged' && ['chill-touch','shocking-grasp','thorn-whip','spiritual-weapon'].includes(p.spellId), within5Feet: body.within5Feet === true }; p.attackTotal = roll - exhaustionPenalty(actor) + p.attackBonus + attackModifier; p.hexDice = hexActive(actor, target) ? (p.critical ? 2 : 1) : 0; }
+    else { p.stage = 'effect'; p.critical = roll === 20 || conditions.criticalOnHit; p.hit = { melee: body.attackRange === 'melee' || body.attackRange !== 'ranged' && meleeAttackSpells.includes(p.spellId), within5Feet: body.within5Feet === true }; p.attackTotal = roll - exhaustionPenalty(actor) + p.attackBonus + attackModifier; p.hexDice = hexActive(actor, target) ? (p.critical ? 2 : 1) : 0; }
     return true;
   }
   check(p.stage === 'effect', 'Najpierw wykonaj atak lub rzuty obronne.');
@@ -431,11 +434,11 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       if (!t.saved && !t.conditionImmune) applyTimedEffect(db, b, actor, target, { id: p.spellId, level: p.spellLevel, name: p.spellName }, p.castingLevel, p.castingId, { condition: p.conditionChoice, effectChoice: p.effectChoice, dc: p.dc });
     } else if (p.spec.mode === 'condition') {
       if (p.spec.weaponTopple) {
-        if (!t.saved) {
+        if (!t.saved && !t.conditionImmune) {
           target.prone = true;
           persistConditionState(db, target);
-          log(b, `${target.name}: Topple, Prone.`);
         }
+        log(b, `${target.name}: Topple — ${t.conditionImmune ? 'odporność na Prone' : t.saved ? 'udany rzut obronny' : 'Prone'}.`);
         continue;
       }
       if (p.spec.turnUndead) {
@@ -453,7 +456,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       if (!p.spec.barbarianFeature && !p.spec.speciesShroud && !t.conditionImmune && (!t.saved || p.spec.successRider)) addSpellCondition(b, target, actor, t.saved ? 'enfeebled-miss' : p.spec.rider, { spellId: p.spellId, level: p.castingLevel, castingId: p.castingId, ...(t.saved ? {} : { concentrationKey: actor.concentrationKey, expiresRound: b.round + 10, dc: p.dc, save: p.spec.save }) });
       log(b, `${target.name}: ${p.spellName} — ${t.conditionImmune ? 'odporność na stan' : t.saved ? 'udany rzut obronny' : p.spec.rider}.`);
     } else if (p.spec.mode === 'temp-hp') {
-      target.tempHp = Math.max(target.tempHp ?? 0, total);
+      gainTempHp(target, total);
       persistVitals(db, target); log(b, `${target.name}: ${target.tempHp} tymczasowych PW (nie sumują się).`);
     } else if (p.spec.mode === 'heal') {
       check(!healingBlocked(target), 'Cel nie może teraz odzyskiwać PW.');
@@ -470,6 +473,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       const manual = t.defenses ?? { [p.spec.type]: defenseFromMultiplier(t.multiplier) };
       const parts = resolveDamageParts(target, rawParts, { saved: t.saved, half: p.spec.half, manual, ignorePhysicalResistance: actor.epicOffense });
       const amount = parts.reduce((sum, part) => sum + part.amount, 0);
+      spare(b, target, body, canKnockOut(p));
       queueRetaliations(b, target, actor, p.hit);
       if (amount > 0) endProtectiveSpell(db, actor, 'sanctuary');
       damage(db, target, amount, p.critical, null, true);
@@ -517,7 +521,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   }
   if (healedOther && p.spec.blessedHealer) healTarget(db, actor, p.spec.blessedHealer, persistVitals);
   if (vitality && dealtDamage) {
-    vitality.tempHp = Math.max(vitality.tempHp ?? 0, p.spec.clericVitality);
+    gainTempHp(vitality, p.spec.clericVitality);
     persistVitals(db, vitality);
     log(b, `${vitality.name}: Improved Potent Spellcasting — ${vitality.tempHp} tymczasowych PW.`);
   }

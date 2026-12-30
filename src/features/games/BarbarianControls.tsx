@@ -1,3 +1,4 @@
+import { KnowledgeDie } from './InspirationPanels';
 import { brutalSaveDisadvantage } from '../../../shared/barbarian.mjs';
 import { HalflingLuck, halflingFields } from './HalflingLuck';
 import { speciesSaveAdvantage } from '../../../shared/species.mjs';
@@ -31,6 +32,7 @@ export function RelentlessForm({ f, controller, canDecline = true }: { f: Combat
 export function CheckForm({ f, controller }: { f: Combatant; controller: Controller }) {
   const [saveCondition, setSaveCondition] = useState('');
   const [luck, setLuck] = useState('');
+  const [knowledge, setKnowledge] = useState('');
   const [kind, setKind] = useState('ability-check');
   const [mindSliverRoll, setMindSliverRoll] = useState('');
   const [timedRolls, setTimedRolls] = useState<Record<string, number>>({});
@@ -40,12 +42,13 @@ export function CheckForm({ f, controller }: { f: Combatant; controller: Control
   const [requiresSight, setRequiresSight] = useState(false), [requiresHearing, setRequiresHearing] = useState(false);
   const [primal, setPrimal] = useState(false), [advantage, setAdvantage] = useState(false), [disadvantage, setDisadvantage] = useState(false);
   const [roll, setRoll] = useState(''), [roll2, setRoll2] = useState('');
+  const knowledgeOpen = kind === 'ability-check' && ['history', 'medicine'].includes(skill) && Boolean(f.spellcasting?.knowledgeFromTheDead);
   const primalActive = primal && kind === 'ability-check' && Boolean(f.rage && f.rageProfile?.primalKnowledge && primalSkills.includes(skill));
   const effectiveAbility = primalActive ? 'str' : kind === 'ability-check' && skill ? definitions.skills.find(s => s.id === skill)!.ability : ability;
-  const autoAdvantage = kind === 'saving-throw' ? (speciesSaveAdvantage(f, effectiveAbility, saveCondition) || barbarianSaveAdvantage(f, effectiveAbility) || conditionSaveAdvantage(f, effectiveAbility)) : (Boolean((f.rage || f.speciesEffects?.large) && effectiveAbility === 'str') || conditionCheckAdvantage(f, effectiveAbility)) || kind === 'ability-check' && socialAdvantage(f, controller.response!.battle!.fighters.find(t => t.id === socialTargetId));
+  const autoAdvantage = kind === 'saving-throw' ? (speciesSaveAdvantage(f, effectiveAbility, saveCondition) || barbarianSaveAdvantage(f, effectiveAbility) || conditionSaveAdvantage(f, effectiveAbility) || effectiveAbility === 'dex' && f.dodge) : (Boolean((f.rage || f.speciesEffects?.large) && effectiveAbility === 'str') || conditionCheckAdvantage(f, effectiveAbility)) || kind === 'ability-check' && socialAdvantage(f, controller.response!.battle!.fighters.find(t => t.id === socialTargetId));
   const autoFailure = kind === 'saving-throw' ? automaticSaveFailure(f, effectiveAbility) : automaticCheckFailure(f, { requiresSight, requiresHearing });
   const autoDisadvantage = (kind === 'saving-throw' ? brutalSaveDisadvantage(f) || conditionSaveDisadvantage(f, effectiveAbility) : (conditionCheckDisadvantage(f, effectiveAbility) || skill === 'perception' && requiresSight && lightlyObscured)) || hexDisadvantage(controller.response!.battle!, f, effectiveAbility, kind === 'saving-throw') || f.spellConditions?.some(e => e.kind === 'enfeebled' && effectiveAbility === 'str' || e.kind === 'poisoned' && kind === 'ability-check');
-  return <details><summary>Test cechy / rzut obronny</summary><form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind, condition: saveCondition, ...halflingFields(e.currentTarget), requiresSight, requiresHearing, lightlyObscured, socialTargetId, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), ...(luck ? { luckRoll: Number(luck) } : {}), actorId: f.id, ability, skill: kind === 'ability-check' ? skill : '', primal: primalActive, advantage, disadvantage, roll: Number(roll), roll2: Number(roll2) }); }}>
+  return <details><summary>Test cechy / rzut obronny</summary><form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind, condition: saveCondition, ...halflingFields(e.currentTarget), requiresSight, requiresHearing, lightlyObscured, socialTargetId, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), ...(luck ? { luckRoll: Number(luck) } : {}), ...(knowledgeOpen && knowledge ? { knowledgeRoll: Number(knowledge) } : {}), actorId: f.id, ability, skill: kind === 'ability-check' ? skill : '', primal: primalActive, advantage, disadvantage, roll: Number(roll), roll2: Number(roll2) }); }}>
     {kind === 'saving-throw' && !autoFailure && f.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver: odejmij k4<input required type="number" min={1} max={4} value={mindSliverRoll} onChange={e => setMindSliverRoll(e.target.value)} /></label>}
     {kind === 'saving-throw' && !autoFailure && <TimedRollInputs actor={f} values={timedRolls} onChange={setTimedRolls} />}
     <label>Rodzaj<select value={kind} onChange={e => setKind(e.target.value)}><option value="ability-check">Test cechy</option><option value="saving-throw">Rzut obronny</option></select></label>
@@ -53,7 +56,8 @@ export function CheckForm({ f, controller }: { f: Combatant; controller: Control
     <label>Cecha<select value={ability} onChange={e => { setAbility(e.target.value); setSkill(''); }}>{definitions.abilities.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>
     {kind === 'ability-check' && <label>Umiejętność<select value={skill} onChange={e => setSkill(e.target.value)}><option value="">Bez umiejętności</option>{definitions.skills.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
     {f.rage && f.rageProfile?.primalKnowledge && primalSkills.includes(skill) && kind === 'ability-check' && <label><input type="checkbox" checked={primal} onChange={e => setPrimal(e.target.checked)} />Primal Knowledge — użyj Siły</label>}
-    {autoAdvantage && <p>{effectiveAbility === 'dex' ? 'Haste lub cecha postaci daje ułatwienie rzutu DEX.' : 'Stan, Szał lub interakcja ze stworzeniem Charmed daje ułatwienie.'}</p>}
+    {knowledgeOpen && <KnowledgeDie value={knowledge} onChange={setKnowledge} />}
+    {autoAdvantage && <p>{effectiveAbility === 'dex' ? 'Unik, Haste lub cecha postaci daje ułatwienie rzutu DEX.' : 'Stan, Szał lub interakcja ze stworzeniem Charmed daje ułatwienie.'}</p>}
     {kind === 'ability-check' && <><label><input type="checkbox" checked={lightlyObscured} onChange={e => setLightlyObscured(e.target.checked)} />MG potwierdza lekkie przesłonięcie dla wzrokowej Perception (np. Web).</label><label><input type="checkbox" checked={requiresSight} onChange={e => setRequiresSight(e.target.checked)} />Test wymaga wzroku (potwierdza MG)</label><label><input type="checkbox" checked={requiresHearing} onChange={e => setRequiresHearing(e.target.checked)} />Test wymaga słuchu (potwierdza MG)</label></>}
     {kind === 'ability-check' && <label>Cel interakcji społecznej (MG potwierdza)<select value={socialTargetId} onChange={e => setSocialTargetId(e.target.value)}><option value="">Nie dotyczy</option>{controller.response!.battle!.fighters.filter(t => t.id !== f.id).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>}
     {autoFailure && <p>Stan powoduje automatyczną porażkę rzutu.</p>}

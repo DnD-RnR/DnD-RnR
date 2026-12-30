@@ -221,15 +221,11 @@
     "category": "Origin",
     "group": "Common",
     "url": "https://dnd2024.wikidot.com/feat:musician",
-    "description": "Biegłość w trzech instrumentach. Po krótkim lub długim odpoczynku gra na instrumencie, w którym masz biegłość, daje Heroic Inspiration słyszącym cię sojusznikom; ich liczba równa premii biegłości.",
+    "description": "Biegłość w trzech instrumentach. Po ukończeniu krótkiego lub długiego odpoczynku zagraj na instrumencie, w którym masz biegłość, i daj heroiczną inspirację sojusznikom, którzy cię słyszą. Ich liczba nie przekracza premii z biegłości.",
     "repeatable": false,
     "humanOnly": false,
     "spells": [],
-    "spellAbility": false,
-    "resource": {
-      "maximum": "proficiency",
-      "rest": "long"
-    }
+    "spellAbility": false
   },
   {
     "id": "portal-jumper",

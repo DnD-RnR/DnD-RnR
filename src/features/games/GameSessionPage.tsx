@@ -1,4 +1,4 @@
-import { SpellRestControls, type LongRestPlan } from './SpellRestControls';
+import { SpellRestControls, type LongRestPlan, type RestInProgress } from './SpellRestControls';
 import { watchData } from '../../lib/live-sync';
 import { MilestoneControls } from './MilestoneControls';
 import { BattlePage } from './BattlePage';
@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, endWithConfirmation } from '../../api';
 import { Card } from '../../components/ui/Card';
 
-type Session = { game: { id: number; name: string; description: string }; members: Member[]; activeSession: { id: number; startedAt: number } | null; activeBattle: { sessionId: number } | null; longRest: LongRestPlan | null };
+type Session = { game: { id: number; name: string; description: string }; members: Member[]; activeSession: { id: number; startedAt: number } | null; activeBattle: { sessionId: number } | null; longRest: LongRestPlan | null; rest?: RestInProgress | null };
 
 export function GameSessionPage({ gameId, userId }: { gameId: number; userId: number }) {
   const [editing, setEditing] = useState(false);
@@ -105,7 +105,7 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
           <button type="button" className="gm-menu-action" disabled={pending} onClick={() => setEditing(true)}>Edytuj grę</button>
         </section>
       </div>
-      {session.activeSession && session.longRest && <SpellRestControls key={session.activeSession.id} gameId={gameId} plan={session.longRest} onChanged={connectionLost ? load : undefined} />}
+      {session.activeSession && session.longRest && <SpellRestControls key={session.activeSession.id} gameId={gameId} plan={session.longRest} rest={session.rest ?? null} hasCharacters={participants.length > 0} onChanged={connectionLost ? load : undefined} />}
       <section aria-labelledby="participants-heading">
         <div className="gm-participants-heading">
           <h2 id="participants-heading">Postacie w bieżącej sesji ({participants.length})</h2>
