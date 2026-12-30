@@ -105,7 +105,7 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
           <button type="button" className="gm-menu-action" disabled={pending} onClick={() => setEditing(true)}>Edytuj grę</button>
         </section>
       </div>
-      {session.activeSession && session.longRest && <SpellRestControls key={session.activeSession.id} gameId={gameId} plan={session.longRest} onChanged={connectionLost ? load : undefined} />}
+      {session.activeSession && session.longRest && <SpellRestControls key={session.activeSession.id} gameId={gameId} plan={session.longRest} hasCharacters={participants.length > 0} onChanged={connectionLost ? load : undefined} />}
       <section aria-labelledby="participants-heading">
         <div className="gm-participants-heading">
           <h2 id="participants-heading">Postacie w bieżącej sesji ({participants.length})</h2>

@@ -203,7 +203,7 @@ test('a long rest consumes the GM’s selection of shared food only when it cove
     assert.equal(scarce.requiredUnits, 2000);
     assert.equal(scarce.availableUnits, 1000);
     const ration = { itemId: 1, quantity: 1 };
-    assert.equal((await rest({ rest: 'long', version: scarce.version, food: [ration] })).status, 409);
+    assert.equal((await rest({ rest: 'long', intervalConfirmed: true, version: scarce.version, food: [ration] })).status, 409);
     assert.equal(resourceState(db, 1).spent[0], 1);
     assert.equal(itemQuantity(1), 1);
     assert.equal((await rest({ rest: 'short' })).status, 200);
@@ -223,7 +223,7 @@ test('a long rest consumes the GM’s selection of shared food only when it cove
     assert.equal(current.availableUnits, 4200);
     assert.equal(current.food.find(item => item.characterId === 5).rationUnits, 100);
     const selectedBread = { itemId: bread.id, quantity: 10 };
-    const body = { rest: 'long', version: current.version, food: [ration, selectedBread] };
+    const body = { rest: 'long', intervalConfirmed: true, version: current.version, food: [ration, selectedBread] };
     assert.equal((await rest(body, 3)).status, 404);
     assert.equal((await rest({ ...body, food: [ration, { ...selectedBread, quantity: 9 }] })).status, 409);
     assert.equal((await rest({ ...body, food: [ration, { ...selectedBread, quantity: 32 }] })).status, 409);
@@ -289,7 +289,7 @@ test('dry corn is granted, transferred and spent on a long rest in kilograms', a
     assert.equal(gmInventory.cost, '2 CP/kg');
     assert.equal(longRest.availableUnits, 1000);
     assert.equal(longRest.food[0].quantityUnit, 'kg');
-    const rest = quantity => request('/games/1/spell-rest', { rest: 'long', version: longRest.version, food: [{ itemId: stack.id, quantity }] });
+    const rest = quantity => request('/games/1/spell-rest', { rest: 'long', intervalConfirmed: true, version: longRest.version, food: [{ itemId: stack.id, quantity }] });
     assert.equal((await rest(3)).status, 409);
     assert.deepEqual(await rest(4), { status: 200, restored: 1, consumedUnits: 1000 });
     assert.deepEqual((await request(inventoryPath, undefined, 3)).items, []);

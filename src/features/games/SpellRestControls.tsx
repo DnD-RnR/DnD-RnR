@@ -11,6 +11,7 @@ type Recovery = {
 };
 
 export type LongRestPlan = {
+  rationsRequired: boolean;
   food: { id: number; name: string; characterName: string; quantity: number; quantityUnit?: string; rationUnits: number }[];
   requiredUnits: number;
   availableUnits: number;
@@ -19,7 +20,7 @@ export type LongRestPlan = {
   incomplete?: { characterId: number; name: string; missing: string[] }[];
 };
 
-export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number; plan: LongRestPlan; onChanged?: () => Promise<void> }) {
+export function SpellRestControls({ gameId, plan, hasCharacters, onChanged }: { gameId: number; plan: LongRestPlan; hasCharacters: boolean; onChanged?: () => Promise<void> }) {
   const [minutes, setMinutes] = useState('1');
   const [draft, setDraft] = useState<{ version: string; amounts: Record<number, string> } | null>(null);
   const [recoveryDraft, setRecoveryDraft] = useState<Record<string, string>>({});
@@ -28,7 +29,7 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
   const selection = plan.food.map(item => ({ ...item, selected: Number(amounts?.[item.id] ?? 0) })).filter(item => item.selected !== 0);
   const validSelection = selection.every(item => Number.isInteger(item.selected) && item.selected > 0 && item.selected <= item.quantity);
   const selectedUnits = selection.reduce((total, item) => total + item.selected * item.rationUnits, 0);
-  const canRest = plan.requiredUnits > 0 && validSelection && selectedUnits >= plan.requiredUnits;
+  const canRest = validSelection && selectedUnits >= plan.requiredUnits;
   const recoveryChoices = (plan.shortRestRecovery ?? []).map(recovery => {
     const slots = recovery.slots.map(slot => ({ ...slot, quantity: Number(recoveryDraft[`${recovery.characterId}-${slot.level}`] ?? 0) }));
     return { ...recovery, slots, cost: slots.reduce((sum, slot) => sum + slot.level * slot.quantity, 0) };
@@ -37,9 +38,9 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
     choice.slots.every(slot => Number.isInteger(slot.quantity) && slot.quantity >= 0 && slot.quantity <= slot.spent));
 
   async function rest(kind: 'long' | 'short') {
-    if (pending || (kind === 'long' ? !canRest : !validRecovery)) return;
+    if (pending || !hasCharacters || (kind === 'long' ? !canRest : !validRecovery)) return;
     const confirmation = kind === 'long'
-      ? `Potwierdzasz ukończenie prawidłowego długiego odpoczynku (co najmniej 8 godzin, rozpoczętego nie wcześniej niż 16 godzin po poprzednim)? Postacie odzyskają PW i Kości Wytrzymałości oraz stracą tymczasowe PW. Wybrane jedzenie o wartości ${formatRationUnits(selectedUnits)} racji zostanie zużyte.`
+      ? `Potwierdzasz ukończenie prawidłowego długiego odpoczynku (co najmniej 8 godzin, rozpoczętego nie wcześniej niż 16 godzin po zakończeniu poprzedniego)? Postacie odzyskają PW i Kości Wytrzymałości oraz stracą tymczasowe PW.${plan.rationsRequired ? ` Wybrane jedzenie o wartości ${formatRationUnits(selectedUnits)} racji zostanie zużyte.` : ''}`
       : 'Potwierdzasz ukończenie krótkiego odpoczynku (co najmniej godzina czasu gry) i odnowienie zasobów postaci? Gracze będą mogli wydać Kości Wytrzymałości na swoich kartach.';
     if (!window.confirm(confirmation)) return;
     setPending(true); setError(''); setMessage('');
@@ -50,14 +51,15 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
         if (levels.length) recovery[choice.kind][choice.characterId] = levels;
       }
       const body = kind === 'long'
-        ? { rest: kind, version: plan.version, food: selection.map(item => ({ itemId: item.id, quantity: item.selected })) }
+        ? { rest: kind, intervalConfirmed: true, version: plan.version, food: selection.map(item => ({ itemId: item.id, quantity: item.selected })) }
         : { rest: kind, ...recovery };
       const data = await api<{ restored: number; consumedUnits?: number }>(`/games/${gameId}/spell-rest`, body);
       setRecoveryDraft({});
       if (data.consumedUnits !== undefined) {
         setDraft(null);
         setMessage(`Zapisano długi odpoczynek dla ${data.restored} postaci. Zużyto ${formatRationUnits(data.consumedUnits)} racji.`);
-      } else setMessage(`Zapisano krótki odpoczynek dla ${data.restored} postaci. Gracze mogą teraz wydać Kości Wytrzymałości na swoich kartach, do następnej walki lub przesunięcia czasu.`);
+      } else if (kind === 'long') setMessage(`Zapisano długi odpoczynek dla ${data.restored} postaci.`);
+      else setMessage(`Zapisano krótki odpoczynek dla ${data.restored} postaci. Gracze mogą teraz wydać Kości Wytrzymałości na swoich kartach, do następnej walki lub przesunięcia czasu.`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się zapisać odpoczynku.'); }
     finally {
       await onChanged?.().catch(() => {});
@@ -88,13 +90,14 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
           })}</div>
           <p>Suma kręgów {choice.cost} / {choice.limit}</p>
         </div>)}
-        <button className="primary-button" disabled={!plan.requiredUnits || !validRecovery}>Zatwierdź krótki odpoczynek</button>
+        <button className="primary-button" disabled={!hasCharacters || !validRecovery}>Zatwierdź krótki odpoczynek</button>
       </fieldset>
     </form>
     <form className="stack-form" onSubmit={e => { e.preventDefault(); void rest('long'); }}>
       <fieldset disabled={pending}>
         <legend>Długi odpoczynek</legend>
-        {plan.requiredUnits > 0 ? <div>
+        <p>Następny długi odpoczynek można zacząć po 16 godzinach od zakończenia poprzedniego. Przy zatwierdzaniu potwierdzasz, że tak było.</p>
+        {!plan.rationsRequired ? <p>Ta kampania nie wymaga racji. Zmienisz to w edycji gry.</p> : plan.requiredUnits > 0 ? <div>
           <p>Koszt {formatRationUnits(plan.requiredUnits)} racji (po jednej na postać w sesji). W plecakach jest {formatRationUnits(plan.availableUnits)} racji.</p>
           {plan.availableUnits < plan.requiredUnits && <p role="status">Drużynie brakuje {formatRationUnits(plan.requiredUnits - plan.availableUnits)} racji.</p>}
         </div> : <p>Brak postaci w bieżącej sesji.</p>}
@@ -114,7 +117,7 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
           <p role="status">{validSelection ? `Wybrano ${formatRationUnits(selectedUnits)} z ${formatRationUnits(plan.requiredUnits)} wymaganych racji.` : 'Podaj całkowite ilości w granicach zapasów.'}
             {validSelection && selectedUnits > plan.requiredUnits && ' Cała wybrana ilość jedzenia zostanie zużyta.'}</p>
         </>}
-        <button className="primary-button" disabled={!canRest}>Zatwierdź długi odpoczynek</button>
+        <button className="primary-button" disabled={!hasCharacters || !canRest}>Zatwierdź długi odpoczynek</button>
       </fieldset>
     </form>
     {message && <p role="status">{message}</p>}{error && <p role="alert" className="form-error">{error}</p>}

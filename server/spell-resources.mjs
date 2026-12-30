@@ -32,6 +32,7 @@ import { removeItemQuantity } from './items.mjs';
 import { longRestPlan, selectLongRestFood } from './rest-food.mjs';
 import { craftItem, finishLongRestCrafting } from './crafting.mjs';
 import { finishLongRest, hitDiceStatus, spendHitDie } from './rest-vitals.mjs';
+import { gameSettings } from './game-settings.mjs';
 import { canRest, isWizard, spellRecovery, validRecoveryLevels } from './rest-recovery.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -438,7 +439,9 @@ function partyRest(db, gameId, body) {
   }
   const resting = [...participants.values()].filter(participant => participant.eligible).map(participant => participant.character);
   if (!resting.length) return reply(409, { error: 'Do odpoczynku potrzeba co najmniej 1 PW.' });
-  const provisions = body.rest === 'long' ? selectLongRestFood(longRestPlan(db, session.id, characterIds), body) : null;
+  if (body.rest === 'long' && body.intervalConfirmed !== true)
+    return reply(400, { error: 'Potwierdź, że odpoczynek trwał co najmniej 8 godzin i zaczął się nie wcześniej niż 16 godzin po zakończeniu poprzedniego długiego odpoczynku.' });
+  const provisions = body.rest === 'long' ? selectLongRestFood(longRestPlan(db, session.id, characterIds, gameSettings(db, gameId).rationsRequired), body) : null;
   if (provisions?.error) return reply(provisions.status, { error: provisions.error });
   for (const { item, quantity } of provisions?.items ?? []) removeItemQuantity(db, item, quantity);
   advanceEffectTime(db, characterIds, body.rest === 'long' ? 28800 : 3600);
@@ -507,5 +510,5 @@ function partyRest(db, gameId, body) {
     } else if (maxSecondWind) state.secondWindUses = Math.min(maxSecondWind, (state.secondWindUses ?? maxSecondWind) + 1);
     state.pactSpent = 0; state.lastRest = Date.now(); saveResources(db, id, state);
   }
-  return reply(200, { restored: resting.length, ...(provisions && { consumedUnits: provisions.consumedUnits }) });
+  return reply(200, { restored: resting.length, ...(provisions?.consumedUnits !== undefined && { consumedUnits: provisions.consumedUnits }) });
 }

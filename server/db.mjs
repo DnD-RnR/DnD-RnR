@@ -127,6 +127,9 @@ export function initializeDatabase(db) {
     COMMIT;`);
   // No foreign key: an earlier version can delete an account and leave its mark.
   db.exec('CREATE TABLE IF NOT EXISTS temporary_passwords (user_id INTEGER PRIMARY KEY, password_digest TEXT NOT NULL)');
+  // SQLite gives the number of a deleted game to a new one, so its settings go too.
+  db.exec(`CREATE TABLE IF NOT EXISTS game_settings (game_id INTEGER PRIMARY KEY, data TEXT NOT NULL CHECK(json_valid(data)));
+    CREATE TRIGGER IF NOT EXISTS game_settings_end AFTER DELETE ON games BEGIN DELETE FROM game_settings WHERE game_id = OLD.id; END`);
   const columns = new Set(db.prepare('PRAGMA table_info(characters)').all().map(column => column.name));
   for (const column of ['species', 'background', 'subclass']) {
     if (!columns.has(column)) db.exec(`ALTER TABLE characters ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);

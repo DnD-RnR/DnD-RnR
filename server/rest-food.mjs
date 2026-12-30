@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto';
 import { itemDefinition } from './items.mjs';
 import { formatRationUnits, RATION_UNITS_PER_RATION } from '../shared/equipment.mjs';
 
-export function longRestPlan(db, sessionId, characterIds) {
+const planVersion = (sessionId, characterIds, food) =>
+  createHash('sha256').update(JSON.stringify([sessionId, [...characterIds].sort((a, b) => a - b), food])).digest('base64url');
+
+export function longRestPlan(db, sessionId, characterIds, rationsRequired = true) {
+  if (!rationsRequired) return { rationsRequired, food: [], requiredUnits: 0, availableUnits: 0, version: planVersion(sessionId, characterIds, null) };
   // Older inventory rows can still refer to a catalog source or carry only a copied name.
   const food = db.prepare(`SELECT i.id, i.name, i.quantity, c.id AS characterId, c.name AS characterName,
     catalog.ration_units AS rationUnits, catalog.source_id AS sourceId
@@ -19,11 +23,14 @@ export function longRestPlan(db, sessionId, characterIds) {
     .map(({ sourceId, ...item }) => ({ ...item, quantityUnit: itemDefinition(sourceId)?.quantityUnit }));
   const requiredUnits = characterIds.length * RATION_UNITS_PER_RATION;
   const availableUnits = food.reduce((total, item) => total + item.quantity * item.rationUnits, 0);
-  const version = createHash('sha256').update(JSON.stringify([sessionId, [...characterIds].sort((a, b) => a - b), food])).digest('base64url');
-  return { food, requiredUnits, availableUnits, version };
+  return { rationsRequired, food, requiredUnits, availableUnits, version: planVersion(sessionId, characterIds, food) };
 }
 
 export function selectLongRestFood(plan, { food, version }) {
+  if (!plan.rationsRequired) {
+    if (version !== plan.version) return { status: 409, error: 'Skład drużyny lub zasady kampanii się zmieniły. Sprawdź odpoczynek po odświeżeniu.' };
+    return { items: [] };
+  }
   if (plan.availableUnits < plan.requiredUnits) {
     return { status: 409, error: `Drużynie brakuje ${formatRationUnits(plan.requiredUnits - plan.availableUnits)} racji.` };
   }

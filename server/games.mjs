@@ -3,6 +3,7 @@ import { defensiveEquipment } from './armor-class.mjs';
 import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './items.mjs';
 import { longRestPlan } from './rest-food.mjs';
 import { missingVitals } from './rest-vitals.mjs';
+import { gameSettings, newGameSettings, saveGameSettings } from './game-settings.mjs';
 import { canRest, spellRecovery } from './rest-recovery.mjs';
 import { activeBattleInGame, inActiveCombat } from './active-battle.mjs';
 import { MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../shared/equipment.mjs';
@@ -113,6 +114,7 @@ export function handleGames(db, user, path, method, body, send) {
     const { name, description = '' } = body;
     if (typeof name !== 'string' || !name.trim() || name.length > 80 || typeof description !== 'string' || description.length > 2000) return reply(400, { error: 'Podaj nazwę (do 80 znaków) i opis (do 2000 znaków).' });
     const result = db.prepare('INSERT INTO games (gm_id, name, description) VALUES (?, ?, ?)').run(user.id, name.trim(), description.trim());
+    saveGameSettings(db, Number(result.lastInsertRowid), newGameSettings);
     return reply(201, { id: Number(result.lastInsertRowid) });
   }
   if (path === '/api/invitations' && method === 'GET') return reply(200, { invitations: db.prepare(`SELECT m.id, g.name AS gameName, u.name AS gmName, c.name AS characterName
@@ -142,7 +144,7 @@ export function handleGames(db, user, path, method, body, send) {
       AND EXISTS (SELECT 1 FROM games WHERE id = game_members.game_id AND gm_id = ?)`).run(Number(removeMember[2]), Number(removeMember[1]), user.id);
     return result.changes ? reply(200, { ok: true }) : reply(404, { error: 'Nie znaleziono uczestnika gry.' });
   }
-  const route = path.match(/^\/api\/games\/([1-9]\d*)(?:\/(candidates|invitations|equipment(?:\/batch)?))?$/);
+  const route = path.match(/^\/api\/games\/([1-9]\d*)(?:\/(candidates|invitations|settings|equipment(?:\/batch)?))?$/);
   const equipmentRemoval = path.match(/^\/api\/games\/([1-9]\d*)\/equipment\/remove$/);
   if (equipmentRemoval && method === 'POST') {
     const gameId = Number(equipmentRemoval[1]);
@@ -182,6 +184,11 @@ export function handleGames(db, user, path, method, body, send) {
     if (route[2] === 'candidates' && method === 'GET') return reply(200, { characters: db.prepare(`SELECT c.id, c.name, u.name AS playerName FROM characters c JOIN users u ON u.id = c.user_id
       WHERE u.role IN ('player', 'gm') AND NOT EXISTS (SELECT 1 FROM game_members m WHERE m.game_id = ? AND m.character_id = c.id AND m.status != 'declined')
       AND NOT EXISTS (SELECT 1 FROM game_members m WHERE m.character_id = c.id AND m.status = 'accepted') ORDER BY c.name, c.id`).all(game.id) });
+    if (route[2] === 'settings' && method === 'POST') {
+      if (typeof body.rationsRequired !== 'boolean') return reply(400, { error: 'Wybierz, czy długi odpoczynek wymaga racji.' });
+      saveGameSettings(db, game.id, body);
+      return reply(200, { settings: gameSettings(db, game.id) });
+    }
     if (route[2] === 'invitations' && method === 'POST') {
       if (!Number.isSafeInteger(body.characterId) || !db.prepare("SELECT c.id FROM characters c JOIN users u ON u.id = c.user_id WHERE c.id = ? AND u.role IN ('player', 'gm')").get(body.characterId)) return reply(400, { error: 'Wybierz istniejącego bohatera gracza.' });
       if (db.prepare("SELECT id FROM game_members WHERE character_id = ? AND status = 'accepted'").get(body.characterId)) return reply(409, { error: 'Ta postać już uczestniczy w grze. Może być tylko w jednej grze na raz.' });
@@ -204,8 +211,9 @@ export function handleGames(db, user, path, method, body, send) {
           .map(({ sourceId, ...item }) => ({ ...item, quantityUnit: itemDefinition(sourceId)?.quantityUnit }));
       }
       const activeBattle = activeBattleInGame(db, game.id) ? { sessionId: activeSession.id } : null;
+      const settings = gameSettings(db, game.id);
       const longRest = activeSession && !activeBattle
-        ? longRestPlan(db, activeSession.id, members.filter(member => member.participating).map(member => member.characterId))
+        ? longRestPlan(db, activeSession.id, members.filter(member => member.participating).map(member => member.characterId), settings.rationsRequired)
         : null;
       if (longRest) {
         const readResources = db.prepare('SELECT data FROM character_spell_resources WHERE character_id = ?');
@@ -227,7 +235,7 @@ export function handleGames(db, user, path, method, body, send) {
           });
         });
       }
-      return reply(200, { game, members, activeSession, activeBattle, longRest });
+      return reply(200, { game, settings, members, activeSession, activeBattle, longRest });
     }
   }
   return reply(404, { error: 'Nie znaleziono zasobu.' });
