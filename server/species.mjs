@@ -1,5 +1,6 @@
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
+import { hasInspiration } from './inspiration.mjs';
 import { publicCaster, resourceState, saveResources, proficiencyBonus } from './spell-resources.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { healingBlocked, spellClimbSpeed, spellFlySpeed, spellSpeed } from './spell-conditions.mjs';
@@ -140,7 +141,7 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
   } else if (inspiration) {
     const sides = body.sides ?? 20;
     check([4, 6, 8, 10, 12, 20, 100].includes(sides) && die(body.roll, sides), 'Podaj rodzaj przerzuconej kości i jej nowy wynik.');
-    check(state.heroicInspirationAvailable ?? f.species === 'Człowiek (Human)', 'Postać nie ma heroicznej inspiracji.');
+    check(hasInspiration(state, f), 'Postać nie ma heroicznej inspiracji.');
     state.heroicInspirationAvailable = false;
     log(b, `${f.name}: Heroiczna inspiracja, nowy wynik k${sides}: ${body.roll}. Zastępuje przerzuconą kość.`);
   } else if (body.kind === 'species-stonecunning') {

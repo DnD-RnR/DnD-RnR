@@ -74,3 +74,27 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
     await send(admin, `/admin/characters/${id}/delete`, {});
   }
 }
+
+// A second character of player 2 in the same session, an Orc without inspiration.
+export async function withAlly({ browser, gm, admin }, name, play, { hp = 9 } = {}) {
+  const [friend] = await openPages(browser, 1);
+  await login(friend, 'test-gracz2');
+  const ally = { name, characterClass: 'Bard', level: 1, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)', subclass: '' };
+  ally.id = (await send(friend, '/characters', ally)).id;
+  try {
+    const { statistics, revision } = await read(friend, `/characters/${ally.id}/statistics`);
+    Object.assign(statistics.values, { str: 10, dex: 12, con: 12, int: 10, wis: 10, cha: 14, hp, maxHp: 9, tempHp: 0, speed: 30, hitDice: 1 });
+    await send(friend, `/characters/${ally.id}/statistics`, { ...statistics, expectedRevision: revision });
+    await send(gm, '/games/1/invitations', { characterId: ally.id });
+    await send(friend, `/invitations/${(await read(friend, '/invitations')).invitations[0].id}/accept`, {});
+    await send(friend, `/characters/${ally.id}/session/join`, { sessionId: (await read(gm, '/games/1')).activeSession.id });
+    const resources = async () => (await read(friend, `/characters/${ally.id}/spell-resources`)).spellcasting;
+    const inspired = async () => (await resources()).species.heroicInspirationAvailable;
+    const spend = async () => send(friend, `/characters/${ally.id}/spell-resources`, { kind: 'species-outside', ability: 'species-inspiration', version: (await resources()).resourceVersion, roll: 5, sides: 6 });
+    await play({ ally, friend, inspired, spend });
+  } finally {
+    // A failed scenario may leave a battle running.
+    await endSession(gm);
+    await send(admin, `/admin/characters/${ally.id}/delete`, {});
+  }
+}

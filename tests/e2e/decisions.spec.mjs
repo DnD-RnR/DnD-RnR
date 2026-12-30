@@ -57,7 +57,7 @@ test('gracz na telefonie ogłusza przeciwnika, udziela pierwszej pomocy i sam bu
   await player.getByRole('button', { name: 'Zakończ turę' }).click();
   await expect(gm.getByText(/Goblin Boss jest bez przytomności i pomija turę/)).toBeVisible();
   await gm.getByRole('button', { name: 'Następna tura' }).click();
-  await player.getByText('Pierwsza pomoc dla nieprzytomnego').click();
+  await player.getByText('Pierwsza pomoc', { exact: true }).click();
   await player.getByLabel('k20 bez premii', { exact: true }).fill('15');
   await fitsPhone(player);
   await shot(player, 'pierwsza-pomoc');

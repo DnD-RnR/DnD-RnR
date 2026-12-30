@@ -55,12 +55,12 @@ export function StatisticsTab({ character, active }: { character: Character; act
     if (exporting) return;
     setExporting(true); setError(''); setMessage('');
     try {
-      const [{ statistics: saved }, { items }, { downloadCharacterPdf }] = await Promise.all([
-        api<{ statistics: CharacterStatistics }>(path),
+      const [{ statistics: saved, effective }, { items }, { downloadCharacterPdf }] = await Promise.all([
+        api<StatisticsSnapshot>(path),
         api<{ items: InventoryItem[] }>(`/characters/${character.id}/inventory`),
         import('./characterPdf'),
       ]);
-      await downloadCharacterPdf(character, saved, items);
+      await downloadCharacterPdf(character, { ...saved, values: { ...saved.values, inspiration: Number(Boolean(effective?.heroicInspirationAvailable)) } }, items);
       setMessage('Karta PDF została przygotowana do pobrania.');
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się wyeksportować karty PDF.'); }
     finally { setExporting(false); }
@@ -99,7 +99,7 @@ export function StatisticsTab({ character, active }: { character: Character; act
       <h3>Cechy</h3><div className="statistics-fields">{definitions.abilities.map(field => numberField(field.id, field.label, 1, 30))}</div>
       <label>Podstawa klasy pancerza<select value={draft.armorClassBase ?? 'class'} onChange={event => setDraft({ ...draft, armorClassBase: event.target.value as 'standard' | 'class' })}><option value="standard">Standardowa: 10 + modyfikator Zręczności</option><option value="class">Z klasy: Obrona bez pancerza (jeśli dostępna)</option></select></label>
       <p>Założona zbroja określa podstawę KP. Obrona bez pancerza barbarzyńcy dodaje Kondycję, a mnicha — Mądrość i wymaga braku tarczy. Różne podstawy KP nie sumują się. Brak wymaganej cechy oznacza brak wyniku KP.</p>
-      <h3>Walka i zasoby</h3><p>Inicjatywa: <strong>{signed(dex === null ? null : dex + traits.initiativeBonus)}</strong></p><div className="statistics-fields">{definitions.numbers.filter(field => field.id !== 'ac').map(field => numberField(field.id, field.label, field.min, field.max))}</div>
+      <h3>Walka i zasoby</h3><p>Inicjatywa: <strong>{signed(dex === null ? null : dex + traits.initiativeBonus)}</strong></p><div className="statistics-fields">{definitions.numbers.filter(field => !['ac', 'inspiration'].includes(field.id)).map(field => numberField(field.id, field.label, field.min, field.max))}</div>
       <section><h3>Magia</h3>{spellMetrics}</section>
       <SpellSelection character={character} value={draft.spells} traits={draft.traits} onChange={spells => setDraft({ ...draft, spells })} legacyNotes={draft.notes.spells} />
       <TraitSelection character={character} statistics={draft} onChange={traits => setDraft({ ...draft, traits })} />

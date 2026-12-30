@@ -32,10 +32,9 @@ function using(check, { level = 1, owned = ['lute'], chosen = ['Lute', 'Lyre', '
   const time = seconds => assert.equal(call(handleSpellResources, '/api/games/1/spell-rest', { rest: 'time', seconds }, f.gm).status, 200);
   const own = () => call(handleSpellResources, '/api/characters/1/spell-resources', undefined, f.player).spellcasting.song;
   const play = (targetIds, { instrument = 'lute', version = state(1).version, user = f.player } = {}) => call(handleSpellResources, '/api/characters/1/spell-resources', { kind: 'encouraging-song', instrument, targetIds, version }, user);
-  const pass = (targetId, version = state(1).version, user = f.player) => call(handleSpellResources, '/api/characters/1/spell-resources', { kind: 'pass-inspiration', targetId, version }, user);
   const reroll = body => call(handleSpellResources, '/api/characters/1/spell-resources', { kind: 'species-outside', ability: 'species-inspiration', version: state(1).version, ...body }, f.player);
   const inspired = () => [1, 2, 3, 4, 5].filter(id => state(id).heroicInspirationAvailable);
-  try { check({ ...f, battle: f.start, handleBattles, call, give, state, game, rest, time, own, play, pass, reroll, inspired }); } finally { f.db.close(); }
+  try { check({ ...f, battle: f.start, handleBattles, call, give, state, game, rest, time, own, play, reroll, inspired }); } finally { f.db.close(); }
 }
 
 test('every instrument of the rules is in the catalog under the name used by the sheet', () => {
@@ -53,7 +52,7 @@ test('one song after each finished rest inspires as many allies as the Proficien
     assert.match(f.play([2, 3, 4, 5]).error, /najwyżej/);
     const version = f.state(1).version, played = f.play(targets);
     assert.equal(played.status, 200, played.error);
-    assert.equal(played.inspired.length, 2);
+    assert.equal(played.message.match(/zyskuje heroiczną inspirację/g).length, 2);
     // The same rest gives nothing more, whichever way it is asked for.
     assert.equal(f.play([1 + targets[0]], { version }).status, 409);
     assert.match(f.play([4]).error, /po ukończonym/);
@@ -82,12 +81,12 @@ test('the song needs the feat, a chosen and owned instrument, and the owner of t
   using(f => { f.rest('short'); assert.equal(f.own(), null); assert.match(f.play([2]).error, /Musician/); }, { background: 'Żołnierz (Soldier)' });
 });
 
-test('only other characters of the session who hear the song and lack inspiration can get it', () => using(f => {
+test('only other characters of the session who hear the song can get inspiration', () => using(f => {
   f.db.exec("UPDATE characters SET species = 'Człowiek (Human)' WHERE id = 2; UPDATE character_statistics SET data = json_set(data, '$.values.hp', 0) WHERE character_id = 3; DELETE FROM session_participants WHERE member_id = 5");
   saveResources(f.db, 4, { ...f.state(4), manualConditions: ['deafened'] });
   f.rest('short');
-  assert.deepEqual(f.own().allies.map(ally => ally.reason), ['nie słyszy pieśni', 'nie słyszy pieśni', 'ma już inspirację']);
-  for (const targets of [[2], [3], [4], [5], [1], [99], ['2'], [2, 2], [], undefined, 'all']) assert.equal(f.play(targets).status, 409, String(targets));
+  assert.deepEqual(f.own().allies.map(({ id, reason, inspired }) => [id, reason, inspired]), [[3, 'nie słyszy pieśni', false], [4, 'nie słyszy pieśni', false], [2, null, true]]);
+  for (const targets of [[3], [4], [5], [1], [99], ['2'], [2, 2], [], undefined, 'all']) assert.equal(f.play(targets).status, 409, String(targets));
   saveResources(f.db, 4, { ...f.state(4), manualConditions: [] });
   // One wrong ally: nobody gets anything and the song stays available.
   assert.equal(f.play([4, 3]).status, 409);
@@ -112,31 +111,6 @@ test('a character at 0 Hit Points or incapacitated cannot play', () => using(f =
   f.rest('short');
   saveResources(f.db, 1, { ...f.state(1), manualConditions: ['stunned'] });
   assert.match(f.play([2]).error, /nie może teraz grać/);
-}));
-
-test('a Human who ends a Long Rest with inspiration can give the new one to someone who lacks it, once', () => using(f => {
-  f.db.exec("UPDATE characters SET species = 'Człowiek (Human)', background = '' WHERE id IN (1, 5)");
-  const spare = () => f.call(handleSpellResources, '/api/characters/1/spell-resources', undefined, f.player).spellcasting.spareInspiration;
-  f.rest('short');
-  assert.equal(spare(), null);
-  assert.match(f.pass(2).error, /po długim odpoczynku/);
-  f.rest('long');
-  assert.deepEqual(spare().allies.map(({ id, reason }) => [id, reason]), [[3, null], [4, null], [5, 'ma już inspirację'], [2, null]]);
-  for (const target of [1, 5, 99, '2', undefined]) assert.equal(f.pass(target).status, 409, String(target));
-  assert.equal(f.pass(2, undefined, f.other).status, 404);
-  const { version } = f.state(1);
-  assert.equal(f.pass(2).status, 200);
-  assert.equal(f.pass(3, version).status, 409);
-  assert.match(f.pass(3).error, /po długim odpoczynku/);
-  assert.deepEqual(f.inspired(), [1, 2, 5]);
-  // Spent inspiration comes back with the rest and leaves nothing to give away.
-  assert.equal(f.reroll({ roll: 9 }).status, 200);
-  f.rest('long');
-  assert.deepEqual([spare(), f.state(1).heroicInspirationAvailable], [null, true]);
-  f.rest('long'); f.time(60);
-  assert.equal(spare(), null);
-  f.rest('long'); f.battle();
-  assert.equal(f.state(1).spareInspiration, undefined);
 }));
 
 test('Heroic Inspiration rerolls any die, also of a character at 0 Hit Points', () => using(f => {

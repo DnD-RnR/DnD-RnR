@@ -40,7 +40,7 @@ import { druidProfile, druidForms, eligibleDruidForms, landWard, isDruid, isMoon
 import { handleFighter, prepareSurgeAction, finishSurgeAction, fighterIndomitable, fighterProfile, fighterShift, startFighterTurn, endFighterTurn, studiedAdvantage, studiedResult, selectMastery, masteryEffects, grazeOffer, openGraze, masteryAttackFlags, consumeMasteryAttack, clearMasterySource, applyWeaponMastery } from './fighter.mjs';
 import { rageProfile, barbarianAttackAdvantage, wolfAttackAdvantage, frenzyDice } from '../shared/barbarian.mjs';
 import { handleBarbarian, syncRage, extendRage, endRage, rageAttackDamage, rageEnemy, recordAttackRoll } from './barbarian.mjs';
-import { awardInspiration, closeRestOffers } from './musician.mjs';
+import { awardInspiration, closeOffers, decideInspiration, inspirationKinds, spareInspirationView } from './inspiration.mjs';
 import { isResting } from './rests.mjs';
 import { randomUUID } from 'node:crypto';
 import { changeReductions, reductionsOf } from './gm-vitals.mjs';
@@ -534,7 +534,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
   try {
     if (battle) syncSpecies(db, battle);
     const damageBefore = new Map((battle?.fighters ?? []).map(f => [f.id, f.damageTaken ?? 0]));
-    if (battle && !['epic-fate', 'epic-prowess', 'bard-use', 'bard-peerless', 'bard-cutting', 'bard-countercharm', 'graze'].includes(body.kind)) battle.lastRoll = null;
+    if (battle && !['epic-fate', 'epic-prowess', 'bard-use', 'bard-peerless', 'bard-cutting', 'bard-countercharm', 'graze', 'species-inspiration', 'award-inspiration', ...inspirationKinds].includes(body.kind)) battle.lastRoll = null;
     if (battle?.cleave && !(action === 'act' && (body.kind === 'attack' && body.cleave === true
       || ['concentration', 'spell-defense', 'spell-save', 'spell-effect'].includes(body.kind)))) battle.cleave = null;
     const slotsBefore = new Map((battle?.fighters ?? []).map(f => [f.id, [f.action, f.bonus, f.reaction]]));
@@ -552,6 +552,15 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     requireValue([body.damageType, body.attack?.id].every(value => value == null || typeof value === 'string')
       && (body.excludedIds == null || Array.isArray(body.excludedIds)), 'Niepoprawne dane działania.');
     if (battle && ['next', 'end'].includes(action)) delete battle.weaponAfterAttack;
+    if (battle?.active && action === 'next') {
+      // A surplus is given at once. The GM can decide for a player who is away.
+      const undecided = battle.fighters.find(f => f.characterId && spareInspirationView(db, f.characterId));
+      requireValue(!undecided, `${undecided?.name} ma nadmiarową heroiczną inspirację. Najpierw trzeba ją oddać albo z niej zrezygnować.`);
+      for (const f of battle.fighters.filter(f => f.characterId)) {
+        const state = resourceState(db, f.characterId);
+        if (state.inspiringMagicOpen) { delete state.inspiringMagicOpen; saveResources(db, f.characterId, state); }
+      }
+    }
     if (action === 'start') {
       requireValue(gm && !battle?.active, 'Tylko GM może rozpocząć nową walkę, gdy inna nie trwa.');
       requireValue(Array.isArray(body.fighters) && body.fighters.length >= 2 && body.fighters.length <= 50, 'Wybierz od 2 do 50 uczestników.');
@@ -594,7 +603,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       }).sort((a, b) => b.initiative - a.initiative);
       battle = { sessionId: session.id, startedAt: Date.now(), version: battle?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: ['Walka rozpoczęta.'], reactionsEnabled };
       if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
-      for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; delete state.fastCraftOpen; closeRestOffers(state); restoreInitiativeInspiration(f, state);
+      for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; delete state.fastCraftOpen; closeOffers(state); restoreInitiativeInspiration(f, state);
         const character = db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId);
         restoreEvergreen(character, state);
         f.wildShapeUses = wildShapeUses(character, state);
@@ -687,11 +696,11 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         requireValue(!dueStartZoneEvents(b, current).length || ['zone-start', 'zone-place', 'zone-leave', 'zone-end', 'zone-free', 'zone-fire-members', 'spell-save', 'spell-defense', 'spell-effect', 'condition', 'condition-source', 'condition-sight', 'exhaustion', 'flight-state', 'base-size', 'concentration', 'end-concentration', 'death', 'relentless-rage', 'resolve'].includes(kind), 'Najpierw rozlicz wyzwalacze początku tury w Web.');
         requireValue(!zoneMovementDue(b) || ['flight-state', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'zone-move', 'zone-place', 'zone-end', 'end-concentration', 'concentration', 'spell-defense', 'spell-save', 'spell-effect', 'relentless-rage', 'condition', 'resolve'].includes(kind), 'MG musi odtworzyć położenie stref lub potwierdzić przesunięcie chmury na początku tury.');
         const acting = b.fighters.find(f => f.id === (body.actorId ?? (['spell-effect', 'spell-attack'].includes(kind) ? b.pending?.actorId : null) ?? current.id));
-        if (!(kind === 'spell-effect' && (b.pending?.delayedDamageId || b.pending?.zoneEvent || b.pending?.reactive)) && !['species-inspiration', 'award-inspiration', 'zone-start', 'zone-free', 'zone-fire', 'zone-fire-members', 'flight-state', 'fall-start', 'fall-stop', 'fall-land', 'fall-water', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'heat-save', 'repeat-contacts', 'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn', 'delayed-spell', 'condition-save', 'spell-save', 'casting-pass', 'casting-continue', 'counterspell-save', 'dispel-check', 'concentration', 'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-use', 'bard-font', 'end-concentration', 'dismiss-effect', 'relentless-rage'].includes(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
+        if (!(kind === 'spell-effect' && (b.pending?.delayedDamageId || b.pending?.zoneEvent || b.pending?.reactive)) && !['species-inspiration', 'award-inspiration', ...inspirationKinds, 'zone-start', 'zone-free', 'zone-fire', 'zone-fire-members', 'flight-state', 'fall-start', 'fall-stop', 'fall-land', 'fall-water', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'heat-save', 'repeat-contacts', 'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn', 'delayed-spell', 'condition-save', 'spell-save', 'casting-pass', 'casting-continue', 'counterspell-save', 'dispel-check', 'concentration', 'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-use', 'bard-font', 'end-concentration', 'dismiss-effect', 'relentless-rage'].includes(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
         if (kind === 'attack') requireValue(!cannotHarm(acting, b.fighters.find(f => f.id === body.targetId)), 'Charmed: nie możesz atakować sprawcy.');
         if (kind === 'move' && conditionSourcesOf(acting, 'frightened').length) requireValue(body.confirmedFearSafe === true, 'Frightened: MG musi potwierdzić, że dobrowolny ruch nie zbliża do żadnego źródła strachu.');
         syncVows(b);
-        if (!['tactical-mind', 'bard-use', 'bard-cutting', 'bard-peerless'].includes(kind)) b.fighters.forEach(f => { f.lastAbilityCheck = null; });
+        if (!['tactical-mind', 'bard-use', 'bard-cutting', 'bard-peerless', 'species-inspiration', 'award-inspiration', ...inspirationKinds].includes(kind)) b.fighters.forEach(f => { f.lastAbilityCheck = null; });
         if (acting && (body.slot === 'reaction' || ['protection', 'protective-field'].includes(kind)) && hasSpellCondition(acting, 'no-reactions')) throw new RuleError('Arms of Hadar: reakcje są zablokowane.');
         if (acting && body.kind === 'request' && body.slot === 'reaction' && hasSpellCondition(acting, 'shocking-grasp') && body.opportunityAttack) throw new RuleError('Shocking Grasp: brak ataków okazyjnych.');
         if (acting && hasTimedModifier(acting, 'slow') && ['action-surge'].includes(kind)) throw new RuleError('Slow blokuje dodatkowe akcje.');
@@ -710,8 +719,12 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         } else if (kind === 'award-inspiration') {
           const target = b.fighters.find(f => f.id === body.targetId);
           requireValue(gm && target?.characterId && activeMember(db, session.id, target) && target.deathFailures < 3, 'Heroiczną inspirację przyznaje MG postaci z tej sesji.');
-          awardInspiration(db, { id: target.characterId, species: target.species }, body.available);
-          log(b, `${target.name}: MG ${body.available ? 'przyznaje heroiczną inspirację' : 'cofa heroiczną inspirację'}.`);
+          const awarded = awardInspiration(db, target.characterId, body.available);
+          log(b, body.available ? `MG przyznaje heroiczną inspirację. ${awarded}` : awarded);
+        } else if (inspirationKinds.includes(kind)) {
+          const owner = b.fighters.find(f => f.id === body.actorId);
+          requireValue(owner?.characterId && activeMember(db, session.id, owner) && (canControl(owner) || gm && kind === 'pass-inspiration'), 'Nie możesz decydować o inspiracji tej postaci.');
+          log(b, decideInspiration(db, owner.characterId, body));
         } else if (kind === 'temp-hp-choice') {
           const target = b.fighters.find(f => f.id === body.actorId);
           requireValue(!b.pending && target?.tempHpChoice && canControl(target) && activeMember(db, session.id, target), 'Wybór puli tymczasowych PW jest niedostępny.');
@@ -724,7 +737,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
           // Landing is confirmed by the GM; falling geometry stays manual.
         } else if (handleSourceConditions({ db, b, body, gm, canControl, activeMember, log, persistVitals })) {
           // Source-aware conditions and grapple escape.
-        } else if (handleFirstAid({ db, b, body, gm, canControl, activeMember, log })) {
+        } else if (handleFirstAid({ db, b, body, gm, canControl, activeMember, log, persistVitals })) {
           // A successful check wakes a creature that was knocked out.
         } else if (handleRepeatSpell({ db, b, body, gm, log, canControl, activeMember })) {
           // Sustained spells spend a bonus action, never another spell slot.
@@ -1292,7 +1305,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     };
     if (!battle.pending) battle.fighters.forEach(f => { f.psiReduction = 0; });
     reconcileAttackMiss(battle);
-    syncKnockouts(db, battle, log);
+    syncKnockouts(db, battle, log, persistVitals);
     battle.version++;
     const battleState = { ...battle, log: undefined, reactionsEnabled: undefined };
     db.prepare(`INSERT INTO session_battles (session_id, data) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET data = excluded.data`).run(session.id, JSON.stringify(battleState));

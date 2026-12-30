@@ -1,5 +1,6 @@
 import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
+import { understandingOfDeath } from './inspiration.mjs';
 import { handleSpecies } from './species.mjs';
 import { resourceState, saveResources, publicCaster } from './spell-resources.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
@@ -27,6 +28,11 @@ export function speciesOutside(db, id, body) {
       state.gnomeDevices = [...devices, { id: randomUUID(), effect: body.deviceEffect, description: body.description.trim(), ac: 5, hp: 1, size: 'Tiny', expiresAt: Date.now() + 8 * 3600000 }];
     }
     saveResources(db, id, state); return;
+  }
+  if (body.ability === 'understanding-of-death') {
+    if (body.confirmed !== true) throw new RuleError('Potwierdź z MG akcję Pomoc, która ma ustabilizować istotę z 0 PW.');
+    if (!understandingOfDeath(db, id)) throw new RuleError('Understanding of Death działa raz na długi odpoczynek.');
+    return;
   }
   if (!['species-adrenaline', 'species-stonecunning', 'species-healing-hands', 'species-revelation', 'species-large', 'species-flight', 'species-end', 'species-inspiration', 'ranger-tireless'].includes(body.ability)) throw new RuleError('Ta zdolność jest dostępna w panelu walki.');
   if (body.ability === 'species-revelation' && body.form === 'shroud') throw new RuleError('Necrotic Shroud wymaga celów i rzutów obronnych — użyj panelu walki.');

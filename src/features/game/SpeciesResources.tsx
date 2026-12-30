@@ -25,6 +25,7 @@ export function SpeciesResources({ characterId, state, onChange }: { characterId
   if (species.draconicFlightAvailable) options.push(['species-flight', 'Draconic Flight']);
   if (species.heroicInspirationAvailable) options.push(['species-inspiration', 'Heroiczna inspiracja — przerzuć kość']);
   if (state.tireless?.remaining) options.push(['ranger-tireless', `Tireless — tymczasowe PW (${state.tireless.remaining}/${state.tireless.max})`]);
+  if (state.understandingOfDeath) options.push(['understanding-of-death', 'Understanding of Death — po próbie ustabilizowania istoty']);
   if (species.rockGnome) options.push(['gnome-device', 'Utwórz urządzenie — 10 minut']);
   if (Object.keys(species.effects ?? {}).length) options.push(['species-end', 'Zakończ przemianę / lot']);
   const selected = options.some(([id]) => id === ability) ? ability : options[0]?.[0];
@@ -35,7 +36,7 @@ export function SpeciesResources({ characterId, state, onChange }: { characterId
       onChange(result.spellcasting);
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się użyć zdolności.'); } finally { setBusy(false); }
   };
-  return <details><summary>Zasoby gatunku — {species.name}{state.tireless ? ' i Tireless' : ''}</summary>
+  return <details><summary>Zasoby gatunku — {species.name}{state.tireless ? ' i Tireless' : ''}{state.understandingOfDeath ? ' i Understanding of Death' : ''}</summary>
     {Object.entries(species.effects ?? {}).map(([key, value]) => <p key={key}>{key}: do {new Date(value.expiresAt).toLocaleTimeString('pl-PL')}</p>)}
     {!!species.gnomeDevices?.length && <ul>{species.gnomeDevices.map(device => <li key={device.id}>{device.description} — KP 5, PW 1; aktywacja dotykiem jako akcja dodatkowa. <button disabled={busy} onClick={() => void submit({ ability: 'gnome-dismantle', deviceId: device.id, confirmed: true })}>Rozmontuj dotykiem (Utilize)</button></li>)}</ul>}
     {selected && <form className="stack-form" onSubmit={e => { e.preventDefault(); void submit(); }}>

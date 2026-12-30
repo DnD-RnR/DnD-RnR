@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { RuleError } from '../shared/errors.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import { activeBattleInGame } from './active-battle.mjs';
+import { grantInspiration } from './inspiration.mjs';
 import { gameSettings } from './game-settings.mjs';
 import { removeItemQuantity } from './items.mjs';
 import { openSong } from './musician.mjs';
@@ -182,8 +183,10 @@ export function partyRest(db, gameId, body) {
   const remaining = Math.max(0, ...resting.map(({ rest }) => requiredMinutes(rest) - rest.rested));
   if (remaining) passTime(db, characterIds, remaining * 60);
   for (const { id } of current.entries) write(id, state => { if (finishing.some(entry => entry.id === id)) delete state.rest; else goOn(state, remaining); });
+  for (const id of ids) finishRest(db, id, kind, recoveries.get(id));
+  // Resourceful. Only after everyone has finished is it known who still lacks inspiration.
+  if (kind === 'long') grantInspiration(db, ids.filter(id => stored(db, id).character.species === 'Człowiek (Human)'), 'long-rest');
   for (const id of ids) {
-    finishRest(db, id, kind, recoveries.get(id));
     const { character, stats } = stored(db, id), state = resourceState(db, id);
     openSong(character, stats, state);
     if (state.songFor) saveResources(db, id, state);

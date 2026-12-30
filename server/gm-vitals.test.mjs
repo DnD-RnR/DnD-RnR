@@ -107,23 +107,3 @@ test('Aid does not hide the lowered maximum', () => using(({ vitals, values, db 
   assert.equal(values().maxHp, 20);
   assert.equal(values().hp, 25);
 }));
-
-test('only the GM awards Heroic Inspiration, one at a time, also during a battle', () => using(({ call, start, vitals, player, db }) => {
-  const has = () => Boolean(resourceState(db, 1).heroicInspirationAvailable);
-  assert.equal(vitals({ inspiration: true }, player).status, 404);
-  for (const inspiration of [false, 'tak', 1, null]) assert.equal(vitals({ inspiration }).status, 409, String(inspiration));
-  assert.equal(vitals({ inspiration: true, version: -1 }).status, 409);
-  assert.equal(has(), false);
-  assert.equal(vitals({ inspiration: true }).status, 200);
-  assert.match(vitals({ inspiration: true }).error, /ma już/);
-  assert.equal(vitals({ inspiration: false }).status, 200);
-  const [hero, ogre] = start().battle.fighters;
-  const award = (available, user, targetId = hero.id) => call('act', { kind: 'award-inspiration', targetId, available }, user);
-  assert.equal(award(true, player).status, 409);
-  assert.equal(award(true, undefined, ogre.id).status, 409);
-  assert.equal(has(), false);
-  assert.equal(award(true).battle.fighters[0].spellcasting.species.heroicInspirationAvailable, true);
-  assert.equal(award(true).status, 409);
-  assert.equal(award(false).status, 200);
-  assert.equal(has(), false);
-}));

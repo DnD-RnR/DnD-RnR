@@ -13,6 +13,7 @@ import { characterTraits, emptyTraitSelection, validateTraitSelection } from '..
 import { armorClassFromEquipment, armorSpeedPenalty, armorTrainingEffects, defensiveEquipment, equipmentAcBonus, hasArmorTraining, hasStealthDisadvantage, speedFromEquipment } from './armor-class.mjs';
 import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
 import { arcaneWarriorChoicesValid as validArcaneWarrior, fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
+import { hasInspiration } from './inspiration.mjs';
 import { forgetEditedKnockout } from './knockout.mjs';
 import { forgetEditedReductions, reductionsOf } from './gm-vitals.mjs';
 import { craftingView } from './crafting.mjs';
@@ -32,7 +33,7 @@ function effectiveSnapshot(character, stats, equipment, timedEffects, conditionS
   });
   return { reductions: reductionsOf(conditionState), hp: stats.values.hp, maxHp: maxHp == null ? null : maxHp + timedHpBonus(timedEffects), speed: conditionSpeedZero({ hp: stats.values.hp, knockedOut: conditionState.knockedOut, timedEffects, zoneConditions: conditionState.zoneConditions, conditionSources: conditionState.conditionSources, manualConditions: conditionState.manualConditions }) ? 0 : speed == null ? null : Math.floor(Math.max(0, speed + timedSpeedBonus({ timedEffects }) - 5 * (conditionState.exhaustion ?? 0)) * timedSpeedMultiplier({ timedEffects })), ac,
     showPassivePerception: viewer.role === 'gm',
-    heroicInspirationAvailable: conditionState.heroicInspirationAvailable ?? character.species === 'Człowiek (Human)',
+    heroicInspirationAvailable: hasInspiration(conditionState, character),
   };
 }
 

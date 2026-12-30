@@ -1,11 +1,15 @@
 import { check } from '../shared/errors.mjs';
 import { knockedOut } from '../shared/knockout.mjs';
+import { understandingOfDeath } from './inspiration.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { handleBarbarian } from './barbarian.mjs';
 
 // SRD 5.2.1, Knocking Out a Creature. The creature starts a Short Rest.
 const shortRestSeconds = 3600;
 const firstAidDC = 10;
+
+// SRD 5.2.1, Stabilizing a Character: three successes mark a Stable character.
+const dying = f => Boolean(f.characterId) && f.hp === 0 && f.deathFailures < 3 && f.deathSuccesses < 3;
 
 export function knockOut(f) {
   f.hp = 1;
@@ -16,12 +20,17 @@ export function knockOut(f) {
 export const storedKnockout = (state, hp) => knockedOut({ hp, knockedOut: state?.knockedOut }) ? state.knockedOut : null;
 
 // Keeps the battle and the character's own record in step after every action.
-export function syncKnockouts(db, b, log) {
+export function syncKnockouts(db, b, log, persistVitals) {
   // Tactical Mind or Bardic Inspiration may still turn a failed check into a success.
   for (const f of b.fighters) {
     const test = f.lastAbilityCheck;
     const target = test?.firstAidTargetId && test.total >= test.dc && b.fighters.find(t => t.id === test.firstAidTargetId);
     if (target && knockedOut(target)) target.knockedOut = null;
+    else if (target && dying(target)) {
+      Object.assign(target, { deathSuccesses: 3, deathFailures: 0 });
+      persistVitals(db, target);
+      log(b, `${target.name}: stan stabilny.`);
+    }
   }
   for (const f of b.fighters) {
     if (f.knockedOut && !knockedOut(f)) {
@@ -69,7 +78,8 @@ export function handleFirstAid(context) {
   if (body.kind !== 'first-aid') return false;
   const actor = b.fighters[b.turn], target = b.fighters.find(f => f.id === body.targetId);
   check(!b.pending && activeMember(db, b.sessionId, actor) && canControl(actor) && actor.hp > 0 && !actor.action, 'Pierwsza pomoc wymaga własnej tury i wolnej akcji.');
-  check(target && target.id !== actor.id && knockedOut(target), 'Wybierz inną istotę, która została ogłuszona.');
+  check(target && target.id !== actor.id && (knockedOut(target) || dying(target)), 'Wybierz inną istotę, która została ogłuszona albo umiera.');
+  const stabilizing = dying(target);
   let total;
   if (actor.characterId) {
     handleBarbarian({ ...context, body: { ...body, kind: 'ability-check', actorId: actor.id, skill: 'medicine', primal: false, dc: firstAidDC } });
@@ -79,9 +89,13 @@ export function handleFirstAid(context) {
   } else {
     check(gm && Number.isInteger(body.total) && body.total >= -10 && body.total <= 50, 'Podaj wynik testu Mądrości (Medycyna) potwora.');
     total = body.total;
-    if (total >= firstAidDC) target.knockedOut = null;
+    if (total >= firstAidDC && stabilizing) { Object.assign(target, { deathSuccesses: 3, deathFailures: 0 }); context.persistVitals(db, target); }
+    else if (total >= firstAidDC) target.knockedOut = null;
   }
   actor.action = 'Pierwsza pomoc';
-  log(b, `${actor.name}: pierwsza pomoc dla ${target.name} — ${total >= firstAidDC ? 'sukces, cel jest przytomny' : 'porażka'}.`);
+  log(b, `${actor.name}: pierwsza pomoc dla ${target.name} — ${total >= firstAidDC ? `sukces, cel jest ${stabilizing ? 'stabilny' : 'przytomny'}` : 'porażka'}.`);
+  // Arcane Undertaker: taking the action is enough, whatever the check gives.
+  const inspired = stabilizing && actor.characterId && understandingOfDeath(db, actor.characterId);
+  if (inspired) log(b, `Understanding of Death: ${inspired}`);
   return true;
 }

@@ -13,7 +13,7 @@ Podstawa: [SRD 5.2.1, s. 84–86](https://media.dndbeyond.com/compendium-images/
 | Gnome | Small, Darkvision 60, ułatwienie wszystkich rzutów INT/WIS/CHA. Forest: Minor Illusion i Speak with Animals PB razy bez slotu. Rock: Mending, Prestidigitation i rejestr maksymalnie trzech urządzeń. |
 | Goliath | Szybkość 35, sześciu przodków, efekty przy trafieniu oraz reakcje, limit PB. Large Form od poziomu 5: Large, +10 szybkości, ułatwienie testów STR. Powerful Build: podwojony udźwig i ułatwienie ucieczki z Grappled. |
 | Halfling | Small, szybkość 30, Brave, opcjonalny przerzut k20 z wynikiem 1. Halfling Nimbleness i Naturally Stealthy opisane na karcie; dostępna akcja Hide po potwierdzeniu osłony. |
-| Human | Small/Medium, Skillful, Versatile, Resourceful. Inspiracja odnawia się po długim odpoczynku i może zostać zużyta z zapisaniem nowego wyniku k20. |
+| Human | Small/Medium, Skillful, Versatile, Resourceful. Inspiracja odnawia się po długim odpoczynku (nadmiarową można oddać) i może zostać zużyta z zapisaniem nowego wyniku k20. |
 | Orc | Darkvision 120, Adrenaline Rush PB razy na krótki lub długi odpoczynek, Zryw i tymczasowe PW. Relentless Endurance raz na długi odpoczynek. |
 | Tiefling | Small/Medium, trzy dziedzictwa, odpowiednie odporności, czary z wybraną cechą czarowania i osobnymi darmowymi użyciami oraz Thaumaturgy. |
 

@@ -1,3 +1,4 @@
+import { grantInspiration, hasInspiration } from './inspiration.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { timedSize } from '../shared/timed-effects.mjs';
@@ -122,10 +123,9 @@ export function endFighterTurn(fighter) {
 export function startFighterTurn(db, b, f, persistVitals, log) {
   if (!f.fighter?.athlete || !f.characterId || f.deathFailures >= 3) return;
   if (f.fighter.heroicWarrior) {
-    const state = resourceState(db, f.characterId);
-    if (!(state.heroicInspirationAvailable ?? f.species === 'Człowiek (Human)')) {
-      state.heroicInspirationAvailable = true;
-      saveResources(db, f.characterId, state);
+    // Works only without inspiration, so it never leaves a surplus.
+    if (!hasInspiration(resourceState(db, f.characterId), f)) {
+      grantInspiration(db, [f.characterId], 'heroic-warrior');
       log(b, `${f.name}: Heroic Warrior — Heroic Inspiration.`);
     }
   }

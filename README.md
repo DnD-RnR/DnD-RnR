@@ -222,8 +222,10 @@ i z następnym odpoczynkiem.
 
 Heroiczna inspiracja pozwala przerzucić dowolną kość. Gracz używa jej w sekcji
 **Zdolności gatunku i inspiracja**, a nowy wynik wpisuje tam, gdzie rozlicza rzut.
-MG przyznaje ją i cofa na karcie postaci. Człowiek, który po długim odpoczynku ma
-już inspirację, może oddać nową innej postaci z sesji.
+MG przyznaje ją i cofa na karcie postaci. Postać ma najwyżej jedną. Jeśli dostaje
+kolejną, z dowolnego źródła, w panelu **Heroiczna inspiracja** oddaje nową postaci
+z sesji, która jej nie ma, albo z niej rezygnuje. MG może zdecydować za gracza.
+W walce trzeba to rozstrzygnąć przed następną turą.
 
 Zasoby gatunku Ork są przechowywane razem ze stanem zasobów postaci. **Adrenaline
 Rush** jest akcją bonusową, wykonuje Zryw i daje tymczasowe PW równe premii

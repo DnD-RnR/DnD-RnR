@@ -30,7 +30,7 @@ export function statisticsSummary(character, stored, equipment = []) {
     initiative: dex === null ? null : dex + traits.initiativeBonus,
     passivePerception: skills.perception === null ? null : 10 + skills.perception,
     deathSuccesses: stats.values.deathSuccesses, deathFailures: stats.values.deathFailures,
-    exhaustion: stats.values.exhaustion, inspiration: stats.values.inspiration,
+    exhaustion: stats.values.exhaustion,
     spellAttack, spellDc,
     abilities: Object.fromEntries(definitions.abilities.map(a => [a.id, { score: stats.values[a.id], modifier: modifier(a.id) }])),
     savingThrows: Object.fromEntries(definitions.abilities.map(a => {

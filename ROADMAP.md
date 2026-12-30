@@ -40,7 +40,7 @@ Utrzymanie kont, danych i zależności. Wdrożony 29 grudnia 2026, commit `cfd7e
 
 ## Etap 3: podstawowe mechaniki D&D 2024
 
-Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026. Wszystkie zmiany czekają na przegląd w jednym Pull Requeście. Decyzje DEC-01, DEC-02 i DEC-03 podjęto 30 grudnia 2026; opisuje je [HOMEBREW.md](docs/HOMEBREW.md). Tam też czekają na potwierdzenie interpretacje INT-01 i INT-02. We wszystkich etapach obowiązuje zasada kompletności mechanik z [AGENTS.md](AGENTS.md).
+Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026. Wszystkie zmiany czekają na przegląd w jednym Pull Requeście. Decyzje DEC-01, DEC-02 i DEC-03 podjęto 30 grudnia 2026; opisuje je [HOMEBREW.md](docs/HOMEBREW.md). Tam też są interpretacje INT-01 i INT-02, przyjęte przez Michała tego samego dnia. We wszystkich etapach obowiązuje zasada kompletności mechanik z [AGENTS.md](AGENTS.md).
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|

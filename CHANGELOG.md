@@ -37,7 +37,12 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - MG może przydzielić dziesięć instrumentów muzycznych.
 - Heroiczna inspiracja przerzuca dowolną kość, a nie tylko k20. Można jej użyć także przy 0 PW i przed rozstrzygnięciem koncentracji.
 - MG przyznaje lub cofa heroiczną inspirację na karcie postaci, także w walce.
-- Człowiek, który kończy długi odpoczynek z niewykorzystaną inspiracją, może oddać nową innej postaci z sesji.
+- Kto dostaje heroiczną inspirację, a już ją ma, może oddać nową postaci z sesji, która jej nie ma. Dotyczy to każdego źródła: MG, pieśni, długiego odpoczynku Człowieka i atutów. Oddać można raz; inspiracji nie da się gromadzić.
+- Nadmiarową inspirację rozstrzyga gracz na karcie lub w walce albo MG za nieobecnego gracza. W walce następna tura czeka na tę decyzję. Poza walką możliwość mija z początkiem walki, po przesunięciu czasu, z następnym odpoczynkiem i z końcem sesji.
+- Atut Arcane Artist: po rzuceniu czaru Iluzji gracz wybiera sojusznika, który dostaje heroiczną inspirację, raz na długi odpoczynek.
+- Atut Arcane Undertaker: pierwsza pomoc udzielona umierającemu daje heroiczną inspirację, raz na długi odpoczynek. W walce do testu Medycyny lub Historii można dodać 1k4.
+- Pierwsza pomoc w walce stabilizuje też postać, która ma 0 PW i wykonuje rzuty przeciw śmierci.
+- Ze Statystyk zniknęło ręczne pole „Heroiczna inspiracja (0 / 1)”, które nie wpływało na grę. Eksport PDF pokazuje prawdziwy stan.
 - Strona otwarta przed aktualizacją nie zapisze odpoczynku. Trzeba ją odświeżyć.
 - Gracz stosuje w walce wszystkie osiem właściwości Weapon Mastery. Doszły Graze po pudle, Push z potwierdzeniem rozmiaru celu i Topple z rzutem obronnym.
 - Formularz ataku i czaru prosi o drugą k20, gdy wymaga jej Vex, Sap albo inny wcześniejszy efekt. Wcześniej serwer odrzucał taki atak bez podpowiedzi.

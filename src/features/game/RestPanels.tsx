@@ -1,21 +1,21 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import { watchData } from '../../lib/live-sync';
-import { SongPanel, SpareInspirationPanel } from './SongPanel';
+import { InspirationOffers, SongPanel } from './SongPanel';
 import type { SpellcastingState } from '../games/battle-types';
 
 type Response = { spellcasting: SpellcastingState; healed?: number };
 const signed = (value: number) => value >= 0 ? `+${value}` : String(value);
 
 // Visible only during a rest and after it.
-export function RestPanels({ characterId, onOpenChoices }: { characterId: number; onOpenChoices: () => void }) {
+export function RestPanels({ characterId, name, onOpenChoices }: { characterId: number; name: string; onOpenChoices: () => void }) {
   const [state, setState] = useState<SpellcastingState | null>(null);
   const path = `/characters/${characterId}/spell-resources`;
   useEffect(() => watchData(() => api<Response>(path), data => setState(data.spellcasting), () => {}), [path]);
   return state && <>
     <HitDicePanel path={path} state={state} setState={setState} onOpenChoices={onOpenChoices} />
     <SongPanel characterId={characterId} state={state} onState={setState} />
-    <SpareInspirationPanel characterId={characterId} state={state} onState={setState} />
+    <InspirationOffers characterId={characterId} name={name} state={state} onState={setState} />
   </>;
 }
 

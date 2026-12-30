@@ -15,7 +15,7 @@
     "typecheck": "tsc -b",
     "local": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"node scripts/local/start.mjs\"",
     "test:e2e": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"npx playwright test\"",
-    "test:emulator": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"node --test --test-concurrency=1 tests/emulator/backup.test.mjs tests/emulator/deployment.test.mjs tests/emulator/large-changes.test.mjs tests/emulator/login-limits.test.mjs tests/emulator/old-backup.test.mjs tests/emulator/rollback.test.mjs tests/emulator/daily-backup.test.mjs tests/emulator/transfer.test.mjs tests/emulator/crafting.test.mjs tests/emulator/rests.test.mjs tests/emulator/song.test.mjs\"",
+    "test:emulator": "npx -y firebase-tools@14.26.0 emulators:exec --only firestore --project demo-dnd-rnr \"node --test --test-concurrency=1 tests/emulator/backup.test.mjs tests/emulator/deployment.test.mjs tests/emulator/large-changes.test.mjs tests/emulator/login-limits.test.mjs tests/emulator/old-backup.test.mjs tests/emulator/rollback.test.mjs tests/emulator/daily-backup.test.mjs tests/emulator/transfer.test.mjs tests/emulator/crafting.test.mjs tests/emulator/rests.test.mjs tests/emulator/song.test.mjs tests/emulator/inspiration.test.mjs\"",
     "db:backup": "node --env-file-if-exists=.env scripts/ops/backup-firestore.mjs",
     "db:backup:retention": "node scripts/ops/backup-retention.mjs",
     "db:backup:daily": "node --env-file-if-exists=.env scripts/ops/daily-backup.mjs",

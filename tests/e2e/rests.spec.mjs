@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { act, login, openPages, read, send, startBattle } from './helpers.mjs';
-import { fitsPhone, giveItem, longRest, phone, shortRest, startRest, withHero } from './hero.mjs';
+import { act, read, startBattle } from './helpers.mjs';
+import { fitsPhone, giveItem, longRest, phone, shortRest, startRest, withAlly, withHero } from './hero.mjs';
 
 test('gracz na telefonie wydaje Kość Wytrzymałości po krótkim odpoczynku, a długi odnawia PW i kości', ({ browser }) => withHero(browser, 'Testowy Ranny', 1, async ({ gm, player, name, statisticsNow }) => {
   const panel = player.getByRole('region', { name: 'Krótki odpoczynek' });
@@ -86,18 +86,7 @@ test('MG na telefonie przerywa długi odpoczynek walką, wznawia go i kończy, a
 }));
 
 test('Artysta na telefonie gra po odpoczynku i raz daje sojusznikowi heroiczną inspirację', ({ browser }) => withHero(browser, 'Testowy Lutnista', 10, async ({ gm, player, admin, id, name }) => {
-  const [friend] = await openPages(browser, 1);
-  await login(friend, 'test-gracz2');
-  const ally = { name: 'Testowy Słuchacz', characterClass: 'Bard', level: 1, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)', subclass: '' };
-  ally.id = (await send(friend, '/characters', ally)).id;
-  try {
-    const { statistics, revision } = await read(friend, `/characters/${ally.id}/statistics`);
-    Object.assign(statistics.values, { hp: 9, maxHp: 9, tempHp: 0, hitDice: 1 });
-    await send(friend, `/characters/${ally.id}/statistics`, { ...statistics, expectedRevision: revision });
-    await send(gm, '/games/1/invitations', { characterId: ally.id });
-    await send(friend, `/invitations/${(await read(friend, '/invitations')).invitations[0].id}/accept`, {});
-    await send(friend, `/characters/${ally.id}/session/join`, { sessionId: (await read(gm, '/games/1')).activeSession.id });
-
+  await withAlly({ browser, gm, admin }, 'Testowy Słuchacz', async ({ ally, friend, spend }) => {
     const panel = player.getByRole('region', { name: 'Pieśń po odpoczynku' }), song = player.getByRole('button', { name: 'Zagraj pieśń' });
     await expect(panel).toHaveCount(0);
     await shortRest(gm);
@@ -110,7 +99,7 @@ test('Artysta na telefonie gra po odpoczynku i raz daje sojusznikowi heroiczną 
     await fitsPhone(player);
     await player.screenshot({ path: test.info().outputPath('piesn.png') });
     await song.click();
-    await expect(player.getByText(`Heroiczna inspiracja: ${ally.name}.`)).toBeVisible();
+    await expect(player.getByText(`${ally.name} zyskuje heroiczną inspirację.`)).toBeVisible();
     await expect(panel).toHaveCount(0);
     await friend.goto('/');
     await friend.locator('.card').filter({ hasText: ally.name }).getByRole('button', { name: 'Podgląd' }).click();
@@ -120,24 +109,21 @@ test('Artysta na telefonie gra po odpoczynku i raz daje sojusznikowi heroiczną 
 
     // The next rest opens a new song, but the ally still holds the inspiration.
     await shortRest(gm);
-    await expect(panel.getByRole('checkbox', { name: `${ally.name} — ma już inspirację` })).toBeDisabled();
+    await expect(panel.getByRole('checkbox', { name: `${ally.name} — ma już inspirację, odda nową` })).toBeEnabled();
 
     // A Human who still holds inspiration after a Long Rest passes the new one on.
-    const { spellcasting } = await read(friend, `/characters/${ally.id}/spell-resources`);
-    await send(friend, `/characters/${ally.id}/spell-resources`, { kind: 'species-outside', ability: 'species-inspiration', version: spellcasting.resourceVersion, roll: 5, sides: 6 });
+    await spend();
     await giveItem(gm, ally.id, /^Racje/);
     await startRest(gm, 'długi');
     for (const eater of [name, ally.name]) await gm.getByRole('spinbutton', { name: new RegExp(`Racje.*${eater}`) }).fill('1');
     await gm.getByRole('button', { name: 'Zakończ długi odpoczynek' }).click();
-    const spare = player.getByRole('region', { name: 'Nadmiarowa inspiracja' });
+    const spare = player.getByRole('form', { name: /Nadmiarowa inspiracja/ });
     await expect(spare.getByLabel('Kto ją dostaje')).toHaveValue(String(ally.id));
     await fitsPhone(player);
     await spare.getByRole('button', { name: 'Oddaj inspirację' }).click();
-    await expect(player.getByText(`Heroiczna inspiracja: ${ally.name}.`)).toBeVisible();
+    await expect(player.getByText(`Dostaje ją ${ally.name}.`)).toBeVisible();
     await expect(spare).toHaveCount(0);
-  } finally {
-    await send(admin, `/admin/characters/${ally.id}/delete`, {});
-  }
+  });
 }, { build: { species: 'Człowiek (Human)', background: 'Artysta (Entertainer)' }, traits: { musician: ['Lute', 'Lyre', 'Drum'] } }));
 
 test('Łowca na telefonie używa Tireless na karcie i w walce', ({ browser }) => withHero(browser, 'Testowy Tropiciel', 60, async ({ gm, player, name, statisticsNow }) => {
