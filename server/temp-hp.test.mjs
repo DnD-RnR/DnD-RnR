@@ -53,9 +53,77 @@ test('Adrenaline Rush outside combat follows the same rule', () => {
 });
 
 test('a new pool replaces the World Tree gift together with its end condition', () => {
-  const target = { tempHp: 1, treeGift: { maximum: 5 } };
-  assert.equal(gainTempHp(target, 1), false);
-  assert.ok(target.treeGift);
-  assert.equal(gainTempHp(target, 3), true);
-  assert.deepEqual(target, { tempHp: 3, treeGift: null });
+  for (const amount of [1, 3]) {
+    // An equal pool without the end condition is simply better.
+    const target = { tempHp: 1, treeGift: { rageId: 'a', maximum: 5 } };
+    assert.equal(gainTempHp(target, amount), true);
+    assert.deepEqual(target, { tempHp: amount, treeGift: null });
+  }
+});
+
+test('a choice appears only when neither pool is better in every respect', () => {
+  const gift = (rageId, maximum = 9) => ({ sourceId: rageId, rageId, maximum });
+  const gain = (tempHp, treeGift, amount, given = null) => { const target = { tempHp, treeGift }; gainTempHp(target, amount, given); return [target.tempHp, target.treeGift?.rageId ?? null, target.tempHpChoice && [target.tempHpChoice.amount, target.tempHpChoice.treeGift?.rageId ?? null]]; };
+  // Pools without conditions, zero, and the same gift again: no question.
+  assert.deepEqual(gain(5, null, 8), [8, null, undefined]);
+  assert.deepEqual(gain(8, null, 5), [8, null, undefined]);
+  assert.deepEqual(gain(0, null, 5, gift('a')), [5, 'a', undefined]);
+  assert.deepEqual(gain(5, gift('a'), 0), [5, 'a', undefined]);
+  assert.deepEqual(gain(3, gift('a'), 7, gift('a')), [7, 'a', undefined]);
+  assert.deepEqual(gain(7, gift('a'), 3, gift('a')), [7, 'a', undefined]);
+  // A lasting pool at least as large as the gift.
+  assert.deepEqual(gain(8, null, 8, gift('a')), [8, null, undefined]);
+  assert.deepEqual(gain(8, null, 5, gift('a')), [8, null, undefined]);
+  // The larger pool ends sooner: the smaller one stays on offer.
+  assert.deepEqual(gain(5, null, 8, gift('a')), [8, 'a', [5, null]]);
+  assert.deepEqual(gain(8, gift('a'), 5), [8, 'a', [5, null]]);
+  assert.deepEqual(gain(8, gift('a'), 5, gift('b')), [8, 'a', [5, 'b']]);
+});
+
+const giftedHero = check => {
+  const f = battleFixture({});
+  try {
+    const { fighters } = f.start().battle;
+    const mutate = edit => {
+      const battle = JSON.parse(f.db.prepare('SELECT data FROM session_battles').get().data);
+      edit(battle.fighters[0], battle.fighters[2], battle);
+      f.db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(battle));
+    };
+    // The other character rages on the World Tree and gave the hero 8 temporary Hit Points.
+    mutate((hero, other) => {
+      Object.assign(other, { rage: { id: 'r', expiresRound: 99 }, rageProfile: { max: 3, damage: 2, worldTree: true } });
+      hero.tempHp = 5; hero.treeGift = null;
+      gainTempHp(hero, 8, { sourceId: other.id, rageId: 'r', maximum: 8 });
+    });
+    const saved = () => JSON.parse(f.db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data).values.tempHp;
+    check({ ...f, ids: fighters.map(x => x.id), mutate, saved, choose: (user = f.player) => f.call('act', { kind: 'temp-hp-choice', actorId: fighters[0].id }, user) });
+  } finally { f.db.close(); }
+};
+
+test('the owner may take the smaller lasting pool, once', () => giftedHero(f => {
+  assert.equal(f.choose(f.other).status, 409);
+  const { battle, error } = f.choose();
+  assert.equal(battle?.fighters[0].tempHp, 5, error);
+  assert.equal(battle.fighters[0].treeGift, null);
+  assert.equal(battle.fighters[0].tempHpChoice, undefined);
+  assert.equal(f.saved(), 5);
+  assert.equal(f.choose().status, 409);
+}));
+
+test('the offer ends with absorbed damage, with the turn and with the Rage of the giver', () => {
+  const hero = f => f.call().battle.fighters[0];
+  giftedHero(f => {
+    f.call('act', { kind: 'resolve', note: 'Trap', targetId: f.ids[0], effect: 'damage', amount: 2, damageType: 'ogień' });
+    assert.deepEqual([hero(f).tempHp, hero(f).tempHpChoice], [6, undefined]);
+  });
+  giftedHero(f => {
+    assert.ok(hero(f).tempHpChoice);
+    f.call('next', {}, f.player);
+    assert.deepEqual([hero(f).tempHp, hero(f).tempHpChoice], [8, undefined]);
+  });
+  giftedHero(f => {
+    f.mutate((_, other) => { other.rage = null; });
+    f.call('next', {}, f.player);
+    assert.deepEqual([hero(f).tempHp, hero(f).tempHpChoice], [0, undefined]);
+  });
 });

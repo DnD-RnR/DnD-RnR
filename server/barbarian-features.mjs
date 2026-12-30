@@ -61,10 +61,12 @@ export function syncBarbarianFeatures(db, b, persistVitals) {
     if (f.rage && f.rageProfile?.berserker && f.level >= 6) for (const kind of ['charmed', 'frightened']) {
       if ((f.conditionSources ?? []).some(e => e.kind === kind) || (f.manualConditions ?? []).includes(kind) || (f.timedEffects ?? []).some(e => e.modifiers.condition === kind) || (f.spellConditions ?? []).some(e => e.kind === kind)) endCondition(db, f, kind);
     }
+    const offered = f.tempHpChoice?.treeGift;
+    if (offered && b.fighters.find(s => s.id === offered.sourceId)?.rage?.id !== offered.rageId) delete f.tempHpChoice;
     if (f.treeGift) {
       const source = b.fighters.find(s => s.id === f.treeGift.sourceId);
       if (f.tempHp > f.treeGift.maximum) f.treeGift = null;
-      else if (!source?.rage || source.rage.id !== f.treeGift.rageId) { f.tempHp = 0; f.treeGift = null; persistVitals(db, f); }
+      else if (!source?.rage || source.rage.id !== f.treeGift.rageId) { f.tempHp = 0; f.treeGift = null; delete f.tempHpChoice; persistVitals(db, f); }
     }
     for (const fear of f.barbarianFears ?? []) if (b.round > fear.endRound || b.round === fear.endRound && b.turn >= b.fighters.findIndex(s => s.id === fear.sourceId) || fear.expiresAt <= Date.now() || mindlessImmune(f, 'frightened')) {
       f.conditionSources = (f.conditionSources ?? []).filter(e => e.id !== fear.id); persistConditionState(db, f);
@@ -169,7 +171,7 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     const target = b.fighters.find(t => t.id === body.targetId);
     check(target && target.id !== f.id && Array.isArray(body.rolls) && body.rolls.length === profile.damage && body.rolls.every(n => die(n, 6)), 'Wybierz inną istotę i podaj kości k6.');
     const amount = body.rolls.reduce((a, n) => a + n, 0); f.lifeGiftTurn = turnKey(b);
-    if (gainTempHp(target, amount)) { target.treeGift = { sourceId: f.id, rageId: f.rage.id, maximum: amount }; persistVitals(db, target); }
+    if (gainTempHp(target, amount, { sourceId: f.id, rageId: f.rage.id, maximum: amount })) persistVitals(db, target);
   } else if (body.kind === 'barb-branches') {
     confirm(); const target = b.fighters[b.turn];
     check(profile.worldTree && f.level >= 6 && f.rage && !b.pending && !target.action && !target.bonus && !target.moved && f.branchesTurn !== turnKey(b), 'Branches of the Tree wymaga początku tury widzianego celu w 30 stopach.');

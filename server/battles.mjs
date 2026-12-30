@@ -1,5 +1,5 @@
 import { dodgeAttackDisadvantage, dodging } from './dodge.mjs';
-import { gainTempHp } from '../shared/temp-hp.mjs';
+import { gainTempHp, swapTempHp } from '../shared/temp-hp.mjs';
 import { canKnockOut, knockedOut } from '../shared/knockout.mjs';
 import { handleFirstAid, knockOut, storedKnockout, syncKnockouts } from './knockout.mjs';
 import { check as requireValue, RuleError, ruleMessage } from '../shared/errors.mjs';
@@ -253,6 +253,7 @@ function damage(db, f, amount, critical = false, damageType = null, alreadyResol
   const before = f.hp;
   const absorbed = Math.min(f.tempHp, amount);
   f.tempHp -= absorbed;
+  if (absorbed) delete f.tempHpChoice;
   if (f.tempHp === 0) endProtectiveSpell(db, f, 'armor-of-agathys');
   const remaining = amount - absorbed;
   const spared = f.sparing === true && before > 0 && remaining >= before;
@@ -372,6 +373,8 @@ function discardUnresolved(b) {
 function beginNextTurn(db, b) {
   b.legendaryWindow = null;
   b.slotCasters = [];
+  // The choice between two pools is open until the end of the character's own turn.
+  delete b.fighters[b.turn].tempHpChoice;
   if (++b.turn === b.fighters.length) { b.turn = 0; b.round++; }
   const next = b.fighters[b.turn];
   startSpellTurn(b, next);
@@ -662,7 +665,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         requireValue(!dueStartZoneEvents(b, current).length || ['zone-start', 'zone-place', 'zone-leave', 'zone-end', 'zone-free', 'zone-fire-members', 'spell-save', 'spell-defense', 'spell-effect', 'condition', 'condition-source', 'condition-sight', 'exhaustion', 'flight-state', 'base-size', 'concentration', 'end-concentration', 'death', 'relentless-rage', 'resolve'].includes(kind), 'Najpierw rozlicz wyzwalacze początku tury w Web.');
         requireValue(!zoneMovementDue(b) || ['flight-state', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'zone-move', 'zone-place', 'zone-end', 'end-concentration', 'concentration', 'spell-defense', 'spell-save', 'spell-effect', 'relentless-rage', 'condition', 'resolve'].includes(kind), 'MG musi odtworzyć położenie stref lub potwierdzić przesunięcie chmury na początku tury.');
         const acting = b.fighters.find(f => f.id === (body.actorId ?? (['spell-effect', 'spell-attack'].includes(kind) ? b.pending?.actorId : null) ?? current.id));
-        if (!(kind === 'spell-effect' && (b.pending?.delayedDamageId || b.pending?.zoneEvent || b.pending?.reactive)) && !['zone-start', 'zone-free', 'zone-fire', 'zone-fire-members', 'flight-state', 'fall-start', 'fall-stop', 'fall-land', 'fall-water', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'heat-save', 'repeat-contacts', 'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn', 'delayed-spell', 'condition-save', 'spell-save', 'casting-pass', 'casting-continue', 'counterspell-save', 'dispel-check', 'concentration', 'saving-throw', 'condition', 'reduced-values', 'resolve', 'spell-defense', 'death', 'bard-use', 'bard-font', 'end-concentration', 'dismiss-effect', 'relentless-rage'].includes(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
+        if (!(kind === 'spell-effect' && (b.pending?.delayedDamageId || b.pending?.zoneEvent || b.pending?.reactive)) && !['zone-start', 'zone-free', 'zone-fire', 'zone-fire-members', 'flight-state', 'fall-start', 'fall-stop', 'fall-land', 'fall-water', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'heat-save', 'repeat-contacts', 'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn', 'delayed-spell', 'condition-save', 'spell-save', 'casting-pass', 'casting-continue', 'counterspell-save', 'dispel-check', 'concentration', 'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-use', 'bard-font', 'end-concentration', 'dismiss-effect', 'relentless-rage'].includes(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
         if (kind === 'attack') requireValue(!cannotHarm(acting, b.fighters.find(f => f.id === body.targetId)), 'Charmed: nie możesz atakować sprawcy.');
         if (kind === 'move' && conditionSourcesOf(acting, 'frightened').length) requireValue(body.confirmedFearSafe === true, 'Frightened: MG musi potwierdzić, że dobrowolny ruch nie zbliża do żadnego źródła strachu.');
         syncVows(b);
@@ -682,6 +685,12 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         } else if (kind === 'reduced-values') {
           requireValue(gm && !b.pending && !b.fighters.some(f => f.concentrationDC), 'Obniżone wartości zapisuje MG poza rozstrzyganiem działania.');
           changeReducedValues(db, b, b.fighters.find(f => f.id === body.targetId), body);
+        } else if (kind === 'temp-hp-choice') {
+          const target = b.fighters.find(f => f.id === body.actorId);
+          requireValue(!b.pending && target?.tempHpChoice && canControl(target) && activeMember(db, session.id, target), 'Wybór puli tymczasowych PW jest niedostępny.');
+          swapTempHp(target);
+          persistVitals(db, target);
+          log(b, `${target.name}: wybiera pulę ${target.tempHp} tymczasowych PW (pule się nie sumują).`);
         } else if (handleMonsterUsage(b, body, gm, log)) {
           // The feature spends its use before the GM resolves its effect.
         } else if (handleFalling({ db, b, body, gm, canControl, activeMember, damage, log, persistVitals })) {

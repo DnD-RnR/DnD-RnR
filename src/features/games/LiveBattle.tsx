@@ -88,6 +88,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
   const actor = battle.fighters[battle.turn];
   const controls = response.controlledIds.includes(actor.id);
   const canShowTurn = controls && !actor.incapacitated && !actor.unconscious && !actor.knockedOut;
+  const giftNote = (gift?: { sourceId: string } | null) => gift ? ` (do końca Szału: ${battle.fighters.find(f => f.id === gift.sourceId)?.name ?? 'dawca'})` : ' (bez tego warunku)';
   const turnBlocked = Boolean(battle.pending || battle.legendaryWindow || battle.fighters.some(f => f.relentlessRagePending));
   return <section aria-label="Aktywna walka">
     <header className="page-heading"><p className="eyebrow">WSPÓLNA WALKA</p><h1>Runda {battle.round}</h1><p role="status">Tura: <strong>{actor.name}</strong> · {controls ? 'Wybierz działanie lub zakończ turę.' : 'Czekasz na działanie uczestnika.'}</p></header>
@@ -134,6 +135,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       <ConditionControls controller={controller} actor={f} /><SpellConditionControls controller={controller} actor={f} /><TimedEffectControls controller={controller} actor={f} />
       {f.creatureType && <p>Typ stworzenia: {f.creatureType}</p>}
       <dl className="gm-vitals">{[['PW', `${f.hp} / ${f.maxHp}`], ...(f.ac === null ? [] : [['KP', f.ac]]), ['Tymczasowe PW', f.tempHp], ['Ruch', `${f.moved} / ${f.speed + f.extraMove}`]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      {f.tempHpChoice && response.controlledIds.includes(f.id) && <p>Masz {f.tempHp} tymczasowych PW{giftNote(f.treeGift)}. Pule się nie sumują. <button type="button" className="text-button" disabled={pending || Boolean(battle.pending)} onClick={() => void mutate('act', { kind: 'temp-hp-choice', actorId: f.id })}>Weź zamiast nich {f.tempHpChoice.amount}{giftNote(f.tempHpChoice.treeGift)}</button></p>}
       <dl className="gm-secondary"><div><dt>Akcja</dt><dd>{f.action || 'Dostępna'}</dd></div><div><dt>Bonusowa</dt><dd>{f.bonus || 'Dostępna'}</dd></div>{battle.reactionsEnabled && <div><dt>Reakcja</dt><dd>{f.reaction || 'Dostępna'}</dd></div>}{f.characterId && f.hp === 0 && <div><dt>Rzuty przeciw śmierci</dt><dd>{f.deathSuccesses} sukcesy / {f.deathFailures} porażki</dd></div>}</dl>
       <dl className="gm-secondary gm-exploration">{definitions.abilities.map(a => <div key={a.id}><dt>Rzut obronny: {a.short}</dt><dd>{f.saves[a.id] == null ? '—' : signed(f.saves[a.id]!)}</dd></div>)}</dl>
       {f.dodge && <p>Unik: ataki widzianych przeciwników mają utrudnienie, a rzuty obronne na Zręczność ułatwienie.</p>}{f.action === 'Atak' && f.attacksLeft > 0 && <p>Pozostałe ataki: {f.attacksLeft}</p>}
