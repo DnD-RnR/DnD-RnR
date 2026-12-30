@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { check } from '../shared/errors.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import { fastCrafting } from '../shared/crafter.mjs';
@@ -24,20 +25,20 @@ function craftingOptions(db, character, stats) {
   });
 }
 
-const craftedItem = (db, state) => state.fastCrafted == null ? null
-  // SQLite may give the number of a deleted item to a new one, so check the note too.
-  : db.prepare("SELECT id, name, character_id AS characterId FROM character_items WHERE id = ? AND description LIKE '%' || ?").get(state.fastCrafted, lifetimeNote) ?? null;
+// The note guards against a link left behind by an older version, which can give
+// the number of a crafted item to a bought one.
+const craftedItems = (db, crafterId) => db.prepare(`SELECT i.id, i.name FROM crafted_items c JOIN character_items i ON i.id = c.item_id
+  WHERE c.crafter_id = ? AND i.description LIKE '%' || ? ORDER BY i.id`).all(crafterId, lifetimeNote);
 
 export function craftingView(db, character, stats, state) {
   if (!hasCrafter(character, stats)) return null;
-  return { open: state.fastCraftOpen === true, version: state.version, crafted: craftedItem(db, state)?.name ?? null,
+  return { open: state.fastCraftOpen === true, version: state.version, crafted: craftedItems(db, character.id).at(-1)?.name ?? null,
     options: craftingOptions(db, character, stats).map(({ value, item, toolLabel, proficient, owned }) => ({ value, name: item.name, toolLabel, proficient, owned })) };
 }
 
 export function finishLongRestCrafting(db, character, stats, state) {
-  const item = craftedItem(db, state);
-  if (item) db.prepare('DELETE FROM character_items WHERE id = ?').run(item.id);
-  delete state.fastCrafted;
+  for (const { id } of craftedItems(db, character.id)) db.prepare('DELETE FROM character_items WHERE id = ?').run(id);
+  db.prepare('DELETE FROM crafted_items WHERE crafter_id = ?').run(character.id);
   if (stats && hasCrafter(character, stats)) state.fastCraftOpen = true;
 }
 
@@ -53,7 +54,7 @@ export function craftItem(db, character, stats, state, value) {
     (character_id, name, description, quantity, slot, equipped, weapon_id, weight, cost, catalog_item_id)
     VALUES (?, ?, ?, 1, 'backpack', 0, ?, ?, ?, ?)`).run(character.id, item.name, `${item.description ? `${item.description} ` : ''}${lifetimeNote}`,
     kind === 'weapon' ? item.id : null, item.weight, item.cost, kind === 'item' ? item.id : null);
-  state.fastCrafted = Number(lastInsertRowid);
+  db.prepare('INSERT INTO crafted_items (id, item_id, crafter_id) VALUES (?, ?, ?)').run(randomUUID(), Number(lastInsertRowid), character.id);
   delete state.fastCraftOpen;
   return item.name;
 }

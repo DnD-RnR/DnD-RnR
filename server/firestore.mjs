@@ -10,10 +10,10 @@ import { attemptsCollection, firestoreAttempts } from './login-limits.mjs';
 // constraints in RAM; it never opens the former local database in this runtime.
 export const tables = ['users', 'sessions', 'characters', 'games', 'game_members',
   'game_sessions', 'session_participants', 'weapon_catalog', 'armor_catalog',
-  'item_catalog', 'character_items', 'character_statistics', 'game_monsters', 'game_monster_entries', 'game_monster_stat_blocks', 'session_battles', 'session_battle_logs', 'character_spell_resources', 'origin_feat_catalog', 'character_advancements', 'gm_monsters', 'temporary_passwords', 'game_settings'];
+  'item_catalog', 'character_items', 'character_statistics', 'game_monsters', 'game_monster_entries', 'game_monster_stat_blocks', 'session_battles', 'session_battle_logs', 'character_spell_resources', 'origin_feat_catalog', 'character_advancements', 'gm_monsters', 'temporary_passwords', 'game_settings', 'crafted_items'];
 // Earlier versions copy records field by field and drop the fields they do not
 // know, so new data goes to new tables. Backups made earlier do not have these.
-export const tablesAddedLater = ['temporary_passwords', 'game_settings'];
+export const tablesAddedLater = ['temporary_passwords', 'game_settings', 'crafted_items'];
 const keys = { character_spell_resources: ['character_id'], session_battles: ['session_id'], game_monster_entries: ['game_id', 'id'], game_monster_stat_blocks: ['game_id', 'id'], game_monsters: ['game_id'], sessions: ['token'], session_participants: ['session_id', 'member_id'], character_statistics: ['character_id'] };
 keys.temporary_passwords = ['user_id'];
 keys.game_settings = ['game_id'];

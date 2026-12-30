@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { battleFixture } from './test-fixtures/battle.mjs';
 import { restRequestWithRations } from './test-fixtures/rest.mjs';
-import { handleSpellResources, resourceState, saveResources } from './spell-resources.mjs';
+import { handleSpellResources, resourceState } from './spell-resources.mjs';
+import { exportRows, hydrate } from './firestore.mjs';
+import { removeItemQuantity } from './items.mjs';
 import { handleStatistics } from './statistics.mjs';
 import { fastCrafting } from '../shared/crafter.mjs';
 
@@ -18,7 +20,8 @@ function crafter({ tools = ["Smith's Tools", "Woodcarver's Tools", "Weaver's Too
   const craft = (option, version = resourceState(f.db, 1).version) => post('/api/characters/1/spell-resources', { kind: 'fast-craft', option, version });
   const choices = body => { let result; handleStatistics(f.db, f.player, '/api/characters/1/choices', body ? 'POST' : 'GET', body, (status, data) => { result = { status, ...data }; }); return result; };
   const items = name => f.db.prepare('SELECT * FROM character_items WHERE name = ?').all(name);
-  return { ...f, give, rest, craft, choices, items };
+  const crafted = () => f.db.prepare('SELECT * FROM crafted_items').all().map(row => ({ ...row }));
+  return { ...f, give, rest, craft, choices, items, crafted };
 }
 const using = (options, check) => { const f = crafter(options); try { check(f); } finally { f.db.close(); } };
 
@@ -39,7 +42,7 @@ test('one item can be crafted after each Long Rest and falls apart after the nex
     f.rest('long');
     assert.equal(f.items('Wiadro').length, 0);
     assert.equal(f.craft('weapon:club').status, 200);
-    assert.deepEqual(f.db.prepare('SELECT weapon_id, quantity FROM character_items WHERE id = ?').get(resourceState(f.db, 1).fastCrafted), Object.assign(Object.create(null), { weapon_id: 'club', quantity: 1 }));
+    assert.deepEqual(f.db.prepare('SELECT weapon_id, quantity FROM character_items WHERE id = ?').get(f.crafted()[0].item_id), Object.assign(Object.create(null), { weapon_id: 'club', quantity: 1 }));
   });
 });
 
@@ -71,16 +74,63 @@ test('the opportunity passes with a Short Rest, time, combat and is closed durin
 test('an item given to another player also falls apart, while bought items and reused numbers stay', () => {
   using({}, f => {
     f.rest('long'); f.craft('item:bucket');
-    f.db.prepare('UPDATE character_items SET character_id = 2 WHERE id = ?').run(resourceState(f.db, 1).fastCrafted);
+    f.db.prepare('UPDATE character_items SET character_id = 2 WHERE id = ?').run(f.crafted()[0].item_id);
     const bought = f.give('bucket');
     f.rest('long');
     assert.deepEqual(f.items('Wiadro').map(item => item.id), [bought]);
   });
   using({}, f => {
+    // A link left behind by a version that does not know the table.
     const bought = f.give('bucket');
-    saveResources(f.db, 1, { ...resourceState(f.db, 1), fastCrafted: bought });
+    f.db.prepare("INSERT INTO crafted_items VALUES ('old', ?, 1)").run(bought);
+    assert.equal(f.choices().crafting.crafted, null);
     f.rest('long');
     assert.equal(f.items('Wiadro').length, 1);
+    assert.deepEqual(f.crafted(), []);
+  });
+});
+
+test('a crafted item has a permanent id that never passes to another item with the same number', () => using({}, f => {
+  f.rest('long'); f.craft('item:bucket');
+  const [first] = f.crafted();
+  assert.match(first.id, /^[0-9a-f-]{36}$/);
+  assert.equal(first.crafter_id, 1);
+  // Thrown away: SQLite gives its number to the next item.
+  f.db.prepare('DELETE FROM character_items WHERE id = ?').run(first.item_id);
+  assert.deepEqual(f.crafted(), []);
+  assert.equal(f.give('bucket'), first.item_id);
+  f.rest('long');
+  assert.deepEqual(f.items('Wiadro').map(item => item.id), [first.item_id]);
+  // The next crafted item gets a new id.
+  f.craft('item:bucket');
+  assert.notEqual(f.crafted()[0].id, first.id);
+}));
+
+test('the link follows the item through a transfer, a change of equipment, saving and loading', () => using({}, f => {
+  f.rest('long'); f.craft('weapon:club');
+  const [link] = f.crafted();
+  f.db.prepare("UPDATE character_items SET character_id = 2, equipped = 1, slot = 'main-hand' WHERE id = ?").run(link.item_id);
+  assert.equal(f.choices().crafting.crafted, f.items(f.choices().crafting.crafted)[0].name);
+  const loaded = hydrate(exportRows(f.db));
+  try { assert.deepEqual(loaded.prepare('SELECT * FROM crafted_items').all().map(row => ({ ...row })), [link]); } finally { loaded.close(); }
+  f.rest('long');
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM character_items WHERE id = ?').get(link.item_id).n, 0);
+}));
+
+test('removing the item by the GM or deleting a character leaves no link', () => {
+  using({}, f => {
+    f.rest('long'); f.craft('item:bucket');
+    removeItemQuantity(f.db, f.items('Wiadro')[0], 1);
+    assert.deepEqual(f.crafted(), []);
+  });
+  // The holder disappears with the item, the crafter only with the link.
+  for (const [characterId, left] of [[2, 0], [1, 1]]) using({}, f => {
+    f.rest('long'); f.craft('item:bucket');
+    f.db.prepare('UPDATE character_items SET character_id = 2 WHERE id = ?').run(f.crafted()[0].item_id);
+    f.db.exec('DELETE FROM session_participants; DELETE FROM game_members');
+    f.db.prepare('DELETE FROM characters WHERE id = ?').run(characterId);
+    assert.deepEqual(f.crafted(), []);
+    assert.equal(f.items('Wiadro').length, left);
   });
 });
 
