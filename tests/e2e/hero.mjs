@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { characterTraits } from '../../shared/character-traits.mjs';
 import { endSession, freshSession, login, openPages, read, send } from './helpers.mjs';
 
@@ -30,6 +30,8 @@ export async function longRest(gm, name) {
 
 // A complete level 1 character of player 2, in the current session of game 1. Deleted at the end.
 export async function withHero(browser, name, hp, play, { build = {}, values = {}, traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] } } = {}) {
+  // Several battles or rests in one scenario; a slow CI runner needs more than 30 seconds.
+  test.setTimeout(60_000);
   const [gm, player, admin] = await openPages(browser, 3);
   await player.setViewportSize(phone);
   await Promise.all([login(gm, 'test-gm'), login(player, 'test-gracz2'), login(admin, 'test-admin')]);
