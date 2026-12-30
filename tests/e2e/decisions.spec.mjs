@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { act, read, send, startBattle } from './helpers.mjs';
-import { fitsPhone, withHero } from './hero.mjs';
+import { fitsPhone, longRest, shortRest, withHero } from './hero.mjs';
 
 const shot = (page, name) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true });
 
@@ -23,11 +23,10 @@ test('MG wyłącza racje, obniża maksimum PW, a długi odpoczynek bez racji je 
     await gm.goto('/?gmGame=1');
     await gm.getByText('Odpoczynek i upływ czasu').click();
     await expect(gm.getByRole('spinbutton', { name: /Racje/ })).toHaveCount(0);
-    let question = '';
-    gm.once('dialog', dialog => { question = dialog.message(); });
-    await gm.getByRole('button', { name: 'Zatwierdź długi odpoczynek' }).click();
-    await expect(gm.getByText(/Zapisano długi odpoczynek/)).toBeVisible();
-    expect(question).toContain('16 godzin');
+    // Without the confirmed interval the rest does not start.
+    await gm.getByRole('button', { name: 'Rozpocznij długi odpoczynek' }).click();
+    await expect(gm.getByRole('heading', { name: 'Trwa długi odpoczynek' })).toHaveCount(0);
+    await longRest(gm);
     const values = await statisticsNow();
     expect([values.hp, values.maxHp]).toEqual([10, 10]);
   } finally { await send(gm, '/games/1/settings', { rationsRequired: true }); }
@@ -84,8 +83,7 @@ test('gracz na telefonie ogłusza przeciwnika, udziela pierwszej pomocy i sam bu
   await expect(gm.getByText('Nieprzytomność po ogłuszeniu.')).toBeVisible();
   await shot(gm, 'mg-pierwsza-pomoc');
   await gm.getByText('Odpoczynek i upływ czasu').click();
-  await gm.getByRole('button', { name: 'Zatwierdź krótki odpoczynek' }).click();
-  await expect(gm.getByText(/Zapisano krótki odpoczynek/)).toBeVisible();
+  await shortRest(gm);
   await expect(gm.getByText('Nieprzytomność po ogłuszeniu.')).toHaveCount(0);
   expect((await read(player, `/characters/${id}/spell-resources`)).spellcasting.knockedOut).toBe(false);
 }));

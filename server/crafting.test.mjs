@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { battleFixture } from './test-fixtures/battle.mjs';
-import { restRequestWithRations } from './test-fixtures/rest.mjs';
-import { handleSpellResources, resourceState, saveResources } from './spell-resources.mjs';
+import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
+import { resourceState, saveResources } from './spell-resources.mjs';
 import { exportRows, hydrate } from './firestore.mjs';
 import { removeItemQuantity } from './items.mjs';
 import { handleStatistics } from './statistics.mjs';
@@ -15,7 +15,7 @@ function crafter({ tools = ["Smith's Tools", "Woodcarver's Tools", "Weaver's Too
   const give = id => Number(f.db.prepare(`INSERT INTO character_items (character_id, name, quantity, slot, source_id, catalog_item_id)
     SELECT 1, name, 1, 'backpack', source_id, id FROM item_catalog WHERE source_id = ?`).run(id).lastInsertRowid);
   owned.forEach(give);
-  const post = (path, body, user = f.player) => { let result; handleSpellResources(f.db, user, path, 'POST', body, (status, data) => { result = { status, ...data }; }); return result; };
+  const post = (path, body, user = f.player) => { let result; completeRest(f.db, user, path, 'POST', body, (status, data) => { result = { status, ...data }; }); return result; };
   const rest = type => { const result = post('/api/games/1/spell-rest', type === 'time' ? { rest: 'time', seconds: 60 } : restRequestWithRations(f.db, type, [1, 2]), f.gm); assert.equal(result.status, 200, result.error); };
   const craft = (option, version = resourceState(f.db, 1).version) => post('/api/characters/1/spell-resources', { kind: 'fast-craft', option, version });
   const choices = body => { let result; handleStatistics(f.db, f.player, '/api/characters/1/choices', body ? 'POST' : 'GET', body, (status, data) => { result = { status, ...data }; }); return result; };

@@ -1,6 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { unpackRelease } from './old-release.mjs';
+import { longRest } from './two-servers.mjs';
 
 // Withdrawing a deployment runs the previous code on data written by the new
 // one. This uses the real code of the previous release: the last commit deployed
@@ -154,7 +155,7 @@ test('withdrawing the deployment keeps campaign rules, lowered values, knockouts
   const { root } = firestoreLayout(firestore, rootId);
   await root.create({ revision: 1, schemaVersion: 1 });
   const password = 'haslo-testowe-1', hashed = await hashPassword(password);
-  const rest = async (request, gm, extra = {}) => request('/games/1/spell-rest', gm, { rest: 'long', intervalConfirmed: true, version: (await request('/games/1', gm)).data.longRest.version, ...extra });
+  const rest = longRest;
   const values = async (request, id, cookie) => (await request(`/characters/${id}/statistics`, cookie)).data.statistics.values;
   let gm, player, bucket;
 
@@ -244,7 +245,7 @@ test('records deleted and created again by the previous version take over nothin
     for (const id of ids) assert.equal((await request(`/characters/${id}/session/join`, player, { sessionId: activeSession.id })).status, 200);
   };
   const rest = async (request, gm) => {
-    const rested = await request('/games/1/spell-rest', gm, { rest: 'long', intervalConfirmed: true, version: (await request('/games/1', gm)).data.longRest.version });
+    const rested = await longRest(request, gm);
     assert.equal(rested.status, 200, rested.data.error);
   };
   const inventory = async (request, id) => (await request(`/characters/${id}/inventory`, player)).data.items;
@@ -304,4 +305,39 @@ test('records deleted and created again by the previous version take over nothin
   // The rule chosen for the new campaign survives another withdrawal.
   await run(previous, rootId, async ({ request }) => assert.equal((await request('/games/1', gm)).status, 200));
   await run(current, rootId, async ({ request }) => assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: false }));
+});
+
+test('a rest in progress survives a withdrawal, unless the previous version recorded another one', async () => {
+  const rootId = `preview-rollback-rest-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  const game = async (request, gm) => (await request('/games/1', gm)).data;
+  let gm;
+  const { rest, step } = await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => {
+      db.prepare("INSERT INTO users (username, name, password, role) VALUES ('mg', 'mg', ?, 'gm')").run(hashed);
+      db.exec(`INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Gra');
+        INSERT INTO characters (id, user_id, name, class, level) VALUES (1, 1, 'Barbarzyńca', 'Barbarzyńca (Barbarian)', 5);
+        INSERT INTO game_members (id, game_id, character_id, status) VALUES (1, 1, 1, 'accepted');
+        INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
+        INSERT INTO session_participants VALUES (1, 1, 1)`);
+      saveResources(db, 1, { ...resourceState(db, 1), rageUses: 0 });
+    });
+    gm = (await login('mg', password)).cookie;
+    const started = await request('/games/1/spell-rest', gm, { rest: 'start', kind: 'short' });
+    assert.equal(started.status, 200, started.data.error);
+    return { rest: started.data.restId, step: started.data.step };
+  });
+  await run(previous, rootId, async ({ request }) => assert.equal((await request('/games/1', gm)).status, 200));
+  await run(current, rootId, async ({ request }) => assert.equal((await game(request, gm)).rest.id, rest));
+  await run(previous, rootId, async ({ request }) => {
+    const rested = await request('/games/1/spell-rest', gm, { rest: 'short' });
+    assert.equal(rested.status, 200, rested.data.error);
+  });
+  await run(current, rootId, async ({ db, request }) => {
+    assert.equal((await game(request, gm)).rest, null);
+    assert.equal((await request('/games/1/spell-rest', gm, { rest: 'finish', restId: rest, step })).status, 409);
+    assert.equal(await db.run(() => resourceState(db, 1).rageUses), 1);
+  });
 });

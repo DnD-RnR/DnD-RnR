@@ -16,6 +16,7 @@ export function HitDicePanel({ characterId, onOpenChoices }: { characterId: numb
   useEffect(() => watchData(() => api<Response>(path), data => setState(data.spellcasting), () => {}), [path]);
   const dice = state?.hitDice;
   if (state?.knockedOut) return <p role="status" className="inventory-message">Postać jest nieprzytomna. Ocknie się po krótkim odpoczynku, odzyskaniu PW albo pierwszej pomocy.</p>;
+  if (state?.resting && !dice?.open) return <p role="status" className="inventory-message">{state.resting.kind === 'short' ? 'Krótki' : 'Długi'} odpoczynek {state.resting.stopped ? 'przerwany. O wznowieniu decyduje MG.' : 'trwa. Zakończy go MG.'}</p>;
   if (state?.fastCraftOpen) return <p role="status" className="inventory-message">Po długim odpoczynku możesz wytworzyć jeden przedmiot. <button type="button" className="text-button" onClick={onOpenChoices}>Szybkie wytwarzanie</button></p>;
   if (!state || !dice?.open) return null;
   const full = dice.hp !== null && dice.maxHp !== null && dice.hp >= dice.maxHp;

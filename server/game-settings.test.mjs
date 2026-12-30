@@ -1,16 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { battleFixture } from './test-fixtures/battle.mjs';
-import { restRequestWithRations } from './test-fixtures/rest.mjs';
+import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import { handleGames } from './games.mjs';
 import { handleMonsters } from './monsters.mjs';
-import { handleSpellResources, resourceState } from './spell-resources.mjs';
+import { resourceState } from './spell-resources.mjs';
 
 function using(check) {
   const f = battleFixture({});
   const call = (handler, path, method, body, user) => { let result; handler(f.db, user, path, method, body, (status, data) => { result = { status, ...data }; }); return result; };
   const games = (path, body, user = f.gm) => call(handleGames, `/api/games${path}`, body ? 'POST' : 'GET', body, user);
-  const rest = body => call(handleSpellResources, '/api/games/1/spell-rest', 'POST', body, f.gm);
+  const rest = body => call(completeRest, '/api/games/1/spell-rest', 'POST', body, f.gm);
   const ready = () => ({ rest: 'long', intervalConfirmed: true, version: games('/1').longRest.version });
   try { check({ ...f, games, rest, ready }); } finally { f.db.close(); }
 }

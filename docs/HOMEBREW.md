@@ -19,6 +19,7 @@ Tu trafiają miejsca, w których tekst zasad da się czytać na dwa sposoby.
 | ID | Interpretacja | Uzasadnienie | Decyzja |
 |---|---|---|---|
 | DEC-03 | Wynik z rozszerzonego zakresu Championa (19–20, od 15. poziomu 18–20) jest trafieniem krytycznym i trafia niezależnie od KP celu | Cecha mówi, że taki rzut „jest trafieniem krytycznym”. Węższe czytanie daje automatyczne trafienie tylko naturalnej 20 | Michał, 30.12.2026, [#25](https://github.com/DnD-RnR/DnD-RnR/issues/25) |
+| INT-01 | Przy kolejnym przerwaniu długiego odpoczynku godzina potrzebna do korzyści krótkiego liczy się od poprzedniego przerwania | Zasady mówią o godzinie odpoczynku przed przerwaniem. Liczenie od początku dawałoby korzyści krótkiego odpoczynku po każdej chwili snu | do potwierdzenia przez Michała, [#20](https://github.com/DnD-RnR/DnD-RnR/issues/20) |
 
 DEC-02 (ogłuszanie atakiem wręcz) wdrożono zgodnie ze SRD 5.2.1, więc nie jest zasadą domową.
 

@@ -37,3 +37,12 @@ export async function twoServers(t, name, prepare) {
   const login = async (server, username) => (await request(server, '/login', '', { username, password })).cookie;
   return { request, login, db: servers[0].db };
 }
+
+// A whole Long Rest of the party in game 1, started and finished by the GM.
+export async function longRest(request, gm, extra = {}) {
+  const post = body => request('/games/1/spell-rest', gm, body);
+  const { data, status } = await post({ rest: 'start', kind: 'long', intervalConfirmed: true });
+  if (status !== 200) return { data, status };
+  const { version } = (await request('/games/1', gm)).data.longRest;
+  return post({ rest: 'finish', restId: data.restId, step: data.step, version, ...extra });
+}

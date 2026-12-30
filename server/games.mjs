@@ -1,7 +1,7 @@
 import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
 import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './items.mjs';
-import { longRestPlan } from './rest-food.mjs';
+import { restView } from './rests.mjs';
 import { missingVitals } from './rest-vitals.mjs';
 import { reductionsOf } from './gm-vitals.mjs';
 import { storedKnockout } from './knockout.mjs';
@@ -218,9 +218,8 @@ export function handleGames(db, user, path, method, body, send) {
       }
       const activeBattle = activeBattleInGame(db, game.id) ? { sessionId: activeSession.id } : null;
       const settings = gameSettings(db, game.id);
-      const longRest = activeSession && !activeBattle
-        ? longRestPlan(db, activeSession.id, members.filter(member => member.participating).map(member => member.characterId), settings.rationsRequired)
-        : null;
+      const { plan: longRest = null, rest = null } = activeSession && !activeBattle
+        ? restView(db, game.id, activeSession.id, members.filter(member => member.participating).map(member => member.characterId)) : {};
       if (longRest) {
         const readResources = db.prepare('SELECT data FROM character_spell_resources WHERE character_id = ?');
         longRest.incomplete = members.flatMap(member => {
@@ -241,7 +240,7 @@ export function handleGames(db, user, path, method, body, send) {
           });
         });
       }
-      return reply(200, { game, settings, members, activeSession, activeBattle, longRest });
+      return reply(200, { game, settings, members, activeSession, activeBattle, longRest, rest });
     }
   }
   return reply(404, { error: 'Nie znaleziono zasobu.' });

@@ -11,9 +11,20 @@ async function giveItem(gm, characterId, name) {
 }
 export const giveWeapons = (gm, characterId, weapons) =>
   send(gm, '/games/1/equipment/batch', { characterIds: [characterId], items: weapons.map(weaponId => ({ weaponId, quantity: 1 })), gold: 0 });
+export async function startRest(gm, kind) {
+  if (kind === 'długi') await gm.getByLabel(/minęło co najmniej 16 godzin/).check();
+  await gm.getByRole('button', { name: `Rozpocznij ${kind} odpoczynek` }).click();
+  await expect(gm.getByRole('heading', { name: `Trwa ${kind} odpoczynek` })).toBeVisible();
+}
+export async function shortRest(gm) {
+  await startRest(gm, 'krótki');
+  await gm.getByRole('button', { name: 'Zakończ krótki odpoczynek' }).click();
+  await expect(gm.getByText(/Zapisano krótki odpoczynek/)).toBeVisible();
+}
 export async function longRest(gm, name) {
-  await gm.getByRole('spinbutton', { name: new RegExp(`Racje.*${name}`) }).fill('1');
-  await gm.getByRole('button', { name: 'Zatwierdź długi odpoczynek' }).click();
+  await startRest(gm, 'długi');
+  if (name) await gm.getByRole('spinbutton', { name: new RegExp(`Racje.*${name}`) }).fill('1');
+  await gm.getByRole('button', { name: 'Zakończ długi odpoczynek' }).click();
   await expect(gm.getByText(/Zapisano długi odpoczynek/)).toBeVisible();
 }
 

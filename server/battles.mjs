@@ -40,6 +40,7 @@ import { druidProfile, druidForms, eligibleDruidForms, landWard, isDruid, isMoon
 import { handleFighter, prepareSurgeAction, finishSurgeAction, fighterIndomitable, fighterProfile, fighterShift, startFighterTurn, endFighterTurn, studiedAdvantage, studiedResult, selectMastery, masteryEffects, grazeOffer, openGraze, masteryAttackFlags, consumeMasteryAttack, clearMasterySource, applyWeaponMastery } from './fighter.mjs';
 import { rageProfile, barbarianAttackAdvantage, wolfAttackAdvantage, frenzyDice } from '../shared/barbarian.mjs';
 import { handleBarbarian, syncRage, extendRage, endRage, rageAttackDamage, rageEnemy, recordAttackRoll } from './barbarian.mjs';
+import { isResting } from './rests.mjs';
 import { randomUUID } from 'node:crypto';
 import { changeReductions, reductionsOf } from './gm-vitals.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
@@ -565,6 +566,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
           requireValue(!seen.has(entry.memberId), 'Postać może wystąpić w walce tylko raz.'); seen.add(entry.memberId);
           const character = characterFighter(db, session.id, entry.memberId);
           f = character.fighter;
+          requireValue(!isResting(db, f.characterId), 'Drużyna odpoczywa, a rzut na inicjatywę to przerywa. Wróć do gry i oznacz przerwanie odpoczynku tych postaci.');
           initiativeModifier = character.initiativeModifier;
         } else {
           const m = findMonster(entry.enemyId, entry.enemySource);

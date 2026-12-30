@@ -5,7 +5,7 @@ import { spellEffects as combatSpells } from '../shared/combat-spells.mjs';
 import { conditionsOf } from '../shared/conditions.mjs';
 import { meleeAttackSpells } from '../shared/knockout.mjs';
 import { battleFixture } from './test-fixtures/battle.mjs';
-import { restRequestWithRations } from './test-fixtures/rest.mjs';
+import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import { handleGames } from './games.mjs';
 import { handleGmVitals } from './gm-vitals.mjs';
 import { handleSpellResources, resourceState } from './spell-resources.mjs';
@@ -40,7 +40,7 @@ function using(change, check) {
   };
   const request = (handler, path, method, body, user) => { let result; assert.equal(handler(f.db, user, path, method, body, (status, data) => { result = { status, ...data }; }), true); return result; };
   const resources = (body, user = f.player) => request(handleSpellResources, '/api/characters/1/spell-resources', body ? 'POST' : 'GET', body && { version: resourceState(f.db, 1).version, ...body }, user);
-  const rest = body => request(handleSpellResources, '/api/games/1/spell-rest', 'POST', body, f.gm);
+  const rest = body => request(completeRest, '/api/games/1/spell-rest', 'POST', body, f.gm);
   const vitals = body => request(handleGmVitals, '/api/games/1/vitals', 'POST', { characterId: 1, version: resourceState(f.db, 1).version, ...body }, f.gm);
   const party = () => request(handleGames, '/api/games/1', 'GET', undefined, f.gm);
   try { check({ ...f, ids, mutate, act, swing, clubHero, resources, rest, vitals, party }); } finally { f.db.close(); }

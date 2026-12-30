@@ -5,7 +5,8 @@ import { formatRationUnits, RATION_UNITS_PER_RATION } from '../shared/equipment.
 const planVersion = (sessionId, characterIds, food) =>
   createHash('sha256').update(JSON.stringify([sessionId, [...characterIds].sort((a, b) => a - b), food])).digest('base64url');
 
-export function longRestPlan(db, sessionId, characterIds, rationsRequired = true) {
+// Food can come from any backpack in the session, but only those who rest eat it.
+export function longRestPlan(db, sessionId, characterIds, rationsRequired = true, eaters = characterIds) {
   if (!rationsRequired) return { rationsRequired, food: [], requiredUnits: 0, availableUnits: 0, version: planVersion(sessionId, characterIds, null) };
   // Older inventory rows can still refer to a catalog source or carry only a copied name.
   const food = db.prepare(`SELECT i.id, i.name, i.quantity, c.id AS characterId, c.name AS characterName,
@@ -21,7 +22,7 @@ export function longRestPlan(db, sessionId, characterIds, rationsRequired = true
     WHERE i.character_id IN (SELECT value FROM json_each(?)) AND i.equipped = 0 AND catalog.ration_units > 0
     ORDER BY i.character_id, i.id`).all(JSON.stringify(characterIds))
     .map(({ sourceId, ...item }) => ({ ...item, quantityUnit: itemDefinition(sourceId)?.quantityUnit }));
-  const requiredUnits = characterIds.length * RATION_UNITS_PER_RATION;
+  const requiredUnits = eaters.length * RATION_UNITS_PER_RATION;
   const availableUnits = food.reduce((total, item) => total + item.quantity * item.rationUnits, 0);
   return { rationsRequired, food, requiredUnits, availableUnits, version: planVersion(sessionId, characterIds, food) };
 }

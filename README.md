@@ -193,11 +193,15 @@ po utracie przytomności lub rozpoczęciu nowej koncentracji. Reakcję można
 zachować, pomijając jej krok we własnej turze, i wykorzystać później, np. Shield
 przed zastosowaniem obrażeń trafienia.
 
-Na ekranie sesji MG zatwierdza ukończony odpoczynek w sekcji **Odpoczynek i upływ
-czasu** i potwierdza jego warunki w świecie gry; czas komputera nie jest czasem gry.
+Na ekranie sesji MG rozpoczyna, przerywa, wznawia i kończy odpoczynek w sekcji
+**Odpoczynek i upływ czasu**. Minuty odpoczynku podaje sam; czas komputera nie jest
+czasem gry. Przerwany krótki odpoczynek nic nie daje. Długi po co najmniej godzinie
+daje korzyści krótkiego, można go od razu wznowić i trwa wtedy o godzinę dłużej. Walkę
+i czar inny niż sztuczka aplikacja przyjmie dopiero po oznaczeniu przerwania. Elf
+kończy długi odpoczynek po 4 godzinach. Koniec sesji porzuca trwający odpoczynek.
 Długi odpoczynek przywraca PW, wszystkie Kości Wytrzymałości, miejsca na czary
 i zasoby, kończy tymczasowe PW, zmniejsza wyczerpanie o 1 oraz przywraca obniżone
-maksimum PW i cechy. MG potwierdza przy tym 16 godzin przerwy od poprzedniego. Wymóg
+maksimum PW i cechy. Przy rozpoczęciu MG potwierdza 16 godzin przerwy od poprzedniego. Wymóg
 racji włącza lub wyłącza w **Edytuj grę**; nowe kampanie go nie mają. Po krótkim gracz wydaje
 Kości Wytrzymałości na swojej karcie, po jednej, i sam wpisuje wynik rzutu. Pustych
 PW ani Kości Wytrzymałości aplikacja nie uzupełnia; MG widzi, czego brakuje.
@@ -391,7 +395,7 @@ może kopiować znalezione czary. Spell Mastery i Signature Spells mają osobny 
 Mystic Arcanum czarnoksiężnika ma oddzielne limity dla kręgów 6–9.
 
 Można zapisać niekompletny wybór, ale nie przekroczyć limitów. Aplikacja nie
-śledzi czasu odpoczynków, historii wymiany czarów przy awansie, kosztów kopiowania,
+śledzi historii wymiany czarów przy awansie, kosztów kopiowania,
 zużytych komórek ani multiclassingu. Czary z gatunku, atutów, inwokacji i przedmiotów
 nie są jeszcze częścią tego wyboru klasowego. Dotychczasowy tekst czarów pozostaje
 dostępny jako archiwalne notatki; nie jest automatycznie interpretowany jako lista.

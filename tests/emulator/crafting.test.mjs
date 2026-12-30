@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { twoServers } from './two-servers.mjs';
+import { longRest, twoServers } from './two-servers.mjs';
 const { emptyStatistics } = await import('../../server/statistics.mjs');
 const { saveGameSettings } = await import('../../server/game-settings.mjs');
 const { resourceState, saveResources } = await import('../../server/spell-resources.mjs');
@@ -26,7 +26,7 @@ test('crafting, handing over and resting at once through two servers never lose 
   const buckets = async () => [...await items(1, ania), ...await items(2, olek)].filter(item => item.name === 'Wiadro');
   const version = async () => (await request(0, '/characters/1/choices', ania)).data.crafting.version;
   const craft = (server, expected) => request(server, '/characters/1/spell-resources', ania, { kind: 'fast-craft', option: 'item:bucket', version: expected });
-  const rest = async server => request(server, '/games/1/spell-rest', gm, { rest: 'long', intervalConfirmed: true, version: (await request(server, '/games/1', gm)).data.longRest.version });
+  const rest = server => longRest((path, cookie, body) => request(server, path, cookie, body), gm);
 
   const opened = await version();
   assert.deepEqual((await Promise.all([craft(0, opened), craft(1, opened), craft(0, opened)])).map(result => result.status).sort(), [200, 409, 409]);

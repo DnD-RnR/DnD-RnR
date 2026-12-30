@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { battleFixture } from './test-fixtures/battle.mjs';
-import { restRequestWithRations } from './test-fixtures/rest.mjs';
-import { handleSpellResources, resourceState, saveResources } from './spell-resources.mjs';
+import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
+import { resourceState, saveResources } from './spell-resources.mjs';
 import { handleGames } from './games.mjs';
 import { handleStatistics } from './statistics.mjs';
 
@@ -12,7 +12,7 @@ function restFixture(values = {}) {
   const stored = id => JSON.parse(f.db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id).data);
   const edit = (id, patch) => { const stats = stored(id); Object.assign(stats.values, patch); f.db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), id); };
   edit(1, { hitDice: 5, deathSuccesses: 0, deathFailures: 0, ...values });
-  const post = (path, body, user) => { let result; handleSpellResources(f.db, user, path, 'POST', body, (status, data) => { result = { status, ...data }; }); return result; };
+  const post = (path, body, user) => { let result; completeRest(f.db, user, path, 'POST', body, (status, data) => { result = { status, ...data }; }); return result; };
   const rest = type => post('/api/games/1/spell-rest', type === 'time' ? { rest: 'time', seconds: 60 } : restRequestWithRations(f.db, type, [1, 2]), f.gm);
   const spend = (roll, { user = f.player, version = resourceState(f.db, 1).version } = {}) => post('/api/characters/1/spell-resources', { kind: 'spend-hit-die', roll, version }, user);
   return { ...f, stored, edit, rest, spend, vitals: () => stored(1).values };

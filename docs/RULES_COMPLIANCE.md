@@ -45,7 +45,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Łotrzyk | VERIFIED | PARTIAL | Sneak Attack działa; brak Cunning Action, Steady Aim, Cunning Strike, Uncanny Dodge i Evasion | [strona](https://dnd2024.wikidot.com/rogue:main) |
 | Zaklinacz | VERIFIED | PARTIAL | brak Sorcery Points, Font of Magic i Metamagic w grze | [strona](https://dnd2024.wikidot.com/sorcerer:main) |
 | Czarnoksiężnik | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/warlock:main) |
-| Czarodziej | VERIFIED | PARTIAL | brak Arcane Recovery | [strona](https://dnd2024.wikidot.com/wizard:main) |
+| Czarodziej | VERIFIED | PARTIAL | Arcane Recovery działa po krótkim odpoczynku; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/wizard:main) |
 
 ### Podklasy
 
@@ -107,9 +107,9 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Długi odpoczynek: przywrócenie obniżonego maksimum PW i cech | VERIFIED | 30.12.2026, `server/gm-vitals.test.mjs`: obniżenie zapisuje MG, wartości wracają po długim odpoczynku | SRD 5.2.1 (Long Rest) | RUL-02 |
 | Długi odpoczynek: 16 godzin przerwy | VERIFIED | 30.12.2026, `server/game-settings.test.mjs`: bez potwierdzenia MG serwer odrzuca odpoczynek. Aplikacja nie liczy czasu świata gry | SRD 5.2.1 (Long Rest) | DEC-01 |
 | Długi odpoczynek: racje | HOMEBREW | 30.12.2026, `server/game-settings.test.mjs`: ustawienie kampanii, domyślnie wyłączone w nowych i włączone w istniejących. Decyzja Michała; zgoda drugiego współtwórcy jeszcze niezapisana. Zob. [HOMEBREW.md](HOMEBREW.md) | SRD 5.2.1 (Long Rest, Malnutrition) | DEC-01 |
-| Przerwany odpoczynek | NOT IMPLEMENTED | skutki przerwania rozlicza MG, zatwierdzając tylko ukończony odpoczynek | SRD 5.2.1 (Short Rest, Long Rest) | — |
+| Przerwany odpoczynek | VERIFIED | 30.12.2026, `server/rest-flow.test.mjs`, `tests/e2e/rests.spec.mjs`: przerywają go inicjatywa, czar inny niż sztuczka, obrażenia, a długi także godzina wysiłku. Przerwany krótki nic nie daje. Długi po co najmniej godzinie daje korzyści krótkiego i można go od razu wznowić; każde przerwanie dodaje godzinę. Czas podaje MG. Liczenie godziny od ostatniego przerwania to interpretacja INT-01, zob. [HOMEBREW.md](HOMEBREW.md) | SRD 5.2.1 (Short Rest, Long Rest) | RUL-02 |
 | Krótki odpoczynek: Kości Wytrzymałości | VERIFIED | 30.12.2026, `server/rests.test.mjs`: gracz wydaje kości pojedynczo, rzut + Kondycja, co najmniej 1 PW, nie powyżej maksimum | SRD 5.2.1 (Short Rest) | RUL-02 |
-| Przerwany odpoczynek | NOT IMPLEMENTED | rozstrzyga MG: po przerwanym długim odpoczynku trwającym co najmniej godzinę zatwierdza krótki | SRD 5.2.1 | — |
+| Elf: Trance, długi odpoczynek w 4 godziny | VERIFIED | 30.12.2026, `server/rest-flow.test.mjs`: elf może skończyć wcześniej niż reszta drużyny | [Elf](https://dnd2024.wikidot.com/species:elf) | RUL-02 |
 | Dodatkowa Kość Wytrzymałości przy awansie | VERIFIED | 30.12.2026, `server/advancement.test.mjs`; puste pole zostaje puste | SRD 5.2.1 (Level Advancement) | RUL-02 |
 | Łowca: Tireless, wyczerpanie po krótkim odpoczynku | VERIFIED | 30.12.2026, `server/rests.test.mjs`. Tymczasowe PW z tej cechy: brak (RUL-07) | [Łowca](https://dnd2024.wikidot.com/ranger:main) | RUL-02 |
 | Musician: inspiracja po odpoczynku | NOT IMPLEMENTED | rozlicza MG | [Musician](https://dnd2024.wikidot.com/feat:musician) | RUL-07 |

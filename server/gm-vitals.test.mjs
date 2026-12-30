@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { battleFixture } from './test-fixtures/battle.mjs';
-import { restRequestWithRations } from './test-fixtures/rest.mjs';
+import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import { handleGmVitals } from './gm-vitals.mjs';
-import { handleSpellResources, resourceState, saveResources } from './spell-resources.mjs';
+import { resourceState, saveResources } from './spell-resources.mjs';
 import { handleStatistics } from './statistics.mjs';
 import { handleGames } from './games.mjs';
 
@@ -11,7 +11,7 @@ function using(check) {
   const f = battleFixture({});
   const call = (handler, path, method, body, user) => { let result; assert.equal(handler(f.db, user, path, method, body, (status, data) => { result = { status, ...data }; }), true); return result; };
   const vitals = (body, user = f.gm) => call(handleGmVitals, '/api/games/1/vitals', 'POST', { characterId: 1, version: resourceState(f.db, 1).version, ...body }, user);
-  const rest = type => call(handleSpellResources, '/api/games/1/spell-rest', 'POST', restRequestWithRations(f.db, type, [1, 2]), f.gm);
+  const rest = type => call(completeRest, '/api/games/1/spell-rest', 'POST', restRequestWithRations(f.db, type, [1, 2]), f.gm);
   const sheet = body => call(handleStatistics, '/api/characters/1/statistics', body ? 'POST' : 'GET', body, f.player);
   const values = () => JSON.parse(f.db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data).values;
   const set = change => f.db.prepare('UPDATE character_statistics SET data = json_patch(data, ?) WHERE character_id = 1').run(JSON.stringify({ values: change }));

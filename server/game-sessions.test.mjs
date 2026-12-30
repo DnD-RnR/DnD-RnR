@@ -1,3 +1,4 @@
+import { wholeRest } from './test-fixtures/rest.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -193,7 +194,7 @@ test('a long rest consumes the GM’s selection of shared food only when it cove
     return { status: response.status, ...await response.json() };
   }
   const plan = async () => (await request('/games/1')).longRest;
-  const rest = (body, userId) => request('/games/1/spell-rest', body, userId);
+  const rest = (body, userId) => wholeRest(request, body, userId);
   const itemQuantity = id => db.prepare('SELECT quantity FROM character_items WHERE id = ?').get(id)?.quantity;
   try {
     const { sessionId } = await request('/games/1/sessions/start', {});
@@ -232,14 +233,16 @@ test('a long rest consumes the GM’s selection of shared food only when it cove
     assert.equal((await plan()).version, current.version);
     assert.deepEqual([1, 5].map(id => resourceState(db, id).spent[0]), [1, 1]);
 
+    const { restId, step } = await request('/games/1/spell-rest', { rest: 'start', kind: 'long', intervalConfirmed: true });
     const before = [1, 5].map(id => resourceState(db, id));
     db.exec(`CREATE TRIGGER fail_rest BEFORE UPDATE ON character_spell_resources WHEN NEW.character_id = 5
       BEGIN SELECT RAISE(ABORT, 'rest write failed'); END;`);
-    assert.throws(() => handleSpellResources(db, { id: 1, role: 'gm' }, '/api/games/1/spell-rest', 'POST', body, () => {}), /rest write failed/);
+    assert.throws(() => handleSpellResources(db, { id: 1, role: 'gm' }, '/api/games/1/spell-rest', 'POST', { ...body, rest: 'finish', restId, step }, () => {}), /rest write failed/);
     db.exec('DROP TRIGGER fail_rest');
     assert.deepEqual([1, 5].map(id => resourceState(db, id)), before);
     assert.equal((await plan()).version, current.version);
 
+    assert.equal((await request('/games/1/spell-rest', { rest: 'abandon', restId, step })).status, 200);
     assert.deepEqual(await rest(body), { status: 200, restored: 2, consumedUnits: 2000 });
     assert.deepEqual([1, 5].map(id => resourceState(db, id).spent[0]), [0, 0]);
     assert.equal(itemQuantity(1), undefined);
@@ -289,7 +292,7 @@ test('dry corn is granted, transferred and spent on a long rest in kilograms', a
     assert.equal(gmInventory.cost, '2 CP/kg');
     assert.equal(longRest.availableUnits, 1000);
     assert.equal(longRest.food[0].quantityUnit, 'kg');
-    const rest = quantity => request('/games/1/spell-rest', { rest: 'long', intervalConfirmed: true, version: longRest.version, food: [{ itemId: stack.id, quantity }] });
+    const rest = quantity => wholeRest(request, { rest: 'long', intervalConfirmed: true, version: longRest.version, food: [{ itemId: stack.id, quantity }] });
     assert.equal((await rest(3)).status, 409);
     assert.deepEqual(await rest(4), { status: 200, restored: 1, consumedUnits: 1000 });
     assert.deepEqual((await request(inventoryPath, undefined, 3)).items, []);

@@ -8,7 +8,7 @@ import { handleGames } from './games.mjs';
 import { exportRows, hydrate } from './firestore.mjs';
 import { resourceState, saveResources, handleSpellResources, publicCaster } from './spell-resources.mjs';
 import { battleFixture as fixture } from './test-fixtures/battle.mjs';
-import { restRequestWithRations } from './test-fixtures/rest.mjs';
+import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import { rageProfile, barbarianResistance, frenzyDice, wolfAttackAdvantage } from '../shared/barbarian.mjs';
 
 function barbarianFixture(level = 1) {
@@ -461,7 +461,7 @@ test('short and long rests restore Rage resources and reset Relentless Rage DC',
   const { db, gm } = barbarianFixture(15);
   try {
     const state = resourceState(db, 1); state.rageUses = 1; state.relentlessRageDC = 20; state.persistentRageAvailable = false; saveResources(db, 1, state);
-    const rest = type => handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1, 2]), status => assert.equal(status, 200));
+    const rest = type => completeRest(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1, 2]), status => assert.equal(status, 200));
     rest('short'); assert.equal(resourceState(db, 1).rageUses, 2); assert.equal(resourceState(db, 1).relentlessRageDC, 10); assert.equal(resourceState(db, 1).persistentRageAvailable, false);
     rest('long'); assert.equal(resourceState(db, 1).rageUses, 5); assert.equal(resourceState(db, 1).persistentRageAvailable, true);
   } finally { db.close(); }
@@ -511,7 +511,7 @@ test('Druid form persists across battles, expires, and short rest restores only 
     call('end');
     assert.equal(start().battle.fighters[0].wildShape ?? null, null);
     call('end');
-    handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', { rest: 'short' }, status => assert.equal(status, 200));
+    completeRest(db, gm, '/api/games/1/spell-rest', 'POST', { rest: 'short' }, status => assert.equal(status, 200));
     assert.equal(resourceState(db, 1).wildShapeUses, 1);
   } finally { db.close(); }
 });
@@ -528,10 +528,10 @@ test('Wild Companion spends a shared Wild Shape use or spell slot and expires on
       assert.equal(source === 'slot' ? state.spent[0] : state.wildShapeUses, 1);
       assert.equal(call('act', { kind: 'wild-companion', source, level: 1, form: 'rat' }, player).status, 409);
       call('end');
-      handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', { rest: 'short' }, status => assert.equal(status, 200));
+      completeRest(db, gm, '/api/games/1/spell-rest', 'POST', { rest: 'short' }, status => assert.equal(status, 200));
       assert.equal(resourceState(db, 1).wildShapeUses, 2);
       assert.ok(resourceState(db, 1).wildCompanion);
-      handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, 'long', [1, 2]), status => assert.equal(status, 200));
+      completeRest(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, 'long', [1, 2]), status => assert.equal(status, 200));
       assert.equal(resourceState(db, 1).wildCompanion, null);
       assert.equal(resourceState(db, 1).spent[0], 0);
     } finally { db.close(); }
@@ -1388,7 +1388,7 @@ test('Fighter level two grants a separate non-Magic action, once per rest and tu
     assert.equal(start().battle.fighters[0].actionSurgeUses, 0);
     call('end');
     let response;
-    handleSpellResources(db, { id: 1, role: 'gm' }, '/api/games/1/spell-rest', 'POST', { rest: 'short' }, (status, data) => { response = { status, ...data }; });
+    completeRest(db, { id: 1, role: 'gm' }, '/api/games/1/spell-rest', 'POST', { rest: 'short' }, (status, data) => { response = { status, ...data }; });
     assert.equal(response.status, 200);
     assert.equal(start().battle.fighters[0].actionSurgeUses, 1);
   } finally { db.close(); }
@@ -1593,7 +1593,7 @@ test('Telekinetic Movement is a Magic action with separate rest recovery and die
     assert.equal(call('act', move, player).status, 409);
     call('end');
     let response;
-    handleSpellResources(db, { id: 1, role: 'gm' }, '/api/games/1/spell-rest', 'POST', { rest: 'short' }, (status, data) => { response = { status, ...data }; });
+    completeRest(db, { id: 1, role: 'gm' }, '/api/games/1/spell-rest', 'POST', { rest: 'short' }, (status, data) => { response = { status, ...data }; });
     assert.equal(response.status, 200);
     assert.equal(resourceState(db, 1).psiUses, 4);
     assert.equal(start().battle.fighters[0].telekineticMovementAvailable, true);
@@ -1793,7 +1793,7 @@ test('Indomitable rerolls only a failed save, adds Fighter level and recovers on
     assert.equal(result.battle.fighters[0].lastSavingThrow.total, 15);
     assert.equal(call('act', { ...save, roll: 1 }, player).status, 409);
     assert.equal(call('end').status, 200);
-    const rest = kind => handleSpellResources(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, kind, [1, 2]), status => assert.equal(status, 200));
+    const rest = kind => completeRest(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, kind, [1, 2]), status => assert.equal(status, 200));
     rest('short');
     assert.equal(resourceState(db, 1).fighterIndomitableSpent, 1);
     rest('long');

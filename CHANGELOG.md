@@ -28,6 +28,12 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Większa pula tymczasowych PW zostaje automatycznie. Gracz wybiera tylko wtedy, gdy większa pula wygaśnie wcześniej, np. dar Path of the World Tree.
 - Przedmiot z Fast Crafting ma własny trwały identyfikator. Odpoczynek nie usunie przez pomyłkę innego przedmiotu.
 - Ustawienia kampanii i wytworzony przedmiot są powiązane z konkretną kampanią i postacią, a nie z numerem. Nowy rekord z tym samym numerem niczego nie przejmie, także po wycofaniu i ponownym wdrożeniu.
+- MG rozpoczyna i kończy odpoczynek, a w razie potrzeby go przerywa, wznawia lub porzuca. Podaje, ile minut trwał.
+- Przerwany krótki odpoczynek nic nie daje. Długi po co najmniej godzinie daje korzyści krótkiego i można go od razu wznowić; trwa wtedy o godzinę dłużej za każde przerwanie.
+- Racje znikają raz, przy zakończeniu, i tylko tym, którzy skończyli odpoczynek. Powtórzone kliknięcie ani druga karta niczego nie odnowią ponownie.
+- Podczas odpoczynku walka i czar inny niż sztuczka wymagają najpierw oznaczenia przerwania.
+- Elf kończy długi odpoczynek po 4 godzinach, a reszta drużyny może odpoczywać dalej.
+- Strona otwarta przed aktualizacją nie zapisze odpoczynku. Trzeba ją odświeżyć.
 - Gracz stosuje w walce wszystkie osiem właściwości Weapon Mastery. Doszły Graze po pudle, Push z potwierdzeniem rozmiaru celu i Topple z rzutem obronnym.
 - Formularz ataku i czaru prosi o drugą k20, gdy wymaga jej Vex, Sap albo inny wcześniejszy efekt. Wcześniej serwer odrzucał taki atak bez podpowiedzi.
 - Wojownik od 9. poziomu zmienia właściwość ataku na Push, Sap lub Slow (Tactical Master).
