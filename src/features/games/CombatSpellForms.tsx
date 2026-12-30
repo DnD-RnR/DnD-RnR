@@ -4,7 +4,7 @@ import { speciesSaveAdvantage } from '../../../shared/species.mjs';
 import { HalflingLuck, halflingFields } from './HalflingLuck';
 import { hasTimedModifier } from '../../../shared/timed-effects.mjs';
 import { spellDamageDice } from '../../../shared/spell-damage.mjs';
-import { automaticSaveFailure, conditionAttackModifiers, conditionDefinitions, conditionSaveDisadvantage, conditionSaveAdvantage } from '../../../shared/conditions.mjs';
+import { automaticSaveFailure, canSeeConditionTarget, conditionAttackModifiers, conditionDefinitions, conditionSaveDisadvantage, conditionSaveAdvantage } from '../../../shared/conditions.mjs';
 import { strongestEffects } from '../../../shared/timed-effects.mjs';
 import { TimedRollInputs } from './TimedEffectControls';
 import { LuckInput } from './LuckInput';
@@ -44,6 +44,7 @@ export function SpellConditionControls({ controller, actor }: { controller: Cont
       <p>Na koniec tury: {repeat.save?.toUpperCase()}, ST {repeat.dc}. Wykonanie rzutu kończy możliwość działania w tej turze.</p>
       <label>k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
       <label><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label><label><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>
+      {repeat.save === 'dex' && actor.dodge && <p>Unik daje ułatwienie tego rzutu.</p>}
       <label>Drugi k20 (przy ułatwieniu lub utrudnieniu)<input type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>
       <button disabled={controller.pending || Boolean(b.pending)}>Powtórz rzut na koniec tury</button>
     </form>}
@@ -168,14 +169,14 @@ export function SpellResolution({ controller }: { controller: Controller }) {
   const canCast = Boolean(p.reactive && controller.response!.controlledIds.includes(p.sourceId ?? '')) || controller.response!.controlledIds.includes(caster.id) || Boolean((p.delayedDamageId || p.zoneEvent || p.reactive) && controller.response!.gm);
   const damageSource = p.delayedDamageId || p.zoneEvent || p.reactive ? b.fighters.find(f => f.id === p.sourceId) ?? p.reactiveSource : caster;
   const target = p.stage === 'save' ? p.targets.find(t => t.saved === undefined && controller.response!.controlledIds.includes(t.id)) : null;
-  const baseAutomaticDisadvantage = p.stage === 'attack' && (caster.spellConditions?.some(e => ['poisoned', 'enfeebled-miss'].includes(e.kind)) || Boolean(caster.mockery) || b.fighters.some(f => p.targets.some(t => t.id === f.id) && (f.dodge || f.attackDisadvantage)));
+  const baseAutomaticDisadvantage = p.stage === 'attack' && (caster.spellConditions?.some(e => ['poisoned', 'enfeebled-miss'].includes(e.kind)) || Boolean(caster.mockery) || b.fighters.some(f => p.targets.some(t => t.id === f.id) && (f.dodge && canSeeConditionTarget(f, caster) || f.attackDisadvantage)));
   const savingTarget = b.fighters.find(f => f.id === target?.id);
   const attackTarget = b.fighters.find(f => f.id === p.targets[0]?.id);
   const conditionModifiers = conditionAttackModifiers(caster, attackTarget, { within5Feet });
   const autoFailure = p.stage === 'save' && savingTarget && automaticSaveFailure(savingTarget, p.spec.save ?? '');
   const automaticDisadvantage = conditionModifiers.disadvantage && p.stage === 'attack' || Boolean(savingTarget && (brutalSaveDisadvantage(savingTarget) || conditionSaveDisadvantage(savingTarget, p.spec.save ?? ''))) || baseAutomaticDisadvantage || (p.stage === 'attack' ? bondAdvantage(attackTarget, caster) : Boolean(savingTarget && hexDisadvantage(b, savingTarget, p.spec.save ?? '')));
   const canReckless = p.stage === 'attack' && b.fighters[b.turn].id === caster.id && caster.rageProfile?.recklessAttack && !caster.attackRollMade;
-  const automaticAdvantage = p.stage === 'save' ? Boolean(savingTarget && (speciesSaveAdvantage(savingTarget, p.spec.save, p.spec.rider) || barbarianSaveAdvantage(savingTarget, p.spec.save) || conditionSaveAdvantage(savingTarget, p.spec.save))) : p.stage === 'attack' && (conditionModifiers.advantage || attackTarget?.spellConditions?.some(e => ['paralyzed', 'guiding-bolt'].includes(e.kind)) || barbarianAttackAdvantage(caster, attackTarget) || bondAdvantage(caster, attackTarget));
+  const automaticAdvantage = p.stage === 'save' ? Boolean(savingTarget && (speciesSaveAdvantage(savingTarget, p.spec.save, p.spec.rider) || barbarianSaveAdvantage(savingTarget, p.spec.save) || conditionSaveAdvantage(savingTarget, p.spec.save) || p.spec.save === 'dex' && savingTarget.dodge)) : p.stage === 'attack' && (conditionModifiers.advantage || attackTarget?.spellConditions?.some(e => ['paralyzed', 'guiding-bolt'].includes(e.kind)) || barbarianAttackAdvantage(caster, attackTarget) || bondAdvantage(caster, attackTarget));
   const needsTwo = (advantage || automaticAdvantage) !== (disadvantage || automaticDisadvantage);
   if (p.stage === 'save' && !target) return <p role="status">{p.spellName}: oczekiwanie na rzuty obronne celów.</p>;
   if (p.stage !== 'save' && !canCast) return <p role="status">{p.spellName}: oczekiwanie na rzuty osoby rzucającej czar.</p>;
@@ -201,7 +202,7 @@ export function SpellResolution({ controller }: { controller: Controller }) {
     {p.stage !== 'effect' && !autoFailure && <TimedRollInputs actor={p.stage === 'save' ? savingTarget : caster} values={timedRolls} onChange={setTimedRolls} />}
     {!autoFailure && p.stage === 'save' && savingTarget?.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver: odejmij k4<input required type="number" min={1} max={4} value={mindSliverRoll} onChange={e => setMindSliverRoll(e.target.value)} /></label>}
     {p.stage === 'attack' && attackTarget && <label><input type="checkbox" checked={within5Feet} onChange={e => setWithin5Feet(e.target.checked)} />MG potwierdza atak z odległości do 5 stóp (Prone / trafienie w bezbronnego).</label>}
-    {p.stage === 'effect' && ['attack', 'save'].includes(p.spec.mode) && damageSource?.spellConditions?.some(e => e.kind === 'enfeebled') && <label>Ray of Enfeeblement: odejmij k8<input required type="number" min={1} max={8} value={enfeeblementRoll} onChange={e => setEnfeeblementRoll(e.target.value)} /></label>}{automaticAdvantage && <p>{p.stage === 'attack' ? 'Zdolność postaci daje automatyczne ułatwienie tego ataku.' : p.spec.save === 'dex' ? 'Haste lub cecha postaci: ułatwienie rzutu DEX.' : 'Szał: ułatwienie rzutu obronnego na Siłę.'}</p>}
+    {p.stage === 'effect' && ['attack', 'save'].includes(p.spec.mode) && damageSource?.spellConditions?.some(e => e.kind === 'enfeebled') && <label>Ray of Enfeeblement: odejmij k8<input required type="number" min={1} max={8} value={enfeeblementRoll} onChange={e => setEnfeeblementRoll(e.target.value)} /></label>}{automaticAdvantage && <p>{p.stage === 'attack' ? 'Zdolność postaci daje automatyczne ułatwienie tego ataku.' : p.spec.save === 'dex' ? 'Unik, Haste lub cecha postaci: ułatwienie rzutu DEX.' : 'Szał: ułatwienie rzutu obronnego na Siłę.'}</p>}
     {canReckless && <label><input type="checkbox" checked={reckless} onChange={e => setReckless(e.target.checked)} />Reckless Attack — wybór przy pierwszym rzucie na atak. Ten czar nie używa Siły, ale ataki przeciwko tobie zyskają ułatwienie.</label>}
     {p.stage !== 'effect' ? autoFailure ? <p>Stan celu powoduje automatyczną porażkę tego rzutu obronnego. Zatwierdź wynik bez rzucania kością.</p> : <>
       <p>{p.stage === 'attack' ? 'Rzut na atak czarem' : `Rzut obronny (${p.spec.save?.toUpperCase()}): ${b.fighters.find(f => f.id === target?.id)?.name}`}</p>

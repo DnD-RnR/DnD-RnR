@@ -1,3 +1,4 @@
+import { dodgeSaveAdvantage } from './dodge.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
@@ -17,7 +18,7 @@ const turnKey = b => `${b.round}:${b.turn}`;
 const untilNext = (b, f) => b.round + (b.fighters.indexOf(f) <= b.turn ? 1 : 0);
 export function barbarianSaveTotal(db, b, f, ability, body, extra = 0, fixedModifier = null, capture = null, intervention = null) {
   if (automaticSaveFailure(f, ability)) { consumeBrutalSave(f); return -Infinity; }
-  const adv = Boolean(body.advantage || barbarianSaveAdvantage(f, ability) || speciesSaveAdvantage(f, ability, body.condition) || conditionSaveAdvantage(f, ability));
+  const adv = Boolean(body.advantage || barbarianSaveAdvantage(f, ability) || speciesSaveAdvantage(f, ability, body.condition) || conditionSaveAdvantage(f, ability) || dodgeSaveAdvantage(f, ability));
   const dis = Boolean(body.disadvantage || brutalSaveDisadvantage(f) || conditionSaveDisadvantage(f, ability) || hexDisadvantage(b, f, ability));
   check(die(body.roll, 20) && (adv === dis || die(body.roll2, 20)) && f.saves[ability] != null, 'Podaj k20 i drugą kość przy ułatwieniu lub utrudnieniu.');
   const first = speciesD20(f, body.roll, body.halflingRoll), second = speciesD20(f, body.roll2, body.halflingRoll2);

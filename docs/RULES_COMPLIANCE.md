@@ -87,7 +87,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Inicjatywa | NOT VERIFIED | remis rozstrzyga kolejność dodania | SRD 5.2.1 | INIT-01 |
 | Atak, trafienie krytyczne, obrażenia, Extra Attack | NOT VERIFIED | działają w testach; brak zapisanego porównania ze źródłem | SRD 5.2.1 | — |
 | Akcje: Zryw, Wycofanie, Pomoc | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |
-| Unik | INCORRECT | ułatwienie w rzutach na Zręczność nie jest wymuszane | SRD 5.2.1 | RUL-04 |
+| Unik | VERIFIED | 30.12.2026, `server/dodge.test.mjs`: utrudnienie ataków, gdy broniący się widzi atakującego; ułatwienie rzutów na Zręczność; brak korzyści przy obezwładnieniu lub szybkości 0; jedno utrudnienie znosi dowolnie wiele ułatwień | SRD 5.2.1 | RUL-04 |
 | Reakcje, w tym ataki okazyjne | PARTIAL | kod istnieje, ale reakcje są tymczasowo wyłączone | SRD 5.2.1 | RUL-03 |
 | Rzuty obronne | NOT VERIFIED | premie i biegłości działają w testach | SRD 5.2.1 | — |
 | Stany i wyczerpanie | NOT VERIFIED | zaimplementowane, zob. [conditions.md](conditions.md) | SRD 5.2.1 | — |

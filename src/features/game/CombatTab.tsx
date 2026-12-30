@@ -16,7 +16,7 @@ const actions = [
   ['Atak', 'Wykonaj atak bronią lub cios bez użycia broni.'],
   ['Zryw', 'Do końca tej tury zyskaj dodatkowy ruch równy twojej Szybkości.'],
   ['Wycofanie', 'Twój ruch do końca tej tury nie prowokuje ataków okazyjnych.'],
-  ['Unik', 'Do początku swojej następnej tury ataki przeciwko tobie mają utrudnienie, a rzuty obronne na Zręczność wykonujesz z ułatwieniem. Tracisz tę korzyść, jeśli jesteś Obezwładniony lub twoja Szybkość wynosi 0.'],
+  ['Unik', 'Do początku swojej następnej tury ataki przeciwko tobie mają utrudnienie, jeśli widzisz atakującego, a rzuty obronne na Zręczność wykonujesz z ułatwieniem. Tracisz tę korzyść, jeśli jesteś Obezwładniony lub twoja Szybkość wynosi 0.'],
   ['Pomoc', 'Pomóż innej istocie w teście cechy lub rzucie na atak albo udziel jej pierwszej pomocy.'],
   ['Ukrycie', 'Wykonaj test Zręczności (Skradanie się).'],
   ['Magia', 'Rzuć czar, użyj magicznego przedmiotu lub magicznej zdolności.'],

@@ -1,3 +1,4 @@
+import { dodgeAttackDisadvantage, dodgeSaveAdvantage } from './dodge.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
 import { consumeMasteryAttack, fighterIndomitable, masteryAttackFlags, studiedAdvantage, studiedResult } from './fighter.mjs';
@@ -82,7 +83,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const save = timed ? timed.modifiers.repeatSave : effect?.save;
     check(effect && caster.saves[save] != null, 'Brak powtórnego rzutu obronnego.');
     const advantage = Boolean(body.advantage || speciesSaveAdvantage(caster, save, timed?.modifiers.condition ?? effect.kind) ||
-      barbarianSaveAdvantage(caster, save) || conditionSaveAdvantage(caster, save));
+      barbarianSaveAdvantage(caster, save) || conditionSaveAdvantage(caster, save) || dodgeSaveAdvantage(caster, save));
     const disadvantage = Boolean(body.disadvantage || brutalSaveDisadvantage(caster) || conditionSaveDisadvantage(caster, save) || hexDisadvantage(b, caster, save));
     let success = false;
     if (!automaticSaveFailure(caster, save)) {
@@ -360,7 +361,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       t.saved = false;
       target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'mind-sliver');
     } else {
-      t.rerollAdvantage = Boolean(body.advantage || speciesSaveAdvantage(target, p.spec.save, p.conditionChoice ?? p.spec.condition ?? p.spec.rider) || barbarianSaveAdvantage(target, p.spec.save) || conditionSaveAdvantage(target, p.spec.save));
+      t.rerollAdvantage = Boolean(body.advantage || speciesSaveAdvantage(target, p.spec.save, p.conditionChoice ?? p.spec.condition ?? p.spec.rider) || barbarianSaveAdvantage(target, p.spec.save) || conditionSaveAdvantage(target, p.spec.save) || dodgeSaveAdvantage(target, p.spec.save));
       t.rerollDisadvantage = Boolean(body.disadvantage || brutalSaveDisadvantage(target) || conditionSaveDisadvantage(target, p.spec.save) || hexDisadvantage(b, target, p.spec.save) || hasSpellCondition(target, 'enfeebled') && p.spec.save === 'str');
       const roll = d20({ ...body, speciesSubject: target, advantage: t.rerollAdvantage, disadvantage: t.rerollDisadvantage });
       t.rerollModifier = -exhaustionPenalty(target) + target.saves[p.spec.save] + timedSaveModifier(target, p.spec.save) + timedRollModifier(target, body) + (target.characterId ? luckBonus(db, target.characterId, body.luckRoll) : 0) - consumeSavePenalty(target, body.mindSliverRoll);
@@ -388,7 +389,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const master = masteryAttackFlags(actor, target);
     endProtectiveSpell(db, actor, 'sanctuary');
     recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
-    const roll = d20({ ...body, speciesSubject: actor, advantage: body.advantage || master.advantage || studiedAdvantage(actor, target) || actor.id === b.fighters[b.turn].id && actor.moonlightStepAdvantage || conditions.advantage || hasSpellCondition(target, 'guiding-bolt') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target) }, master.disadvantage || conditions.disadvantage || spellDisadvantage(actor) || bondAdvantage(target, actor) || target.dodge || target.attackDisadvantage || lionDisadvantage(b, actor, target) || Boolean(actor.mockery));
+    const roll = d20({ ...body, speciesSubject: actor, advantage: body.advantage || master.advantage || studiedAdvantage(actor, target) || actor.id === b.fighters[b.turn].id && actor.moonlightStepAdvantage || conditions.advantage || hasSpellCondition(target, 'guiding-bolt') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target) }, master.disadvantage || conditions.disadvantage || spellDisadvantage(actor) || bondAdvantage(target, actor) || dodgeAttackDisadvantage(target, actor) || target.attackDisadvantage || lionDisadvantage(b, actor, target) || Boolean(actor.mockery));
     if (actor.id === b.fighters[b.turn].id) actor.moonlightStepAdvantage = false;
     target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'guiding-bolt');
     consumeSpellAttack(actor);
