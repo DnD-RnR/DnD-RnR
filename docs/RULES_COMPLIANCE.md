@@ -82,7 +82,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Mechanika | Status | Ustalenia | Źródło | Zadanie |
 |---|---|---|---|---|
 | Weapon Mastery: liczba, dozwolone bronie i zmiana wyboru | VERIFIED | 30.12.2026, wszystkie 12 klas, `server/weapon-mastery.test.mjs`. Paladyn, Łowca i Łotrzyk znają dwa rodzaje broni i po długim odpoczynku mogą zmienić oba. Barbarzyńca (tylko broń do walki wręcz) i Wojownik wymieniają jeden. Łotrzyk wybiera spośród broni, z którymi ma biegłość. Pozostałe klasy nie mają tej cechy. Atutu Weapon Master nie ma w aplikacji (DEC-04) | [Barbarzyńca](https://dnd2024.wikidot.com/barbarian:main), [Wojownik](https://dnd2024.wikidot.com/fighter:main), [Paladyn](https://dnd2024.wikidot.com/paladin:main), [Łowca](https://dnd2024.wikidot.com/ranger:main), [Łotrzyk](https://dnd2024.wikidot.com/rogue:main), SRD 5.2.1 | RUL-01 |
-| Weapon Mastery: efekty ośmiu właściwości | NOT VERIFIED | zaimplementowane | [broń](https://dnd2024.wikidot.com/equipment:weapon) | — |
+| Weapon Mastery: efekty ośmiu właściwości | VERIFIED | 30.12.2026, SRD 5.2.1 i wiki, `server/weapon-mastery.test.mjs` i `tests/e2e/mastery.spec.mjs`. Odległość, rozmiar celu przy Push i położenie drugiego celu przy Cleave potwierdza MG. | [broń](https://dnd2024.wikidot.com/equipment:weapon) | — |
 | Ekwipunek, broń i pancerze | NOT VERIFIED | dane przejrzano w audycie bez porównania ze stroną | [ekwipunek](https://dnd2024.wikidot.com/equipment:all) | — |
 | Inicjatywa | NOT VERIFIED | remis rozstrzyga kolejność dodania | SRD 5.2.1 | INIT-01 |
 | Atak, trafienie krytyczne, obrażenia, Extra Attack | NOT VERIFIED | działają w testach; brak zapisanego porównania ze źródłem | SRD 5.2.1 | — |

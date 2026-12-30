@@ -10,7 +10,7 @@ Zakres obejmuje klasę i cztery podklasy z Player’s Handbook. Opcjonalne Totem
 | --- | --- |
 | Rage | Akcja dodatkowa, liczba użyć według poziomu, odnowienie jednego użycia po krótkim i wszystkich po długim odpoczynku. Premia obrażeń STR, odporności fizyczne, ułatwienie STR, blokada czarów i koncentracji. W aplikacji można podtrzymywać Szał bez limitu rund. |
 | Unarmored Defense | KP 10 + DEX + CON bez pancerza; tarcza jest dozwolona. |
-| Weapon Mastery | Prawidłowe limity wyborów; broń dystansowa nie jest dostępna barbarzyńcy. Nick współpracuje z ekonomią ataków, pozostałe zwykłe właściwości mastery zachowują dotychczasowe rozstrzyganie z MG. |
+| Weapon Mastery | Prawidłowe limity wyborów; broń dystansowa nie jest dostępna barbarzyńcy. Nick współpracuje z ekonomią ataków, pozostałe właściwości rozlicza serwer, a położenie i rozmiar celu potwierdza MG. |
 | Danger Sense / Reckless Attack | Automatyczne ułatwienia i utrudnienia, właściwe progi poziomów, wybór Reckless przy pierwszym rzucie na atak we własnej turze. |
 | Primal Knowledge | Dodatkowa umiejętność i używanie STR w pięciu wskazanych umiejętnościach podczas Szału. |
 | Extra Attack / Fast Movement | Dwa ataki od poziomu 5 i +10 stóp bez ciężkiej zbroi. W edytorze szybkość oznacza wartość bazową bez Fast Movement. |

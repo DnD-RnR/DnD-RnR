@@ -9,6 +9,8 @@ async function giveItem(gm, characterId, name) {
   const item = items.find(entry => typeof name === 'string' ? entry.name === name : name.test(entry.name));
   await send(gm, '/games/1/equipment/batch', { characterIds: [characterId], items: [{ itemId: item.id, quantity: 1 }], gold: 0 });
 }
+export const giveWeapons = (gm, characterId, weapons) =>
+  send(gm, '/games/1/equipment/batch', { characterIds: [characterId], items: weapons.map(weaponId => ({ weaponId, quantity: 1 })), gold: 0 });
 export async function longRest(gm, name) {
   await gm.getByRole('spinbutton', { name: new RegExp(`Racje.*${name}`) }).fill('1');
   await gm.getByRole('button', { name: 'Zatwierdź długi odpoczynek' }).click();
@@ -16,16 +18,16 @@ export async function longRest(gm, name) {
 }
 
 // A complete level 1 character of player 2, in the current session of game 1. Deleted at the end.
-export async function withHero(browser, name, hp, play) {
+export async function withHero(browser, name, hp, play, { build = {}, values = {} } = {}) {
   const [gm, player, admin] = await openPages(browser, 3);
   await player.setViewportSize(phone);
   await Promise.all([login(gm, 'test-gm'), login(player, 'test-gracz2'), login(admin, 'test-admin')]);
   await endSession(gm);
-  const hero = { name, characterClass: 'Łotrzyk (Rogue)', level: 1, species: 'Ork (Orc)', background: 'Rzemieślnik (Artisan)', subclass: '' };
+  const hero = { name, characterClass: 'Łotrzyk (Rogue)', level: 1, species: 'Ork (Orc)', background: 'Rzemieślnik (Artisan)', subclass: '', ...build };
   const { id } = await send(player, '/characters', hero);
   try {
     const { statistics, revision } = await read(player, `/characters/${id}/statistics`);
-    Object.assign(statistics.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1 });
+    Object.assign(statistics.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1, ...values });
     statistics.traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] };
     // A choice can remove an option from another group, so fill them one at a time.
     for (let group; (group = characterTraits({ ...hero, class: hero.characterClass }, statistics).groups.find(entry => (statistics.traits[entry.id]?.length ?? 0) < entry.limit));) {

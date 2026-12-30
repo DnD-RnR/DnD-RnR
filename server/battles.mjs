@@ -37,7 +37,7 @@ import { handlePaladin, syncDivineSense, activateVow, syncVows, vowAttackAdvanta
 import { handleDruid, syncWildShapes, applyWildShape, restoreEvergreen, syncNatureSanctuary, wildShapeUses } from './druid.mjs';
 import { handleFiend, recordFiendDefeats } from './warlock.mjs';
 import { druidProfile, druidForms, eligibleDruidForms, landWard, isDruid, isMoonDruid } from '../shared/druid.mjs';
-import { handleFighter, prepareSurgeAction, finishSurgeAction, fighterIndomitable, fighterProfile, fighterShift, startFighterTurn, endFighterTurn, studiedAdvantage, studiedResult, selectMastery, masteryAttackFlags, consumeMasteryAttack, clearMasterySource, applyWeaponMastery } from './fighter.mjs';
+import { handleFighter, prepareSurgeAction, finishSurgeAction, fighterIndomitable, fighterProfile, fighterShift, startFighterTurn, endFighterTurn, studiedAdvantage, studiedResult, selectMastery, masteryEffects, grazeOffer, openGraze, masteryAttackFlags, consumeMasteryAttack, clearMasterySource, applyWeaponMastery } from './fighter.mjs';
 import { rageProfile, barbarianAttackAdvantage, wolfAttackAdvantage, frenzyDice } from '../shared/barbarian.mjs';
 import { handleBarbarian, syncRage, extendRage, endRage, rageAttackDamage, rageEnemy, recordAttackRoll } from './barbarian.mjs';
 import { randomUUID } from 'node:crypto';
@@ -344,6 +344,7 @@ function removeDeletedCharacters(db, b) {
   if (!gone.length) return;
   const previous = b.fighters, oldTurn = b.turn, ids = new Set(gone.map(f => f.id));
   b.fighters = previous.filter(f => !ids.has(f.id));
+  for (const f of gone) clearMasterySource(b, f);
   for (const f of gone) log(b, `${f.name} opuszcza walkę: postać została usunięta.`);
   if (!b.fighters.length) { b.active = false; b.turn = 0; b.pending = null; return; }
   const involved = p => p && (ids.has(p.actorId) || ids.has(p.sourceId) || ids.has(p.targetId) || p.targets?.some(t => ids.has(t.id)));
@@ -383,6 +384,20 @@ function beginNextTurn(db, b) {
   startFighterTurn(db, b, next, persistVitals, log);
   fresh(next);
   log(b, `Runda ${b.round}: tura ${next.name}.`);
+}
+
+// Lasting effects that change attack rolls of the current creature. They depend on
+// data the players do not receive, so the server says how many dice to roll.
+function attackHints(b, visible) {
+  const actor = b.active && b.fighters[b.turn];
+  if (!actor || !visible(actor)) return undefined;
+  return Object.fromEntries(b.fighters.filter(target => target.id !== actor.id).map(target => {
+    const master = masteryAttackFlags(actor, target);
+    return [target.id, {
+      advantage: Boolean(master.advantage || studiedAdvantage(actor, target) || actor.moonlightStepAdvantage || vowAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target)),
+      disadvantage: Boolean(master.disadvantage || lionDisadvantage(b, actor, target)),
+    }];
+  }).filter(([, hint]) => hint.advantage || hint.disadvantage));
 }
 
 export function handleBattles(db, user, path, method, body, send, { reactionsEnabled = false } = {}) {
@@ -496,12 +511,15 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
         ...(knockedOut(f) ? { knockedOut: true } : {}),
         ...(f.seenInvisibleIds?.length ? { seenInvisibleIds: f.seenInvisibleIds } : {}),
         ...(conditionsOf(f).size ? { visibleConditions: [...conditionsOf(f)] } : {}),
+        ...(masteryEffects(f).length ? { masteryEffects: masteryEffects(f) } : {}),
         damageTaken: f.damageTaken ?? Math.max(0, f.maxHp - f.hp),
       } : { ...f, attacks: f.characterId ? f.attacks.map(a => ({ ...a, reach: (a.reach ?? 5) + (f.rageProfile?.worldTree && f.level >= 10 && a.roots && battle.fighters[battle.turn].id === f.id ? 10 : 0) })) : catalogAttacks(battle, f), ...(!f.characterId && { monsterMultiattack: monsterMultiattack(battle.monsterStatBlocks?.[f.monsterStatBlockId]) }), swimSpeed: f.swimSpeed ? spellSpeed({ ...f, speed: f.swimSpeed }) : 0, tremorsense: f.speciesEffects?.stonecunning ? 60 : 0, size: timedSize(f), flySpeed: spellFlySpeed(f), climbSpeed: spellClimbSpeed(f), darkvision: timedDarkvision(f), canHover: Boolean(f.divineForm) || (f.timedEffects?.some(e => e.modifiers.hover) ?? false), ac: timedAc(f), speed: spellSpeed(f), dodge: dodging(f), divineSense: f.divineSense?.expiresAt > Date.now() && f.hp > 0 && !f.incapacitated && !f.unconscious && !(f.deathFailures >= 3) ? f.divineSense : null, ...(f.characterId && (gm || f.ownerId === user.id) ? { spellcasting: publicCaster(db, f.characterId), reductions: reductionsOf(resourceState(db, f.characterId, { persistDefault: false })) } : {}) }),
       pending: battle.pending?.kind === 'casting' ? castingProjection(battle.pending) : battle.pending?.fanaticalTargetId && battle.fighters.find(f => f.id === battle.pending.fanaticalTargetId)?.ownerId === user.id ? { kind: 'spell', actorId: battle.pending.actorId, spellName: battle.pending.spellName, stage: 'save', fanaticalTargetId: battle.pending.fanaticalTargetId, dc: battle.pending.dc, attackBonus: 0, spec: { mode: 'save', save: battle.pending.spec.save, dice: 0, sides: 0 }, targets: [{ id: battle.pending.fanaticalTargetId, saved: false }] } : !gm && battle.pending && !(battle.pending.reactive && battle.fighters.find(f => f.id === battle.pending.sourceId)?.ownerId === user.id) && !battle.fighters.find(f => f.id === battle.pending.actorId)?.characterId
         ? { kind: 'waiting', actorId: battle.pending.actorId } : battle.pending?.kind === 'sanctuary' ? { kind: 'sanctuary', actorId: battle.pending.actorId, targetId: battle.pending.targetId, dc: battle.pending.dc, stage: battle.pending.stage, visited: battle.pending.visited } : !gm && battle.pending?.kind === 'spell'
           ? { ...battle.pending, targets: battle.pending.targets.map(({ multiplier, ...target }) => target) } : battle.pending,
       bardRoll: battle.lastRoll && { kind: battle.lastRoll.kind, actorId: battle.lastRoll.actorId, targetId: battle.lastRoll.targetId, failed: battle.lastRoll.hit === undefined ? Number.isFinite(battle.lastRoll.dc) && battle.lastRoll.total < battle.lastRoll.dc : !battle.lastRoll.hit },
+      grazeOffer: openGraze(battle) && { actorId: battle.lastRoll.actorId, targetId: battle.lastRoll.targetId, amount: openGraze(battle).amount, melee: openGraze(battle).melee },
+      attackHints: attackHints(battle, f => gm || owns(f)),
       lastRoll: undefined, suspendedAction: undefined, retaliations: undefined, retaliationSuspended: undefined, weaponAfterAttack: undefined,
       logOffset: undefined, log: publicLog(),
     } : null,
@@ -514,7 +532,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
   try {
     if (battle) syncSpecies(db, battle);
     const damageBefore = new Map((battle?.fighters ?? []).map(f => [f.id, f.damageTaken ?? 0]));
-    if (battle && !['epic-fate', 'epic-prowess', 'bard-use', 'bard-peerless', 'bard-cutting', 'bard-countercharm'].includes(body.kind)) battle.lastRoll = null;
+    if (battle && !['epic-fate', 'epic-prowess', 'bard-use', 'bard-peerless', 'bard-cutting', 'bard-countercharm', 'graze'].includes(body.kind)) battle.lastRoll = null;
     if (battle?.cleave && !(action === 'act' && (body.kind === 'attack' && body.cleave === true
       || ['concentration', 'spell-defense', 'spell-save', 'spell-effect'].includes(body.kind)))) battle.cleave = null;
     const slotsBefore = new Map((battle?.fighters ?? []).map(f => [f.id, [f.action, f.bonus, f.reaction]]));
@@ -524,7 +542,8 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     const hpBefore = new Map((battle?.fighters ?? []).map(f => [f.id, f.hp]));
     const pendingBefore = battle?.pending;
     const pendingStageBefore = pendingBefore?.stage;
-    let damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? pendingBefore?.sourceId ?? pendingBefore?.actorId ?? null : null;
+    let damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? pendingBefore?.sourceId ?? pendingBefore?.actorId ?? null
+      : body.kind === 'graze' ? battle?.lastRoll?.actorId ?? null : null;
     requireValue(body.sessionId === session.id, 'Sesja zmieniła się. Odśwież widok.');
     requireValue(body.version === (battle?.version ?? 0), 'Walka została zaktualizowana. Odświeżono widok; powtórz wybór.');
     requireValue(action !== 'act' || typeof body.kind === 'string', 'Wybierz działanie.');
@@ -1103,17 +1122,18 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                     ally.characterId && activeMember(db, session.id, ally) && ally.hp > 0 && !isIncapacitated(ally)).map(ally => ally.id) : [];
                   if (withAdvantage || allyIds.length) attackPending.sneakAttack = { dice: actor.sneakAttackDice, withAdvantage, allyIds };
                 }
-                b.lastRoll = { kind: 'attack', actorId: actor.id, targetId: target.id, natural: roll, total: attackPending.attackTotal, dc: timedAc(target), hit, critThreshold, pending: attackPending, missMessage };
+                b.lastRoll = { kind: 'attack', actorId: actor.id, targetId: target.id, natural: roll, total: attackPending.attackTotal, dc: timedAc(target), hit, critThreshold, pending: attackPending, missMessage, ...(!hit && { graze: grazeOffer(actor, attack, attackPending.hit.melee) }) };
                 studiedResult(b, actor, target, hit);
                 if (hit) b.pending = attackPending;
-                else if (attack.mastery === 'Graze' && body.graze === true) {
-                  const modifier = Math.max(0, actor.attackAbilityModifiers?.[attack.ability] ?? 0);
-                  spare(b, target, body, attackRange === 'melee' || attackRange !== 'ranged' && attack.melee === true);
-                  damage(db, target, modifier, false, attack.type, false, null, weaponDamageContext(actor, attack));
-                  b.lastRoll = null;
-                  log(b, `${missMessage.slice(0, -1)}, Graze zadaje ${target.lastDamage.amount} obrażeń.`);
                 }
-                }
+              } else if (kind === 'graze') {
+                const offer = openGraze(b), source = b.fighters.find(f => f.id === b.lastRoll?.actorId);
+                requireValue(offer && canControl(source) && activeMember(db, session.id, source), 'Graze można zastosować tylko zaraz po własnym nietrafionym ataku opanowaną bronią.');
+                const target = b.fighters.find(f => f.id === b.lastRoll.targetId);
+                spare(b, target, body, offer.melee);
+                damage(db, target, offer.amount, false, offer.attack.type, false, null, weaponDamageContext(source, offer.attack));
+                b.lastRoll = null;
+                log(b, `${source.name} → ${target.name}: Graze zadaje ${target.lastDamage.amount} obrażeń mimo pudła.`);
               } else if (kind === 'second-wind') {
                 requireValue(actor.characterId && actor.secondWindMax > 0, 'Drugi oddech jest dostępny tylko dla wojownika.');
                 requireValue(body.slot === 'bonus', 'Drugi oddech wymaga akcji bonusowej.');

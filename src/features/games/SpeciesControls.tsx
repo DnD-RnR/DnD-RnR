@@ -34,7 +34,7 @@ function SpeciesForm({ actor, controller }: { actor: Combatant; controller: Cont
     if ((actor.level ?? 1) >= 3) options.push(['species-revelation', 'Celestial Revelation — akcja dodatkowa'], ['species-radiance-targets', 'Inner Radiance — cele na koniec tury (MG)']);
   }
   if (actor.species === 'Krasnolud (Dwarf)') options.push(['species-stonecunning', 'Stonecunning — akcja dodatkowa']);
-  if (actor.species === 'Człowiek (Human)') options.push(['species-inspiration', 'Heroic Inspiration — zużyj inspirację']);
+  if (actor.spellcasting?.species?.heroicInspirationAvailable) options.push(['species-inspiration', 'Heroic Inspiration — zużyj inspirację']);
   if (actor.species === 'Niziołek (Halfling)') options.push(['species-hide', 'Naturally Stealthy — Hide']);
   if (actor.goliathAncestry?.id === 'cloud') options.push(['species-cloud', 'Cloud’s Jaunt — akcja dodatkowa']);
   if (b.reactionsEnabled && actor.goliathAncestry?.id === 'stone') options.push(['species-stone', 'Stone’s Endurance — reakcja na oczekujące obrażenia']);

@@ -177,15 +177,16 @@ export function SpellResolution({ controller }: { controller: Controller }) {
   const attackTarget = b.fighters.find(f => f.id === p.targets[0]?.id);
   const conditionModifiers = conditionAttackModifiers(caster, attackTarget, { within5Feet });
   const autoFailure = p.stage === 'save' && savingTarget && automaticSaveFailure(savingTarget, p.spec.save ?? '');
-  const automaticDisadvantage = conditionModifiers.disadvantage && p.stage === 'attack' || Boolean(savingTarget && (brutalSaveDisadvantage(savingTarget) || conditionSaveDisadvantage(savingTarget, p.spec.save ?? ''))) || baseAutomaticDisadvantage || (p.stage === 'attack' ? bondAdvantage(attackTarget, caster) : Boolean(savingTarget && hexDisadvantage(b, savingTarget, p.spec.save ?? '')));
+  const hint = p.stage === 'attack' && b.fighters[b.turn].id === caster.id ? b.attackHints?.[p.targets[0]?.id] : undefined;
+  const automaticDisadvantage = Boolean(hint?.disadvantage) || conditionModifiers.disadvantage && p.stage === 'attack' || Boolean(savingTarget && (brutalSaveDisadvantage(savingTarget) || conditionSaveDisadvantage(savingTarget, p.spec.save ?? ''))) || baseAutomaticDisadvantage || (p.stage === 'attack' ? bondAdvantage(attackTarget, caster) : Boolean(savingTarget && hexDisadvantage(b, savingTarget, p.spec.save ?? '')));
   const canReckless = p.stage === 'attack' && b.fighters[b.turn].id === caster.id && caster.rageProfile?.recklessAttack && !caster.attackRollMade;
-  const automaticAdvantage = p.stage === 'save' ? Boolean(savingTarget && (speciesSaveAdvantage(savingTarget, p.spec.save, p.spec.rider) || barbarianSaveAdvantage(savingTarget, p.spec.save) || conditionSaveAdvantage(savingTarget, p.spec.save) || p.spec.save === 'dex' && savingTarget.dodge)) : p.stage === 'attack' && (conditionModifiers.advantage || attackTarget?.spellConditions?.some(e => ['paralyzed', 'guiding-bolt'].includes(e.kind)) || barbarianAttackAdvantage(caster, attackTarget) || bondAdvantage(caster, attackTarget));
+  const automaticAdvantage = p.stage === 'save' ? Boolean(savingTarget && (speciesSaveAdvantage(savingTarget, p.spec.save, p.spec.rider) || barbarianSaveAdvantage(savingTarget, p.spec.save) || conditionSaveAdvantage(savingTarget, p.spec.save) || p.spec.save === 'dex' && savingTarget.dodge)) : p.stage === 'attack' && (hint?.advantage || conditionModifiers.advantage || attackTarget?.spellConditions?.some(e => ['paralyzed', 'guiding-bolt'].includes(e.kind)) || barbarianAttackAdvantage(caster, attackTarget) || bondAdvantage(caster, attackTarget));
   const needsTwo = (advantage || automaticAdvantage) !== (disadvantage || automaticDisadvantage);
   if (p.stage === 'save' && !target) return <p role="status">{p.spellName}: oczekiwanie na rzuty obronne celów.</p>;
   if (p.stage !== 'save' && !canCast) return <p role="status">{p.spellName}: oczekiwanie na rzuty osoby rzucającej czar.</p>;
   const damageDice = spellDamageDice(p.spec, p.critical);
   const count = damageDice.length;
-  const defensesReady = ['heal', 'temp-hp'].includes(p.spec.mode) || p.targets.every(t => t.saved && !p.spec.half && !p.spec.successRider || t.defenseReady);
+  const defensesReady = ['heal', 'temp-hp'].includes(p.spec.mode) || p.targets.every(t => t.saved && !p.spec.half && !p.spec.successRider || p.spec.turnUndead && !p.spec.searDamage || p.spec.weaponTopple || t.defenseReady);
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
     void controller.mutate('act', p.stage === 'effect' ? { kind: 'spell-effect', ...(canKnockOut(p) && { knockOut }), ...speciesDamage, speciesTargetId: speciesTargetId || p.targets[0]?.id, hexEnfeeblementRoll: Number(hexEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll), hexRolls: hexRolls.map(Number), rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])) }

@@ -163,12 +163,27 @@ export function consumeMasteryAttack(actor, target) {
   actor.masterySap = [];
 }
 
+// What the players may see of the effects on an opponent whose sheet stays hidden.
+export const masteryEffects = f => [f.masterySap?.length && 'Sap', f.masterySlow?.length && 'Slow'].filter(Boolean);
+
 export function clearMasterySource(b, source) {
   for (const target of b.fighters) {
     if (target.masterySap) target.masterySap = target.masterySap.filter(id => id !== source.id);
     if (target.masterySlow) target.masterySlow = target.masterySlow.filter(id => id !== source.id);
   }
 }
+
+const immuneToProne = (b, target) => (b.monsterStatBlocks?.[target.monsterStatBlockId]?.conditionImmunities ?? []).some(name => /prone/i.test(name));
+
+// SRD 5.2.1, Graze: a miss still deals damage equal to the ability modifier of the
+// attack. The offer lasts as long as the missed roll itself, so a player may
+// first turn the miss into a hit with another feature.
+export function grazeOffer(actor, attack, melee) {
+  const amount = attack.mastery === 'Graze' ? actor.attackAbilityModifiers?.[attack.ability] ?? 0 : 0;
+  return amount > 0 ? { amount, attack, melee } : undefined;
+}
+export const openGraze = b => !b.pending && b.lastRoll?.kind === 'attack' && b.lastRoll.hit === false && b.lastRoll.graze
+  && b.fighters.some(f => f.id === b.lastRoll.targetId && f.deathFailures < 3 && (f.characterId || f.hp > 0)) ? b.lastRoll.graze : null;
 
 export function applyWeaponMastery(b, actor, target, p, body, amount, log) {
   const mastery = p.attack.mastery;
@@ -178,9 +193,17 @@ export function applyWeaponMastery(b, actor, target, p, body, amount, log) {
       !['huge', 'gargantuan'].includes(size) && (size || body.confirmedSize === true), 'Push działa na cel rozmiaru najwyżej Large i do 10 stóp.');
     if (body.pushFeet) log(b, `${target.name}: Push ${body.pushFeet} stóp od ${actor.name}.`);
   }
-  if (mastery === 'Sap') target.masterySap = [...new Set([...(target.masterySap ?? []), actor.id])];
-  if (mastery === 'Slow' && amount > 0) target.masterySlow = [...new Set([...(target.masterySlow ?? []), actor.id])];
+  const alive = target.deathFailures < 3 && (target.characterId || target.hp > 0);
+  if (mastery === 'Sap') {
+    target.masterySap = [...new Set([...(target.masterySap ?? []), actor.id])];
+    if (alive) log(b, `${target.name}: Sap, utrudnienie następnego ataku przed początkiem następnej tury ${actor.name}.`);
+  }
+  if (mastery === 'Slow' && amount > 0) {
+    target.masterySlow = [...new Set([...(target.masterySlow ?? []), actor.id])];
+    if (alive) log(b, `${target.name}: Slow, szybkość mniejsza o 10 stóp do początku następnej tury ${actor.name}.`);
+  }
   if (mastery === 'Vex' && amount > 0) {
+    if (alive) log(b, `${actor.name}: Vex, ułatwienie następnego ataku na ${target.name} przed końcem swojej następnej tury.`);
     actor.vexTargets ??= {};
     actor.vexTargets[target.id] = (actor.completedTurns ?? 0) + (b.fighters[b.turn].id === actor.id ? 2 : 1);
   }
@@ -188,7 +211,7 @@ export function applyWeaponMastery(b, actor, target, p, body, amount, log) {
     const modifier = actor.attackAbilityModifiers?.[p.attack.ability];
     check(modifier != null && (target.saves?.con != null || automaticSaveFailure(target, 'con')), 'Topple wymaga cechy użytej do ataku i rzutu obronnego celu na Kondycję.');
     return { kind: 'spell', actorId: actor.id, castingId: randomUUID(), spellName: 'Topple', dc: 8 + modifier + actor.proficiency,
-      stage: 'save', spec: { mode: 'condition', save: 'con', dice: 0, sides: 0, bonus: 0, rider: 'prone', weaponTopple: true }, targets: [{ id: target.id }] };
+      stage: 'save', spec: { mode: 'condition', save: 'con', dice: 0, sides: 0, bonus: 0, rider: 'prone', weaponTopple: true }, targets: [{ id: target.id, ...(immuneToProne(b, target) && { conditionImmune: true }) }] };
   }
   return null;
 }

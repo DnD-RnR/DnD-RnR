@@ -434,11 +434,11 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       if (!t.saved && !t.conditionImmune) applyTimedEffect(db, b, actor, target, { id: p.spellId, level: p.spellLevel, name: p.spellName }, p.castingLevel, p.castingId, { condition: p.conditionChoice, effectChoice: p.effectChoice, dc: p.dc });
     } else if (p.spec.mode === 'condition') {
       if (p.spec.weaponTopple) {
-        if (!t.saved) {
+        if (!t.saved && !t.conditionImmune) {
           target.prone = true;
           persistConditionState(db, target);
-          log(b, `${target.name}: Topple, Prone.`);
         }
+        log(b, `${target.name}: Topple — ${t.conditionImmune ? 'odporność na Prone' : t.saved ? 'udany rzut obronny' : 'Prone'}.`);
         continue;
       }
       if (p.spec.turnUndead) {

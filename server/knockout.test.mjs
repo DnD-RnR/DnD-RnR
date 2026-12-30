@@ -97,7 +97,8 @@ test('Graze can knock out, because the damage comes from a melee attack', () => 
   fighters[OGRE].hp = 2;
   Object.assign(fighters[HERO].attacks.find(a => a.id === '1'), { mastery: 'Graze' });
 }, f => {
-  const { battle, error } = f.act('attack', { slot: 'action', attackId: '1', targetId: f.ids[OGRE], roll: 2, graze: true, knockOut: true }, f.player);
+  const { battle, error } = f.act('attack', { slot: 'action', attackId: '1', targetId: f.ids[OGRE], roll: 2 }, f.player).status === 200
+    ? f.act('graze', { knockOut: true }, f.player) : {};
   assert.equal(battle?.fighters[OGRE].hp, 1, error);
   assert.ok(battle.fighters[OGRE].knockedOut);
 }));
