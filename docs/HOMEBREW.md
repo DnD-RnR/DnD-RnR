@@ -4,7 +4,7 @@ Homebrew i Unearthed Arcana nie są częścią zasad aplikacji, dopóki obaj wsp
 
 ## Decyzje z 30 grudnia 2026
 
-Podjął je Michał. Zgoda Radka nie jest jeszcze zapisana, więc wpisy nie mają statusu zatwierdzonych przez obu współtwórców.
+Zatwierdzili je obaj współtwórcy, Michał i Radek. Zgodę Radka przekazał Michał 30 grudnia 2026. Dotyczy ona DEC-01, DEC-02, DEC-03, INT-01 i INT-02.
 
 | ID | Zasada | Różnica względem D&D 2024 | Zakres | Issue |
 |---|---|---|---|---|
@@ -18,9 +18,9 @@ Tu trafiają miejsca, w których tekst zasad da się czytać na dwa sposoby.
 
 | ID | Interpretacja | Uzasadnienie | Decyzja |
 |---|---|---|---|
-| DEC-03 | Wynik z rozszerzonego zakresu Championa (19–20, od 15. poziomu 18–20) jest trafieniem krytycznym i trafia niezależnie od KP celu | Cecha mówi, że taki rzut „jest trafieniem krytycznym”. Węższe czytanie daje automatyczne trafienie tylko naturalnej 20 | Michał, 30.12.2026, [#25](https://github.com/DnD-RnR/DnD-RnR/issues/25) |
-| INT-01 | Przy kolejnym przerwaniu długiego odpoczynku godzina potrzebna do korzyści krótkiego liczy się od poprzedniego przerwania | Zasady mówią o godzinie odpoczynku przed przerwaniem. Liczenie od początku dawałoby korzyści krótkiego odpoczynku po każdej chwili snu | Michał, 30.12.2026, [#20](https://github.com/DnD-RnR/DnD-RnR/issues/20) |
-| INT-02 | Pieśń atutu Musician jest dostępna po ukończonym odpoczynku, a nie po przerwanym długim, który dał korzyści krótkiego. Instrument musi być w ekwipunku grającej postaci | Atut działa „przy ukończeniu” odpoczynku, a przerwany nie jest ukończony. Gra wymaga instrumentu, więc aplikacja sprawdza ekwipunek | Michał, 30.12.2026, [#81](https://github.com/DnD-RnR/DnD-RnR/issues/81) |
+| DEC-03 | Wynik z rozszerzonego zakresu Championa (19–20, od 15. poziomu 18–20) jest trafieniem krytycznym i trafia niezależnie od KP celu | Cecha mówi, że taki rzut „jest trafieniem krytycznym”. Węższe czytanie daje automatyczne trafienie tylko naturalnej 20 | Michał i Radek, 30.12.2026, [#25](https://github.com/DnD-RnR/DnD-RnR/issues/25) |
+| INT-01 | Przy kolejnym przerwaniu długiego odpoczynku godzina potrzebna do korzyści krótkiego liczy się od poprzedniego przerwania | Zasady mówią o godzinie odpoczynku przed przerwaniem. Liczenie od początku dawałoby korzyści krótkiego odpoczynku po każdej chwili snu | Michał i Radek, 30.12.2026, [#20](https://github.com/DnD-RnR/DnD-RnR/issues/20) |
+| INT-02 | Pieśń atutu Musician jest dostępna po ukończonym odpoczynku, a nie po przerwanym długim, który dał korzyści krótkiego. Instrument musi być w ekwipunku grającej postaci | Atut działa „przy ukończeniu” odpoczynku, a przerwany nie jest ukończony. Gra wymaga instrumentu, więc aplikacja sprawdza ekwipunek | Michał i Radek, 30.12.2026, [#81](https://github.com/DnD-RnR/DnD-RnR/issues/81) |
 
 DEC-02 (ogłuszanie atakiem wręcz) wdrożono zgodnie ze SRD 5.2.1, więc nie jest zasadą domową.
 
