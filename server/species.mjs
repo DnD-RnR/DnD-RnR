@@ -1,7 +1,8 @@
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { resourceState, saveResources, proficiencyBonus } from './spell-resources.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
-import { healingBlocked, spellSpeed } from './spell-conditions.mjs';
+import { healingBlocked, spellClimbSpeed, spellFlySpeed, spellSpeed } from './spell-conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { timedSize } from '../shared/timed-effects.mjs';
 
@@ -144,7 +145,8 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
   } else if (body.kind === 'species-adrenaline') {
     ownTurn(); check(f.species === 'Ork (Orc)' && (state.adrenalineRushUses ?? pb) > 0, 'Adrenaline Rush niedostępne.');
     slot('bonus', 'Adrenaline Rush'); state.adrenalineRushUses = (state.adrenalineRushUses ?? pb) - 1; f.adrenalineRushUses = state.adrenalineRushUses;
-    f.extraMove = (f.extraMove ?? 0) + spellSpeed(f); f.tempHp = Math.max(f.tempHp ?? 0, pb); persistVitals(db, f);
+    f.extraMove = (f.extraMove ?? 0) + spellSpeed(f); f.extraFlyMove = (f.extraFlyMove ?? 0) + spellFlySpeed(f); f.extraClimbMove = (f.extraClimbMove ?? 0) + spellClimbSpeed(f);
+    gainTempHp(f, pb); persistVitals(db, f);
   } else if (body.kind === 'species-healing-hands') {
     ownTurn(); confirm(); check(f.species === 'Aasimar' && !state.healingHandsUsed, 'Healing Hands niedostępne.');
     const target = b.fighters.find(t => t.id === body.targetId);

@@ -1,3 +1,4 @@
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
 import { invocationCount, invocationOptions } from '../shared/warlock-invocations.mjs';
@@ -12,7 +13,7 @@ const blessingFor = (db, fighter) => {
 };
 const grantBlessing = (db, fighter, amount, persistVitals, log, b) => {
   check(amount !== null, 'Uzupełnij Charyzmę warlocka.');
-  fighter.tempHp = Math.max(fighter.tempHp ?? 0, amount);
+  gainTempHp(fighter, amount);
   persistVitals(db, fighter);
   log(b, `${fighter.name}: Dark One's Blessing — ${amount} tymczasowych PW (łącznie ${fighter.tempHp}).`);
 };

@@ -59,7 +59,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Mechanika | Status | Ustalenia | Źródło | Zadanie |
 |---|---|---|---|---|
 | Gatunki | NOT VERIFIED | cechy zaimplementowane w różnym stopniu | [gatunki](https://dnd2024.wikidot.com/species:all) | — |
-| Ork: Adrenaline Rush | INCORRECT | według kodu może zmniejszyć większą pulę tymczasowych PW | [Ork](https://dnd2024.wikidot.com/species:orc) | RUL-05 |
+| Ork: Adrenaline Rush | VERIFIED | 30.12.2026, `server/temp-hp.test.mjs`: Zryw jako akcja bonusowa, tymczasowe PW równe premii z biegłości, większa pula zostaje, użycia wracają po obu odpoczynkach | [Ork](https://dnd2024.wikidot.com/species:orc) | RUL-05 |
 | Backgrounds | NOT VERIFIED | premie i atut pochodzenia są w danych | [backgrounds](https://dnd2024.wikidot.com/background:all) | — |
 | Atuty pochodzenia | PARTIAL | wybór i część efektów | [atuty](https://dnd2024.wikidot.com/feat:all) | — |
 | Crafter: Fast Crafting | INCORRECT | brak powiązania z długim odpoczynkiem i trwałości przedmiotu | [Crafter](https://dnd2024.wikidot.com/feat:crafter) | RUL-06 |
@@ -93,6 +93,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Stany i wyczerpanie | NOT VERIFIED | zaimplementowane, zob. [conditions.md](conditions.md) | SRD 5.2.1 | — |
 | Rzuty przeciw śmierci i masywne obrażenia | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |
 | Potwór przy 0 PW | NOT VERIFIED | zawsze ginie; wymaga decyzji | SRD 5.2.1 | DEC-02 |
+| Tymczasowe PW: brak sumowania | VERIFIED | 30.12.2026, wspólna funkcja `shared/temp-hp.mjs` dla wszystkich źródeł. Zostaje większa pula; aplikacja nie pyta o wybór mniejszej | SRD 5.2.1 | RUL-05 |
 | Pozycje, dystans i osłona | PARTIAL | potwierdza je MG, brak mapy | — | — |
 
 ## Zasoby i odpoczynek

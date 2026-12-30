@@ -1,3 +1,4 @@
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check as requireValue, RuleError, ruleMessage } from '../shared/errors.mjs';
 import { resolveOnBehalf } from './on-behalf.mjs';
 import { clericResources, handleCleric, syncTurnUndead, validDice } from './cleric.mjs';
@@ -1084,13 +1085,13 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 requireValue(actor.adrenalineRushUses > 0, 'Brak dostępnych użyć Adrenaline Rush.');
                 actor.bonus = 'Adrenaline Rush';
                 actor.extraMove += spellSpeed(actor); actor.extraFlyMove = (actor.extraFlyMove ?? 0) + spellFlySpeed(actor); actor.extraClimbMove = (actor.extraClimbMove ?? 0) + spellClimbSpeed(actor);
-                actor.tempHp = proficiencyBonus(actor.level);
+                gainTempHp(actor, proficiencyBonus(actor.level));
                 actor.adrenalineRushUses--;
                 const state = resourceState(db, actor.characterId);
                 state.adrenalineRushUses = actor.adrenalineRushUses;
                 saveResources(db, actor.characterId, state);
                 persistVitals(db, actor);
-                log(b, `${actor.name}: Adrenaline Rush — Zryw i ${proficiencyBonus(actor.level)} tymczasowych PW.`);
+                log(b, `${actor.name}: Adrenaline Rush — Zryw; tymczasowe PW: ${actor.tempHp} (nie sumują się).`);
               } else if (kind === 'breath-weapon') {
                 requireValue(actor.characterId && actor.breathWeaponMax > 0, 'Broń Oddechowa jest dostępna tylko dla Smokowca z wybranym przodkiem.');
                 requireValue(body.slot === 'action' && (!actor.action || actor.action === 'Atak' && actor.attacksLeft > 0), 'Broń Oddechowa zastępuje jeden atak akcji Atak.');

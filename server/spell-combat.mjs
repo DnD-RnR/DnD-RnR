@@ -1,3 +1,4 @@
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
 import { consumeMasteryAttack, fighterIndomitable, masteryAttackFlags, studiedAdvantage, studiedResult } from './fighter.mjs';
 import { persistConditionState } from './conditions.mjs';
@@ -453,7 +454,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       if (!p.spec.barbarianFeature && !p.spec.speciesShroud && !t.conditionImmune && (!t.saved || p.spec.successRider)) addSpellCondition(b, target, actor, t.saved ? 'enfeebled-miss' : p.spec.rider, { spellId: p.spellId, level: p.castingLevel, castingId: p.castingId, ...(t.saved ? {} : { concentrationKey: actor.concentrationKey, expiresRound: b.round + 10, dc: p.dc, save: p.spec.save }) });
       log(b, `${target.name}: ${p.spellName} — ${t.conditionImmune ? 'odporność na stan' : t.saved ? 'udany rzut obronny' : p.spec.rider}.`);
     } else if (p.spec.mode === 'temp-hp') {
-      target.tempHp = Math.max(target.tempHp ?? 0, total);
+      gainTempHp(target, total);
       persistVitals(db, target); log(b, `${target.name}: ${target.tempHp} tymczasowych PW (nie sumują się).`);
     } else if (p.spec.mode === 'heal') {
       check(!healingBlocked(target), 'Cel nie może teraz odzyskiwać PW.');
@@ -517,7 +518,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   }
   if (healedOther && p.spec.blessedHealer) healTarget(db, actor, p.spec.blessedHealer, persistVitals);
   if (vitality && dealtDamage) {
-    vitality.tempHp = Math.max(vitality.tempHp ?? 0, p.spec.clericVitality);
+    gainTempHp(vitality, p.spec.clericVitality);
     persistVitals(db, vitality);
     log(b, `${vitality.name}: Improved Potent Spellcasting — ${vitality.tempHp} tymczasowych PW.`);
   }

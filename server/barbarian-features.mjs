@@ -1,3 +1,4 @@
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
 import { randomUUID } from 'node:crypto';
@@ -31,7 +32,7 @@ export function barbarianRageStarted(db, b, f, body, persistVitals) {
   if (f.rageProfile.berserker && f.level >= 6) {
     endCondition(db, f, 'charmed'); endCondition(db, f, 'frightened');
   }
-  if (f.rageProfile.worldTree) { f.tempHp = Math.max(f.tempHp ?? 0, f.level); persistVitals(db, f); }
+  if (f.rageProfile.worldTree) { gainTempHp(f, f.level); persistVitals(db, f); }
   if (f.rageProfile.wildHeart && f.level >= 14) {
     check(['falcon', 'lion', 'ram'].includes(body.power), 'Wybierz Falcon, Lion lub Ram przy aktywacji Szału.'); f.rage.power = body.power;
   }
@@ -167,7 +168,7 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     const target = b.fighters.find(t => t.id === body.targetId);
     check(target && target.id !== f.id && Array.isArray(body.rolls) && body.rolls.length === profile.damage && body.rolls.every(n => die(n, 6)), 'Wybierz inną istotę i podaj kości k6.');
     const amount = body.rolls.reduce((a, n) => a + n, 0); f.lifeGiftTurn = turnKey(b);
-    if (amount > (target.tempHp ?? 0)) { target.tempHp = amount; target.treeGift = { sourceId: f.id, rageId: f.rage.id, maximum: amount }; persistVitals(db, target); }
+    if (gainTempHp(target, amount)) { target.treeGift = { sourceId: f.id, rageId: f.rage.id, maximum: amount }; persistVitals(db, target); }
   } else if (body.kind === 'barb-branches') {
     confirm(); const target = b.fighters[b.turn];
     check(profile.worldTree && f.level >= 6 && f.rage && !b.pending && !target.action && !target.bonus && !target.moved && f.branchesTurn !== turnKey(b), 'Branches of the Tree wymaga początku tury widzianego celu w 30 stopach.');

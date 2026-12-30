@@ -1,3 +1,4 @@
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { healingBlocked } from './spell-conditions.mjs';
@@ -205,7 +206,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
       check(['merge', 'drop'].includes(body.equipment), 'Wybierz merge albo drop dla wyposażenia.');
       state.wildShape = { formId: form.id, equipment: body.equipment, expiresAt: Date.now() + profile.durationHours * 3600000 };
       applyWildShape(f, form, character, stats, state.wildShape);
-      f.tempHp = Math.max(f.tempHp ?? 0, profile.temporaryHitPoints); state.wildShapeUses = uses - 1;
+      gainTempHp(f, profile.temporaryHitPoints); state.wildShapeUses = uses - 1;
     }
     f.bonus = body.kind === 'wild-shape' ? 'Wild Shape' : 'Koniec Wild Shape';
     persistVitals(db, f);

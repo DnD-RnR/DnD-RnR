@@ -1,3 +1,4 @@
+import { gainTempHp } from '../shared/temp-hp.mjs';
 import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { activeBattleForCharacter } from './active-battle.mjs';
@@ -94,7 +95,8 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
     modifiers.retaliationAmount = 5 * level; modifiers.retaliationType = options.damageType ?? 'Cold';
     const row = target.characterId ? db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(target.characterId) : null;
     const stats = row ? JSON.parse(row.data) : null;
-    target.tempHp = Math.max(target.tempHp ?? stats?.values.tempHp ?? 0, 5 * level);
+    target.tempHp ??= stats?.values.tempHp ?? 0;
+    gainTempHp(target, 5 * level);
     if (stats) { stats.values.tempHp = target.tempHp; db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), target.characterId); }
   }
   if (definition.fireShield) {
