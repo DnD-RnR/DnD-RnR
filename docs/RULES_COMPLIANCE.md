@@ -40,9 +40,9 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Druid | VERIFIED | PARTIAL | część czarów rozlicza MG | [strona](https://dnd2024.wikidot.com/druid:main) |
 | Wojownik | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/fighter:main) |
 | Mnich | VERIFIED | PARTIAL | brak Focus Points, Stunning Strike, Deflect Attacks, Patient Defense i Step of the Wind | [strona](https://dnd2024.wikidot.com/monk:main) |
-| Paladyn | VERIFIED | PARTIAL | brak Weapon Mastery i efektu Divine Smite | [strona](https://dnd2024.wikidot.com/paladin:main) |
-| Łowca | VERIFIED | PARTIAL | brak Weapon Mastery i efektu Hunter’s Mark | [strona](https://dnd2024.wikidot.com/ranger:main) |
-| Łotrzyk | VERIFIED | PARTIAL | Sneak Attack działa; brak Weapon Mastery, Cunning Action, Steady Aim, Cunning Strike, Uncanny Dodge i Evasion | [strona](https://dnd2024.wikidot.com/rogue:main) |
+| Paladyn | VERIFIED | PARTIAL | brak efektu Divine Smite | [strona](https://dnd2024.wikidot.com/paladin:main) |
+| Łowca | VERIFIED | PARTIAL | brak efektu Hunter’s Mark | [strona](https://dnd2024.wikidot.com/ranger:main) |
+| Łotrzyk | VERIFIED | PARTIAL | Sneak Attack działa; brak Cunning Action, Steady Aim, Cunning Strike, Uncanny Dodge i Evasion | [strona](https://dnd2024.wikidot.com/rogue:main) |
 | Zaklinacz | VERIFIED | PARTIAL | brak Sorcery Points, Font of Magic i Metamagic w grze | [strona](https://dnd2024.wikidot.com/sorcerer:main) |
 | Czarnoksiężnik | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/warlock:main) |
 | Czarodziej | VERIFIED | PARTIAL | brak Arcane Recovery | [strona](https://dnd2024.wikidot.com/wizard:main) |
@@ -81,8 +81,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 
 | Mechanika | Status | Ustalenia | Źródło | Zadanie |
 |---|---|---|---|---|
-| Weapon Mastery: Barbarzyńca i Wojownik, liczba broni | VERIFIED | zgodna na poziomach 1–20 | strony klas | — |
-| Weapon Mastery: Paladyn, Łowca, Łotrzyk | INCORRECT | źródło daje dwa rodzaje broni, aplikacja żadnego | [Paladyn](https://dnd2024.wikidot.com/paladin:main), [Łowca](https://dnd2024.wikidot.com/ranger:main), [Łotrzyk](https://dnd2024.wikidot.com/rogue:main) | RUL-01 |
+| Weapon Mastery: liczba, dozwolone bronie i zmiana wyboru | VERIFIED | 30.12.2026, wszystkie 12 klas, `server/weapon-mastery.test.mjs`. Paladyn, Łowca i Łotrzyk znają dwa rodzaje broni i po długim odpoczynku mogą zmienić oba. Barbarzyńca (tylko broń do walki wręcz) i Wojownik wymieniają jeden. Łotrzyk wybiera spośród broni, z którymi ma biegłość. Pozostałe klasy nie mają tej cechy. Atutu Weapon Master nie ma w aplikacji (DEC-04) | [Barbarzyńca](https://dnd2024.wikidot.com/barbarian:main), [Wojownik](https://dnd2024.wikidot.com/fighter:main), [Paladyn](https://dnd2024.wikidot.com/paladin:main), [Łowca](https://dnd2024.wikidot.com/ranger:main), [Łotrzyk](https://dnd2024.wikidot.com/rogue:main), SRD 5.2.1 | RUL-01 |
 | Weapon Mastery: efekty ośmiu właściwości | NOT VERIFIED | zaimplementowane | [broń](https://dnd2024.wikidot.com/equipment:weapon) | — |
 | Ekwipunek, broń i pancerze | NOT VERIFIED | dane przejrzano w audycie bez porównania ze stroną | [ekwipunek](https://dnd2024.wikidot.com/equipment:all) | — |
 | Inicjatywa | NOT VERIFIED | remis rozstrzyga kolejność dodania | SRD 5.2.1 | INIT-01 |

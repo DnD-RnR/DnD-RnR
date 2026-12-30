@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Character, type CharacterStatistics } from '../../api';
-import { weaponMasteryCount, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
+import { weaponMasteryCount, weaponMasteryEligible, weaponMasterySwapsOne, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
 import { arcaneWarriorChoicesValid, fightingStyleCount, fightingStyles, selectedFightingStyles, wizardCantrips } from '../../../shared/fighting-style.mjs';
 import { formatDice } from '../../lib/dice';
 
@@ -66,7 +66,7 @@ export function ChoicesTab({ character, active }: { character: Character; active
   const arcane = selected.arcaneWarrior ?? { cantrips: [], ability: '' };
   const needsArcaneWarrior = hasArcaneWarrior && !arcaneWarriorChoicesValid(arcane);
   const dirty = JSON.stringify(saved) !== JSON.stringify({ ...selected, weaponMastery: values.filter(Boolean) });
-  const eligibleWeapons = weaponsSortedByName.filter(weapon => !character.class.includes('Barbarian') || weapon.type !== 'dystansowa');
+  const eligibleWeapons = weaponsSortedByName.filter(weapon => weaponMasteryEligible(character, weapon));
 
   function setWeapon(index: number, value: string) {
     const next = Array.from({ length: count }, (_, slot) => slot === index ? value : values[slot] ?? '');
@@ -135,7 +135,7 @@ export function ChoicesTab({ character, active }: { character: Character; active
 
         {count > 0 && <section className="card choices-card" aria-labelledby="choices-mastery-heading">
           <div className="choices-card-heading"><h3 id="choices-mastery-heading">Mistrzostwo broni</h3><span>Długi odpoczynek</span></div>
-          <p className="choices-help">Wybierz do {count} broni. Po długim odpoczynku możesz wymienić jedną z nich.</p>
+          <p className="choices-help">Wybierz do {count} rodzajów broni, z którymi masz biegłość. Po długim odpoczynku możesz wymienić {weaponMasterySwapsOne(character) ? 'jeden z nich' : 'dowolne z nich, w jednym zapisie'}.</p>
           <div className="choices-slots">{Array.from({ length: count }, (_, index) => <label key={index}>Broń {index + 1}
             <select value={values[index] ?? ''} onChange={event => setWeapon(index, event.target.value)}>
               <option value="">Nie wybrano</option>

@@ -52,6 +52,7 @@ import { handleRepeatSpell, restoreRepeatSpells, syncRepeatSpells } from './repe
 import { log, readBattleLog, reconcileAttackMiss, saveBattleLog } from './battle-log.mjs';
 import { attackSequenceProfile, isMonk, martialArtsDie } from './attack-sequences.mjs';
 import { applyMonsterDefenses, defenseFromMultiplier, resolveDamageParts, weaponDamageContext } from './damage-defenses.mjs';
+import { weaponProficient } from '../shared/weapon-mastery.mjs';
 import { draconicOriginDamageTypes, hasDraconicOrigin } from '../shared/monster-usage.mjs';
 
 const int = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
@@ -107,11 +108,7 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
     const ability = pact && cha != null && cha >= (s.abilities[normalAbility].modifier ?? -99) ? 'cha' : normalAbility;
     const mod = s.abilities[ability].modifier;
     if (mod == null || mod === -99) continue;
-    const proficient = pact || traits.weapons.some(v => {
-      const text = v.toLowerCase();
-      return text.includes(item.category) && (item.category !== 'martial' || !text.includes('that have')
-        || text.includes('finesse') && properties.includes('finezyjna') || text.includes('light') && properties.includes('lekka'));
-    });
+    const proficient = pact || weaponProficient(traits.weapons, item);
     const versatile = item.grip === 'two' ? properties.find(p => p.startsWith('wszechstronna'))?.match(/(\d+)d(\d+)/) : null;
     const dice = versatile ?? item.damage.match(/(\d+)d(\d+)/);
     const offHand = item.slot === 'off-hand';

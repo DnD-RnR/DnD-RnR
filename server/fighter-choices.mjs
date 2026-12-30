@@ -1,9 +1,10 @@
 import { additionalFightingStyleValid } from '../shared/fighting-style.mjs';
-import { weaponMasteryReplacementCount } from '../shared/weapon-mastery.mjs';
+import { weaponMasteryCount, weaponMasteryReplacementCount, weaponMasterySwapsOne } from '../shared/weapon-mastery.mjs';
 import { resourceState } from './spell-resources.mjs';
 
 const isPaladin = character => character.class === 'Paladyn (Paladin)';
-const tracksFighterChoices = character => character.class?.includes('Fighter') || isPaladin(character);
+const tracksFighterChoices = character => character.class?.includes('Fighter') || isPaladin(character) || weaponMasteryCount(character) > 0;
+const levelsStyle = character => character.class?.includes('Fighter') || isPaladin(character);
 
 // Progression metadata is server-owned and survives full statistics updates.
 export function fighterChoiceUpdate(db, character, previous, choices) {
@@ -20,7 +21,7 @@ export function fighterChoiceUpdate(db, character, previous, choices) {
   const changed = style !== (old.fightingStyle ?? '');
   const changedAdditional = additional !== (old.additionalFightingStyle ?? '');
   const replacements = Number(Boolean(old.fightingStyle && changed)) + Number(Boolean(old.additionalFightingStyle && changedAdditional));
-  if (replacements && (replacements > 1 || isPaladin(character) || character.level <= (prior.styleLevel ?? character.level))) {
+  if (levelsStyle(character) && replacements && (replacements > 1 || isPaladin(character) || character.level <= (prior.styleLevel ?? character.level))) {
     return { error: 'Fighting Style można zmienić raz, przy zdobyciu poziomu wojownika.' };
   }
   if (changed || changedAdditional) history.styleLevel = character.level;
@@ -29,8 +30,8 @@ export function fighterChoiceUpdate(db, character, previous, choices) {
   if (removed) {
     const lastLongRest = resourceState(db, character.id).lastLongRest;
     const added = after.filter(id => !before.includes(id)).length;
-    if ((!isPaladin(character) && (removed !== 1 || added !== 1)) || !lastLongRest || lastLongRest <= (prior.masteryRest ?? 0)) {
-      return { error: 'Po długim odpoczynku możesz wymienić jedną broń Weapon Mastery.' };
+    if ((weaponMasterySwapsOne(character) && (removed !== 1 || added !== 1)) || !lastLongRest || lastLongRest <= (prior.masteryRest ?? 0)) {
+      return { error: weaponMasterySwapsOne(character) ? 'Po długim odpoczynku możesz wymienić jedną broń Weapon Mastery.' : 'Bronie Weapon Mastery możesz zmienić raz po każdym długim odpoczynku.' };
     }
     history.masteryRest = lastLongRest;
   }
