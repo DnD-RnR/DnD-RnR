@@ -615,4 +615,4 @@ main:has(> .private-monster-detail), main:has(> .item-catalog-detail) { max-widt
   .milestone-footer { align-items: stretch; flex-direction: column; }
   .milestone-footer .primary-button { width: 100%; }
 }
-.card[aria-labelledby="hit-dice-heading"] + .card { margin-top: 16px; }
+:is([aria-labelledby="hit-dice-heading"], [aria-labelledby="song-heading"]) + .card { margin-top: 16px; }

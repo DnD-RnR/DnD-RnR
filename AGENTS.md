@@ -30,6 +30,14 @@ DnD RnR to aplikacja do prowadzenia sesji D&D 2024: karty postaci, kampanie, ses
 - Obecność mechaniki w kodzie nie oznacza statusu VERIFIED.
 - Nie kopiuj opisów ze źródeł. Pisz własne i dodawaj odnośniki.
 
+## Kompletność mechanik
+
+Stała zasada od Michała, 30 grudnia 2026. Obowiązuje we wszystkich etapach.
+
+- Rozpoczętą mechanikę doprowadź do pełnej funkcjonalności: reguła na serwerze, interfejs gracza i MG, telefon, testy.
+- Nie odkładaj znanych braków bez konkretnego uzasadnienia technicznego albo zgody Michała. Uzasadnienie lub zgodę zapisz w Issue i w [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md).
+- Zadania z brakami nie oznaczaj jako wykonanego.
+
 ## Kod
 
 - Interfejs i komunikaty dla graczy po polsku, w UTF-8. Używaj „MG”, „PW”, „KP”.

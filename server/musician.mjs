@@ -16,6 +16,42 @@ export function openSong(character, stats, state) {
   if (isMusician(character, stats)) state.songFor = state.lastRest;
 }
 
+// SRD 5.2.1, Heroic Inspiration: one gained by a character who already has it is
+// lost unless given at once to a player character who lacks it.
+export function longRestInspiration(character, state) {
+  if (character.species !== 'Człowiek (Human)') return;
+  if (inspired(state, character)) state.spareInspiration = true;
+  state.heroicInspirationAvailable = true;
+}
+export const closeRestOffers = state => {
+  const open = Boolean(state.songFor || state.spareInspiration);
+  delete state.songFor; delete state.spareInspiration;
+  return open;
+};
+export const spareInspirationView = (db, character, state) => state.spareInspiration
+  ? { allies: allies(db, character.id).map(({ id, name, inspired }) => ({ id, name, reason: inspired ? 'ma już inspirację' : null })) } : null;
+export function passInspiration(db, character, state, targetId) {
+  check(state.spareInspiration, 'Nadmiarową inspirację oddasz tylko zaraz po długim odpoczynku.');
+  const ally = spareInspirationView(db, character, state).allies.find(entry => entry.id === targetId);
+  check(ally, 'Wybierz postać z tej samej sesji.');
+  check(!ally.reason, `${ally.name}: ${ally.reason}.`);
+  inspire(db, ally.id);
+  delete state.spareInspiration;
+  return ally.name;
+}
+// The GM awards Heroic Inspiration, or takes back one recorded by mistake.
+export function awardInspiration(db, character, available) {
+  const state = resourceState(db, character.id);
+  check(typeof available === 'boolean' && inspired(state, character) !== available, available ? 'Ta postać ma już heroiczną inspirację.' : 'Ta postać nie ma heroicznej inspiracji.');
+  state.heroicInspirationAvailable = available;
+  saveResources(db, character.id, state);
+}
+function inspire(db, id) {
+  const ally = resourceState(db, id);
+  ally.heroicInspirationAvailable = true;
+  saveResources(db, id, ally);
+}
+
 function subject(db, id, state) {
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
   const { hp, deathFailures } = row ? JSON.parse(row.data).values : {};
@@ -31,7 +67,7 @@ function allies(db, id) {
       const state = resourceState(db, character.id, { persistDefault: false }), listener = subject(db, character.id, state), conditions = conditionsOf(listener);
       const reason = listener.hp === 0 || listener.dead || ['unconscious', 'petrified', 'deafened'].some(condition => conditions.has(condition)) ? 'nie słyszy pieśni'
         : inspired(state, character) ? 'ma już inspirację' : null;
-      return { id: character.id, name: character.name, reason };
+      return { id: character.id, name: character.name, reason, inspired: inspired(state, character) };
     });
 }
 
@@ -41,7 +77,7 @@ export function songView(db, character, stats, state) {
   const { tools } = characterTraits(character, stats);
   const items = db.prepare(`SELECT i.name, COALESCE(i.source_id, c.source_id) AS sourceId FROM character_items i
     LEFT JOIN item_catalog c ON c.id = i.catalog_item_id WHERE i.character_id = ?`).all(character.id);
-  return { open: true, limit: proficiencyBonus(character.level), allies: allies(db, character.id),
+  return { open: true, limit: proficiencyBonus(character.level), allies: allies(db, character.id).map(({ id, name, reason }) => ({ id, name, reason })),
     instruments: instruments.filter(({ name }) => tools.includes(name)).map(({ id, name, label }) => ({ id, label,
       owned: items.some(item => item.sourceId === id || [name, label].includes(item.name)) })) };
 }
@@ -60,11 +96,7 @@ export function playSong(db, character, stats, state, { instrument, targetIds })
   const inspiredAllies = targetIds.map(id => song.allies.find(ally => ally.id === id));
   check(inspiredAllies.every(Boolean), 'Wybierz sojuszników z tej samej sesji.');
   for (const { name, reason } of inspiredAllies) check(!reason, `${name}: ${reason}.`);
-  for (const { id } of inspiredAllies) {
-    const ally = resourceState(db, id);
-    ally.heroicInspirationAvailable = true;
-    saveResources(db, id, ally);
-  }
+  for (const { id } of inspiredAllies) inspire(db, id);
   delete state.songFor;
   return inspiredAllies.map(({ name }) => name);
 }

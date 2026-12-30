@@ -3,6 +3,7 @@ import { check, ruleMessage } from '../shared/errors.mjs';
 import { timedHpBonus } from '../shared/timed-effects.mjs';
 import { inActiveCombat } from './active-battle.mjs';
 import { firstAidOutsideCombat, storedKnockout } from './knockout.mjs';
+import { awardInspiration } from './musician.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 
 const labels = { maxHp: 'Maksimum PW', ...Object.fromEntries(definitions.abilities.map(({ id, label }) => [id, label])) };
@@ -67,6 +68,10 @@ export function handleGmVitals(db, user, path, method, body, send) {
   if (body.version !== resourceState(db, body.characterId).version) return reply(409, { error: 'Karta zmieniła się. Odśwież drużynę i spróbuj ponownie.' });
   try {
     if (body.firstAidTotal != null) return reply(200, { conscious: firstAidOutsideCombat(db, body.characterId, body.firstAidTotal) });
+    if (body.inspiration !== undefined) {
+      awardInspiration(db, db.prepare('SELECT * FROM characters WHERE id = ?').get(body.characterId), body.inspiration);
+      return reply(200, { inspiration: body.inspiration });
+    }
     changeReductions(db, body.characterId, body);
     return reply(200, { reductions: reductionsOf(resourceState(db, body.characterId)) });
   } catch (error) { return reply(409, { error: ruleMessage(error) }); }

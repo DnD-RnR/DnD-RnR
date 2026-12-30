@@ -133,3 +133,37 @@ test('Vex i Nick w walce: druga kość przy następnym ataku i dodatkowy atak be
   const extra = await act(player, { kind: 'attack', slot: 'action', attackId: dagger.id, useNick: true, targetId: target, roll: 2 });
   expect([extra.battle.fighters[0].bonus, extra.battle.log.some(entry => /chybia|pudł/i.test(entry))]).toEqual(['', true]);
 }, hero(['handaxe', 'dagger', 'shortsword'])));
+
+test('Champion trafia krytycznie przy 19, broni się Unikiem i przerzuca kość inspiracją na telefonie', ({ browser }) => withHero(browser, 'Testowy Czempion', 28, async context => {
+  const { gm, player, id } = context;
+  await giveWeapons(gm, id, ['longsword']);
+  let [hero, goblin] = await duel(context, 'longsword');
+  await attack(player, goblin, 19);
+  await expect(player.getByText(/krytyczn/i).first()).toBeVisible();
+  await fitsPhone(player);
+
+  [hero, goblin] = await duel(context, 'longsword');
+  await player.getByText('Zdolności gatunku').click();
+  await player.getByRole('combobox', { name: 'Zdolność', exact: true }).selectOption('species-inspiration');
+  await player.getByRole('combobox', { name: 'Przerzucana kość' }).selectOption('8');
+  await player.getByLabel('Nowy wynik k8').fill('7');
+  await fitsPhone(player);
+  await shot(player, 'inspiracja');
+  await button(player, 'Użyj zdolności').click();
+  await expect(gm.getByText(/Heroiczna inspiracja, nowy wynik k8: 7/)).toBeVisible();
+
+  await button(gm, 'Przyznaj heroiczną inspirację: Testowy Czempion').click();
+  await expect(button(gm, 'Cofnij heroiczną inspirację: Testowy Czempion')).toBeVisible();
+  await expect(player.getByText(/MG przyznaje heroiczną inspirację/)).toBeVisible();
+
+  await player.getByRole('button', { name: /^Akcja(?! dodatkowa)/ }).click();
+  await button(player, 'Unik').click();
+  await button(player, 'Użyj wybranej opcji').click();
+  await expect(player.getByText(/Unik: ataki widzianych przeciwników/)).toBeVisible();
+  await fitsPhone(player);
+  await button(player, 'Zakończ turę').click();
+  await expect(gm.getByText('Tura: Goblin Boss')).toBeVisible();
+  await gm.getByRole('button', { name: /^Akcja(?! dodatkowa)/ }).click();
+  await gm.getByRole('combobox', { name: 'Cel', exact: true }).selectOption(hero);
+  await expect(gm.getByLabel(/^Drugi/)).toBeVisible();
+}, { build: { characterClass: 'Wojownik (Fighter)', subclass: 'Champion', level: 3, species: 'Człowiek (Human)', weaponMastery: ['longsword', 'glaive', 'warhammer'] }, values: { str: 16, hp: 28, maxHp: 28, hitDice: 3 } }));

@@ -220,6 +220,11 @@ odpoczynku**. Wybiera instrument, na którym umie grać i który ma w ekwipunku,
 sojuszników z sesji. Możliwość mija z początkiem walki, po przesunięciu czasu
 i z następnym odpoczynkiem.
 
+Heroiczna inspiracja pozwala przerzucić dowolną kość. Gracz używa jej w sekcji
+**Zdolności gatunku i inspiracja**, a nowy wynik wpisuje tam, gdzie rozlicza rzut.
+MG przyznaje ją i cofa na karcie postaci. Człowiek, który po długim odpoczynku ma
+już inspirację, może oddać nową innej postaci z sesji.
+
 Zasoby gatunku Ork są przechowywane razem ze stanem zasobów postaci. **Adrenaline
 Rush** jest akcją bonusową, wykonuje Zryw i daje tymczasowe PW równe premii
 z biegłości; **Relentless Endurance** automatycznie pozostawia postać na 1 PW

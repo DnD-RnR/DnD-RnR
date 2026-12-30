@@ -43,3 +43,34 @@ export function SongPanel({ characterId, state, onState }: { characterId: number
     {error && <p role="alert" className="form-error">{error}</p>}
   </section>;
 }
+
+// SRD 5.2.1: inspiration gained by someone who already has it can go to someone who does not.
+export function SpareInspirationPanel({ characterId, state, onState }: { characterId: number; state: SpellcastingState; onState: (state: SpellcastingState) => void }) {
+  const [targetId, setTargetId] = useState(''), [pending, setPending] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
+  const free = state.spareInspiration?.allies.filter(ally => !ally.reason) ?? [], selected = free.find(ally => String(ally.id) === targetId) ?? free[0];
+  if (!selected) return message ? <p role="status" className="inventory-message">{message}</p> : null;
+
+  async function pass(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const path = `/characters/${characterId}/spell-resources`;
+    setPending(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ spellcasting: SpellcastingState; inspired: string[] }>(path, { kind: 'pass-inspiration', version: state.resourceVersion, targetId: selected.id });
+      setMessage(`Heroiczna inspiracja: ${result.inspired.join(', ')}.`); onState(result.spellcasting);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Nie udało się oddać inspiracji.');
+      await api<{ spellcasting: SpellcastingState }>(path).then(data => onState(data.spellcasting)).catch(() => {});
+    } finally { setPending(false); }
+  }
+
+  return <section className="card" aria-labelledby="spare-inspiration-heading">
+    <h2 id="spare-inspiration-heading">Nadmiarowa inspiracja</h2>
+    <p>Po długim odpoczynku zyskujesz heroiczną inspirację, a jedną już masz. Oddaj ją postaci, która jej nie ma, albo przepadnie.</p>
+    <form className="stack-form" onSubmit={pass}>
+      <label>Kto ją dostaje<select value={selected.id} onChange={event => setTargetId(event.target.value)}>{free.map(ally => <option key={ally.id} value={ally.id}>{ally.name}</option>)}</select></label>
+      <button className="primary-button" disabled={pending}>{pending ? 'Zapisywanie…' : 'Oddaj inspirację'}</button>
+    </form>
+    {error && <p role="alert" className="form-error">{error}</p>}
+  </section>;
+}

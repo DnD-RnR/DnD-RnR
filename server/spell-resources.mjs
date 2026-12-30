@@ -29,7 +29,7 @@ import { advanceEffectTime, characterTimedEffects, applyTimedEffect, dismissTime
 import { timedAc, timedHpBonus, timedSpeedBonus, timedSpellDefinitions } from '../shared/timed-effects.mjs';
 import { endConcentration, startConcentration } from './concentration.mjs';
 import { craftItem, finishLongRestCrafting } from './crafting.mjs';
-import { playSong, songView } from './musician.mjs';
+import { closeRestOffers, longRestInspiration, passInspiration, playSong, songView, spareInspirationView } from './musician.mjs';
 import { advanceKnockout, storedKnockout } from './knockout.mjs';
 import { finishLongRest, hitDiceStatus, spendHitDie } from './rest-vitals.mjs';
 import { isWizard } from './rest-recovery.mjs';
@@ -181,7 +181,7 @@ export function publicCaster(db, id) {
   effectiveStats.swimSpeed = spellClimbSpeed({ ...conditionSubject, speed: walk ?? 0, climbSpeed: form ? form.swim ?? 0 : traits.swimSpeed == null ? 0 : walk ?? 0 });
   effectiveStats.climbSpeed = spellClimbSpeed({ ...conditionSubject, speed: form?.speed ?? summary.speed ?? 0, climbSpeed: form?.climb ?? (traits.climbSpeed == null ? 0 : summary.speed ?? 0) });
   const rest = restOf(db, id, c.state);
-  return { conditions, resting: rest && { kind: rest.kind, stopped: Boolean(rest.stopped) }, knockedOut: Boolean(storedKnockout(c.state, summary.hp)), effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), fastCraftOpen: c.state.fastCraftOpen === true, song: songView(db, c.character, c.stats, c.state), activeEffects: c.state.activeEffects ?? [], concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: isDruid(c.character) && c.character.level >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: isMoonDruid(c.character) && c.character.level >= 10 ? Math.max(0, Math.max(1, c.ability ?? 0) - (c.state.moonlightStepSpent ?? 0)) : 0, forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, resourceVersion: c.state.version };
+  return { conditions, resting: rest && { kind: rest.kind, stopped: Boolean(rest.stopped) }, knockedOut: Boolean(storedKnockout(c.state, summary.hp)), effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), fastCraftOpen: c.state.fastCraftOpen === true, song: songView(db, c.character, c.stats, c.state), spareInspiration: spareInspirationView(db, c.character, c.state), activeEffects: c.state.activeEffects ?? [], concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: isDruid(c.character) && c.character.level >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: isMoonDruid(c.character) && c.character.level >= 10 ? Math.max(0, Math.max(1, c.ability ?? 0) - (c.state.moonlightStepSpent ?? 0)) : 0, forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, resourceVersion: c.state.version };
 }
 export function spendSpell(db, id, spellId, level, source, options = {}) {
   const c = casterData(db, id);
@@ -300,13 +300,13 @@ export function handleSpellResources(db, user, path, method, body, send) {
         return reply(200, { spellcasting: publicCaster(db, id), healed });
       } catch (error) { return reply(409, { error: ruleMessage(error) }); }
     }
-    if (method === 'POST' && body.kind === 'encouraging-song') {
+    if (method === 'POST' && ['encouraging-song', 'pass-inspiration'].includes(body.kind)) {
       const c = casterData(db, id);
       if (body.version !== c.state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę.' });
-      if (inActiveCombat(db, id)) return reply(409, { error: 'Pieśń zagrasz po odpoczynku, nie w walce.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'Inspirację rozdasz po odpoczynku, nie w walce.' });
       db.exec('SAVEPOINT song');
       try {
-        const inspired = playSong(db, c.character, c.stats, c.state, body);
+        const inspired = body.kind === 'pass-inspiration' ? [passInspiration(db, c.character, c.state, body.targetId)] : playSong(db, c.character, c.stats, c.state, body);
         saveResources(db, id, c.state);
         db.exec('RELEASE song');
         return reply(200, { spellcasting: publicCaster(db, id), inspired });
@@ -420,8 +420,8 @@ export function passTime(db, characterIds, seconds) {
   advanceSpeciesTime(db, characterIds, seconds);
   for (const id of characterIds) {
     const state = resourceState(db, id);
-    let changed = [advanceWildShape(state, seconds), advanceKnockout(state, seconds)].some(Boolean) || state.hitDiceOpen || state.fastCraftOpen || state.songFor;
-    delete state.hitDiceOpen; delete state.fastCraftOpen; delete state.songFor;
+    let changed = [advanceWildShape(state, seconds), advanceKnockout(state, seconds), closeRestOffers(state)].some(Boolean) || state.hitDiceOpen || state.fastCraftOpen;
+    delete state.hitDiceOpen; delete state.fastCraftOpen;
     if (state.bardicInspiration) {
       state.bardicInspiration.expiresAt -= seconds * 1000;
       if (!activeInspiration(state)) delete state.bardicInspiration;
@@ -436,7 +436,7 @@ export function finishRest(db, id, kind, recovery) {
   const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
   const stats = row ? JSON.parse(row.data) : null, state = resourceState(db, id);
-  delete state.knockedOut;
+  delete state.knockedOut; closeRestOffers(state);
   if (kind === 'long') {
     delete state.hitDiceOpen;
     if (stats) finishLongRest(character, stats, state);
@@ -491,7 +491,7 @@ export function finishRest(db, id, kind, recovery) {
     state.layOnHandsSpent = 0; state.paladinSmiteUsed = false;
     state.draconicFlightAvailable = true;
     state.relentlessEnduranceAvailable = true; state.lastLongRest = Date.now();
-    if (character.species === 'Człowiek (Human)') state.heroicInspirationAvailable = true;
+    longRestInspiration(character, state);
   } else if (maxSecondWind) state.secondWindUses = Math.min(maxSecondWind, (state.secondWindUses ?? maxSecondWind) + 1);
   state.pactSpent = 0; state.lastRest = Date.now(); saveResources(db, id, state);
 }

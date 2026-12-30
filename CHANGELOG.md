@@ -35,6 +35,9 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Elf kończy długi odpoczynek po 4 godzinach, a reszta drużyny może odpoczywać dalej.
 - Postać z atutem Musician po ukończonym odpoczynku wybiera na karcie, komu z drużyny da heroiczną inspirację: najwyżej tylu osobom, ile wynosi premia z biegłości, raz po każdym odpoczynku. MG widzi inspirację na kartach postaci.
 - MG może przydzielić dziesięć instrumentów muzycznych.
+- Heroiczna inspiracja przerzuca dowolną kość, a nie tylko k20. Można jej użyć także przy 0 PW i przed rozstrzygnięciem koncentracji.
+- MG przyznaje lub cofa heroiczną inspirację na karcie postaci, także w walce.
+- Człowiek, który kończy długi odpoczynek z niewykorzystaną inspiracją, może oddać nową innej postaci z sesji.
 - Strona otwarta przed aktualizacją nie zapisze odpoczynku. Trzeba ją odświeżyć.
 - Gracz stosuje w walce wszystkie osiem właściwości Weapon Mastery. Doszły Graze po pudle, Push z potwierdzeniem rozmiaru celu i Topple z rzutem obronnym.
 - Formularz ataku i czaru prosi o drugą k20, gdy wymaga jej Vex, Sap albo inny wcześniejszy efekt. Wcześniej serwer odrzucał taki atak bez podpowiedzi.

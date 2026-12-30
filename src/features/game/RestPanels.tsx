@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import { watchData } from '../../lib/live-sync';
-import { SongPanel } from './SongPanel';
+import { SongPanel, SpareInspirationPanel } from './SongPanel';
 import type { SpellcastingState } from '../games/battle-types';
 
 type Response = { spellcasting: SpellcastingState; healed?: number };
@@ -15,6 +15,7 @@ export function RestPanels({ characterId, onOpenChoices }: { characterId: number
   return state && <>
     <HitDicePanel path={path} state={state} setState={setState} onOpenChoices={onOpenChoices} />
     <SongPanel characterId={characterId} state={state} onState={setState} />
+    <SpareInspirationPanel characterId={characterId} state={state} onState={setState} />
   </>;
 }
 

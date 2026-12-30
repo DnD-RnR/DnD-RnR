@@ -35,7 +35,10 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
   await Promise.all([login(gm, 'test-gm'), login(player, 'test-gracz2'), login(admin, 'test-admin')]);
   await endSession(gm);
   const hero = { name, characterClass: 'Łotrzyk (Rogue)', level: 1, species: 'Ork (Orc)', background: 'Rzemieślnik (Artisan)', subclass: '', ...build };
-  const { id } = await send(player, '/characters', hero);
+  // Only the administrator creates a character above level 1.
+  if (hero.level === 1) await send(player, '/characters', hero);
+  else await send(admin, '/admin/characters', { ...hero, userId: (await read(player, '/me')).user.id });
+  const { id } = (await read(admin, '/admin/characters')).characters.find(entry => entry.name === name);
   try {
     const { statistics, revision } = await read(player, `/characters/${id}/statistics`);
     Object.assign(statistics.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1, ...values });

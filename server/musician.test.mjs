@@ -5,6 +5,7 @@ import options from '../shared/trait-options.json' with { type: 'json' };
 import { instruments } from '../shared/instruments.mjs';
 import { battleFixture } from './test-fixtures/battle.mjs';
 import { completeRest } from './test-fixtures/rest.mjs';
+import { handleBattles } from './battles.mjs';
 import { handleGames } from './games.mjs';
 import { saveGameSettings } from './game-settings.mjs';
 import { handleSpellResources, resourceState, saveResources } from './spell-resources.mjs';
@@ -31,8 +32,10 @@ function using(check, { level = 1, owned = ['lute'], chosen = ['Lute', 'Lyre', '
   const time = seconds => assert.equal(call(handleSpellResources, '/api/games/1/spell-rest', { rest: 'time', seconds }, f.gm).status, 200);
   const own = () => call(handleSpellResources, '/api/characters/1/spell-resources', undefined, f.player).spellcasting.song;
   const play = (targetIds, { instrument = 'lute', version = state(1).version, user = f.player } = {}) => call(handleSpellResources, '/api/characters/1/spell-resources', { kind: 'encouraging-song', instrument, targetIds, version }, user);
+  const pass = (targetId, version = state(1).version, user = f.player) => call(handleSpellResources, '/api/characters/1/spell-resources', { kind: 'pass-inspiration', targetId, version }, user);
+  const reroll = body => call(handleSpellResources, '/api/characters/1/spell-resources', { kind: 'species-outside', ability: 'species-inspiration', version: state(1).version, ...body }, f.player);
   const inspired = () => [1, 2, 3, 4, 5].filter(id => state(id).heroicInspirationAvailable);
-  try { check({ ...f, battle: f.start, call, give, state, game, rest, time, own, play, inspired }); } finally { f.db.close(); }
+  try { check({ ...f, battle: f.start, handleBattles, call, give, state, game, rest, time, own, play, pass, reroll, inspired }); } finally { f.db.close(); }
 }
 
 test('every instrument of the rules is in the catalog under the name used by the sheet', () => {
@@ -109,4 +112,55 @@ test('a character at 0 Hit Points or incapacitated cannot play', () => using(f =
   f.rest('short');
   saveResources(f.db, 1, { ...f.state(1), manualConditions: ['stunned'] });
   assert.match(f.play([2]).error, /nie może teraz grać/);
+}));
+
+test('a Human who ends a Long Rest with inspiration can give the new one to someone who lacks it, once', () => using(f => {
+  f.db.exec("UPDATE characters SET species = 'Człowiek (Human)', background = '' WHERE id IN (1, 5)");
+  const spare = () => f.call(handleSpellResources, '/api/characters/1/spell-resources', undefined, f.player).spellcasting.spareInspiration;
+  f.rest('short');
+  assert.equal(spare(), null);
+  assert.match(f.pass(2).error, /po długim odpoczynku/);
+  f.rest('long');
+  assert.deepEqual(spare().allies.map(({ id, reason }) => [id, reason]), [[3, null], [4, null], [5, 'ma już inspirację'], [2, null]]);
+  for (const target of [1, 5, 99, '2', undefined]) assert.equal(f.pass(target).status, 409, String(target));
+  assert.equal(f.pass(2, undefined, f.other).status, 404);
+  const { version } = f.state(1);
+  assert.equal(f.pass(2).status, 200);
+  assert.equal(f.pass(3, version).status, 409);
+  assert.match(f.pass(3).error, /po długim odpoczynku/);
+  assert.deepEqual(f.inspired(), [1, 2, 5]);
+  // Spent inspiration comes back with the rest and leaves nothing to give away.
+  assert.equal(f.reroll({ roll: 9 }).status, 200);
+  f.rest('long');
+  assert.deepEqual([spare(), f.state(1).heroicInspirationAvailable], [null, true]);
+  f.rest('long'); f.time(60);
+  assert.equal(spare(), null);
+  f.rest('long'); f.battle();
+  assert.equal(f.state(1).spareInspiration, undefined);
+}));
+
+test('Heroic Inspiration rerolls any die, also of a character at 0 Hit Points', () => using(f => {
+  const ready = () => saveResources(f.db, 1, { ...f.state(1), heroicInspirationAvailable: true });
+  for (const sides of [4, 6, 8, 10, 12, 20, 100]) {
+    ready();
+    for (const roll of [0, sides + 1, 1.5, '3']) assert.equal(f.reroll({ sides, roll }).status, 409);
+    assert.equal(f.reroll({ sides, roll: sides }).status, 200);
+    assert.match(f.reroll({ sides, roll: 1 }).error, /nie ma heroicznej inspiracji/);
+  }
+  ready();
+  for (const sides of [3, 0, '6', null]) assert.equal(f.reroll({ sides, roll: sides === null ? 21 : 1 }).status, 409);
+  const hp = value => f.db.prepare("UPDATE character_statistics SET data = json_set(data, '$.values.hp', ?) WHERE character_id = 1").run(value);
+  hp(0);
+  assert.equal(f.reroll({ roll: 12 }).status, 200);
+  // In a battle: before a death save, and while another roll waits for its result.
+  hp(5); ready();
+  assert.equal(f.battle().status, 200);
+  const { battle } = f.call(f.handleBattles, '/api/games/1/battle', undefined, f.gm);
+  const own = battle.fighters.find(fighter => fighter.characterId === 1);
+  const row = f.db.prepare('SELECT data FROM session_battles').get(), saved = JSON.parse(row.data);
+  Object.assign(saved.fighters.find(fighter => fighter.id === own.id), { hp: 0, concentrationDC: 10 });
+  f.db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(saved));
+  const used = f.call(f.handleBattles, '/api/games/1/battle/act', { sessionId: 1, version: battle.version, kind: 'species-inspiration', actorId: own.id, roll: 15, sides: 20 }, f.player);
+  assert.equal(used.status, 200, used.error);
+  assert.equal(f.state(1).heroicInspirationAvailable, false);
 }));

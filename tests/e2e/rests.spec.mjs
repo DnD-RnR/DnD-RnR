@@ -85,7 +85,7 @@ test('MG na telefonie przerywa długi odpoczynek walką, wznawia go i kończy, a
   expect((await read(player, `/characters/${id}/inventory`)).items.some(item => /^Racje/.test(item.name))).toBe(false);
 }));
 
-test('Artysta na telefonie gra po odpoczynku i raz daje sojusznikowi heroiczną inspirację', ({ browser }) => withHero(browser, 'Testowy Lutnista', 10, async ({ gm, player, admin, id }) => {
+test('Artysta na telefonie gra po odpoczynku i raz daje sojusznikowi heroiczną inspirację', ({ browser }) => withHero(browser, 'Testowy Lutnista', 10, async ({ gm, player, admin, id, name }) => {
   const [friend] = await openPages(browser, 1);
   await login(friend, 'test-gracz2');
   const ally = { name: 'Testowy Słuchacz', characterClass: 'Bard', level: 1, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)', subclass: '' };
@@ -121,7 +121,21 @@ test('Artysta na telefonie gra po odpoczynku i raz daje sojusznikowi heroiczną 
     // The next rest opens a new song, but the ally still holds the inspiration.
     await shortRest(gm);
     await expect(panel.getByRole('checkbox', { name: `${ally.name} — ma już inspirację` })).toBeDisabled();
+
+    // A Human who still holds inspiration after a Long Rest passes the new one on.
+    const { spellcasting } = await read(friend, `/characters/${ally.id}/spell-resources`);
+    await send(friend, `/characters/${ally.id}/spell-resources`, { kind: 'species-outside', ability: 'species-inspiration', version: spellcasting.resourceVersion, roll: 5, sides: 6 });
+    await giveItem(gm, ally.id, /^Racje/);
+    await startRest(gm, 'długi');
+    for (const eater of [name, ally.name]) await gm.getByRole('spinbutton', { name: new RegExp(`Racje.*${eater}`) }).fill('1');
+    await gm.getByRole('button', { name: 'Zakończ długi odpoczynek' }).click();
+    const spare = player.getByRole('region', { name: 'Nadmiarowa inspiracja' });
+    await expect(spare.getByLabel('Kto ją dostaje')).toHaveValue(String(ally.id));
+    await fitsPhone(player);
+    await spare.getByRole('button', { name: 'Oddaj inspirację' }).click();
+    await expect(player.getByText(`Heroiczna inspiracja: ${ally.name}.`)).toBeVisible();
+    await expect(spare).toHaveCount(0);
   } finally {
     await send(admin, `/admin/characters/${ally.id}/delete`, {});
   }
-}, { build: { background: 'Artysta (Entertainer)' }, traits: { musician: ['Lute', 'Lyre', 'Drum'] } }));
+}, { build: { species: 'Człowiek (Human)', background: 'Artysta (Entertainer)' }, traits: { musician: ['Lute', 'Lyre', 'Drum'] } }));

@@ -13,7 +13,7 @@ export function speciesOutside(db, id, body) {
   const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
   const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)?.data ?? '{}');
   const subject = { hp: stats.values?.hp, manualConditions: state.manualConditions, conditionSources: state.conditionSources, timedEffects: state.activeEffects };
-  if (!(subject.hp > 0) || isIncapacitated(subject)) throw new RuleError('Postać nie może teraz używać zdolności.');
+  if (body.ability !== 'species-inspiration' && (!(subject.hp > 0) || isIncapacitated(subject))) throw new RuleError('Postać nie może teraz używać zdolności.');
   if (body.ability === 'gnome-device' || body.ability === 'gnome-dismantle') {
     if (character.species !== 'Gnom (Gnome)' || stats.traits?.gnomeLineage?.[0] !== 'rock' || !body.confirmed) throw new RuleError('Urządzenie wymaga skalnego Gnoma i potwierdzenia czasu / dotyku z MG.');
     const devices = (state.gnomeDevices ?? []).filter(d => d.expiresAt > Date.now());

@@ -11,6 +11,7 @@ Projekt tworzą Michał Ronowski i Radek. Jest niezależny od EverdiceAI.
 - Zasady D&D 2024 ze źródłem przy każdej mechanice. Zasady domowe są osobne i zatwierdzone.
 - Serwer rozstrzyga reguły i uprawnienia, a gracz nie otrzymuje ukrytych danych MG.
 - Interfejs po polsku, na komputer, tablet i telefon.
+- Rozpoczęta mechanika powstaje w całości: serwer, interfejs i testy. Znane braki odkłada się tylko z uzasadnieniem technicznym albo za zgodą Michała. Szczegóły: [AGENTS.md](AGENTS.md).
 - Mała, zaufana drużyna, nie masowa usługa.
 - Publiczne repozytorium, prywatne dane i prywatny rejestr spraw bezpieczeństwa.
 

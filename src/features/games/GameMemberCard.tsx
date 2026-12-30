@@ -4,7 +4,7 @@ import type { Character, InventoryItem, StatisticsSummary } from '../../api';
 import { formatDice } from '../../lib/dice';
 import { api } from '../../api';
 import { useState } from 'react';
-import { ReductionControls, type Reduction } from './ReductionControls';
+import { InspirationControl, ReductionControls, type Reduction } from './ReductionControls';
 import { Card } from '../../components/ui/Card';
 import { formatItemQuantity } from '../../../shared/equipment.mjs';
 
@@ -26,7 +26,7 @@ export function GameMemberCard({ member: m, gameId, pending, onRemoved, onKick }
     {m.character && <>
       <p className="gm-member-meta">{m.character.class.replace(/\s*\([^)]*\)/g, '')} · Poziom <strong>{m.character.level}</strong></p>
       {m.statistics && <MemberStatistics stats={m.statistics} />}
-      {m.heroicInspiration && <p>Heroiczna inspiracja: dostępna.</p>}
+      <InspirationControl name={m.name} available={Boolean(m.heroicInspiration)} disabled={pending || saving} onSubmit={inspiration => changeValues({ inspiration })} />
       {m.knockedOut && <form className="stack-form" onSubmit={event => { event.preventDefault(); void changeValues({ firstAidTotal: Number(firstAid) }); }}>
         <p role="status"><strong>Nieprzytomność po ogłuszeniu.</strong> Mija po krótkim odpoczynku, odzyskaniu PW albo udanej pierwszej pomocy (akcja, Medycyna ST 10).</p>
         <label>Wynik testu Medycyny z premią<input required type="number" min={-10} max={50} value={firstAid} onChange={event => setFirstAid(event.target.value)} /></label>

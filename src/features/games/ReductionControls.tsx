@@ -22,3 +22,9 @@ export function ReductionControls({ name, reductions, disabled, onSubmit }: {
     </form>
   </details>;
 }
+
+// For the GM: a reward for the player, or a correction of a mistake.
+export function InspirationControl({ name, available, disabled, onSubmit }: { name: string; available: boolean; disabled: boolean; onSubmit: (available: boolean) => Promise<unknown> | void }) {
+  return <p>Heroiczna inspiracja: {available ? 'dostępna' : 'brak'}. <button type="button" className="text-button" disabled={disabled}
+    aria-label={`${available ? 'Cofnij' : 'Przyznaj'} heroiczną inspirację: ${name}`} onClick={() => void onSubmit(!available)}>{available ? 'Cofnij' : 'Przyznaj'}</button></p>;
+}
