@@ -36,7 +36,7 @@ React 19, TypeScript i Vite po stronie przeglądarki. Node.js bez frameworka po 
 - Bestiariusz SRD 5.2.1 i prywatny katalog potworów.
 - Aktualizacje na żywo i wykrywanie konfliktów edycji.
 
-Ograniczenia: reakcje w walce są wyłączone, odpoczynek jest niepełny, a wsparcie klas nierówne. Stan zasad opisuje [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md). Nie ma notatek kampanii, materiałów dla graczy, mapy ani rzutnika kości.
+Ograniczenia: reakcje w walce są wyłączone, a wsparcie klas nierówne. Stan zasad opisuje [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md). Nie ma notatek kampanii, materiałów dla graczy, mapy ani rzutnika kości.
 
 ## Stan rozwoju
 

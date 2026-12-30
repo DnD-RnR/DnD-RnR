@@ -193,11 +193,16 @@ po utracie przytomności lub rozpoczęciu nowej koncentracji. Reakcję można
 zachować, pomijając jej krok we własnej turze, i wykorzystać później, np. Shield
 przed zastosowaniem obrażeń trafienia.
 
-Na ekranie sesji GM zatwierdza ukończony odpoczynek w sekcji **Odnowienie magii
-po odpoczynku**. Długi odpoczynek odnawia zwykłe miejsca, Pact Magic i Mystic
-Arcanum; krótki tylko Pact Magic. GM potwierdza wymagany upływ czasu i warunki
-odpoczynku w świecie gry; czas rzeczywisty komputera nie jest czasem gry.
-To odnowienie zasobów magicznych, nie pełna obsługa odpoczynku i kości wytrzymałości.
+Na ekranie sesji MG zatwierdza ukończony odpoczynek w sekcji **Odpoczynek i upływ
+czasu** i potwierdza jego warunki w świecie gry; czas komputera nie jest czasem gry.
+Długi odpoczynek przywraca PW, wszystkie Kości Wytrzymałości, miejsca na czary
+i zasoby, kończy tymczasowe PW i zmniejsza wyczerpanie o 1. Po krótkim gracz wydaje
+Kości Wytrzymałości na swojej karcie, po jednej, i sam wpisuje wynik rzutu. Pustych
+PW ani Kości Wytrzymałości aplikacja nie uzupełnia; MG widzi, czego brakuje.
+
+Postać z atutem Crafter po długim odpoczynku wytwarza jeden przedmiot w zakładce
+**Wybory**. Musi mieć biegłość i narzędzia w ekwipunku. Przedmiot znika po
+następnym długim odpoczynku. Rabat na zakupy rozlicza MG.
 
 Zasoby gatunku Ork są przechowywane razem ze stanem zasobów postaci. **Adrenaline
 Rush** jest akcją bonusową, wykonuje Zryw i daje tymczasowe PW równe premii

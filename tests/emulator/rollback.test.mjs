@@ -13,6 +13,8 @@ const { connectFirestore, openFirestoreDatabase, firestoreLayout } = await impor
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
 const { createApp } = await import('../../server/index.mjs');
 const { hashPassword } = await import('../../server/db.mjs');
+const { resourceState, saveResources } = await import('../../server/spell-resources.mjs');
+const { emptyStatistics } = await import('../../server/statistics.mjs');
 
 requireEmulator();
 const firestore = connectFirestore();
@@ -83,5 +85,65 @@ test('withdrawing the deployment and deploying it again keeps accounts, sessions
       t.mock.timers.setTime(start + 24.1 * hour);
       assert.equal((await request('/me', cookies.ania, undefined, { 'X-Idle-Seconds': '0' })).status, 401);
     } finally { t.mock.timers.reset(); }
+  });
+});
+
+test('withdrawing the deployment keeps weapon masteries, rest state and crafted items', async () => {
+  const rootId = `preview-rollback-rules-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  const masteries = ['shortsword', 'dagger'];
+  let cookie, before;
+
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => {
+      db.prepare("INSERT INTO users (username, name, password, role) VALUES ('ania', 'Ania', ?, 'player')").run(hashed);
+      for (const [name, characterClass] of [['Łotrzyk', 'Łotrzyk (Rogue)'], ['Wojownik', 'Wojownik (Fighter)']]) {
+        const id = Number(db.prepare("INSERT INTO characters (user_id, name, class, level, species, background, subclass) VALUES (1, ?, ?, 1, 'Ork (Orc)', 'Rzemieślnik (Artisan)', '')").run(name, characterClass).lastInsertRowid);
+        const stats = emptyStatistics();
+        Object.assign(stats.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp: 4, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1 });
+        stats.traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] };
+        db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(stats));
+        db.prepare(`INSERT INTO character_items (character_id, name, quantity, slot, source_id, catalog_item_id)
+          SELECT ?, name, 1, 'backpack', source_id, id FROM item_catalog WHERE source_id = 'smiths-tools'`).run(id);
+        saveResources(db, id, { ...resourceState(db, id), hitDiceOpen: true, fastCraftOpen: true });
+      }
+    });
+    cookie = (await login('ania', password)).cookie;
+    const { choices } = (await request('/characters/1/choices', cookie)).data;
+    assert.equal((await request('/characters/1/choices', cookie, { ...choices, weaponMastery: masteries })).status, 200);
+    const version = (await request('/characters/1/choices', cookie)).data.crafting.version;
+    const crafted = await request('/characters/1/spell-resources', cookie, { kind: 'fast-craft', option: 'item:bucket', version });
+    assert.equal(crafted.status, 200, crafted.data.error);
+    before = (await request('/characters/1/inventory', cookie)).data.items.map(item => item.name).sort();
+    assert.deepEqual(before, ['Narzędzia kowalskie', 'Wiadro']);
+  });
+
+  await run(previous, rootId, async ({ request }) => {
+    for (const id of [1, 2]) for (const path of ['statistics', 'choices', 'inventory', 'spell-resources']) {
+      const response = await request(`/characters/${id}/${path}`, cookie);
+      assert.equal(response.status, 200, `${id}/${path}: ${response.data.error}`);
+    }
+    assert.deepEqual((await request('/characters/1/inventory', cookie)).data.items.map(item => item.name).sort(), before);
+    // The previous version knows no masteries of this class, so it refuses to save
+    // these choices instead of dropping them.
+    const { choices } = (await request('/characters/1/choices', cookie)).data;
+    assert.deepEqual(choices.weaponMastery, masteries);
+    assert.equal((await request('/characters/1/choices', cookie, choices)).status, 400);
+    const rush = await request('/characters/2/spell-resources', cookie, { kind: 'species-outside', ability: 'species-adrenaline', confirmed: true, version: (await request('/characters/2/spell-resources', cookie)).data.spellcasting.resourceVersion });
+    assert.equal(rush.status, 200, rush.data.error);
+  });
+
+  await run(current, rootId, async ({ request }) => {
+    const { choices, crafting } = (await request('/characters/1/choices', cookie)).data;
+    assert.deepEqual(choices.weaponMastery, masteries);
+    assert.deepEqual([crafting.open, crafting.crafted], [false, 'Wiadro']);
+    // The state survives also a write made by the previous version.
+    const { spellcasting } = (await request('/characters/2/spell-resources', cookie)).data;
+    assert.equal(spellcasting.hitDice.open, true);
+    const healed = await request('/characters/2/spell-resources', cookie, { kind: 'spend-hit-die', roll: 4, version: spellcasting.resourceVersion });
+    assert.equal(healed.status, 200, healed.data.error);
+    assert.equal((await request('/characters/2/statistics', cookie)).data.statistics.values.hp, 10);
   });
 });

@@ -6,7 +6,7 @@
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
 | `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii etapu 1, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia, przekazywanie złota przez dwa serwery naraz | emulator |
-| `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota | emulator |
+| `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota; na telefonie: odpoczynki, mistrzostwo broni, zdolność gatunku poza walką i Fast Crafting | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.
 
@@ -40,7 +40,7 @@ Vercel wdraża niezależnie od CI. Aby CI naprawdę chroniło produkcję, admini
 ## Znane luki
 
 - `battles.test.mjs` włącza reakcje, które w aplikacji są wyłączone. Konfigurację aplikacji sprawdzają testy E2E oraz `battle-lifecycle.test.mjs` i `on-behalf.test.mjs`.
-- Brak testów E2E awansu i odpoczynku.
+- Brak testu E2E awansu.
 
 ## Znane ostrzeżenia
 

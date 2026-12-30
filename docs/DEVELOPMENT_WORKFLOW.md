@@ -82,7 +82,16 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 - Nowa tabela nie może mieć klucza obcego do starej. Poprzednia wersja usunie rekord nadrzędny i nie posprząta po nim.
 - `tests/emulator/rollback.test.mjs` uruchamia kod ostatniego wdrożenia na danych nowej wersji, a potem wraca. Po każdym wdrożeniu produkcyjnym zmień w nim `previousRelease`.
 
-Skutki cofnięcia etapu 3 do etapu 2 (`cfd7e4b`): konta, hasła, sesje logowania i wymóg zmiany hasła działają bez zmian w obie strony.
+Skutki cofnięcia etapu 3 do etapu 2 (`cfd7e4b`):
+
+| Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
+|---|---|---|
+| Konta, hasła, sesje, wymóg zmiany hasła | bez zmian | bez zmian |
+| PW i Kości Wytrzymałości po odpoczynku | zwykłe wartości na karcie | bez zmian |
+| Mistrzostwo broni Paladyna, Łowcy i Łotrzyka | wybór zostaje, ale nie działa. Zapis Statystyk i Wyborów takiej postaci kończy się błędem | wybór działa, karta znów się zapisuje |
+| Prawo do wydania Kości Wytrzymałości i wytworzenia przedmiotu | nieużywane | wraca, jeśli nie minęło |
+| Wytworzony przedmiot | zwykły przedmiot, nie znika po odpoczynku | znika po następnym długim odpoczynku |
+| Narzędzia rzemieślnicze w katalogu | zostają | zostają |
 
 Tabela poniżej dotyczy starszego cofnięcia, z etapu 2 do etapu 1:
 

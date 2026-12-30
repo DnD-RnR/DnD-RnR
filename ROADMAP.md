@@ -40,7 +40,7 @@ Utrzymanie kont, danych i zależności. Wdrożony 29 grudnia 2026, commit `cfd7e
 
 ## Etap 3: podstawowe mechaniki D&D 2024
 
-Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026.
+Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026. Zmiany RUL-01, RUL-02, RUL-04, RUL-05 i RUL-06 czekają na przegląd. Racje w RUL-02 zależą od decyzji DEC-01. Warianty DEC-01 i DEC-02 opisuje [HOMEBREW.md](docs/HOMEBREW.md).
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
