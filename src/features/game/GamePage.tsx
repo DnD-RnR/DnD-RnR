@@ -11,6 +11,7 @@ import { formatItemQuantity } from '../../../shared/equipment.mjs';
 import { TransferItemDialog } from './TransferItemDialog';
 import { CombatTab } from './CombatTab';
 import { weaponDamage } from '../../lib/weapons';
+import { HitDicePanel } from './HitDicePanel';
 import { ChoicesTab } from './ChoicesTab';
 
 export function GamePage({ character: initialCharacter, onBack, visible = true }: { character: Character; onBack: () => void; visible?: boolean }) {
@@ -96,6 +97,7 @@ export function GamePage({ character: initialCharacter, onBack, visible = true }
     <button className="text-button" onClick={onBack}>← Moje postacie</button>
     <header className="page-heading game-heading"><div><p className="eyebrow">TWOJA PRZYGODA</p><h1 ref={heading} tabIndex={-1}>{character.name}</h1><p>{[character.species, character.class, character.subclass].filter(Boolean).join(' · ')}</p><CharacterGameInfo character={character} /></div><span className="level-badge">Poziom <strong>{character.level}</strong></span></header>
     {!!character.pendingAdvancement && <p role="status" className="inventory-message">Możesz awansować na poziom {character.level + 1}! <button className="text-button" onClick={() => setActiveTab('advancement')}>Rozwiń postać</button></p>}
+    {visible && <HitDicePanel characterId={character.id} />}
     <nav className="game-tabs" aria-label="Zakładki postaci">{([{ id: 'equipment', label: 'Ekwipunek', symbol: '⛨' }, { id: 'statistics', label: 'Statystyki', symbol: '◈' }, { id: 'combat', label: 'Walka', symbol: '⚔' }, { id: 'choices', label: 'Wybory', symbol: '◇' }, { id: 'advancement', label: 'Rozwój', symbol: '↑' }] as const).map(tab => <button key={tab.id} className={`game-tab ${activeTab === tab.id ? 'is-active' : ''}`} aria-current={activeTab === tab.id ? 'page' : undefined} aria-controls={`character-${tab.id}`} onClick={() => setActiveTab(tab.id)}><span aria-hidden="true">{tab.symbol}</span> {tab.label}</button>)}</nav>
     <div id="character-advancement" hidden={activeTab !== 'advancement'}>{activeTab === 'advancement' && <AdvancementTab characterId={character.id} onChanged={updateCharacter} />}</div>
     <div id="character-statistics" hidden={activeTab !== 'statistics'}><StatisticsTab key={character.level} character={character} active={visible && activeTab === 'statistics'} /></div>

@@ -30,6 +30,7 @@ import { timedAc, timedHpBonus, timedSpeedBonus, timedSpellDefinitions } from '.
 import { endConcentration, startConcentration } from './concentration.mjs';
 import { removeItemQuantity } from './items.mjs';
 import { longRestPlan, selectLongRestFood } from './rest-food.mjs';
+import { finishLongRest, hitDiceStatus, spendHitDie } from './rest-vitals.mjs';
 import { canRest, isWizard, spellRecovery, validRecoveryLevels } from './rest-recovery.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -177,7 +178,7 @@ export function publicCaster(db, id) {
   effectiveStats.darkvision = timedDarkvision({ darkvision: form ? form.darkvision ?? 0 : traits.darkvision, timedEffects });
   effectiveStats.swimSpeed = spellClimbSpeed({ ...conditionSubject, speed: walk ?? 0, climbSpeed: form ? form.swim ?? 0 : traits.swimSpeed == null ? 0 : walk ?? 0 });
   effectiveStats.climbSpeed = spellClimbSpeed({ ...conditionSubject, speed: form?.speed ?? summary.speed ?? 0, climbSpeed: form?.climb ?? (traits.climbSpeed == null ? 0 : summary.speed ?? 0) });
-  return { conditions, effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), activeEffects: c.state.activeEffects ?? [], concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: isDruid(c.character) && c.character.level >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: isMoonDruid(c.character) && c.character.level >= 10 ? Math.max(0, Math.max(1, c.ability ?? 0) - (c.state.moonlightStepSpent ?? 0)) : 0, forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, resourceVersion: c.state.version };
+  return { conditions, effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), activeEffects: c.state.activeEffects ?? [], concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: isDruid(c.character) && c.character.level >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: isLandDruid(c.character) && c.character.level >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: isMoonDruid(c.character) && c.character.level >= 10 ? Math.max(0, Math.max(1, c.ability ?? 0) - (c.state.moonlightStepSpent ?? 0)) : 0, forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, resourceVersion: c.state.version };
 }
 export function spendSpell(db, id, spellId, level, source, options = {}) {
   const c = casterData(db, id);
@@ -278,6 +279,17 @@ export function handleSpellResources(db, user, path, method, body, send) {
         return reply(409, { error: ruleMessage(error) });
       }
     }
+    if (method === 'POST' && body.kind === 'spend-hit-die') {
+      const c = casterData(db, id);
+      if (body.version !== c.state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki nie można odpoczywać.' });
+      try {
+        const healed = spendHitDie(c.character, c.stats, c.state, body.roll);
+        saveStatistics(db, id, c.stats);
+        saveResources(db, id, c.state);
+        return reply(200, { spellcasting: publicCaster(db, id), healed });
+      } catch (error) { return reply(409, { error: ruleMessage(error) }); }
+    }
     if (method === 'POST' && body.kind === 'species-outside') {
       db.exec('SAVEPOINT outside_species');
       try { speciesOutside(db, id, body); db.exec('RELEASE outside_species'); return reply(200, { spellcasting: publicCaster(db, id) }); }
@@ -366,6 +378,8 @@ export function handleSpellResources(db, user, path, method, body, send) {
   return reply(result.status, result.data);
 }
 
+const saveStatistics = (db, id, stats) => db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), id);
+
 function partyRest(db, gameId, body) {
   const reply = (status, data) => ({ status, data });
   const session = db.prepare('SELECT id FROM game_sessions WHERE game_id = ? AND ended_at IS NULL').get(gameId);
@@ -399,7 +413,8 @@ function partyRest(db, gameId, body) {
     advanceSpeciesTime(db, characterIds, body.seconds);
     for (const id of characterIds) {
       const state = resourceState(db, id);
-      const shapeChanged = advanceWildShape(state, body.seconds);
+      const shapeChanged = advanceWildShape(state, body.seconds) || state.hitDiceOpen;
+      delete state.hitDiceOpen;
       if (!state.bardicInspiration) {
         if (shapeChanged) saveResources(db, id, state);
         continue;
@@ -420,6 +435,20 @@ function partyRest(db, gameId, body) {
   for (const character of resting) {
     const { id } = character;
     const state = resourceState(db, id);
+    // Read again: effects that ended during the rest may have changed Hit Points.
+    const stats = JSON.parse(readCharacter.get(id).savedStats ?? 'null');
+    if (body.rest === 'long') {
+      delete state.hitDiceOpen;
+      if (stats) finishLongRest(character, stats, state);
+    } else {
+      state.hitDiceOpen = true;
+      // Ranger, level 10: Tireless.
+      if (character.class?.includes('Ranger') && character.level >= 10) {
+        state.exhaustion = Math.max(0, (state.exhaustion ?? 0) - 1);
+        if (stats?.values?.exhaustion) stats.values.exhaustion--;
+      }
+    }
+    if (stats) saveStatistics(db, id, stats);
     if (character.class?.includes('Monk')) state.monkFocusSpent = 0;
     if (isBard(character) && (body.rest === 'long' || character.level >= 5)) state.bardicSpent = 0;
     delete state.bardicInspiration;
@@ -447,11 +476,10 @@ function partyRest(db, gameId, body) {
       state.fighterIndomitableSpent = 0;
       state.spent = Array(9).fill(0); state.arcanum = {}; state.concentration = null; state.secondWindUses = maxSecondWind;
       const maxAdrenalineRush = character.species === 'Ork (Orc)' ? proficiencyBonus(character.level) : 0;
-      const stats = JSON.parse(character.savedStats ?? 'null') ?? emptyStatistics();
-      const dragonborn = character.species === 'Smokowiec (Dragonborn)' && dragonbornAncestryProfile(stats.traits?.dragonbornAncestry?.[0]);
+      const dragonborn = character.species === 'Smokowiec (Dragonborn)' && dragonbornAncestryProfile(stats?.traits?.dragonbornAncestry?.[0]);
       state.adrenalineRushUses = maxAdrenalineRush;
       state.breathWeaponUses = dragonborn ? proficiencyBonus(character.level) : 0;
-      const goliath = character.species === 'Goliat (Goliath)' && goliathAncestryProfile(stats.traits?.giantAncestry?.[0]);
+      const goliath = character.species === 'Goliat (Goliath)' && goliathAncestryProfile(stats?.traits?.giantAncestry?.[0]);
       state.giantAncestryUses = goliath ? proficiencyBonus(character.level) : 0;
       state.largeFormAvailable = true;
       state.tieflingLegacyUses = {};

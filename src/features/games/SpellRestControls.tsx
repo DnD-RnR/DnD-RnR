@@ -16,6 +16,7 @@ export type LongRestPlan = {
   availableUnits: number;
   version: string;
   shortRestRecovery?: Recovery[];
+  incomplete?: { characterId: number; name: string; missing: string[] }[];
 };
 
 export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number; plan: LongRestPlan; onChanged?: () => Promise<void> }) {
@@ -38,8 +39,8 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
   async function rest(kind: 'long' | 'short') {
     if (pending || (kind === 'long' ? !canRest : !validRecovery)) return;
     const confirmation = kind === 'long'
-      ? `Potwierdzasz ukończenie prawidłowego długiego odpoczynku (co najmniej 8 godzin, nie częściej niż raz na 24 godziny czasu gry)? Wybrane jedzenie o wartości ${formatRationUnits(selectedUnits)} racji zostanie zużyte.`
-      : 'Potwierdzasz ukończenie krótkiego odpoczynku (co najmniej godzina czasu gry) i odnowienie zasobów postaci?';
+      ? `Potwierdzasz ukończenie prawidłowego długiego odpoczynku (co najmniej 8 godzin, rozpoczętego nie wcześniej niż 16 godzin po poprzednim)? Postacie odzyskają PW i Kości Wytrzymałości oraz stracą tymczasowe PW. Wybrane jedzenie o wartości ${formatRationUnits(selectedUnits)} racji zostanie zużyte.`
+      : 'Potwierdzasz ukończenie krótkiego odpoczynku (co najmniej godzina czasu gry) i odnowienie zasobów postaci? Gracze będą mogli wydać Kości Wytrzymałości na swoich kartach.';
     if (!window.confirm(confirmation)) return;
     setPending(true); setError(''); setMessage('');
     try {
@@ -56,7 +57,7 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
       if (data.consumedUnits !== undefined) {
         setDraft(null);
         setMessage(`Zapisano długi odpoczynek dla ${data.restored} postaci. Zużyto ${formatRationUnits(data.consumedUnits)} racji.`);
-      } else setMessage(`Zapisano krótki odpoczynek dla ${data.restored} postaci.`);
+      } else setMessage(`Zapisano krótki odpoczynek dla ${data.restored} postaci. Gracze mogą teraz wydać Kości Wytrzymałości na swoich kartach, do następnej walki lub przesunięcia czasu.`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się zapisać odpoczynku.'); }
     finally {
       await onChanged?.().catch(() => {});
@@ -71,6 +72,8 @@ export function SpellRestControls({ gameId, plan, onChanged }: { gameId: number;
   }
   return <details>
     <summary>Odpoczynek i upływ czasu</summary>
+    {!!plan.incomplete?.length && <div role="note"><p>Niepełne karty. Odpoczynek odnowi zasoby tych postaci, ale brakujących wartości nie uzupełni:</p>
+      <ul>{plan.incomplete.map(entry => <li key={entry.characterId}><strong>{entry.name}</strong>: {entry.missing.join(', ')}</li>)}</ul></div>}
     <form className="stack-form" onSubmit={e => { e.preventDefault(); void rest('short'); }}>
       <fieldset disabled={pending}>
         <legend>Krótki odpoczynek</legend>

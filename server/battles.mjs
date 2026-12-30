@@ -533,7 +533,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       }).sort((a, b) => b.initiative - a.initiative);
       battle = { sessionId: session.id, startedAt: Date.now(), version: battle?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: ['Walka rozpoczęta.'], reactionsEnabled };
       if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
-      for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; restoreInitiativeInspiration(f, state);
+      for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; restoreInitiativeInspiration(f, state);
         const character = db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId);
         restoreEvergreen(character, state);
         f.wildShapeUses = wildShapeUses(character, state);

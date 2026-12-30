@@ -66,7 +66,7 @@ test('draft survives reopening, completion is atomic, preserves spent resources,
     const after = get(db);
     assert.equal(after.statistics.values.maxHp, 22);
     assert.equal(after.statistics.values.hp, 17);
-    assert.equal(after.statistics.values.hitDice, 0);
+    assert.equal(after.statistics.values.hitDice, 1);
     assert.equal(db.prepare('SELECT data FROM character_spell_resources WHERE character_id=1').get().data, resource);
     assert.equal(after.pending, null);
     assert.equal(after.history[0].status, 'completed');

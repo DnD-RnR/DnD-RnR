@@ -12,6 +12,12 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Adrenaline Rush nie zmniejsza już większej puli tymczasowych PW. Wszystkie źródła tymczasowych PW liczą je tak samo.
 - Unik daje ułatwienie w rzutach obronnych na Zręczność. Utrudnia tylko ataki przeciwników, których postać widzi, i nie działa przy obezwładnieniu ani szybkości 0.
 - Zdolności gatunku i czarnoksiężnika używane poza walką znów działają. Przyciski wysyłały niepoprawne żądanie, a serwer je odrzucał.
+- Długi odpoczynek przywraca PW i Kości Wytrzymałości oraz kończy tymczasowe PW.
+- Po krótkim odpoczynku gracz wydaje Kości Wytrzymałości na swojej karcie, po jednej. Możliwość znika z początkiem walki, po przesunięciu czasu i po długim odpoczynku.
+- Odpoczynek nie uzupełnia pustych PW ani Kości Wytrzymałości. MG widzi, czego brakuje na kartach.
+- Awans dodaje jedną Kość Wytrzymałości, jeśli pole na karcie jest wypełnione.
+- Krótki odpoczynek zmniejsza wyczerpanie Łowcy od 10. poziomu (Tireless).
+- Przypomnienie o długim odpoczynku podaje 16 godzin przerwy według zasad 2024, a nie 24 godziny z edycji 2014.
 - Barbarzyńca, jak Wojownik, wymienia jedną broń Weapon Mastery po długim odpoczynku. Wcześniej mógł zmieniać wszystkie w dowolnej chwili.
 
 ## 29 grudnia 2026

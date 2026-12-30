@@ -102,8 +102,13 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 |---|---|---|---|---|
 | Zasoby klas: liczba na poziom | VERIFIED | tabele zgodne dla wszystkich klas, które je mają | strony klas | — |
 | Zasoby klas: użycie i odnawianie | PARTIAL | brak u części klas, zob. tabela klas | strony klas | RUL-07 |
-| Długi odpoczynek | PARTIAL | odnawia zasoby, ale nie PW i Kości Wytrzymałości; wymóg racji czeka na decyzję | SRD 5.2.1 | RUL-02, DEC-01 |
-| Krótki odpoczynek | PARTIAL | brak wydawania Kości Wytrzymałości | SRD 5.2.1 | RUL-02 |
+| Długi odpoczynek: PW, Kości Wytrzymałości, tymczasowe PW, wyczerpanie | VERIFIED | 30.12.2026, `server/rests.test.mjs`: wymaga 1 PW, przywraca wszystkie PW i Kości Wytrzymałości, kończy tymczasowe PW, zmniejsza wyczerpanie o 1. Puste pola karty zostają puste | SRD 5.2.1 (Long Rest) | RUL-02 |
+| Długi odpoczynek: racje i 16 godzin przerwy | PARTIAL | SRD nie wymaga racji, a następny odpoczynek pozwala zacząć po 16 godzinach. Aplikacja wymaga racji i tylko przypomina o przerwie | SRD 5.2.1 (Long Rest, Malnutrition) | DEC-01 |
+| Krótki odpoczynek: Kości Wytrzymałości | VERIFIED | 30.12.2026, `server/rests.test.mjs`: gracz wydaje kości pojedynczo, rzut + Kondycja, co najmniej 1 PW, nie powyżej maksimum | SRD 5.2.1 (Short Rest) | RUL-02 |
+| Przerwany odpoczynek | NOT IMPLEMENTED | rozstrzyga MG: po przerwanym długim odpoczynku trwającym co najmniej godzinę zatwierdza krótki | SRD 5.2.1 | — |
+| Dodatkowa Kość Wytrzymałości przy awansie | VERIFIED | 30.12.2026, `server/advancement.test.mjs`; puste pole zostaje puste | SRD 5.2.1 (Level Advancement) | RUL-02 |
+| Łowca: Tireless, wyczerpanie po krótkim odpoczynku | VERIFIED | 30.12.2026, `server/rests.test.mjs`. Tymczasowe PW z tej cechy: brak (RUL-07) | [Łowca](https://dnd2024.wikidot.com/ranger:main) | RUL-02 |
+| Musician: inspiracja po odpoczynku | NOT IMPLEMENTED | rozlicza MG | [Musician](https://dnd2024.wikidot.com/feat:musician) | RUL-07 |
 | Heroiczna inspiracja | NOT VERIFIED | zaimplementowana | SRD 5.2.1 | — |
 
 ## Pozostałe

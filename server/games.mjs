@@ -2,6 +2,7 @@ import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
 import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './items.mjs';
 import { longRestPlan } from './rest-food.mjs';
+import { missingVitals } from './rest-vitals.mjs';
 import { canRest, spellRecovery } from './rest-recovery.mjs';
 import { activeBattleInGame, inActiveCombat } from './active-battle.mjs';
 import { MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../shared/equipment.mjs';
@@ -208,6 +209,13 @@ export function handleGames(db, user, path, method, body, send) {
         : null;
       if (longRest) {
         const readResources = db.prepare('SELECT data FROM character_spell_resources WHERE character_id = ?');
+        longRest.incomplete = members.flatMap(member => {
+          if (!member.participating) return [];
+          const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(member.characterId);
+          const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(member.characterId);
+          const missing = missingVitals(character, stored && JSON.parse(stored.data));
+          return missing.length ? [{ characterId: member.characterId, name: member.name, missing }] : [];
+        });
         longRest.shortRestRecovery = members.flatMap(member => {
           if (!member.participating || !canRest(member.statistics)) return [];
           const row = readResources.get(member.characterId);

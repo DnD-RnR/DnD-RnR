@@ -49,6 +49,8 @@ export function advancementPreview(character, statistics, draft) {
       stats.values.hp = Math.max(0, Math.min(stats.values.maxHp, stats.values.hp + hpGain));
     }
   }
+  // Each level grants one more, unspent Hit Die. An empty field stays empty.
+  if (Number.isInteger(stats.values.hitDice)) stats.values.hitDice = Math.min(next.level, stats.values.hitDice + 1);
   stats.proficiency = 2 + Math.floor((next.level - 1) / 4);
   const known = new Set(before.features.map(f => `${f.source}:${f.name}`));
   return { character: next, statistics: stats, previousMaxHp, hpStatsError, hpGain, hitDie: die, features: after.features.filter(f => !known.has(`${f.source}:${f.name}`)) };
