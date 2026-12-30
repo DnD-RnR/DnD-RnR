@@ -40,7 +40,7 @@ Ograniczenia: reakcje w walce są wyłączone, odpoczynek jest niepełny, a wspa
 
 ## Stan rozwoju
 
-Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 wdrożono 29 grudnia 2026. Trwa Etap 2: bezpieczeństwo i niezawodność. Pełne raporty nie są publiczne.
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Trwa Etap 3: podstawowe mechaniki D&D 2024. Pełne raporty nie są publiczne.
 
 ## Roadmapa
 

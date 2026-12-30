@@ -5,7 +5,7 @@ import { unpackRelease } from './old-release.mjs';
 // Withdrawing a deployment runs the previous code on data written by the new
 // one. This uses the real code of the previous release: the last commit deployed
 // to production. Change it after each production deployment.
-const previousRelease = '40ec3aac80618bb56f7cc7f707071d7cce9cbee4';
+const previousRelease = 'cfd7e4b9da63dae30863fdbc06b1fa9936973561';
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -54,7 +54,9 @@ test('withdrawing the deployment and deploying it again keeps accounts, sessions
   await run(previous, rootId, async ({ request, login }) => {
     for (const cookie of Object.values(cookies)) assert.equal((await request('/me', cookie)).status, 200);
     assert.equal((await login('ania', password)).status, 200);
-    assert.equal((await login('nowa', temporary)).status, 200);
+    // Since stage 2 the previous release also asks for a new password.
+    assert.equal((await login('nowa', temporary)).data.user.mustChangePassword, true);
+    assert.equal((await request('/characters', cookies.nowa)).status, 403);
     const { players } = (await request('/admin/players', cookies.admin)).data;
     const id = username => players.find(player => player.username === username).id;
     assert.equal((await request(`/admin/players/${id('usuwana')}/delete`, cookies.admin, {})).status, 200);
@@ -67,7 +69,9 @@ test('withdrawing the deployment and deploying it again keeps accounts, sessions
     // The administrator still knows this password, so it still has to be replaced.
     assert.equal((await request('/me', cookies.nowa)).data.user.mustChangePassword, true);
     assert.equal((await request('/characters', cookies.nowa)).status, 403);
-    assert.equal((await login('zresetowana', 'nowsze-haslo-1')).status, 200);
+    const reset = await login('zresetowana', 'nowsze-haslo-1');
+    assert.equal(reset.status, 200);
+    assert.equal(reset.data.user.mustChangePassword, true);
     const start = Date.now();
     t.mock.timers.enable({ apis: ['Date'], now: start });
     try {

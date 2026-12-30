@@ -82,7 +82,9 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 - Nowa tabela nie może mieć klucza obcego do starej. Poprzednia wersja usunie rekord nadrzędny i nie posprząta po nim.
 - `tests/emulator/rollback.test.mjs` uruchamia kod ostatniego wdrożenia na danych nowej wersji, a potem wraca. Po każdym wdrożeniu produkcyjnym zmień w nim `previousRelease`.
 
-Skutki cofnięcia etapu 2 do etapu 1:
+Skutki cofnięcia etapu 3 do etapu 2 (`cfd7e4b`): konta, hasła, sesje logowania i wymóg zmiany hasła działają bez zmian w obie strony.
+
+Tabela poniżej dotyczy starszego cofnięcia, z etapu 2 do etapu 1:
 
 | Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
 |---|---|---|

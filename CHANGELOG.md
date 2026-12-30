@@ -4,6 +4,12 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+### Etap 3: podstawowe mechaniki D&D 2024
+
+- Test wycofania wdrożenia porównuje się z wersją z 29 grudnia 2026 (etap 2).
+
+## 29 grudnia 2026
+
 ### Etap 2: bezpieczeństwo i niezawodność
 
 - Odmowa wynikająca z reguł gry jest oddzielona od awarii. Wcześniej ukryty błąd programu wyglądał w walce jak odmowa reguły.
@@ -27,8 +33,6 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Przygotowano codzienną kopię w Harmonogramie zadań Windows. Zadanie nie jest zarejestrowane ani włączone.
 - `/api/health` wykrywa utratę bazy także po uruchomieniu serwera. Dodano propozycję powiadomień o awariach.
 - Zaktualizowano `firebase-admin` i typy React. Po pobraniu zmian uruchom `npm ci`. Podatna zależność zatrzymuje teraz CI.
-
-## 29 grudnia 2026
 
 ### Etap 1: stabilizacja walki i sesji
 

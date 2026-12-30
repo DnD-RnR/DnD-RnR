@@ -28,7 +28,7 @@ Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączen
 
 ## Etap 2: bezpieczeństwo i niezawodność
 
-Utrzymanie kont, danych i zależności. W trakcie: zmiany czekają na przegląd, a harmonogram kopii na decyzję.
+Utrzymanie kont, danych i zależności. Wdrożony 29 grudnia 2026, commit `cfd7e4b`. Otwarte pozostają: zgoda drugiego współtwórcy na kopię danych, harmonogram kopii i powiadomienia.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Utrzymanie kont, danych i zależności. W trakcie: zmiany czekają na przegląd,
 
 ## Etap 3: podstawowe mechaniki D&D 2024
 
-Poprawić potwierdzone rozbieżności w podstawowych zasadach.
+Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
