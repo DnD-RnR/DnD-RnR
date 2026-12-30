@@ -52,7 +52,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Zakres | Status | Uwagi |
 |---|---|---|
 | Podklasy dostępne w formularzu postaci | NOT VERIFIED | część cech działa (np. Champion, Psi Warrior, Evoker, Oath of Vengeance, Fiend); każda podklasa potrzebuje osobnego porównania |
-| Champion: trafienie krytyczne 19–20, od 15. poziomu 18–20 | NOT VERIFIED | zakres zgodny ze [źródłem](https://dnd2024.wikidot.com/fighter:champion) według przeglądu kodu; automatyczne trafienie wymaga decyzji DEC-03 |
+| Champion: trafienie krytyczne 19–20, od 15. poziomu 18–20 | VERIFIED | 30.12.2026, [źródło](https://dnd2024.wikidot.com/fighter:champion) i SRD 5.2.1 (Critical Hit), `server/battles.test.mjs`. Niezależnie od KP trafia tylko 20; wynik 18–19 jest krytyczny, gdy atak trafia (DEC-03) |
 
 ## Tworzenie i rozwój postaci
 

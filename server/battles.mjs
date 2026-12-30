@@ -1037,7 +1037,8 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
                 if (sundering) target.brutalEffects = target.brutalEffects.filter(e => e !== sundering);
                 const critThreshold = attack.id === 'unarmed' || !attack.id?.startsWith('beast:') ? actor.fighter?.criticalThreshold ?? 20 : 20;
                 const naturalCritical = roll >= critThreshold;
-                const hit = roll !== 1 && (naturalCritical || roll + attack.bonus + attackModifier - exhaustionPenalty(actor) >= timedAc(target));
+                // SRD 5.2.1: only a 20 hits regardless of AC; Improved Critical widens the critical range alone.
+                const hit = roll !== 1 && (roll === 20 || roll + attack.bonus + attackModifier - exhaustionPenalty(actor) >= timedAc(target));
                 const missMessage = `${actor.name} → ${target.name}: ${roll} + ${attack.bonus}: pudło.`;
                 const frenzy = hit ? frenzyDice(b, actor, attack.ability) : 0;
                 if (frenzy) actor.frenzyUsed = true;

@@ -1825,7 +1825,7 @@ test('Champion critical, Remarkable Athlete, Heroic Warrior and Survivor work th
   try {
     db.exec(`UPDATE characters SET level = 18, subclass = 'Champion' WHERE id = 1;
       UPDATE character_statistics SET data = json_set(data, '$.values.hp', 12, '$.values.tempHp', 0) WHERE character_id = 1;
-      UPDATE game_monster_entries SET ac = 40 WHERE id = 'ogre';`);
+      UPDATE game_monster_entries SET ac = 24 WHERE id = 'ogre';`);
     const involved = [{ memberId: 1, initiative: 20, initiativeRoll: 2 }, { enemyId: 'ogre', initiative: 10 }];
     assert.equal(call('start', { fighters: involved }).status, 409);
     const start = call('start', { fighters: [{ ...involved[0], initiativeRoll2: 17 }, involved[1]] });
@@ -1846,6 +1846,19 @@ test('Champion critical, Remarkable Athlete, Heroic Warrior and Survivor work th
     assert.equal(death.status, 200, death.error);
     assert.equal(death.battle.fighters[0].hp, 1);
   } finally { db.close(); }
+});
+
+test('a Champion scores a critical on 18 or 19 only when the attack hits, while a 20 always hits', () => {
+  for (const [level, roll, ac, expected] of [[3, 19, 40, null], [3, 19, 20, true], [3, 18, 20, false], [15, 18, 40, null], [15, 18, 20, true], [3, 20, 40, true]]) {
+    const { db, call, player } = fixture({});
+    try {
+      db.exec(`UPDATE characters SET level = ${level}, subclass = 'Champion' WHERE id = 1; UPDATE game_monster_entries SET ac = ${ac} WHERE id = 'ogre'`);
+      const begun = call('start', { fighters: [{ memberId: 1, initiative: 20, initiativeRoll: 10, initiativeRoll2: 10 }, { enemyId: 'ogre', initiative: 10 }] });
+      const result = call('act', { kind: 'attack', slot: 'action', attackId: '1', targetId: begun.battle.fighters[1].id, roll }, player);
+      assert.equal(result.status, 200, result.error);
+      assert.equal(result.battle.pending ? Boolean(result.battle.pending.critical) : null, expected, `${level}/${roll}/${ac}`);
+    } finally { db.close(); }
+  }
 });
 
 test('Champion can choose a distinct second Fighting Style at level 7', () => {

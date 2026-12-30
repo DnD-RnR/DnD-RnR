@@ -7,6 +7,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 ### Etap 3: podstawowe mechaniki D&D 2024
 
 - Test wycofania wdrożenia porównuje się z wersją z 29 grudnia 2026 (etap 2).
+- Champion: wynik 18–19 jest krytyczny tylko wtedy, gdy atak trafia. Niezależnie od KP trafia wyłącznie 20.
 
 ## 29 grudnia 2026
 
