@@ -54,9 +54,8 @@ test('samo odświeżanie danych nie udaje aktywności, a używanie strony tak', 
   expect(reported.length).toBeGreaterThan(5);
   expect(reported).toEqual([...reported].sort((a, b) => a - b));
   expect(reported.at(-1)).toBeGreaterThan(50 * 60);
-  const idle = reported.length;
   await page.getByRole('heading', { name: 'Moje postacie' }).click();
   await page.clock.runFor(3 * 60_000);
-  await expect.poll(() => reported.length).toBeGreaterThan(idle);
-  expect(reported[idle]).toBeLessThan(4 * 60);
+  // A refresh sent just before the click may still arrive first.
+  await expect.poll(() => reported.at(-1)).toBeLessThan(4 * 60);
 });

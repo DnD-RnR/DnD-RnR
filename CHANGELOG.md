@@ -4,7 +4,12 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
-### Etap 3: podstawowe mechaniki D&D 2024
+- Test wycofania wdrożenia porównuje się z wersją z 30 grudnia 2026 (etap 3).
+- Test bezczynności konta nie zależy już od odświeżenia wysłanego tuż przed kliknięciem.
+
+## 30 grudnia 2026 – Etap 3: podstawowe mechaniki D&D 2024
+
+Wdrożony na produkcję, commit `f739a0c`.
 
 - Test wycofania wdrożenia porównuje się z wersją z 29 grudnia 2026 (etap 2).
 - Paladyn, Łowca i Łotrzyk wybierają dwa rodzaje broni do Weapon Mastery. Istniejące postacie uzupełnią wybór w zakładce „Wybory”; do tego czasu ich karta się nie zmienia. Przy najbliższym awansie wybór jest wymagany.

@@ -84,7 +84,7 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 
 Poprzednia wersja przy starcie usuwa z rekordów pola, których nie zna. Nowe dane trafiają więc do nowych tabel albo do pól JSON, a nie do nowych kolumn.
 
-Skutki cofnięcia etapu 3 do etapu 2 (`cfd7e4b`):
+Produkcja działa na etapie 3 (`f739a0c`). Skutki cofnięcia do etapu 2 (`cfd7e4b`):
 
 | Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
 |---|---|---|
