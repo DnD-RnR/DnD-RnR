@@ -4,6 +4,7 @@ import { characterTraits } from '../shared/character-traits.mjs';
 import { activeBattleInGame } from './active-battle.mjs';
 import { gameSettings } from './game-settings.mjs';
 import { removeItemQuantity } from './items.mjs';
+import { openSong } from './musician.mjs';
 import { longRestPlan, selectLongRestFood } from './rest-food.mjs';
 import { canRest, spellRecovery, validRecoveryLevels } from './rest-recovery.mjs';
 import { finishRest, passTime, resourceState, saveResources } from './spell-resources.mjs';
@@ -181,6 +182,11 @@ export function partyRest(db, gameId, body) {
   const remaining = Math.max(0, ...resting.map(({ rest }) => requiredMinutes(rest) - rest.rested));
   if (remaining) passTime(db, characterIds, remaining * 60);
   for (const { id } of current.entries) write(id, state => { if (finishing.some(entry => entry.id === id)) delete state.rest; else goOn(state, remaining); });
-  for (const id of ids) finishRest(db, id, kind, recoveries.get(id));
+  for (const id of ids) {
+    finishRest(db, id, kind, recoveries.get(id));
+    const { character, stats } = stored(db, id), state = resourceState(db, id);
+    openSong(character, stats, state);
+    if (state.songFor) saveResources(db, id, state);
+  }
   return { restored: ids.length, ...(provisions?.consumedUnits !== undefined && { consumedUnits: provisions.consumedUnits }) };
 }

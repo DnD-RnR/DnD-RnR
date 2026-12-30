@@ -4,7 +4,7 @@ import { endSession, freshSession, login, openPages, read, send } from './helper
 
 export const phone = { width: 390, height: 844 };
 export const fitsPhone = page => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(phone.width);
-async function giveItem(gm, characterId, name) {
+export async function giveItem(gm, characterId, name) {
   const { items } = await read(gm, '/games/1/equipment');
   const item = items.find(entry => typeof name === 'string' ? entry.name === name : name.test(entry.name));
   await send(gm, '/games/1/equipment/batch', { characterIds: [characterId], items: [{ itemId: item.id, quantity: 1 }], gold: 0 });
@@ -29,7 +29,7 @@ export async function longRest(gm, name) {
 }
 
 // A complete level 1 character of player 2, in the current session of game 1. Deleted at the end.
-export async function withHero(browser, name, hp, play, { build = {}, values = {} } = {}) {
+export async function withHero(browser, name, hp, play, { build = {}, values = {}, traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] } } = {}) {
   const [gm, player, admin] = await openPages(browser, 3);
   await player.setViewportSize(phone);
   await Promise.all([login(gm, 'test-gm'), login(player, 'test-gracz2'), login(admin, 'test-admin')]);
@@ -39,7 +39,7 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
   try {
     const { statistics, revision } = await read(player, `/characters/${id}/statistics`);
     Object.assign(statistics.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1, ...values });
-    statistics.traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] };
+    statistics.traits = structuredClone(traits);
     // A choice can remove an option from another group, so fill them one at a time.
     for (let group; (group = characterTraits({ ...hero, class: hero.characterClass }, statistics).groups.find(entry => (statistics.traits[entry.id]?.length ?? 0) < entry.limit));) {
       const used = Object.values(statistics.traits).flat();
@@ -61,7 +61,7 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
     await gm.goto('/?gmGame=1');
     await gm.getByText('Odpoczynek i upływ czasu').click();
     const statisticsNow = async () => (await read(player, `/characters/${id}/statistics`)).statistics.values;
-    await play({ gm, player, id, name, statisticsNow });
+    await play({ gm, player, admin, id, name, statisticsNow });
   } finally {
     await endSession(gm);
     await send(admin, `/admin/characters/${id}/delete`, {});

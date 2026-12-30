@@ -91,7 +91,7 @@ Skutki cofnięcia etapu 3 do etapu 2 (`cfd7e4b`):
 | Konta, hasła, sesje, wymóg zmiany hasła | bez zmian | bez zmian |
 | PW i Kości Wytrzymałości po odpoczynku | zwykłe wartości na karcie | bez zmian |
 | Mistrzostwo broni Paladyna, Łowcy i Łotrzyka | wybór zostaje, ale nie działa. Zapis Statystyk i Wyborów takiej postaci kończy się błędem | wybór działa, karta znów się zapisuje |
-| Prawo do wydania Kości Wytrzymałości i wytworzenia przedmiotu | nieużywane | wraca, jeśli nie minęło |
+| Prawo do wydania Kości Wytrzymałości, wytworzenia przedmiotu i zagrania pieśni (Musician) | nieużywane | wraca, jeśli nie minęło |
 | Wytworzony przedmiot | zwykły przedmiot, nie znika po odpoczynku | znika po następnym długim odpoczynku twórcy. Inny przedmiot ani nowa postać z tym samym numerem nie przejmują powiązania |
 | Ustawienie racji | nieużywane: każda kampania znów wymaga racji | wraca. Nowa kampania z numerem usuniętej nie przejmuje jej ustawień |
 | Trwający odpoczynek | niewidoczny; MG zatwierdza odpoczynek w całości jak dawniej | trwa dalej, chyba że w międzyczasie zapisano odpoczynek lub walkę albo skończyła się sesja |

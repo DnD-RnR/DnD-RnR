@@ -823,5 +823,85 @@
     "slot": "backpack",
     "weight": 5,
     "cost": "1 GP"
+  },
+  {
+    "id": "bagpipes",
+    "name": "Dudy",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 6,
+    "cost": "30 GP"
+  },
+  {
+    "id": "drum",
+    "name": "Bęben",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 3,
+    "cost": "6 GP"
+  },
+  {
+    "id": "dulcimer",
+    "name": "Cymbały",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 10,
+    "cost": "25 GP"
+  },
+  {
+    "id": "flute",
+    "name": "Flet",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 1,
+    "cost": "2 GP"
+  },
+  {
+    "id": "horn",
+    "name": "Róg",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 2,
+    "cost": "3 GP"
+  },
+  {
+    "id": "lute",
+    "name": "Lutnia",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 2,
+    "cost": "35 GP"
+  },
+  {
+    "id": "lyre",
+    "name": "Lira",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 2,
+    "cost": "30 GP"
+  },
+  {
+    "id": "pan-flute",
+    "name": "Fletnia Pana",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 2,
+    "cost": "12 GP"
+  },
+  {
+    "id": "shawm",
+    "name": "Szałamaja",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 1,
+    "cost": "2 GP"
+  },
+  {
+    "id": "viol",
+    "name": "Wiola",
+    "description": "Instrument muzyczny. Do gry używa się Charyzmy.",
+    "slot": "backpack",
+    "weight": 1,
+    "cost": "30 GP"
   }
 ]

@@ -33,6 +33,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Racje znikają raz, przy zakończeniu, i tylko tym, którzy skończyli odpoczynek. Powtórzone kliknięcie ani druga karta niczego nie odnowią ponownie.
 - Podczas odpoczynku walka i czar inny niż sztuczka wymagają najpierw oznaczenia przerwania.
 - Elf kończy długi odpoczynek po 4 godzinach, a reszta drużyny może odpoczywać dalej.
+- Postać z atutem Musician po ukończonym odpoczynku wybiera na karcie, komu z drużyny da heroiczną inspirację: najwyżej tylu osobom, ile wynosi premia z biegłości, raz po każdym odpoczynku. MG widzi inspirację na kartach postaci.
+- MG może przydzielić dziesięć instrumentów muzycznych.
 - Strona otwarta przed aktualizacją nie zapisze odpoczynku. Trzeba ją odświeżyć.
 - Gracz stosuje w walce wszystkie osiem właściwości Weapon Mastery. Doszły Graze po pudle, Push z potwierdzeniem rozmiaru celu i Topple z rzutem obronnym.
 - Formularz ataku i czaru prosi o drugą k20, gdy wymaga jej Vex, Sap albo inny wcześniejszy efekt. Wcześniej serwer odrzucał taki atak bez podpowiedzi.

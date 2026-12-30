@@ -215,6 +215,11 @@ Postać z atutem Crafter po długim odpoczynku wytwarza jeden przedmiot w zakła
 **Wybory**. Musi mieć biegłość i narzędzia w ekwipunku. Przedmiot znika po
 następnym długim odpoczynku. Rabat na zakupy rozlicza MG.
 
+Postać z atutem Musician po ukończonym odpoczynku widzi na karcie panel **Pieśń po
+odpoczynku**. Wybiera instrument, na którym umie grać i który ma w ekwipunku, oraz
+sojuszników z sesji. Możliwość mija z początkiem walki, po przesunięciu czasu
+i z następnym odpoczynkiem.
+
 Zasoby gatunku Ork są przechowywane razem ze stanem zasobów postaci. **Adrenaline
 Rush** jest akcją bonusową, wykonuje Zryw i daje tymczasowe PW równe premii
 z biegłości; **Relentless Endurance** automatycznie pozostawia postać na 1 PW

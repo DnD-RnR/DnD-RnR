@@ -112,7 +112,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Elf: Trance, długi odpoczynek w 4 godziny | VERIFIED | 30.12.2026, `server/rest-flow.test.mjs`: elf może skończyć wcześniej niż reszta drużyny | [Elf](https://dnd2024.wikidot.com/species:elf) | RUL-02 |
 | Dodatkowa Kość Wytrzymałości przy awansie | VERIFIED | 30.12.2026, `server/advancement.test.mjs`; puste pole zostaje puste | SRD 5.2.1 (Level Advancement) | RUL-02 |
 | Łowca: Tireless, wyczerpanie po krótkim odpoczynku | VERIFIED | 30.12.2026, `server/rests.test.mjs`. Tymczasowe PW z tej cechy: brak (RUL-07) | [Łowca](https://dnd2024.wikidot.com/ranger:main) | RUL-02 |
-| Musician: inspiracja po odpoczynku | NOT IMPLEMENTED | rozlicza MG | [Musician](https://dnd2024.wikidot.com/feat:musician) | RUL-07 |
+| Musician: inspiracja po odpoczynku | VERIFIED | 30.12.2026, `server/musician.test.mjs`, `tests/emulator/song.test.mjs`, `tests/e2e/rests.spec.mjs`: po ukończonym krótkim lub długim odpoczynku, na instrumencie z biegłością, najwyżej tylu sojuszników, ile wynosi premia z biegłości, raz na odpoczynek. Odległość i słyszalność pieśni ocenia stół; serwer odrzuca postacie nieprzytomne, ogłuchłe i te, które już mają inspirację. Przerwany odpoczynek i instrument w ekwipunku: INT-02 w [HOMEBREW.md](HOMEBREW.md) | [Musician](https://dnd2024.wikidot.com/feat:musician) | RUL-09 |
 | Heroiczna inspiracja | NOT VERIFIED | zaimplementowana | SRD 5.2.1 | — |
 
 ## Pozostałe

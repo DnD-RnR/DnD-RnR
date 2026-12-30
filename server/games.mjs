@@ -209,6 +209,7 @@ export function handleGames(db, user, path, method, body, send) {
         const equipment = defensiveEquipment(db, member.characterId);
         const resources = resourceState(db, member.characterId, { persistDefault: false });
         member.reductions = reductionsOf(resources); member.resourceVersion = resources.version;
+        member.heroicInspiration = Boolean(resources.heroicInspirationAvailable ?? member.character.species === 'Człowiek (Human)');
         member.knockedOut = Boolean(storedKnockout(resources, saved && JSON.parse(saved.data).values?.hp));
         member.statistics = statisticsSummary(member.character, saved ? JSON.parse(saved.data) : null, equipment);
         member.items = db.prepare(`SELECT i.id, i.name, i.description, i.quantity, i.slot, i.equipped, i.weight, i.cost, i.armor_id AS armorId,
