@@ -66,6 +66,8 @@ test('gracz na telefonie ogłusza przeciwnika, udziela pierwszej pomocy i sam bu
   await expect(player.getByText(/pierwsza pomoc dla Goblin Boss — sukces/)).toBeVisible();
   await expect(player.getByText(/istota jest nieprzytomna przy 1 PW/)).toHaveCount(0);
 
+  // An outdated view would be refused with a version conflict.
+  await expect(gm.getByText(/pierwsza pomoc dla Goblin Boss — sukces/)).toBeVisible();
   await gm.getByText('Rozstrzygnięcie GM: obrażenia lub leczenie').click();
   await gm.getByLabel('Opis rozstrzygnięcia').fill('Pałka w głowę');
   await gm.getByRole('combobox', { name: 'Cel', exact: true }).selectOption(hero.id);
