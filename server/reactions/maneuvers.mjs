@@ -164,7 +164,8 @@ export function handleManeuver({ b, body, canControl, activeMember, db }) {
   check(f.characterId && canControl(f) && activeMember(db, b.sessionId, f) && alive(f), 'Manewru używa postać w swojej turze.');
   check(!b.pending, 'Najpierw rozstrzygnij rozpoczęte działanie.');
   check(dice && Object.hasOwn(turnManeuvers, id), 'Ten manewr nie jest teraz dostępny.');
-  const bonus = () => { check(!f.bonus, 'Akcja dodatkowa została wykorzystana.'); f.bonus = names(id); };
+  check(maneuverById.get(id).when !== 'bonus' || !f.bonus, 'Akcja dodatkowa została wykorzystana.');
+  const bonus = () => { f.bonus = names(id); };
   turnManeuvers[id]({ f, body, bonus, spend: () => dice.spend(body), target: byId(body.targetId) });
   return true;
 }

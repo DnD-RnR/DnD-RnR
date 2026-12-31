@@ -97,9 +97,15 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
     requireValue(attack.finesse && attack.strengthBonus != null, 'Ta broń nie pozwala wybrać Siły.');
     attack = { ...attack, ability: 'str', bonus: attack.strengthBonus, damageBonus: attack.strengthDamageBonus, lightDamageBonus: attack.strengthLightDamageBonus };
   }
+  const poleStrike = body.poleStrike === true;
+  if (poleStrike) {
+    requireValue(slot === 'bonus' && !actor.bonus && attack.poleStrike && attackRange !== 'ranged' && !hasTimedModifier(actor, 'slow'), 'Pole Strike wymaga akcji dodatkowej i kostura, włóczni albo ciężkiej broni o zwiększonym zasięgu.');
+    requireValue(actor.action === 'Atak' && actor.usedWeapons.some(id => actor.attacks.some(a => a.id === id && a.poleStrike)), 'Pole Strike wykonujesz po ataku taką bronią w akcji Atak.');
+    attack = { ...attack, name: `${attack.name} (Pole Strike)`, dice: 1, sides: 4, type: 'obuchowe' };
+  }
   const nickExtra = slot === 'action' && actor.action === 'Atak' && !body.useHaste && body.useNick !== false && attack.nick && canMakeLightAttack(actor, attack);
   const monkBonus = slot === 'bonus' && actor.monkBonusAttacksLeft > 0;
-  if (slot === 'bonus' && !monkBonus || nickExtra) attack = { ...attack, damageBonus: attack.lightDamageBonus ??
+  if (slot === 'bonus' && !monkBonus && !poleStrike || nickExtra) attack = { ...attack, damageBonus: attack.lightDamageBonus ??
     (attack.offHand ? attack.damageBonus : attack.damageBonus - Math.max(0, actor.attackAbilityModifiers?.[attack.ability] ?? 0)) };
   const cleave = body.cleave === true;
   if (cleave) {
@@ -114,6 +120,8 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
     // The reaction that allows this attack has checked its trigger and conditions.
     requireValue(reaction, 'Atak reakcyjny wymaga wyzwalacza rozpoznanego przez aplikację.');
     if (reaction.slot) actor.reaction = reaction.reason;
+  } else if (poleStrike) {
+    actor.bonus = 'Pole Strike';
   } else if (monkBonus) {
     requireValue(attack.id === 'unarmed' && !actor.wildShape, 'Akcja dodatkowa mnicha wymaga ciosu bez broni.');
     actor.monkBonusAttacksLeft--;

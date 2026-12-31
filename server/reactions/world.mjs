@@ -3,7 +3,7 @@ import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { check } from '../../shared/errors.mjs';
 import { isIncapacitated } from '../../shared/conditions.mjs';
 import { selectedFightingStyles } from '../../shared/fighting-style.mjs';
-import { statsFor } from '../battle/fighters.mjs';
+import { polearm, statsFor } from '../battle/fighters.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
 import { hasSpellCondition } from '../spell-conditions.mjs';
 import { changePool, poolsOf } from '../../shared/class-pools.mjs';
@@ -37,8 +37,7 @@ export function held(f) {
 const has = (weapon, property) => weapon.properties.some(name => name.startsWith(property));
 export const holdsFinesse = f => held(f).some(weapon => has(weapon, 'finezyjna'));
 export const holdsShield = f => !f.wildShape && f.equipmentShieldBonus > 0;
-// Quarterstaff, Spear, or a weapon with Heavy and Reach.
-export const polearms = f => held(f).filter(weapon => ['quarterstaff', 'spear'].includes(weapon.weaponId) || !weapon.ranged && has(weapon, 'ciężka') && has(weapon, 'zasięg')).map(weapon => weapon.id);
+export const polearms = f => held(f).filter(weapon => polearm({ id: weapon.weaponId, type: weapon.ranged ? 'dystansowa' : 'biała', properties: weapon.properties })).map(weapon => weapon.id);
 export function isClass(f, name, level = 1, subclass = null) {
   const own = sheet(f);
   return Boolean(own && own.class === name && own.level >= level && (!subclass || own.subclass === subclass));

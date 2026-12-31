@@ -1,7 +1,6 @@
-import { epicBoonForName } from '../../../shared/epic-boons.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Character, type CharacterStatistics } from '../../api';
-import { advancementPreview, advancementSource, hasLevelFeat, levelFeatOptions, type AdvancementDraft } from '../../../shared/advancement.mjs';
+import { advancementPreview, advancementSource, featIncrease, hasLevelFeat, levelFeatOptions, type AdvancementDraft } from '../../../shared/advancement.mjs';
 import options from '../../../shared/character-options.json';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
 import { weaponMasteryCount, weaponMasteryEligible, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
@@ -68,13 +67,14 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
   const selectedMasteries = choices.weaponMastery ?? [];
   const subclassOptions = options.classes.find(c => c.name === next.class)?.subclasses ?? [];
   const featOptions = levelFeatOptions(next, data.statistics);
+  const raise = draft.featMode === 'feat' ? featIncrease(draft.feat) : null;
   const spellProfile = spellcastingProfile(next, stats.spells, stats.traits);
   const hasSpellChoices = spellProfile.choices.length > 0 || spellProfile.groups.length > 0;
   const steps = wizardSteps.filter(item => item.id !== 'spells' || hasSpellChoices);
   const stepIndex = Math.max(0, steps.findIndex(item => item.id === step));
   const currentStep = steps[stepIndex];
   const traitGroups = characterTraits(next, stats).groups;
-  const newTraitChoices = traitGroups.some(group => ['invocations', 'druidForms'].includes(group.id) || (data.statistics.traits[group.id]?.length ?? 0) < group.limit);
+  const newTraitChoices = traitGroups.some(group => ['invocations', 'druidForms', 'maneuvers'].includes(group.id) || (data.statistics.traits[group.id]?.length ?? 0) < group.limit);
   const maximumHp = preview.hpStatsError || preview.hpGain === null ? '?' : stats.values.maxHp ?? '?';
   const currentHp = preview.hpStatsError || preview.hpGain === null ? '?' : stats.values.hp ?? '?';
   const levelTransition = `${data.character.level} → ${next.level}`;
@@ -140,7 +140,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
         {data.character.level === 2 && <label>Wybierz podklasę<select value={draft.subclass ?? ''} onChange={e => update({ subclass: e.target.value })}><option value="">Wybierz podklasę…</option>{subclassOptions.map(name => <option key={name}>{name}</option>)}</select></label>}
         {hasLevelFeat(next) && <div className="advancement-choice-block">
           <label>Nagroda za poziom<select value={draft.featMode ?? 'asi'} onChange={e => update({ featMode: e.target.value as 'asi' | 'feat', feat: '', increases: {} })}><option value="asi">Zwiększenie cech (+2 lub +1/+1, maks. 20)</option><option value="feat">Atut z dostępnego katalogu</option></select></label>
-          {draft.featMode === 'feat' ? <><p>Atuty pochodzenia oraz od poziomu 19 dostępne Epic Boons z SRD.</p><label>Atut<select value={draft.feat ?? ''} onChange={e => update({ feat: e.target.value, increases: {} })}><option value="">Wybierz atut…</option>{featOptions.map(feat => <option key={feat.name}>{feat.name}</option>)}</select></label><p>{featOptions.find(feat => feat.name === draft.feat)?.description}</p>{epicBoonForName(draft.feat) && <label>Epic Boon: +1 do cechy<select value={Object.keys(draft.increases ?? {}).find(id => draft.increases?.[id]) ?? ''} onChange={e => update({ increases: { [e.target.value]: 1 } })}><option value="">Wybierz...</option>{definitions.abilities.filter(a => epicBoonForName(draft.feat)?.abilities.includes(a.id)).map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>}</> : <div className="statistics-fields">{definitions.abilities.map(ability => <label key={ability.id}>{ability.label} ({data.statistics.values[ability.id] ?? 'brak'} → {stats.values[ability.id] ?? 'brak'})<select value={draft.increases?.[ability.id] ?? 0} onChange={e => update({ increases: { ...draft.increases, [ability.id]: Number(e.target.value) } })}>{[0,1,2].map(n => <option key={n} value={n}>+{n}</option>)}</select></label>)}</div>}
+          {draft.featMode === 'feat' ? <><p>Atuty pochodzenia, atuty ogólne, których wymagania postać spełnia, a od poziomu 19 także Epic Boons.</p><label>Atut<select value={draft.feat ?? ''} onChange={e => update({ feat: e.target.value, increases: {} })}><option value="">Wybierz atut…</option>{featOptions.map(feat => <option key={feat.name}>{feat.name}</option>)}</select></label><p>{featOptions.find(feat => feat.name === draft.feat)?.description}</p>{raise && <label>{raise.feat.name}: +1 do cechy (najwyżej do {raise.max})<select value={Object.keys(draft.increases ?? {}).find(id => draft.increases?.[id]) ?? ''} onChange={e => update({ increases: { [e.target.value]: 1 } })}><option value="">Wybierz...</option>{definitions.abilities.filter(a => raise.feat.abilities.includes(a.id)).map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>}</> : <div className="statistics-fields">{definitions.abilities.map(ability => <label key={ability.id}>{ability.label} ({data.statistics.values[ability.id] ?? 'brak'} → {stats.values[ability.id] ?? 'brak'})<select value={draft.increases?.[ability.id] ?? 0} onChange={e => update({ increases: { ...draft.increases, [ability.id]: Number(e.target.value) } })}>{[0,1,2].map(n => <option key={n} value={n}>+{n}</option>)}</select></label>)}</div>}
         </div>}
         {masteryCount > savedMasteries.length && <div className="advancement-choice-block statistics-fields">
           {Array.from({ length: masteryCount - savedMasteries.length }, (_, slot) => {

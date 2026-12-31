@@ -94,11 +94,19 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
       finesse: strength != null, strengthBonus: strength == null ? null : strength + s.proficiency, strengthDamageBonus: strength } : {};
     attacks.push({ melee: true, id: 'unarmed', ability: unarmedAbility, name: 'Cios bez broni', bonus: unarmedMod + s.proficiency, ...unarmed, ...martial, type: 'obuchowe', light: false });
   }
+  // Polearm Master: a strike with the other end after an attack with such a weapon.
+  if (traits.feats.includes('Polearm Master')) for (const a of attacks) if (a.melee && polearm(equippedWeapons.find(w => String(w.itemId) === a.id))) a.poleStrike = true;
   const gear = { attacks, monkMartialArts, ac: s.ac, speed: s.speed ?? 0, wearingArmor: Boolean(armor), wearingAnyArmor: Boolean(armor),
     equipmentShieldBonus: s.untrainedShield ? 0 : Number.parseInt(shield?.armorClass ?? '0', 10) || 0,
     equipmentAcBonus: s.equipmentAcBonus, protectionAvailable: Boolean(shield) && styles.includes('protection'),
     climbSpeed: traits.climbSpeed == null ? 0 : s.speed, swimSpeed: traits.swimSpeed == null ? 0 : s.speed };
   return { gear, s, traits, styles };
+}
+
+// Quarterstaff, Spear, or a melee weapon with Heavy and Reach.
+export function polearm(weapon) {
+  const has = name => (typeof weapon?.properties === 'string' ? JSON.parse(weapon.properties) : weapon?.properties ?? []).some(p => p.startsWith(name));
+  return ['quarterstaff', 'spear'].includes(weapon?.id) || Boolean(weapon) && weapon.type !== 'dystansowa' && has('ciężka') && has('zasięg');
 }
 
 export function characterFighter(db, sessionId, memberId) {
@@ -118,7 +126,7 @@ export function characterFighter(db, sessionId, memberId) {
     divineSense: resources.divineSense?.expiresAt > Date.now() ? resources.divineSense : null,
     wildShapeUses: wildShapeUses(c, resources), wildCompanion: resources.wildCompanion ?? null,
     bard: bardResources(c, s.abilities.cha.modifier, resources),
-    ...(traits.feats.includes('Alert') && { alert: true }), epicBoons: traits.feats.filter(name => name.startsWith('Boon of ')), epicOffense: traits.feats.includes('Boon of Irresistible Offense'), epicOffenseScore: stats.values[(stats.levelFeats ?? []).find(f => f.name === 'Boon of Irresistible Offense')?.ability ?? 'str'], epicNightSpirit: traits.feats.includes('Boon of the Night Spirit'), proficiency: s.proficiency, strengthScore: stats.values.str, strengthModifier: s.abilities.str.modifier, attackAbilityModifiers: Object.fromEntries(Object.entries(s.abilities).map(([id, a]) => [id, a.modifier])), zealotDiceSpent: resources.zealotDiceSpent ?? 0, rageProfile: rageProfile(c), rageUses: Math.min(rageProfile(c).max, resources.rageUses ?? rageProfile(c).max), relentlessRageDC: resources.relentlessRageDC ?? 10, rageRecoveryOffered: rageProfile(c).persistent && resources.persistentRageAvailable !== false,
+    ...(traits.feats.includes('Alert') && { alert: true }), ...(traits.feats.includes('War Caster') && { concentrationAdvantage: true }), epicBoons: traits.feats.filter(name => name.startsWith('Boon of ')), epicOffense: traits.feats.includes('Boon of Irresistible Offense'), epicOffenseScore: stats.values[(stats.levelFeats ?? []).find(f => f.name === 'Boon of Irresistible Offense')?.ability ?? 'str'], epicNightSpirit: traits.feats.includes('Boon of the Night Spirit'), proficiency: s.proficiency, strengthScore: stats.values.str, strengthModifier: s.abilities.str.modifier, attackAbilityModifiers: Object.fromEntries(Object.entries(s.abilities).map(([id, a]) => [id, a.modifier])), zealotDiceSpent: resources.zealotDiceSpent ?? 0, rageProfile: rageProfile(c), rageUses: Math.min(rageProfile(c).max, resources.rageUses ?? rageProfile(c).max), relentlessRageDC: resources.relentlessRageDC ?? 10, rageRecoveryOffered: rageProfile(c).persistent && resources.persistentRageAvailable !== false,
     ...psiResources(c, resources), psiInt: s.abilities.int.modifier,
     secondWindUses: secondWindMax ? Math.min(secondWindMax, resources.secondWindUses ?? secondWindMax) : 0, secondWindMax,
     fighter: fighterProfile(c, resources), constitutionModifier: s.abilities.con.modifier,
