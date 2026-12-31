@@ -98,6 +98,8 @@ Porównanie warstwy danych z produkcji (`f739a0c`) i nowej, tym samym narzędzie
 | 10 ms | 20 kampanii | 6 | 1 | 2523 | 332 | 191 | 131 | 17 | 5 |
 | 10 ms | 60 kampanii | 6 | 1 | 5038 | 406 | 378 | 213 | 19 | 5 |
 
+Na podglądach w Vercelu, z prawdziwym Firestore, część bazodanowa jednego żądania skróciła się z 248 do 99 ms (30 żądań na wersję, na przemian).
+
 Najwolniejsze działanie przy 10 graczach skróciło się z 3,7 s do 0,28 s. Siedem bezczynnych kart zużywa około 420 zamiast 1100 odczytów na godzinę.
 
 Zabezpieczenia wariantu B:
@@ -201,21 +203,21 @@ Przy kroku 2 naprawiany jest drobny błąd diagnostyki: gdy przygotowanie odpowi
 3. Przeszukanie importów, `package.json`, CI, dokumentacji i testów.
 4. Pokrycie kodu testami.
 
-### Można usunąć
+### Usunięte 31 grudnia 2026
+
+Tabela `origin_feat_catalog` i jej rekordy zostają, zgodnie z ustaleniem o nieusuwaniu tabel produkcyjnych. Usunięto także `POST /api/games/:id/equipment`; testy korzystają z `/equipment/batch`.
 
 | Element | Dowód | Uwagi |
 |---|---|---|
 | `GET /api/games/:id/snapshot` | brak w `src/` i nagraniu; używają go tylko testy | |
 | `GET /api/games/:id/events` | klient łączy się wyłącznie z `/api/sync/events` | razem z obsługą odcisku zmian jednej gry w `game-events.mjs` |
-| `/api/games/:id/monsters` | klient używa `/api/monsters/private` | testy przenieść na nowy adres |
+| `/api/games/:id/monsters` | klient używa `/api/monsters/private` | testy przeniesione na nowy adres |
 | `POST /api/monsters/private/copy` | brak w `src/` i nagraniu | |
 | `GET /api/monsters/srd` i `/api/monsters/srd/:id` | bestiariusz jest wbudowany w aplikację | |
 | `GET /api/weapons`, `GET /api/armors` | brak w `src/`; katalog daje `/api/equipment-catalog` | tabele zostają, używa ich ekwipunek |
-| `GET /api/origin-feats`, tabela `origin_feat_catalog`, `npm run db:seed-origin-feats` | tabelę czyta tylko ta trasa; atuty pochodzą z `shared/origin-feats.json` | zapisane rekordy zostają w bazie. Skrypt kopii oznaczyłby ją wtedy jako niekompletną, więc musi znać tę wycofaną tabelę |
+| `GET /api/origin-feats`, `npm run db:seed-origin-feats` | brak w `src/` i nagraniu; atuty pochodzą z `shared/origin-feats.json`, a tabelę uzupełnia start serwera | |
 | Skrypty `check-bobas-battle-spells`, `cleanup-auto-sample-monsters`, `create-pepe-test-player`, `equip-aldric`, `finish-cleared-testowa-g-battle`, `heal-bobas`, `initialize-monsters`, `initialize-spell-resources`, `inspect-test-character`, `reset-bobas-equipment`, `seed-testowa-g-monsters` | bez odwołań w kodzie, CI i dokumentach; ostatnia zmiana 31 października 2026 | jednorazowe naprawy; część zapisuje bezpośrednio do bazy. Zostaną w historii Git |
 | `weaponById`, `eligibleOriginFeatNames` | brak użycia poza definicją | |
-
-`POST /api/games/:id/equipment` (przyznanie jednego przedmiotu) także nie jest używane przez aplikację. Wymaga przeniesienia testów na `/equipment/batch`.
 
 Otwarta od dawna karta przeglądarki może mieć starszą wersję aplikacji, ale żadna z tych tras nie jest potrzebna także w wersji z etapu 2.
 

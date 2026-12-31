@@ -268,10 +268,8 @@ Zmiana nie usuwa wzoru z katalogu i powiadamia otwarte panele GM przez SSE.
 
 ## Aktualizacje panelu GM
 
-Panel GM odbiera powiadomienia SSE z `/api/games/:id/events` zamiast pobierać dane
-co 15 sekund. Po udanym zapisie przez API serwer porównuje bieżący widok gry
-z poprzednim i wysyła sygnał tylko wtedy, gdy zmieniły się dane tej gry lub katalog
-przedmiotów. Dotyczy to m.in. udziału w sesji, statystyk, ekwipunku i członkostwa.
+Panel GM odbiera powiadomienia SSE z `/api/sync/events` zamiast pobierać dane
+co 15 sekund. Po każdym udanym zapisie serwer wysyła sygnał, a widok się odświeża.
 Sygnał nie zawiera danych postaci; aktualne dane są pobierane przez istniejące API.
 
 Po przerwaniu połączenia przeglądarka automatycznie łączy się ponownie i pobiera

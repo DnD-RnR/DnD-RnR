@@ -180,7 +180,6 @@ export function handleGames(db, user, path, method, body, send) {
         WHERE m.game_id = ? AND m.status = 'accepted' ORDER BY m.id`).all(game.id);
       return reply(200, { game: { name: game.name }, members, ...listEquipmentCatalog(db) });
     }
-    if (route[2] === 'equipment' && method === 'POST') return awardEquipment(db, game.id, user.id, [body.characterId], [body], 0, reply);
     if (route[2] === 'equipment/batch' && method === 'POST') {
       const { characterIds, items = [], gold = 0 } = body;
       return awardEquipment(db, game.id, user.id, characterIds, items, gold, reply);

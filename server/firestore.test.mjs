@@ -149,7 +149,7 @@ test('monster catalogs commit to Firestore, survive reopening and roll back fail
     INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Monster game');`));
   const request = (connection, action = '', body = {}) => connection.run(() => {
     let result;
-    handleMonsters(connection, { id: 1, role: 'gm' }, `/api/games/1/monsters${action ? '/' + action : ''}`, action ? 'POST' : 'GET', body, (status, data) => { result = { status, ...data }; });
+    handleMonsters(connection, { id: 1, role: 'gm' }, `/api/monsters/private${action ? '/' + action : ''}`, action ? 'POST' : 'GET', body, (status, data) => { result = { status, ...data }; });
     return result;
   });
   try {
@@ -264,13 +264,13 @@ test('SSE coalesces refreshes and never publishes a change from a failed transac
   const clients = [];
   try {
     for (let i = 0; i < 2; i++) {
-      const client = { gameId: 1, userId: 1, token: 'events' };
-      await db.run(() => { client.fingerprint = events.fingerprint(client); });
+      const client = { userId: 1, token: 'events' };
       const res = new EventEmitter(); res.messages = []; res.writeHead = () => {};
       res.write = message => { res.messages.push(message); return true; };
       res.end = () => { res.emit('close'); }; res.destroy = res.end;
       events.subscribe(new EventEmitter(), res, client); clients.push(res);
     }
+    await new Promise(resolve => setTimeout(resolve, 20));
     await db.run(() => db.prepare("UPDATE games SET name = 'Changed' WHERE id = 1").run());
     // The signal of the change itself is delivered first.
     await new Promise(resolve => setTimeout(resolve, 20));

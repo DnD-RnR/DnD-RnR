@@ -11,10 +11,7 @@ import { handleGameSessions } from './game-sessions.mjs';
 import { handleItems, itemDefinition } from './items.mjs';
 import { applyEquipmentChange, planEquipmentChange } from './inventory-equipment.mjs';
 import { accountInBattle, inActiveCombat } from './active-battle.mjs';
-import { handleWeapons } from './weapons.mjs';
-import { handleArmors } from './armors.mjs';
 import { handleStatistics } from './statistics.mjs';
-import { handleOriginFeats } from './origin-feats.mjs';
 import options from '../shared/character-options.json' with { type: 'json' };
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
@@ -172,28 +169,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         respond = () => gameEvents.subscribe(req, res, client);
         return;
       }
-      const snapshotRoute = path.match(/^\/api\/games\/([1-9]\d*)\/snapshot$/);
-      if (snapshotRoute && req.method === 'GET') {
-        let status, snapshot, items, armors;
-        handleGames(db, user, `/api/games/${snapshotRoute[1]}`, 'GET', {}, (code, data) => { status = code; snapshot = data; });
-        if (status !== 200) return send(status, snapshot);
-        handleItems(db, user, '/api/items', 'GET', {}, (_code, data) => { items = data.items; });
-        handleArmors(db, user, '/api/armors', 'GET', {}, (_code, data) => { armors = data.armors; });
-        return send(200, { ...snapshot, items, armors });
-      }
       if (handleAdvancement(db, user, path, req.method, body, send)) return;
-      if (handleWeapons(db, user, path, req.method, body, send)) return;
-      if (handleOriginFeats(db, user, path, req.method, body, send)) return;
-      if (handleArmors(db, user, path, req.method, body, send)) return;
-      const eventsRoute = path.match(/^\/api\/games\/([1-9]\d*)\/events$/);
-      if (eventsRoute && req.method === 'GET') {
-        const gameId = Number(eventsRoute[1]);
-        if (user.role !== 'gm' || !db.prepare('SELECT id FROM games WHERE id = ? AND gm_id = ?').get(gameId, user.id)) return send(404, { error: 'Nie znaleziono gry.' });
-        const client = { gameId, userId: user.id, token: digest(token) };
-        client.fingerprint = gameEvents.fingerprint(client);
-        respond = () => gameEvents.subscribe(req, res, client);
-        return;
-      }
       if (handleGameSessions(db, user, path, req.method, body, send)) return;
       if (handleMonsters(db, user, path, req.method, body, send)) return;
       if (handleBattles(db, user, path, req.method, body, send)) return;

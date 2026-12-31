@@ -4,6 +4,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- Usunięto nieużywane adresy API, 12 jednorazowych skryptów i dwie nieużywane funkcje. Tabele i dane pozostają bez zmian.
 - Zmiana w walce dociera do MG i sześciu graczy w pomiarach po 0,7 s zamiast 4,1 s. Serwer zachowuje bazę w pamięci między żądaniami i przed każdą odpowiedzią sprawdza jej wersję w Firestore. Format danych się nie zmienia.
 - Plan etapu 4 z pomiarami wydajności i `npm run perf:emulator`, które je powtarza na danych syntetycznych.
 - Test wycofania wdrożenia porównuje się z wersją z 30 grudnia 2026 (etap 3).

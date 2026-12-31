@@ -23,8 +23,6 @@ npm run db:check -- --production=<FIREBASE_PROJECT_ID>
 
 Bez tego argumentu serwer i skrypty kończą się błędem, nawet gdy `.env` zawiera prawdziwą konfigurację. Argumentu nie da się zapisać w `.env`, dzięki czemu zgoda dotyczy jednego polecenia. Nie dodawaj go do skryptów w `package.json`.
 
-Skrypty w `scripts/` nazwane od konkretnych postaci lub kampanii to jednorazowe naprawy z przeszłości. Nie uruchamiaj ich ponownie.
-
 ## Przebieg zmiany
 
 1. `git fetch`, przegląd nowych commitów i otwartych Pull Requestów.
