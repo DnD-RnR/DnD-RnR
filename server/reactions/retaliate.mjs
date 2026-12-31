@@ -97,6 +97,7 @@ define({
   },
   use(f, event, values) { if (castable(f, 'misty-step').cast(values)) mistyStep(f); },
 });
+onEvent('misty-step', ({ actorId }) => { if (alive(byId(actorId))) mistyStep(byId(actorId)); });
 const taunt = 'Rzut na WIS istot do 5 stóp od';
 // Misty Step of an Archfey warlock, cast in any way.
 export function mistyStep(f) {

@@ -7,6 +7,8 @@ import { damageTypeName } from '../../shared/warlock.mjs';
 import { extendRage, rageAttackDamage, rageEnemy } from '../barbarian.mjs';
 import { awardInspiration, decideInspiration } from '../inspiration.mjs';
 import { log } from '../battle-log.mjs';
+import { emit } from '../reactions/flow.mjs';
+import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { applyMonsterDefenses, defenseFromMultiplier } from '../damage-defenses.mjs';
 import { draconicOriginDamageTypes, hasDraconicOrigin } from '../../shared/monster-usage.mjs';
 import { int, changeReducedValues, persistVitals } from './fighters.mjs';
@@ -72,6 +74,7 @@ export function resolve({ db, b, body, gm, before }) {
       log(b, `${target.name}: ${killed ? 'natychmiastowa śmierć bez obrażeń' : 'Death Ward neguje śmierć i kończy się'}.`);
       outcome = ' (efekt śmierci bez obrażeń)';
     } else if (effect === 'damage') {
+      requireValue(body.attackKind == null || ['melee', 'ranged'].includes(body.attackKind), 'Wybierz rodzaj ataku.');
       requireValue(body.multiplier == null || [0, 0.5, 1, 2].includes(body.multiplier), 'Wybierz poprawny modyfikator obrażeń.');
       const rageBonus = strengthAttack ? rageAttackDamage(source, 'str') : 0;
       const damageType = damageTypeName(body.damageType || (before.pending?.breathWeapon ? source?.breathWeaponType : null));
@@ -80,6 +83,8 @@ export function resolve({ db, b, body, gm, before }) {
       spare(b, target, body, true);
       damage(db, target, body.amount + rageBonus, false, damageType, false, null, {
         manual: { [damageType]: defenseFromMultiplier(body.multiplier) }, ignorePhysicalResistance: source?.epicOffense,
+        // How it was dealt decides which reactions are possible, for example Parry.
+        cause: { title: 'Obrażenia zapisane przez MG', sourceId: source?.id ?? null, ...(body.attackKind && { attack: true, melee: body.attackKind === 'melee' }) },
       });
       const appliedDamage = target.lastDamage.amount;
       outcome = ` (obrażenia: ${appliedDamage}${rageBonus ? `, premia Szału +${rageBonus}` : ''})`;
@@ -90,6 +95,7 @@ export function resolve({ db, b, body, gm, before }) {
     } else if (effect === 'heal') {
       requireValue(!healingBlocked(target), 'Cel nie może teraz odzyskiwać PW.');
       requireValue(target.deathFailures < 3, 'Zwykłe leczenie nie przywraca życia.');
+      if (source && body.amount > 0 && target.hp < target.maxHp && hasTimedModifier(source, 'voidTouch')) emit(b, { type: 'healed', healerId: source.id, targetIds: [target.id] });
       target.hp = Math.min(target.maxHp, target.hp + body.amount);
       if (target.hp > 0) { target.deathFailures = 0; target.deathSuccesses = 0; }
       persistVitals(db, target);

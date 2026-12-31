@@ -1,5 +1,7 @@
 import { conditionsOf, isUnhindered } from '../../shared/conditions.mjs';
+import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { ask, context } from './flow.mjs';
+import { addMark, hasMark } from './marks.mjs';
 
 // What the GM has said about positions. There is no map, so the application
 // never guesses a distance. An answer is kept until one of the two creatures
@@ -29,8 +31,10 @@ export function remember(fact) {
   b.facts = { ...b.facts, [key(fact)]: { state: now, ...(feet != null && { feet }) } };
 }
 // After a move, a teleport or a push nothing is known about this creature.
-export function movedAway(b, f) {
+// "willing" is false when somebody else has moved it; Tortoise Shell cares.
+export function movedAway(b, f, { willing = true } = {}) {
   f.place = (f.place ?? 0) + 1;
+  if (willing && hasTimedModifier(f, 'shell') && !hasMark(f, 'shell-moved')) addMark(b, f, { kind: 'shell-moved', ownerId: f.id, name: 'Tortoise Shell: po ruchu +1 KP' });
   if (!b.facts) return;
   for (const known of Object.keys(b.facts)) if (known.includes(f.id)) delete b.facts[known];
 }
@@ -38,7 +42,7 @@ export function movedAway(b, f) {
 // Moved against its will. The GM decides about the place.
 export function pushed(b, target, text, log) {
   if (isUnhindered(target)) { log(b, `${target.name}: Divine Shield — nie można przemieścić wbrew woli.`); return; }
-  movedAway(b, target);
+  movedAway(b, target, { willing: false });
   log(b, text);
 }
 

@@ -226,7 +226,7 @@ const turnManeuvers = {
     agree(confirmed(f, [within(f, target, 5)], 'Bait and Switch', { byGm: false }), 'MG: istota nie jest w odległości 5 stóp.');
     f.moved += 5;
     const { b } = context(), rolled = rollFor(f, 'Bait and Switch', 1, spend()), covered = body.shield === 'self' ? f : target;
-    movedAway(b, f); movedAway(b, target);
+    movedAway(b, f); movedAway(b, target, { willing: false });
     addMark(b, covered, { kind: 'armor', ownerId: f.id, ac: rolled, name: 'Bait and Switch' });
     say(`${f.name}: Bait and Switch z: ${target.name}. ${covered.name}: +${rolled} KP.`);
   },

@@ -31,7 +31,17 @@ export const timedSpellDefinitions = {
   'alustriel-s-mooncloak': { seconds: 60, concentration: true, targets: 50, resistances: ['zimno', 'błyskawice', 'promieniste'], cover: 2, mooncloak: true },
   'holy-star-of-mystra': { seconds: 60, concentration: true, self: true, targets: 1, cover: 5, holyStar: true },
   aid: { seconds: 28800, targets: 3, hpBonus: 5, hpPerLevel: 5 },
+  'tortoise-shell': { seconds: 60, concentration: true, targets: 1, willingOnly: true, shell: true },
+  confusion: { seconds: 60, concentration: true, targets: 50, save: 'wis', repeatSave: 'wis', confusion: true },
 };
+// Effects of the same kind that are not a whole spell: an ability of a class, a
+// reaction, or the part of a spell that lasts after its damage.
+const attachedDefinitions = {
+  'living-legend': { seconds: 600, self: true, targets: 1, livingLegend: true },
+  'beguiling-twist': { seconds: 60, targets: 1, conditionOptions: ['charmed', 'frightened'], repeatSave: 'wis', dismissible: false },
+  'power-word-pain': { seconds: 60, targets: 1, condition: 'charmed', repeatSave: 'con', pain: true, speedLimit: 10 },
+};
+export const timedDefinition = id => timedSpellDefinitions[id] ?? attachedDefinitions[id];
 export function strongestEffects(effects = []) {
   const result = new Map();
   for (const effect of effects) {
@@ -49,9 +59,12 @@ export function timedAc(fighter) {
     const mageArmorAc = 13 + fighter.dexModifier + (fighter.equipmentShieldBonus ?? 0) + (fighter.equipmentAcBonus ?? 0) + (fighter.shieldAC ?? 0);
     base = Math.max(base, mageArmorAc);
   }
-  base += effects.reduce((n, e) => n + (e.modifiers.acBonus ?? 0), 0);
+  base += effects.reduce((n, e) => n + (e.modifiers.acBonus ?? 0) + (e.modifiers.shell ? shellBonus(fighter) : 0), 0);
   return Math.max(base, ...effects.map(e => e.modifiers.minimumAc ?? 0)) + coverBonus(fighter);
 }
+// Tortoise Shell protects less from a move until the next turn of the creature.
+const shellBonus = fighter => fighter.marks?.some(mark => mark.kind === 'shell-moved') ? 1 : 3;
+export const timedSpeedLimit = fighter => Math.min(Infinity, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.speedLimit ?? Infinity));
 // Only the best cover counts.
 export const coverBonus = fighter => Math.max(fighter.natureSanctuaryCover ? 2 : 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.cover ?? 0));
 export const timedSpeedBonus = fighter => (fighter.speciesEffects?.large ? 10 : 0) - (fighter.brutalEffects?.some(e => e.kind === 'hamstring') ? 15 : 0) - (fighter.speciesFrost ? 10 : 0) + strongestEffects(fighter.timedEffects).reduce((n, e) => n + (e.modifiers.speedBonus ?? 0), 0);

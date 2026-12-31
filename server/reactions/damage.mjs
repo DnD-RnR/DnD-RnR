@@ -34,7 +34,7 @@ export function spreadReduction(parts, reduction) {
 // The order of the rules: a halved save, halving, reductions, then Resistance,
 // then Vulnerability.
 export function defend(f, parts, { saved = false, half = false, manual = {}, ...defenseContext }, guard = noGuard()) {
-  let amounts = parts.map(part => saved ? half ? Math.floor(part.amount / 2) : 0 : part.amount);
+  let amounts = parts.map(part => saved && !part.whole ? half ? Math.floor(part.amount / 2) : 0 : part.amount);
   if (guard.halve) {
     let rest = Math.floor(amounts.reduce((sum, n) => sum + n, 0) / 2) - amounts.reduce((sum, n) => sum + Math.floor(n / 2), 0);
     amounts = amounts.map(n => Math.floor(n / 2) + (n % 2 && rest-- > 0 ? 1 : 0));

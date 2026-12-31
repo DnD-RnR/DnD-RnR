@@ -13,3 +13,5 @@ import './maneuvers.mjs';
 import './reports.mjs';
 import './mobility.mjs';
 import './ready.mjs';
+import './lasting.mjs';
+import './reach.mjs';

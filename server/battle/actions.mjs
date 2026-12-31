@@ -23,11 +23,14 @@ import { handleMantle } from '../reactions/mobility.mjs';
 import { handleReady } from '../reactions/ready.mjs';
 import { handleReactionSettings } from '../reactions/window.mjs';
 import { handleReport } from '../reactions/reports.mjs';
+import { handleLasting } from '../reactions/lasting.mjs';
+import { handleClassAbility } from '../class-abilities.mjs';
+import { applyTimedEffect } from '../timed-effects.mjs';
 import { handleFighter, prepareSurgeAction, finishSurgeAction } from '../fighter.mjs';
 import { handleBarbarian } from '../barbarian.mjs';
 import { inspirationKinds } from '../inspiration.mjs';
 import { handleMonsterUsage } from '../monster-usage.mjs';
-import { casterData } from '../spell-resources.mjs';
+import { casterData, saveResources } from '../spell-resources.mjs';
 import { handleCombatSpell } from '../spell-combat.mjs';
 import { handleSpellZone } from '../spell-zones.mjs';
 import { handleRepeatSpell } from '../repeat-spells.mjs';
@@ -47,14 +50,14 @@ const withoutActing = new Set([
   'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn',
   'delayed-spell', 'condition-save', 'spell-save', 'dispel-check', 'concentration',
   'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-font', 'end-concentration',
-  'dismiss-effect', 'relentless-rage', 'event-report', 'ready-trigger', 'reaction-settings',
+  'dismiss-effect', 'relentless-rage', 'event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'pool-change',
 ]);
 
 // Asked in this order. Each one recognises its own actions and returns true once
 // it has performed one. All share the transaction of the battle.
 const features = [
   ({ b, body, gm }) => handleMonsterUsage(b, body, gm, log),
-  handleReactionSettings, handleReport, handleReady, handleManeuver, handleMantle, handleFalling, handleSourceConditions, handleFirstAid, handleRepeatSpell, handleSpellZone, handleWarlock, handleFiend, handlePsi, handleSpecies, handleFighter,
+  handleReactionSettings, handleReport, handleReady, handleManeuver, handleMantle, handleLasting, turn => handleClassAbility(turn, { saveResources, applyTimedEffect }), handleFalling, handleSourceConditions, handleFirstAid, handleRepeatSpell, handleSpellZone, handleWarlock, handleFiend, handlePsi, handleSpecies, handleFighter,
   handlePaladin, handleDruid, handleCleric, handleBard, handleEpicBoons, handleBarbarianFeatures, handleBarbarian, handleCombatSpell,
 ];
 const rulings = { 'monster-damage-origin': monsterDamageOrigin, 'reduced-values': reducedValues, 'award-inspiration': grantInspiration, 'temp-hp-choice': tempHpChoice,
@@ -74,7 +77,8 @@ function takeTurn(turn) {
   requireValue(actor && activeMember(db, b.sessionId, actor) && canControl(actor), 'Nie możesz sterować tym uczestnikiem.');
   const own = { ...turn, actor };
   if (kind === 'death') return deathSave(own);
-  requireValue(actor.hp > 0 && actor.deathFailures < 3 && (!isIncapacitated(actor) || ['move', 'stand-up'].includes(kind)), 'Ten uczestnik nie może teraz działać.');
+  const dealing = kind === 'damage' && b.pending.landed;
+  requireValue((actor.hp > 0 || dealing) && (actor.deathFailures < 3 || dealing) && (dealing || !isIncapacitated(actor) || ['move', 'stand-up'].includes(kind)), 'Ten uczestnik nie może teraz działać.');
   if (kind === 'damage') return rollDamage(own);
   requireValue(!b.pending, 'Najpierw rozstrzygnij rozpoczęte działanie.');
   (handlerIn(ownTurn, kind) ?? simpleAction)(own);
@@ -102,7 +106,7 @@ export function performAction({ db, user, gm, b, body, before, owns, reactionsEn
   const kind = body.kind;
   requireAllowed(b, ['zoneStart', 'zonePosition'], body);
   const acting = b.fighters.find(f => f.id === (body.actorId ?? (['spell-effect', 'spell-attack'].includes(kind) ? b.pending?.actorId : null) ?? current.id));
-  const automatic = kind === 'spell-effect' && (b.pending?.delayedDamageId || b.pending?.zoneEvent || b.pending?.reactive);
+  const automatic = kind === 'damage' && b.pending?.landed || kind === 'spell-effect' && (b.pending?.delayedDamageId || b.pending?.zoneEvent || b.pending?.reactive);
   if (!automatic && !withoutActing.has(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
   if (kind === 'attack') requireValue(!cannotHarm(acting, b.fighters.find(f => f.id === body.targetId)), 'Charmed: nie możesz atakować sprawcy.');
   if (kind === 'move' && conditionSourcesOf(acting, 'frightened').length) requireValue(body.confirmedFearSafe === true, 'Frightened: MG musi potwierdzić, że dobrowolny ruch nie zbliża do żadnego źródła strachu.');

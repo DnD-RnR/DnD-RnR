@@ -3057,8 +3057,10 @@ test('a legacy reaction after a slotted spell does not consume or count as anoth
   try {
     configureTiefling(db);
     const b = start().battle;
-    assert.equal(call('act', { kind: 'cast', slot: 'action', spellId: 'magic-missile', source: 'slot', level: 1 }).status, 200);
-    assert.equal(call('act', { kind: 'resolve', note: 'Spell effects confirmed' }, gm).status, 200);
+    const enemyId = b.fighters[1].id;
+    assert.equal(call('act', { kind: 'cast', slot: 'action', spellId: 'magic-missile', source: 'slot', level: 1, targetIds: [enemyId, enemyId, enemyId] }).status, 200);
+    assert.equal(call('act', { kind: 'spell-defense', targetId: enemyId, multiplier: 1 }, gm).status, 200);
+    assert.equal(call('act', { kind: 'spell-effect', rolls: [1, 1, 1] }).status, 200);
     const before = resourceState(db, 1).spent;
     const hurt = call('act', { kind: 'resolve', targetId: b.fighters[0].id, sourceId: b.fighters[1].id, effect: 'damage', amount: 2, damageType: 'cięte', note: 'Thorns' }, gm);
     const { result, asked } = respond(env, hurt, { use: { [b.fighters[0].id]: { 'hellish-rebuke': {} } }, dice: () => [5, 6], forms: { save: () => ({ action: { roll: 20 } }) } });
@@ -3066,7 +3068,7 @@ test('a legacy reaction after a slotted spell does not consume or count as anoth
     assert.deepEqual(result.battle.slotCasters, [b.fighters[0].id]);
     assert.deepEqual(resourceState(db, 1).spent, before);
     assert.equal(resourceState(db, 1).tieflingLegacyUses['hellish-rebuke'], true);
-    assert.equal(call('', {}, gm).battle.fighters[1].damageTaken, 5, 'half of 11 after the save');
+    assert.equal(call('', {}, gm).battle.fighters[1].damageTaken, 6 + 5, 'three darts, then half of 11 after the save');
   } finally { db.close(); }
 });
 
@@ -3781,7 +3783,7 @@ test('Beast Spells gates costly components without consuming the slot and allows
 });
 
 test('Natural Recovery keeps the free Circle spell and short-rest recovery independent', () => {
-  const { db, player, gm, call, start } = setup('druid', 6);
+  const env = setup('druid', 6), { db, player, gm, call, start } = env;
   try {
     db.exec("UPDATE characters SET subclass = 'Circle of the Land' WHERE id = 1");
     const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
@@ -3792,7 +3794,7 @@ test('Natural Recovery keeps the free Circle spell and short-rest recovery indep
     saveResources(db, 1, state);
     start();
     const cast = call('act', { kind: 'cast', slot: 'bonus', spellId: 'misty-step', source: 'natural-recovery', level: 2 }, player);
-    assert.equal(cast.status, 200, cast.error);
+    respond(env, cast);
     assert.equal(resourceState(db, 1).spent[1], 1);
     assert.equal(call('end', {}, gm).status, 200);
     const recover = slots => {

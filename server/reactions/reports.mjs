@@ -5,6 +5,9 @@ import { reactionAttack } from './attacks.mjs';
 import { ask, context } from './flow.mjs';
 import { movedAway } from './facts.mjs';
 import { enterReach, leaveReach, passGuard } from './movement.mjs';
+import { spellById } from '../../shared/spellcasting.mjs';
+import { spellTargets } from './monster-casting.mjs';
+import { spellReaches } from './reach.mjs';
 import { alive, byId } from './world.mjs';
 
 // Things that happen outside the application: a move on a real map, a roll or an
@@ -21,9 +24,9 @@ const moves = {
   'leave-reach'({ body, mover, reactors, gm }) {
     check(!['forced', 'teleport'].includes(body.source), 'Teleportacja i przemieszczenie wbrew woli nie wywołują ataków okazyjnych.');
     check(!mover.disengaged, `${mover.name}: po Wycofaniu ruch nie wywołuje ataków okazyjnych.`);
-    leaveReach(mover, reactors, { known: gm });
+    if (leaveReach(mover, reactors, { known: gm })) movedAway(context().b, mover);
   },
-  'enter-reach': ({ mover, reactors, gm }) => { movedAway(context().b, mover); enterReach(mover, reactors, { known: gm }); },
+  'enter-reach': ({ body, mover, reactors, gm }) => { movedAway(context().b, mover, { willing: body.source !== 'forced' }); enterReach(mover, reactors, { known: gm }); },
   // Sentinel, when the application has not noticed what calls for it.
   guardian: ({ mover, reactors, gm }) => passGuard(mover, reactors, { known: gm }),
 };
@@ -50,11 +53,22 @@ const rolls = {
       check(die(natural) && whole(total, 99) && typeof success === 'boolean' && (dc === null || success === (total >= dc)), `${f.name}: podaj wynik k20, sumę i zgodny z ST rezultat.`);
       return { f, ability: body.ability, skill: typeof body.skill === 'string' ? body.skill : null, dc, conditions, natural, total, success, modifier: total - natural, reported: total };
     });
-    reviewSaves(results, { title: save ? 'Rzuty obronne poza aplikacją' : 'Testy poza aplikacją', check: !save, reportedByGm: true });
+    // The spell behind the save, for the reactions that depend on it.
+    const { spell } = body;
+    check(spell == null || save && typeof spell === 'object' && Number.isInteger(spell.level) && spell.level >= 0 && spell.level <= 9 && (spell.dc == null || whole(spell.dc, 60)), 'Podaj krąg czaru i ewentualne ST.');
+    reviewSaves(results, { title: save ? 'Rzuty obronne poza aplikacją' : 'Testy poza aplikacją', check: !save, reportedByGm: true,
+      ...(spell && { casterId: someone(spell.casterId, 'Wybierz, kto rzucił czar.').id, level: spell.level, spellReport: { level: spell.level, dc: spell.dc ?? null, onlyTarget: spell.onlyTarget === true } }) });
     for (const r of results) {
       if (r.success == null) r.success = ask({ kind: 'facts', about: r.f.id, title: `${r.f.name}: wynik zmienia się z ${r.reported} na ${r.total}`, facts: ['Nowy wynik wystarcza do sukcesu.'] }).yes;
       say(`${r.f.name}: ${save ? 'rzut obronny' : 'test'} ${body.ability.toUpperCase()} poza aplikacją — ${r.success ? 'sukces' : 'porażka'}.`);
     }
+  },
+  // A spell settled at the table that reaches somebody who can keep it away.
+  'spell-reaches'({ body }) {
+    const caster = someone(body.casterId, 'Wybierz, kto rzucił czar.'), spell = spellById.get(body.spellId), targets = spellTargets(context().b, body.targetIds);
+    check(spell && targets.length && Number.isInteger(body.level) && body.level >= spell.level && body.level <= 9, 'Podaj czar, jego krąg i cele.');
+    const kept = spellReaches(caster, spell, body.level, targets);
+    say(`${caster.name}: ${spell.name}${kept.size ? ` — nie działa na: ${[...kept].map(id => byId(id).name).join(', ')}` : ' — działa na wszystkie cele'}.`);
   },
   // An attack that some other rule allows, for example a Legendary Action.
   attack({ body }) {

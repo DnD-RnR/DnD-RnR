@@ -80,6 +80,6 @@ export function react(f, name) {
   f.reaction = name;
 }
 
-export const reactionsBlocked = f => !alive(f) || Boolean(f.knockedOut) || isIncapacitated(f) || hasTimedModifier(f, 'slow') || hasSpellCondition(f, 'no-reactions') || hasMark(f, 'no-reactions');
+export const reactionsBlocked = f => !alive(f) || Boolean(f.knockedOut) || isIncapacitated(f) || hasTimedModifier(f, 'slow') || hasTimedModifier(f, 'confusion') || hasSpellCondition(f, 'no-reactions') || hasMark(f, 'no-reactions');
 export const canReact = f => !f?.reaction && !reactionsBlocked(f);
 export const canSpeakSpells = f => !f.rage && !f.wildShape;

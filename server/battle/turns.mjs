@@ -11,9 +11,10 @@ import { startFighterTurn, endFighterTurn, clearMasterySource } from '../fighter
 import { endRage } from '../barbarian.mjs';
 import { closeOffers } from '../inspiration.mjs';
 import { isResting } from '../rests.mjs';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
+import { changePool } from '../../shared/class-pools.mjs';
 import { openLegendaryWindow } from '../monster-usage.mjs';
-import { resourceState, saveResources } from '../spell-resources.mjs';
+import { casterData, resourceState, saveResources } from '../spell-resources.mjs';
 import { beginDelayedSpellDamage, dueSpellDamage } from '../delayed-spells.mjs';
 import { beginStartZoneEvent, beginZoneDamage, dueZoneDamage, restoreSpellZones } from '../spell-zones.mjs';
 import { restoreRepeatSpells } from '../repeat-spells.mjs';
@@ -31,12 +32,13 @@ import { beforeEnd, beforeNextTurn, isWaiting, requireSettled } from './waiting.
 
 export function removeDeadMonsters(b) {
   const previous = b.fighters;
-  const dead = previous.filter(f => !f.characterId && f.hp <= 0);
+  // Damage of a hit is dealt also when a reaction has killed the attacker since.
+  const dead = previous.filter(f => !f.characterId && f.hp <= 0 && !(b.pending?.landed && b.pending.actorId === f.id));
   if (!dead.length) return;
   const oldTurn = b.turn, current = previous[oldTurn];
   b.defeatedMonsters = [...(b.defeatedMonsters ?? []), ...dead.map(f => ({ id: f.id, name: f.name, damageTaken: f.damageTaken ?? Math.max(0, f.maxHp - f.hp), overkillDamage: f.overkillDamage ?? 0, lastDamage: f.lastDamage ?? null }))];
   for (const f of dead) log(b, `${f.name} umiera i opuszcza pole bitwy.`);
-  b.fighters = previous.filter(f => f.characterId || f.hp > 0);
+  b.fighters = previous.filter(f => !dead.includes(f));
   if (b.pending && dead.some(f => f.id === b.pending.actorId || f.id === b.pending.targetId)) b.pending = null;
   if (!b.fighters.length) { b.active = false; b.turn = 0; log(b, 'Walka zakończona: brak uczestników na polu bitwy.'); return; }
   const currentIndex = b.fighters.findIndex(f => f.id === current.id);
@@ -97,6 +99,23 @@ function beginNextTurn(db, b) {
   turnStarts(b, next);
 }
 
+// Survivor, Hypervigilance: a die of 9 or less is rolled again once and the new
+// one counts. Nothing is asked, because it costs nothing.
+function hypervigilance(f, roll, lines) {
+  if (!f.hypervigilant || roll > 9) return roll;
+  const again = randomInt(1, 21);
+  lines.push(`${f.name}: Hypervigilance (Survivor) — k20 inicjatywy ${roll}, przerzut ${again}.`);
+  return again;
+}
+// Ambush: a Superiority Die added to the initiative.
+function ambush(db, f, rolled, lines) {
+  const c = f.characterId && casterData(db, f.characterId), dice = c?.pools.find(pool => pool.id === 'superiority');
+  requireValue(dice?.remaining > 0 && c.stats.traits?.maneuvers?.includes('ambush') && int(rolled, 1, dice.die), 'Ambush wymaga znanego manewru, kości przewagi i jej poprawnego wyniku.');
+  changePool(c.state, 'superiority', 1);
+  saveResources(db, f.characterId, c.state);
+  lines.push(`${f.name}: Ambush, +${rolled} do inicjatywy.`);
+  return rolled;
+}
 export function startBattle({ db, user, gm, gameId, sessionId, body, previous, reactionsEnabled }) {
   requireValue(gm && !previous?.active, 'Tylko GM może rozpocząć nową walkę, gdy inna nie trwa.');
   requireValue(Array.isArray(body.fighters) && body.fighters.length >= 2 && body.fighters.length <= 50, 'Wybierz od 2 do 50 uczestników.');
@@ -104,6 +123,7 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
   const monsterStatBlocks = {};
   const findMonster = battleMonsterCatalog(db, user.id, gameId);
   requireValue(body.fighters.every(entry => entry && typeof entry === 'object' && (!entry.memberId || Number.isSafeInteger(entry.memberId))), 'Niepoprawna lista uczestników.');
+  const opening = ['Walka rozpoczęta.'];
   const fighters = body.fighters.map(entry => {
     if (entry.initiativeRoll == null) requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
     let f;
@@ -132,12 +152,13 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
       requireValue(int(entry.initiativeRoll, 1, 20), 'Podaj wynik k20 inicjatywy od 1 do 20.');
       requireValue(!advantage || int(entry.initiativeRoll2, 1, 20), 'Przy ułatwieniu inicjatywy podaj wyniki obu k20.');
       requireValue(initiativeModifier != null, `Uzupełnij Zręczność postaci ${f.name} na karcie postaci.`);
-      const roll = advantage ? Math.max(entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll;
-      return { ...f, initiative: roll + initiativeModifier - exhaustionPenalty(f) };
+      const first = advantage ? Math.max(entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll;
+      const roll = hypervigilance(f, first, opening), extra = entry.ambushRoll == null ? 0 : ambush(db, f, entry.ambushRoll, opening);
+      return { ...f, initiative: roll + extra + initiativeModifier - exhaustionPenalty(f) };
     }
     return { ...f, initiative: entry.initiative };
   });
-  const battle = { sessionId, startedAt: Date.now(), version: previous?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: ['Walka rozpoczęta.'], reactionsEnabled };
+  const battle = { sessionId, startedAt: Date.now(), version: previous?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: opening, reactionsEnabled };
   if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
   for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; delete state.fastCraftOpen; closeOffers(state); restoreInitiativeInspiration(f, state); useSettings(f, state.reactionSettings);
     const character = db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId);

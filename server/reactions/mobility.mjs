@@ -33,7 +33,7 @@ define({
     const target = event.f;
     react(f, 'Branches of the Tree');
     if (askSave(target, 'str', branchesDc(f), { title: 'Branches of the Tree', casterId: f.id }).success) return;
-    event.moved = teleport(target, 30, 'Branches of the Tree', { into: `wolne miejsce do 5 stóp od: ${f.name}, albo najbliższe temu miejscu` });
+    event.moved = teleport(target, 30, 'Branches of the Tree', { into: `wolne miejsce do 5 stóp od: ${f.name}, albo najbliższe temu miejscu`, willing: false });
     if (event.moved && values.stop) stop(target, 'Branches of the Tree');
   },
 });

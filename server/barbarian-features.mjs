@@ -188,7 +188,7 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     const activation = f.rage.activationTurn === turnKey(b) && !f.rage.activationTravelUsed && !f.action && !f.moved;
     if (activation) f.rage.activationTravelUsed = true; else slot('bonus');
     if (body.extended) f.rage.travelUsed = true;
-    for (const traveller of [f, ...passengers]) movedAway(b, traveller);
+    for (const traveller of [f, ...passengers]) movedAway(b, traveller, { willing: traveller === f });
     log(b, `${f.name}: teleportacja do ${body.extended ? 150 : 60} stóp; pasażerowie: ${passengers.length}.`);
   } else if (body.kind === 'barb-heal') {
     own(); check(profile.zealot && !healingBlocked(f), 'Warrior of the Gods niedostępne.');

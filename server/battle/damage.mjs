@@ -7,6 +7,7 @@ import { damageTypeName } from '../../shared/warlock.mjs';
 import { endRage } from '../barbarian.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
 import { log } from '../battle-log.mjs';
+import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { absorb, defend, prepareDamage, noGuard } from '../reactions/damage.mjs';
 import { noteDamage } from '../reactions/flow.mjs';
 import { persistVitals } from './fighters.mjs';
@@ -72,7 +73,7 @@ export function damage(db, f, amount, critical = false, damageType = null, alrea
     if (f.hp === 0) {
       f.concentration = null; f.concentrationDC = null; f.concentrationChecks = [];
       if (f.characterId) { const state = resourceState(db, f.characterId); state.concentration = null; saveResources(db, f.characterId, state); }
-    } else if (!spared && !loss) {
+    } else if (!spared && !loss && !hasTimedModifier(f, 'voidCalm')) {
       f.concentrationChecks = [...(f.concentrationChecks ?? (f.concentrationDC ? [f.concentrationDC] : [])), Math.min(30, Math.max(10, Math.floor(amount / 2)))];
       f.concentrationDC = f.concentrationChecks[0];
     }

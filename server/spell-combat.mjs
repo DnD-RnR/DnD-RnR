@@ -10,7 +10,9 @@ import { brutalSaveDisadvantage, consumeBrutalSave, indomitableTotal, lionDisadv
 import { speciesD20, speciesSaveAdvantage } from '../shared/species.mjs';
 import { speciesHit, endSpeciesHide, applySpeciesFear } from './species.mjs';
 import { aside, context as flowContext, emit } from './reactions/flow.mjs';
-import { castingGoesOn, handleMonsterCasting, refundCasting, spellWasCast, visibleComponents } from './reactions/casting.mjs';
+import { spellReaches } from './reactions/reach.mjs';
+import { handleMonsterCasting } from './reactions/monster-casting.mjs';
+import { castingGoesOn, refundCasting, spellWasCast, visibleComponents } from './reactions/casting.mjs';
 import { afterDice, beforeD20, finishSpellSaves, otherDie, reviewSaves } from './reactions/d20.mjs';
 import { armorAgainst } from './reactions/attacks.mjs';
 import { pushed } from './reactions/facts.mjs';
@@ -57,6 +59,11 @@ function advanceProjectile(b, p) {
     return;
   }
   b.pending = null;
+}
+// A spell cast through War God's Blessing ends when it is cast again.
+function endUntied(db, b, caster, spellId) {
+  const old = b.fighters.flatMap(f => f.timedEffects ?? []).find(e => e.spellId === spellId && e.modifiers.tied && e.sourceCharacterId === caster.characterId);
+  if (old) dismissTimedEffect(db, b, caster, old.castingId);
 }
 export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log, spare, resumingCast = null }) {
   const context = { db, user, gm, b, body, canControl, activeMember, damage, persistVitals, log };
@@ -154,7 +161,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (c.spell.duration?.includes('Koncentracja')) {
       startConcentration(db, caster, c.spell, b);
     }
-    const spellSource = { pact: 'Magia Paktu', signature: 'Signature Spells', 'natural-recovery': 'Natural Recovery', 'divine-intervention': 'Divine Intervention', 'paladin-smite': 'Paladin Smite', arcanum: 'Mystic Arcanum', legacy: c.species.tieflingLegacy ? 'Fiendish Legacy — bez miejsca' : 'Czary gatunku — bez miejsca', origin: 'atut Origin' };
+    const spellSource = { pact: 'Magia Paktu', signature: 'Signature Spells', 'natural-recovery': 'Natural Recovery', 'divine-intervention': 'Divine Intervention', 'paladin-smite': 'Paladin Smite', arcanum: 'Mystic Arcanum', legacy: c.species.tieflingLegacy ? 'Fiendish Legacy — bez miejsca' : 'Czary gatunku — bez miejsca', origin: 'atut Origin', 'steps-of-the-fey': 'Steps of the Fey', 'war-god': 'War God’s Blessing, Channel Divinity' };
     log(b, `${caster.name}: ${c.spell.name}${c.spell.level ? ` (${body.level}. krąg, ${spellSource[body.source] ?? 'zużyto miejsce'})` : ' (sztuczka)'}.`);
     if (hasTimedModifier(caster, 'slow') && !(warlockProfile(c.character, c.stats.values.cha, c.state).greatOldOne && ['Enchantment', 'Illusion'].includes(c.spell.school)) && /(^|,|\s)S(,|\s|$)/.test(c.spell.components)) {
       check(die(body.slowRoll, 4), 'Slow: podaj k4 sprawdzające 25% szansy niepowodzenia komponentu S.');
@@ -179,6 +186,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       const target = b.fighters.find(f => f.id === body.targetIds?.[0]);
       check(!cannotHarm(caster, target), 'Charmed: nie możesz kierować Hex na sprawcę.');
       check(target && body.targetIds.length === 1 && ['str', 'dex', 'con', 'int', 'wis', 'cha'].includes(body.hexAbility), 'Hex: wybierz jeden cel i cechę.');
+      if (spellReaches(caster, c.spell, body.level, [target]).size) { endConcentration(db, caster); return true; }
       caster.hex = { damageType: body.psychic ? 'psychiczne' : 'nekrotyczne', targetId: target.id, targetDefeated: target.hp === 0, defeatedRound: target.hp === 0 ? b.round : null, ability: body.hexAbility, eldritch: wp.eldritchHex, name: c.spell.name, expiresAt: Date.now() + (body.level >= 5 ? 24 : body.level >= 3 ? 8 : 1) * 3600000 };
       caster.hex.level = body.level;
       const state = resourceState(db, caster.characterId);
@@ -186,12 +194,14 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       log(b, `${caster.name}: Hex → ${target.name}, ${body.hexAbility.toUpperCase()}${wp.eldritchHex ? ' — również rzuty obronne' : ''}.`);
       return true;
     }
+    if (c.spell.id === 'misty-step' && flowContext()) { emit(b, { type: 'misty-step', actorId: caster.id }); return true; }
     if (!c.spell.effect) {
       const pactLevel = body.source === 'pact' ? ` (${body.level}. krąg, Magia Paktu)` : '';
       b.pending = { kind: 'request', actorId: caster.id, slot: body.slot, description: `${c.spell.name}${pactLevel}${body.psychic ? ' (Psychic Spells: obrażenia psychiczne)' : ''} — ${c.spell.description ?? ''}\n${c.spell.upgrade ?? ''}\nZasięg i komponenty oraz efekty specjalne rozstrzyga GM. Zasób został już zużyty.` };
       return true;
     }
     const spec = { ...c.spell.effect };
+    endUntied(db, b, caster, c.spell.id);
     if (spec.mode === 'dispel') { beginDispel(db, b, caster, c, body, log); return true; }
     if (spec.aura) {
       check(['Radiant', 'Necrotic'].includes(body.damageTypeChoice), 'Spirit Guardians: wybierz typ obrażeń zgodny z charakterem, po potwierdzeniu przez MG.');
@@ -212,7 +222,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       log(b, `${caster.name}: Shield — osłona do początku następnej własnej tury.`);
       return true;
     }
-    const targets = spec.self ? [caster] : Array.isArray(body.targetIds) ? body.targetIds.map(id => b.fighters.find(f => f.id === id)) : [];
+    let targets = spec.self ? [caster] : Array.isArray(body.targetIds) ? body.targetIds.map(id => b.fighters.find(f => f.id === id)) : [];
     const projectiles = spec.cantripBeams ? c.character.level >= 17 ? 4 : c.character.level >= 11 ? 3 : c.character.level >= 5 ? 2 : 1 : spec.projectiles ? spec.projectiles + (body.level - c.spell.level) * (spec.projectilesPerLevel ?? 0) : 0;
     const words = isBard(c.character) && c.character.level >= 20 && ['power-word-heal', 'power-word-kill'].includes(c.spell.id);
     if (words && targets.length === 2) check(body.confirmedSecondTarget === true, 'Words of Creation: potwierdź, że cele są w odległości do 10 stóp od siebie.');
@@ -227,6 +237,11 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (body.requiresSight === true || spec.requiresSight) check(targets.every(t => canSeeConditionTarget(caster, t)), 'Invisible / Blinded: ten efekt wymaga widzianego celu; MG musi potwierdzić wyjątek widoczności.');
     if (spec.humanoid) check(targets.every(t => t.creatureType === 'Humanoid' || !t.creatureType && body.confirmedHumanoid === true), 'Hold Person: cel musi być Humanoidem; nieznany typ potwierdza GM.');
     check(targets.every(t => t.deathFailures < 3), 'Zwykły czar nie przywraca życia martwemu celowi.');
+    const kept = spec.self ? new Set() : spellReaches(caster, c.spell, body.level, [...new Set(targets)]);
+    if (kept.size) {
+      targets = targets.filter(t => !kept.has(t.id));
+      if (!targets.length && !spec.zone) { if (c.spell.duration?.includes('Koncentracja')) endConcentration(db, caster); return true; }
+    }
     if (c.spell.id === 'power-word-kill') {
       for (let index = targets.length - 1; index >= 0; index--) {
         const target = targets[index];
@@ -247,7 +262,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (spec.ward) check(c.dc != null, 'Uzupełnij ST Sanctuary.');
     if (spec.mode === 'timed' || spec.optionalSave && body.willing) {
       const castingId = randomUUID();
-      for (const target of targets) applyTimedEffect(db, b, caster, target, c.spell, body.level, castingId, { effectChoice: body.effectChoice, dc: c.dc, damageType: body.psychic ? 'Psychic' : undefined });
+      for (const target of targets) applyTimedEffect(db, b, caster, target, c.spell, body.level, castingId, { effectChoice: body.effectChoice, dc: c.dc, attack: c.attack, ability: c.ability, castTurn: `${b.round}:${b.fighters[b.turn].id}`, withoutConcentration: c.withoutConcentration, damageType: body.psychic ? 'Psychic' : undefined });
       log(b, `${c.spell.name}: aktywny efekt na ${targets.map(t => t.name).join(', ')}.`); return true;
     }
     spec.dice += spec.cantrip ? (c.character.level >= 17 ? 3 : c.character.level >= 11 ? 2 : c.character.level >= 5 ? 1 : 0) : (body.level - c.spell.level) * (spec.perLevel ?? 0);
@@ -277,18 +292,20 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
         if (c.character.level >= 6) spec.blessedHealer = 2 + body.level;
       }
     }
+    if (spec.darts) { spec.dice = targets.length; spec.bonus = targets.length; }
     spec.repelling = c.stats.traits?.invocations?.includes(`repelling-blast:${c.spell.id}`) === true;
     check(spec.bonus !== null && (spec.mode !== 'attack' || c.attack !== null) && (spec.mode !== 'save' || !spec.save || c.dc !== null), 'Uzupełnij cechę czarowania postaci.');
     if (spec.save && ['save', 'condition', 'timed-save'].includes(spec.mode)) check(c.dc !== null && targets.filter(t => spec.binding !== 'entangle' || t.id !== caster.id).every(t => automaticSaveFailure(t, spec.save) || t.saves?.[spec.save] != null), 'Uzupełnij ST czaru i modyfikator rzutu obronnego celów.');
     if (spec.zone) {
       syncSpellZones(db, b);
-      const options = {};
-      let members = targets.map(t => t.id);
+      const options = kept.size ? { excludedIds: [...kept], excludedCharacterIds: b.fighters.filter(f => kept.has(f.id) && f.characterId).map(f => f.characterId) } : {};
+      let members = [...targets.map(t => t.id), ...kept];
       if (spec.binding === 'entangle') { options.excludedIds = [caster.id]; options.excludedCharacterIds = [caster.characterId]; }
       if (spec.binding === 'web') { check(typeof body.webAnchored === 'boolean', 'MG musi potwierdzić zakotwiczenie Web albo jego brak.'); options.webAnchored = body.webAnchored; }
-      if (spec.aura) {
-        check(Array.isArray(body.excludedIds) && new Set(body.excludedIds).size === body.excludedIds.length && body.excludedIds.every(id => b.fighters.some(f => f.id === id)), 'Wybierz stworzenia wyłączone z działania Spirit Guardians przy rzucaniu.');
-        options.excludedIds = [...new Set([caster.id, ...body.excludedIds])];
+      if (spec.aura || spec.exclusions) {
+        const excluded = body.excludedIds ?? (spec.exclusions ? [] : null);
+        check(Array.isArray(excluded) && new Set(excluded).size === excluded.length && excluded.every(id => b.fighters.some(f => f.id === id)), `Wybierz stworzenia wyłączone z działania ${c.spell.name} przy rzucaniu.`);
+        options.excludedIds = [...new Set([...(spec.aura ? [caster.id] : []), ...kept, ...excluded])];
         options.excludedCharacterIds = b.fighters.filter(f => options.excludedIds.includes(f.id) && f.characterId).map(f => f.characterId);
       }
       if (spec.wall) {
@@ -303,10 +320,11 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       return true;
     }
     b.pending = { kind: 'spell', actorId: caster.id, effectChoice: body.effectChoice, conditionChoice: body.conditionChoice, spellName: c.spell.name, spellId: c.spell.id, spellLevel: c.spell.level, castingLevel: body.level, castingId: randomUUID(), stage: spec.mode === 'attack' ? 'attack' : spec.save && ['save', 'condition', 'timed-save'].includes(spec.mode) ? 'save' : 'effect', spec,
-      concentrationKey: caster.concentrationKey, attackBonus: c.attack, dc: c.dc, targets: (projectiles ? targets.slice(0, 1) : targets).map(t => ({ id: t.id })), remainingTargets: projectiles ? targets.slice(1).map(t => t.id) : [] };
+      concentrationKey: caster.concentrationKey, attackBonus: c.attack, dc: c.dc, targets: (spec.darts ? [...new Set(targets)] : projectiles ? targets.slice(0, 1) : targets).map(t => ({ id: t.id })), remainingTargets: projectiles && !spec.darts ? targets.slice(1).map(t => t.id) : [],
+      ...(spec.darts && { darts: targets.map(t => t.id) }) };
     if (spec.repeatable) {
       if (spec.heatMetal) check(body.confirmedMetal === true && typeof body.objectName === 'string' && body.objectName.trim() && body.objectName.length <= 120, 'Heat Metal: wskaż wytworzony metalowy przedmiot i potwierdź z MG jego widoczność oraz zasięg.');
-      createRepeatSpell(db, b, caster, b.pending, spec.heatMetal ? { objectName: body.objectName.trim() } : {});
+      createRepeatSpell(db, b, caster, b.pending, { ...(spec.heatMetal && { objectName: body.objectName.trim() }), ...(c.withoutConcentration && { endsRound: b.round + 10 }) });
       if (!targets.length) b.pending = null;
     }
     return true;
@@ -442,13 +460,16 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   if (body.clericVitalityTargetId != null) check(p.spec.clericVitality > 0 && vitality && vitality.deathFailures < 3 &&
     (vitality.id === actor.id || body.confirmedClericVitality === true), 'Improved Potent Spellcasting: wybierz cel w 60 stopach.');
   let healedOther = false, dealtDamage = false;
+  const healed = [];
   // Everybody hurt by this spell is asked about reactions at once.
   const harms = !['condition', 'timed-save', 'timed-condition', 'temp-hp', 'heal'].includes(p.spec.mode) && !p.spec.binding;
   const victims = new Map(!harms ? [] : prepareDamage(p.targets.map(t => {
     const reduction = hasSpellCondition(actor, 'enfeebled') ? body.enfeeblementRoll : 0;
     // Legacy pending actions can predate typed defenses.
     const manual = t.defenses ?? { [p.spec.type]: defenseFromMultiplier(t.multiplier) };
-    return { f: b.fighters.find(f => f.id === t.id), guard: p.guard ?? noGuard(), parts: p.spec.components ? spellDamageParts(p.spec, body.rolls, reduction, p.critical) : [{ type: p.spec.type, amount: total }],
+    // Darts that strike one creature together hurt it once.
+    const amount = p.darts ? Math.max(0, p.darts.reduce((sum, id, i) => id === t.id ? sum + body.rolls[i] + 1 : sum, 0) - reduction) : total;
+    return { f: b.fighters.find(f => f.id === t.id), guard: p.guard ?? noGuard(), parts: p.spec.components ? spellDamageParts(p.spec, body.rolls, reduction, p.critical) : [{ type: p.spec.type, amount }],
       rules: { saved: t.saved, half: p.spec.half, manual, ignorePhysicalResistance: actor.epicOffense } };
   }), { title: `${p.spellName}: obrażenia przed utratą PW`, sourceId: p.delayedDamageId || p.zoneEvent || p.reactive ? p.sourceId : actor.id, spell: p.spellId, attack: p.spec.mode === 'attack', melee: p.hit?.melee === true }).map(victim => [victim.f.id, victim]));
   for (const t of p.targets) {
@@ -488,6 +509,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       check(!healingBlocked(target), 'Cel nie może teraz odzyskiwać PW.');
       const restored = Math.min(p.spec.fullHeal ? target.maxHp : total, Math.max(0, target.maxHp - target.hp));
       target.hp += restored;
+      if (restored > 0) healed.push(target.id);
       healedOther ||= restored > 0 && target.id !== actor.id;
       for (const kind of p.spec.endsConditions ?? []) endCondition(db, target, kind);
       if (target.hp > 0) { target.deathFailures = 0; target.deathSuccesses = 0; }
@@ -511,6 +533,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
         log(b, `${target.name}: Moonbeam cofa przemianę; ponowna przemiana zablokowana do opuszczenia cylindra. Inne formy niż Wild Shape aktualizuje MG.`);
       }
       scheduleSpellDamage(b, actor, target, p);
+      if (p.spec.rider === 'power-word-pain' && target.lastDamage.hpBefore <= 100 && target.hp > 0 && !t.conditionImmune) applyTimedEffect(db, b, actor, target, { id: p.spellId, level: p.spellLevel, name: p.spellName }, p.castingLevel, p.castingId, { dc: p.dc });
       if (!t.saved && ['guiding-bolt', 'ray-of-frost', 'wrath', 'shocking-grasp', 'starry-wisp', 'mind-sliver', 'no-reactions'].includes(p.spec.rider)) addSpellCondition(b, target, actor, p.spec.rider, ['shocking-grasp', 'no-reactions'].includes(p.spec.rider) ? { expiresOnTargetStart: true } : {});
       if (p.spec.rider === 'disintegrated' && !t.saved && amount > 0 && target.lastDamage?.hpBefore > 0 && target.hp === 0) {
         target.disintegrated = true; target.deathFailures = 3; target.deathSuccesses = 0; persistVitals(db, target);
@@ -543,6 +566,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const target = b.fighters.find(f => f.id === p.spec.landAidHealing.targetId);
     if (target) healTarget(db, target, p.spec.landAidHealing.amount, persistVitals);
   }
+  if (healed.length && hasTimedModifier(actor, 'voidTouch')) emit(b, { type: 'healed', healerId: actor.id, targetIds: healed });
   if (healedOther && p.spec.blessedHealer) healTarget(db, actor, p.spec.blessedHealer, persistVitals);
   if (vitality && dealtDamage) {
     gainTempHp(vitality, p.spec.clericVitality);

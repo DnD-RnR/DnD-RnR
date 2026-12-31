@@ -58,6 +58,7 @@ onEvent('attack', () => {
   // Graze belongs to every miss, also to one that a reaction has caused.
   if (r.kind === 'attack') { if (r.hit) delete r.graze; else r.graze ??= grazeOffer(attacker, r.pending.attack, melee); }
   r.final = true;
+  if (r.hit && b.pending) b.pending.landed = true;
   for (const settle of settledAttacks) settle(event);
   openWindow(r.hit ? 'attack-struck' : 'attack-missed', event);
 });

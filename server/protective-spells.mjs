@@ -1,4 +1,5 @@
 import { check } from '../shared/errors.mjs';
+import { dropMarks } from './reactions/marks.mjs';
 import { strongestEffects } from '../shared/timed-effects.mjs';
 import { exhaustionPenalty, isIncapacitated } from '../shared/conditions.mjs';
 import { timedRollModifier } from '../shared/timed-effects.mjs';
@@ -10,6 +11,9 @@ import { spellEffects } from '../shared/combat-spells.mjs';
 const die = n => Number.isInteger(n) && n >= 1 && n <= 20;
 
 export function endProtectiveSpell(db, fighter, spellId) {
+  // What Sanctuary ends on also ends Invisible from Disappearing Step: an attack
+  // roll, a spell cast, or damage dealt.
+  if (spellId === 'sanctuary' && fighter?.marks) dropMarks(fighter, mark => mark.untilActs);
   if (!fighter?.timedEffects?.some(e => e.spellId === spellId)) return;
   fighter.timedEffects = fighter.timedEffects.filter(e => e.spellId !== spellId);
   if (fighter.characterId) {

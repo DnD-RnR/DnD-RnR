@@ -1,8 +1,7 @@
 import { check } from '../../shared/errors.mjs';
-import { canSeeConditionTarget, cannotHarm, isIncapacitated } from '../../shared/conditions.mjs';
+import { canSeeConditionTarget, cannotHarm } from '../../shared/conditions.mjs';
 import { warlockProfile } from '../../shared/warlock.mjs';
 import { spellById } from '../../shared/spellcasting.mjs';
-import { spellAction } from '../../shared/combat-spells.mjs';
 import { casterData, resourceState, saveResources, spendSpell } from '../spell-resources.mjs';
 import { endConcentration, startConcentration } from '../concentration.mjs';
 import { endProtectiveSpell } from '../protective-spells.mjs';
@@ -15,7 +14,7 @@ import { define, openWindow } from './window.mjs';
 import { allies, byId, canReact, canSpeakSpells, resources } from './world.mjs';
 
 // Casting a spell as a reaction, and what others may do about any spell being cast.
-const concentrates = spell => Boolean(spell.duration?.includes('Koncentracja'));
+export const concentrates = spell => Boolean(spell.duration?.includes('Koncentracja'));
 function caster(f) {
   const ctx = context();
   ctx.casters ??= new Map();
@@ -28,7 +27,7 @@ export function spellPayments(f, spellId) {
   const c = caster(f), spell = c.spells.find(s => s.id === spellId);
   if (!spell || c.error || c.blocked) return [];
   const free = [['originFreeCast', 'origin', 'atut, bez miejsca'], ['legacyFreeCast', 'legacy', 'gatunek, bez miejsca'], ['signatureFreeCast', 'signature', 'Signature Spells, bez miejsca'],
-    ['naturalRecoveryFreeCast', 'natural-recovery', 'Natural Recovery, bez miejsca'], ['arcanumRemaining', 'arcanum', 'Mystic Arcanum']]
+    ['naturalRecoveryFreeCast', 'natural-recovery', 'Natural Recovery, bez miejsca'], ['arcanumRemaining', 'arcanum', 'Mystic Arcanum'], ['featureCast', spell.featureCast, 'zdolność klasy, bez miejsca']]
     .filter(([key]) => spell[key]).map(([, source, label]) => ({ value: `${source}:${spell.level}`, label: `${spell.level}. krąg · ${label}`, level: spell.level, price: 0.5 }));
   const slots = (context().b.slotCasters ?? []).includes(f.id) ? [] : c.slots.filter(slot => slot.level >= spell.level && slot.remaining > 0)
     .map(slot => ({ value: `${slot.source}:${slot.level}`, label: `miejsce ${slot.level}. kręgu (zostało ${slot.remaining})`, level: slot.level, price: slot.level }));
@@ -60,9 +59,13 @@ export function visibleComponents(c) {
   const hidden = c.character?.class && warlockProfile(c.character, c.stats.values.cha, c.state).greatOldOne && ['Enchantment', 'Illusion'].includes(c.spell.school);
   return (c.spell.components ?? '').split(',').map(part => part.trim()).filter(part => part && (!hidden || !['V', 'S'].includes(part))).join(', ');
 }
+// Places and effects that can spoil a spell of the creature itself.
+const obstacles = [];
+export const beforeCasting = passes => obstacles.push(passes);
 // Others may answer a spell while it is being cast. False when it was stopped.
 export function castingGoesOn(f, spell, level, components) {
   if (!context()) return true;
+  if (!obstacles.every(passes => passes(f, spell))) return false;
   const event = { type: 'casting', casterId: f.id, spell, level, components, stopped: false,
     title: `${f.name} rzuca ${spell.name}${level ? ` (${level}. krąg)` : ''}`, detail: () => `Komponenty: ${components || 'niewidoczne'}.` };
   openWindow('casting', event, { over: () => event.stopped, only: other => other.id !== f.id });
@@ -153,30 +156,3 @@ define({
     log(b, `Counterspell: ${event.spell.name} — ${event.stopped ? 'czar przerwany' : 'czar trwa'}.`);
   },
 });
-
-// The GM announces a spell of a monster, so that others can answer it.
-export function handleMonsterCasting({ db, b, body, gm, log }) {
-  if (!['monster-cast', 'monster-counterspell-config'].includes(body.kind)) return false;
-  const f = b.fighters.find(f => f.id === body.actorId);
-  check(gm && f && !f.characterId, 'Tylko MG deklaruje czary potwora.');
-  if (body.kind === 'monster-counterspell-config') {
-    check(!b.pending && (body.dc === null || Number.isInteger(body.dc) && body.dc >= 1 && body.dc <= 40), 'Podaj ST Counterspell poza rozpoczętym działaniem.');
-    f.counterspellDC = body.dc; return true;
-  }
-  const spell = spellById.get(body.spellId);
-  check(spell && spellAction(spell) === body.slot && body.confirmedResources === true, 'MG musi potwierdzić czar, jego czas rzucania i dostępne zasoby potwora.');
-  check(!b.pending, 'Najpierw rozstrzygnij rozpoczęte działanie.');
-  check(f.hp > 0 && !isIncapacitated(f) && !f[body.slot] && (f.id === b.fighters[b.turn].id || body.slot === 'reaction'), 'Potwór nie może teraz rzucić tego czaru.');
-  check(Number.isInteger(body.level) && body.level >= spell.level && body.level <= 9 && (spell.level > 0 || body.level === 0), 'Niepoprawny krąg czaru potwora.');
-  check(typeof body.usesSlot === 'boolean' && (!body.usesSlot || spell.level > 0 && !(b.slotCasters ?? []).includes(f.id)), 'Potwierdź, czy potwór wydaje miejsce na czar; obowiązuje jedno miejsce na turę.');
-  if (body.usesSlot) b.slotCasters = [...(b.slotCasters ?? []), f.id];
-  f[body.slot] = `Czar: ${spell.name}`; endProtectiveSpell(db, f, 'sanctuary');
-  if (concentrates(spell)) startConcentration(db, f, spell, b);
-  log(b, `${f.name}: MG deklaruje rzucanie ${spell.name} (${body.level}. krąg).`);
-  if (!castingGoesOn(f, spell, body.level, body.withoutComponents === true ? '' : spell.components)) {
-    refundCasting(f, body.usesSlot ? 'slot' : 'none', body.level, concentrates(spell) ? f.concentrationKey : null);
-    return true;
-  }
-  b.pending = { kind: 'request', actorId: f.id, slot: body.slot, spellId: spell.id, castingLevel: body.level, description: `${spell.name}: ${spell.description ?? ''}\nEfekty oraz zasoby potwora rozlicza MG.` };
-  return true;
-}

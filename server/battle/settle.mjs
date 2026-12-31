@@ -21,7 +21,7 @@ import { syncRage, extendRage, rageEnemy } from '../barbarian.mjs';
 import { inspirationKinds } from '../inspiration.mjs';
 import { syncDelayedSpellDamage } from '../delayed-spells.mjs';
 import { syncSpellZones } from '../spell-zones.mjs';
-import { syncRepeatSpells } from '../repeat-spells.mjs';
+import { releaseRepeatSpells, syncRepeatSpells } from '../repeat-spells.mjs';
 import { dropReady, syncReady } from '../reactions/ready.mjs';
 import { log, reconcileAttackMiss } from '../battle-log.mjs';
 import { changeCombatGear, persistVitals } from './fighters.mjs';
@@ -35,7 +35,7 @@ import { removeDeadMonsters } from './turns.mjs';
 export function beginAction(db, b, action, body) {
   if (b) syncSpecies(db, b);
   // An event continues the action that has caused it, so it clears nothing.
-  const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings'].includes(body.kind);
+  const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'pool-change'].includes(body.kind);
   if (acts && !['graze', 'species-inspiration', 'award-inspiration', ...inspirationKinds].includes(body.kind)) b.lastRoll = null;
   if (acts && b.cleave && !(action === 'act' && (body.kind === 'attack' && body.cleave === true
     || ['concentration', 'spell-defense', 'spell-save', 'spell-effect'].includes(body.kind)))) b.cleave = null;
@@ -87,7 +87,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   syncSpellConditions(b, db);
   syncTimedEffects(db, b, persistVitals);
   if (syncConditionConsequences(db, b)) { syncSpellConditions(b, db); syncTimedEffects(db, b, persistVitals); }
-  if (!b.active) { b.legendaryWindow = null; for (const f of b.fighters) { f.rage = null; f.divineForm = null; } syncBarbarianFeatures(db, b, persistVitals); releaseTimedEffects(db, b); releaseSpecies(db, b); }
+  if (!b.active) { b.legendaryWindow = null; for (const f of b.fighters) { f.rage = null; f.divineForm = null; } syncBarbarianFeatures(db, b, persistVitals); releaseTimedEffects(db, b); releaseRepeatSpells(db, b); releaseSpecies(db, b); }
   syncTurnUndead(b);
   syncNatureSanctuary(b);
   advanceRetaliations(b);

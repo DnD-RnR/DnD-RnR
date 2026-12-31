@@ -119,7 +119,7 @@ test('a Fighter can adopt Arcane Warrior at advancement when old stats have no s
   try {
     assert.equal(grant(db).status, 201);
     const data = get(db);
-    const draft = { subclass: 'Battle Master', choices: { ...data.statistics.choices, fightingStyle: 'arcane-warrior' } };
+    const draft = { subclass: 'Battle Master', choices: { ...data.statistics.choices, fightingStyle: 'arcane-warrior' }, traits: { ...data.statistics.traits, maneuvers: ['parry', 'riposte', 'ambush'] } };
     const incomplete = submit(db, 'complete', data, draft);
     assert.equal(incomplete.status, 400);
     assert.match(incomplete.error, /Arcane Warrior/);
