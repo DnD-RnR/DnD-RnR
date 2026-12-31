@@ -18,6 +18,5 @@ export function weaponMasteryEligible(character: { class: string }, weapon: Weap
 export function weaponMasterySwapsOne(character: { class: string }): boolean;
 export function weaponMasteryChoicesValid(character: { class: string; level: number }, values: unknown): boolean;
 export function weaponMasteryReplacementCount(previous: readonly string[], selected: readonly string[]): number;
-export function weaponById(id: string): WeaponMasteryWeapon | undefined;
 export const weapons: WeaponMasteryWeapon[];
 export const weaponsSortedByName: readonly WeaponMasteryWeapon[];

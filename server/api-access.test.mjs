@@ -62,13 +62,13 @@ const routes = [
     '/characters/1/session/join', '/characters/1/session/leave', '/characters/1/inventory/1/equip', '/characters/1/inventory/1/unequip',
     '/characters/1/inventory/1/transfer'].map(path => [path, {}, ['player']]),
   ['/games', , everyone], ['/games', {}, gms], ['/invitations', , everyone],
-  ...['/games/1', '/games/1/snapshot', '/games/1/events', '/games/1/candidates', '/games/1/equipment', '/games/1/monsters', '/games/1/advancements'].map(path => [path, , ['gm']]),
-  ...['/games/1/invitations', '/games/1/settings', '/games/1/equipment', '/games/1/equipment/batch', '/games/1/equipment/remove', '/games/1/advancements', '/games/1/spell-rest',
-    '/games/1/monsters/create', '/games/1/monsters/update', '/games/1/monsters/delete', '/games/1/sessions/start', '/games/1/sessions/end',
+  ...['/games/1', '/games/1/candidates', '/games/1/equipment', '/games/1/advancements'].map(path => [path, , ['gm']]),
+  ...['/games/1/invitations', '/games/1/settings', '/games/1/equipment/batch', '/games/1/equipment/remove', '/games/1/advancements', '/games/1/spell-rest',
+    '/games/1/sessions/start', '/games/1/sessions/end',
   ].map(path => [path, {}, ['gm']]),
   ...['start', 'next', 'end'].map(action => [`/games/1/battle/${action}`, { sessionId: 1, version: 0 }, ['gm', 'player', 'member']]),
   ['/games/1/battle', , ['gm', 'player', 'member']], ['/games/1/vitals', { characterId: 1 }, ['gm']],
-  ['/monsters/srd', , everyone], ['/monsters/private', , gms], ['/monsters/private/create', {}, gms], ['/monsters/private/copy', {}, gms],
+  ['/monsters/private', , gms], ...['create', 'update', 'delete', 'import'].map(action => [`/monsters/private/${action}`, {}, gms]),
   ['/items', , [...gms, 'admin']], ['/items', {}, ['admin']], ['/items/1/rations', {}, ['admin']], ['/equipment-catalog', , gms],
   ...['/admin/players', '/admin/gms', '/admin/characters'].map(path => [path, , ['admin']]),
   ...['/admin/players', '/admin/characters', '/admin/players/2/update', '/admin/characters/1/update'].map(path => [path, {}, ['admin']]),
@@ -91,7 +91,7 @@ test('every route admits only the accounts that own its data', () => table(async
     // Empty bodies are refused later, as invalid data. That still proves access.
     if (path.endsWith('/sessions/start') || path.endsWith('/leave')) continue;
     const { status } = await request(path, account, body);
-    assert.ok(![401, 403, 404, 500].includes(status) || (status === 404 && /copy|delete|update|rations/.test(path)), `${body ? 'POST' : 'GET'} ${path}: ${account} dostaje ${status}`);
+    assert.ok(![401, 403, 404, 500].includes(status) || (status === 404 && /import|delete|update|rations/.test(path)), `${body ? 'POST' : 'GET'} ${path}: ${account} dostaje ${status}`);
   }
 }));
 

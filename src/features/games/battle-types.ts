@@ -36,12 +36,17 @@ export type Combatant = { masteryEffects?: string[]; masterySap?: string[]; mast
 export type SpellZone = { restrainedIds?: string[]; startMemberIds?: string[]; startFireEligible?: boolean; fireTriggered?: string; webAnchored?: boolean; fires?: Array<{ id: string; label: string; memberIds: string[]; endRound: number; expired?: boolean }>; excludedIds?: string[]; wallIds?: string[]; wallShape?: string; wallSide?: string; id: string; spellId: string; name: string; sourceId: string; sourceName: string; level: number; dc: number; spec: SpellEffect; memberIds: string[]; lastMovedRound: number; createdRound?: number; moveReady?: string | null; shapeLockedIds?: string[]; needsPlacement?: boolean; triggered: Record<string, string> };
 export type RepeatSpell = { id: string; sourceId: string; spellId: string; name: string; createdRound: number; spec: SpellEffect; contactIds: string[]; objectName?: string; targetName?: string; needsConfirmation?: boolean };
 type AttackGroup = { count: number; ids: string[] };
+// Decisions about equal initiative that are still open. A player gets only `players`.
+export type InitiativeSwap = { actorId: string; targetId?: string };
+export type InitiativeTie = { initiative: number; players?: boolean; gm?: boolean };
 export type Combat = {
   grazeOffer?: { actorId: string; targetId: string; amount: number; melee: boolean } | null;
   attackHints?: Record<string, { advantage: boolean; disadvantage: boolean }>;
   cleave?: { actorId: string; attackId: string; targetId: string } | null;
   reactionsEnabled?: boolean;
   monsterStatBlocks?: Record<string, MonsterStatBlock>;
+  initiativeSwaps?: InitiativeSwap[];
+  initiativeTies?: InitiativeTie[];
   legendaryWindow?: { usedIds: string[] } | null;
   repeatSpells?: RepeatSpell[];
   spellZones?: SpellZone[];

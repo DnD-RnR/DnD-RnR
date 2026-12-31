@@ -2,6 +2,7 @@ import { createApp } from '../server/index.mjs';
 import { connectFirestore, firestoreLayout, openFirestoreDatabase } from '../server/firestore.mjs';
 import { resolveDeployment } from '../server/firestore-target.mjs';
 import { invokeRequestListener } from '../server/request-listener.mjs';
+import { createSnapshots } from '../server/snapshots.mjs';
 import { logError } from '../server/log.mjs';
 
 // Reuse the Firestore-backed application within a warm Vercel Function instance.
@@ -50,12 +51,14 @@ export default async function handler(req, res) {
     }
     if (!listenerPromise) {
       const { preview, rootId } = resolveDeployment();
-      listenerPromise = openFirestoreDatabase(connectFirestore({ hosted: true }), rootId).then((db) => {
+      const firestore = connectFirestore({ hosted: true });
+      const snapshots = createSnapshots(firestore, { rootId, release: process.env.VERCEL_GIT_COMMIT_SHA });
+      listenerPromise = snapshots.beforeRelease().then(() => openFirestoreDatabase(firestore, rootId)).then((db) => {
         // Production has a canonical origin; previews use their assigned Vercel host.
         const origin = preview
           ? 'https://' + (req.headers.host || process.env.VERCEL_URL)
           : (process.env.APP_ORIGIN || 'https://dnd-rnr.vercel.app');
-        return createApp(db, origin, { previewGmLogin: preview, trustProxy: true }).listeners('request')[0];
+        return createApp(db, origin, { previewGmLogin: preview, trustProxy: true, snapshots }).listeners('request')[0];
       }).catch((error) => {
         listenerPromise = undefined;
         throw error;

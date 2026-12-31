@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
-import { resolveFirestoreTarget } from '../../server/firestore-target.mjs';
-import { attemptsCollection } from '../../server/login-limits.mjs';
-import { changesBetween, firestoreLayout, openFirestoreDatabase, readRows, rowId, tables, tablesAddedLater } from '../../server/firestore.mjs';
+import { resolveFirestoreTarget } from './firestore-target.mjs';
+import { attemptsCollection } from './login-limits.mjs';
+import { changesBetween, firestoreLayout, openFirestoreDatabase, readRows, rowId, tables, tablesAddedLater } from './firestore.mjs';
 
 const checksum = rows => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 
 // Fields the application itself keeps in the root document. All but the first two
 // are derived and rebuilt by the application.
 const rootFields = ['schemaVersion', 'revision', 'trackedRevision', 'tableRevisions', 'syncToken', 'syncTokenRevision', 'migratedAt', 'counts'];
+
+// Automatic copies, see snapshots.mjs. A backup does not contain other backups.
+export const snapshotCollections = ['snapshots', 'snapshot_parts'];
+const outsideBackup = [attemptsCollection, ...snapshotCollections];
 
 // JSON would silently change dates, bytes, references and NaN.
 function plain(value) {
@@ -35,7 +39,7 @@ async function dataOutsideTables(firestore, root) {
       }
     }),
     inspect('kolekcje aplikacji', async () => {
-      for (const { id } of await root.listCollections()) if (!tables.includes(id) && id !== attemptsCollection) omissions.push(`kolekcja ${id}`);
+      for (const { id } of await root.listCollections()) if (!tables.includes(id) && !outsideBackup.includes(id)) omissions.push(`kolekcja ${id}`);
     }),
   ]);
   return { omissions, otherSpaces };

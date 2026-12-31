@@ -12,7 +12,7 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 const { connectFirestore, openFirestoreDatabase, readRows, changesBetween } = await import('../../server/firestore.mjs');
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
 const { seedEmulator } = await import('../../scripts/local/seed.mjs');
-const { assertRestoreDestination, createBackup, rehearseRestore, restoreBackup, restoreLayout, validateBackup } = await import('../../scripts/ops/backup-format.mjs');
+const { assertRestoreDestination, createBackup, rehearseRestore, restoreBackup, restoreLayout, validateBackup } = await import('../../server/backup-format.mjs');
 const { backupLocations, decryptBackup, encryptBackup, newestBackup, readOrCreateKey } = await import('../../scripts/ops/backup-vault.mjs');
 const { otherAccess, writePrivateFile } = await import('../../scripts/ops/private-files.mjs');
 

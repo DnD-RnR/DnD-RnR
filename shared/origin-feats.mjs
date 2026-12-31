@@ -7,7 +7,6 @@ export const originFeats = catalog.flatMap(f => f.id === 'magic-initiate'
   : [{ ...f, ...(f.id === 'arcane-undertaker' ? { cantrips: ['chill-touch','spare-the-dying','toll-the-dead'] } : {}) }]);
 export const originFeatNames = catalog.flatMap(f => f.id === 'magic-initiate' ? ['Cleric', 'Druid', 'Wizard'].map(list => `Magic Initiate (${list})`) : [f.name]);
 export const originFeatForName = name => catalog.find(f => f.name === name || f.id === 'magic-initiate' && /^Magic Initiate \((Cleric|Druid|Wizard)\)$/.test(name));
-export const eligibleOriginFeatNames = character => originFeatNames.filter(name => !originFeatForName(name).humanOnly || character.species === 'Człowiek (Human)');
 export const eligibleOriginFeats = character => originFeats.filter(f => !f.humanOnly || character.species === 'Człowiek (Human)');
 const prefix = name => `origin:${name}`;
 

@@ -89,8 +89,8 @@ test('GM can award the ring and dagger, and their effects follow equipment owner
     const ring = catalog.find(item => item.name === 'Ring of Protection');
     const dagger = catalog.find(item => item.name === 'Dagger of Gleaming');
     assert.ok(ring && dagger);
-    await request('/games/1/equipment', 1, { characterId: 1, itemId: ring.id, quantity: 1 });
-    await request('/games/1/equipment', 1, { characterId: 1, itemId: dagger.id, quantity: 2 });
+    await request('/games/1/equipment/batch', 1, { characterIds: [1], items: [{ itemId: ring.id, quantity: 1 }] });
+    await request('/games/1/equipment/batch', 1, { characterIds: [1], items: [{ itemId: dagger.id, quantity: 2 }] });
     const { items } = await request('/characters/1/inventory', 3);
     const ringPath = `/characters/1/inventory/${items.find(item => item.name === ring.name).id}`;
     assert.equal((await request('/characters/1/statistics', 3)).effective.ac, 11);
@@ -212,7 +212,7 @@ test('a long rest consumes the GM’s selection of shared food only when it cove
 
     const loaf = await request('/items', { name: 'Chleb', slot: 'backpack', rationUnits: 250 }, 6);
     assert.equal(loaf.status, 201);
-    assert.equal((await request('/games/1/equipment', { itemId: loaf.id, characterId: 1, quantity: 32 })).status, 201);
+    assert.equal((await request('/games/1/equipment/batch', { characterIds: [1], items: [{ itemId: loaf.id, quantity: 32 }] })).status, 201);
     const stocked = await plan();
     const bread = stocked.food.find(item => item.name === 'Chleb');
     assert.equal(bread.rationUnits, 250);
@@ -299,23 +299,6 @@ test('dry corn is granted, transferred and spent on a long rest in kilograms', a
   } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
 });
 
-test('GM snapshot matches separate endpoints and preserves ownership restrictions', async () => {
-  const db = openDatabase(':memory:'); seed(db);
-  const app = createApp(db);
-  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
-  const request = (path, id = 1) => fetch(`http://127.0.0.1:${app.address().port}/api${path}`, {
-    headers: { Cookie: `session=test-${id}` },
-  });
-  try {
-    const snapshot = await (await request('/games/1/snapshot')).json();
-    const game = await (await request('/games/1')).json();
-    assert.deepEqual(snapshot, { ...game,
-      ...await (await request('/items')).json(), ...await (await request('/armors')).json() });
-    for (const id of [2, 3, 6]) assert.equal((await request('/games/1/snapshot', id)).status, 404);
-    assert.equal((await request('/games/999/snapshot')).status, 404);
-  } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
-});
-
 test('GM awards several catalog entries and splits a gold pool among selected characters', async () => {
   const db = openDatabase(':memory:'); seed(db);
   const app = createApp(db);
@@ -379,7 +362,7 @@ test('GM awards several catalog entries and splits a gold pool among selected ch
   } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
 });
 
-test('the Dungeoneer’s Pack grants its individual items in both equipment routes', async () => {
+test('the Dungeoneer’s Pack grants its individual items', async () => {
   const db = openDatabase(':memory:'); seed(db);
   const app = createApp(db);
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
@@ -408,13 +391,13 @@ test('the Dungeoneer’s Pack grants its individual items in both equipment rout
         contents.map(([sourceId, quantity]) => [sourceId, 2 * quantity, sourceId]));
     }
 
-    assert.equal((await request('', { characterId: 1, itemId: pack.id, quantity: 1000 })).status, 201);
+    assert.equal((await request('/batch', { characterIds: [1], items: [{ itemId: pack.id, quantity: 1000 }] })).status, 201);
     const rations = inventory.all(1).filter(row => row.source_id === 'rations');
     assert.deepEqual(rations.map(row => row.quantity), [20, 9999, 1]);
   } finally { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); db.close(); }
 });
 
-test('GM event stream reports relevant mutations and stops after logout', async () => {
+test('event stream reports changes without private data and stops after logout', { timeout: 10_000 }, async () => {
   const db = openDatabase(':memory:'); seed(db);
   const app = createApp(db);
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
@@ -430,40 +413,32 @@ test('GM event stream reports relevant mutations and stops after logout', async 
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   }
-  const timeout = (ms, value) => new Promise(resolve => { const timer = setTimeout(() => resolve(value), ms); timer.unref(); });
-  async function expectChange(read) {
-    const chunk = await Promise.race([read, timeout(3000, null)]);
-    assert.ok(chunk, 'Expected a server event after mutation');
-    assert.match(new TextDecoder().decode(chunk.value), /event: change/);
-    assert.doesNotMatch(new TextDecoder().decode(chunk.value), /Hero|hp|Private/);
-  }
   try {
-    assert.equal((await request('/games/1/events')).status, 401);
-    for (const id of [2, 3, 6]) assert.equal((await request('/games/1/events', undefined, id)).status, 404);
-    const response = await request('/games/1/events', undefined, 1);
+    assert.equal((await request('/sync/events')).status, 401);
+    const response = await request('/sync/events', undefined, 1);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/event-stream/);
-    const reader = response.body.getReader();
-    assert.match(new TextDecoder().decode((await reader.read()).value), /retry:/);
-    const firstChange = reader.read();
-    assert.equal((await request('/games/2/sessions/start', {}, 2)).status, 201);
-    assert.equal(await Promise.race([firstChange, timeout(50, 'unchanged')]), 'unchanged');
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let received = '';
+    // One chunk can hold several messages, or a part of one.
+    const next = async event => {
+      while (!received.includes(`event: ${event}`)) received += decoder.decode((await reader.read()).value);
+      assert.doesNotMatch(received, /Hero|hp|Private/);
+      received = '';
+    };
+    await next('ready');
     const stats = emptyStatistics(); stats.values.hp = 7;
     assert.equal((await request('/characters/1/statistics', stats, 3)).status, 200);
-    await expectChange(firstChange);
-    const secondChange = reader.read();
+    await next('change');
     stats.notes.conditions = 'Private note';
     assert.equal((await request('/characters/1/statistics', stats, 3)).status, 200);
-    assert.equal(await Promise.race([secondChange, timeout(50, 'unchanged')]), 'unchanged');
-    stats.values.hp = 6;
-    assert.equal((await request('/characters/1/statistics', stats, 3)).status, 200);
-    await expectChange(secondChange);
-    const sessionChange = reader.read();
+    await next('change');
     assert.equal((await request('/games/1/sessions/start', {}, 1)).status, 201);
-    await expectChange(sessionChange);
-    const ended = reader.read();
+    await next('change');
     assert.equal((await request('/logout', {}, 1)).status, 200);
-    assert.equal((await Promise.race([ended, timeout(3000, {})])).done, true);
+    await next('expired');
+    let last;
+    do last = await reader.read(); while (!last.done);
   } finally {
     controller.abort();
     app.closeAllConnections();

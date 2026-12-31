@@ -805,7 +805,9 @@ test('initiative rolls add character sheet modifiers before sorting the turn ord
 
     const fighters = [{ memberId: 1, initiativeRoll: 10 }, { memberId: 2, initiativeRoll: 16 }, { enemyId: 'ogre', initiative: 14 }];
     assert.equal(call('start', { fighters: [{ ...fighters[0], initiativeRoll: 21 }, ...fighters.slice(1)] }).status, 409);
-    const result = call('start', { fighters });
+    const started = call('start', { fighters });
+    assert.equal(started.status, 200, started.error);
+    const result = call('act', { kind: 'initiative-swap', decision: 'decline', actorId: started.battle.initiativeSwaps[0].actorId });
     assert.equal(result.status, 200, result.error);
     assert.deepEqual(result.battle.fighters.map(f => [f.name, f.initiative]), [['Hero', 15], ['Ogre', 14], ['Other', 13]]);
   } finally { db.close(); }

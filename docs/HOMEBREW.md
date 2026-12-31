@@ -26,11 +26,9 @@ DEC-02 (ogłuszanie atakiem wręcz) wdrożono zgodnie ze SRD 5.2.1, więc nie je
 
 ## Obecne zachowania wymagające decyzji
 
-Aplikacja działa dziś w opisany sposób, ale nikt nie potwierdził, że to celowa zasada domowa.
+Zachowania aplikacji, których nikt nie potwierdził jako celowej zasady domowej. Obecnie lista jest pusta.
 
-| ID | Zachowanie aplikacji | Pytanie |
-|---|---|---|
-| INIT-01 | Remis inicjatywy rozstrzyga kolejność dodania uczestników. | Czy MG ma ustalać kolejność przy remisie? |
+INIT-01 (remisy inicjatywy) wdrożono zgodnie ze SRD 5.2 decyzją Michała z 31.12.2026, więc nie jest zasadą domową. Zob. [#98](https://github.com/DnD-RnR/DnD-RnR/issues/98).
 
 ## Szablon wpisu
 

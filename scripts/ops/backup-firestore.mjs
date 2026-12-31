@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { connectFirestore } from '../../server/firestore.mjs';
-import { createBackup, validateBackup } from './backup-format.mjs';
+import { createBackup, validateBackup } from '../../server/backup-format.mjs';
 import { backupLocations, decryptBackup, encryptBackup, readOrCreateKey } from './backup-vault.mjs';
 import { ensureDirectory, writePrivateFile } from './private-files.mjs';
 

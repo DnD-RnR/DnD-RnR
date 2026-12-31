@@ -4,7 +4,23 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
-### Etap 3: podstawowe mechaniki D&D 2024
+- Automatyczna kopia nigdy nie zatrzymuje walki. Przy kilku serwerach naraz powstaje jedna kopia, a nie kilka.
+- Atut Alert pozwala zamienić się inicjatywą z jednym sojusznikiem zaraz po rzutach. Gracz sojusznika musi się zgodzić, a obezwładnione postacie nie mogą się zamieniać. Remisy rozstrzyga się po zamianach.
+- Remis inicjatywy rozstrzyga się według zasad 2024 przed pierwszą turą: kolejność postaci zapisują gracze, a potworów MG. Wcześniej decydowała kolejność dodania. MG może zapisać kolejność za graczy.
+- Kod walki jest podzielony na mniejsze pliki w `server/battle`. Zasady i wygląd się nie zmieniły.
+- `npm run test:engine` porównuje silnik walki z wersją działającą na produkcji, żądanie po żądaniu. Doszły testy najstarszych zapisów walki.
+- Kopia danych powstaje sama na początku i końcu sesji, przed uruchomieniem nowej wersji aplikacji i po zmianach kart między sesjami. Zostaje pięć ostatnich sprawdzonych kopii. MG widzi komunikat, gdy kopia po sesji się nie uda.
+- Usunięto nieużywany codzienny harmonogram Windows. Kopie na komputerze też są ograniczane do pięciu ostatnich sprawdzonych.
+- Usunięto nieużywane adresy API, 12 jednorazowych skryptów i dwie nieużywane funkcje. Tabele i dane pozostają bez zmian.
+- Dwa zapisy w tej samej chwili nie kończą się już błędem serwera, gdy Firestore przerwie jeden z nich. Przerwany zapis jest powtarzany.
+- Zmiana w walce dociera do MG i sześciu graczy w pomiarach po 0,7 s zamiast 4,1 s. Serwer zachowuje bazę w pamięci między żądaniami i przed każdą odpowiedzią sprawdza jej wersję w Firestore. Format danych się nie zmienia.
+- Plan etapu 4 z pomiarami wydajności i `npm run perf:emulator`, które je powtarza na danych syntetycznych.
+- Test wycofania wdrożenia porównuje się z wersją z 30 grudnia 2026 (etap 3).
+- Test bezczynności konta nie zależy już od odświeżenia wysłanego tuż przed kliknięciem.
+
+## 30 grudnia 2026 – Etap 3: podstawowe mechaniki D&D 2024
+
+Wdrożony na produkcję, commit `f739a0c`.
 
 - Test wycofania wdrożenia porównuje się z wersją z 29 grudnia 2026 (etap 2).
 - Paladyn, Łowca i Łotrzyk wybierają dwa rodzaje broni do Weapon Mastery. Istniejące postacie uzupełnią wybór w zakładce „Wybory”; do tego czasu ich karta się nie zmienia. Przy najbliższym awansie wybór jest wymagany.

@@ -1,92 +1,98 @@
 # Polityka kopii danych
 
-**Status: propozycja.** Harmonogram nie działa i nie włączono żadnej płatnej usługi. Decyzje do podjęcia są na końcu.
+Decyzja Michała z 31 grudnia 2026: gramy najwyżej raz w miesiącu, więc zamiast codziennego harmonogramu kopie powstają przy ważnych zdarzeniach. Radek się zgadza (przekazano 31 grudnia 2026). Zadanie: [#15](https://github.com/DnD-RnR/DnD-RnR/issues/15).
 
-## Zasady
+**Status:** rozwiązanie jest gotowe w kodzie. Kopie automatyczne zaczną powstawać po wdrożeniu tej wersji.
 
-| Kopia | Kiedy | Jak długo |
+## Kiedy powstaje kopia
+
+| Zdarzenie | Kopia | Kto ją robi |
 |---|---|---|
-| Codzienna, zaszyfrowana | raz na dobę | 7 dni |
-| Tygodniowa | najnowsza kopia z tygodnia | 4 tygodnie |
-| Przed zmianą danych | przed migracją, korektą lub skryptem zmieniającym dane | do ręcznego usunięcia, gdy zmiana jest potwierdzona |
-| Próba odtworzenia | raz w miesiącu, na emulatorze | wynik wpisany w Issue [#15](https://github.com/DnD-RnR/DnD-RnR/issues/15), bez danych graczy |
+| Koniec sesji | w chmurze | aplikacja, automatycznie |
+| Początek sesji | w chmurze; obejmuje wszystkie zmiany kart od poprzedniej sesji | aplikacja, automatycznie |
+| Zmiany kart między sesjami | w chmurze, przy pierwszej zmianie po upływie doby od poprzedniej kopii | aplikacja, automatycznie |
+| Nowa wersja aplikacji | w chmurze, zanim nowa wersja otworzy bazę | aplikacja, automatycznie |
+| Przed aktualizacją produkcji i przed migracją | zaszyfrowany plik na komputerze, z próbą odtworzenia | osoba lub agent, po zgodzie właściciela danych |
 
-W najgorszym razie tracimy zmiany z ostatniej doby. Przed dużą sesją warto zrobić dodatkową kopię.
+## Dwie warstwy
+
+| | W chmurze (automatyczna) | Na komputerze (przed zmianami) |
+|---|---|---|
+| Miejsce | ta sama baza Firestore, osobne kolekcje | katalog `DnD-RnR-kopie`, poza repozytorium |
+| Chroni przed | błędną zmianą, usunięciem postaci, nieudaną aktualizacją lub migracją | tym samym oraz utratą bazy, projektu lub konta Google |
+| Nie chroni przed | utratą całej bazy lub projektu Google | utratą komputera, jeśli nie ma drugiego egzemplarza |
+| Dostęp | tylko serwer aplikacji, jak do reszty bazy | tylko osoba z kluczem (AES-256-GCM) |
+| Komputer musi działać | nie | tak, przez kilka sekund |
+
+**Kopia w chmurze nie zastępuje zaszyfrowanej kopii na komputerze.** Leży w tej samej bazie co dane, więc znika razem z nią: przy usunięciu bazy lub projektu Google, utracie konta albo błędzie, który skasuje całą bazę.
+
+Żadna kopia nie zawiera aktywnych logowań. Obie zawierają skróty haseł i dane graczy.
+
+## Pięć ostatnich sprawdzonych kopii
+
+- Po zapisaniu serwer odczytuje kopię ponownie, sprawdza sumę kontrolną i kompletność oraz otwiera dane tak jak aplikacja. Dopiero wtedy kopia się liczy.
+- Zostaje pięć najnowszych sprawdzonych kopii w każdej warstwie.
+- Kopie zmian między sesjami zajmują jedno miejsce: nowa zastępuje poprzednią. Dzięki temu tydzień poprawiania kart nie wypycha kopii po sesji.
+- Gdy od poprzedniej kopii nic się nie zmieniło, nowa nie powstaje.
+- Nieudana kopia nie usuwa żadnej dobrej i nie blokuje gry. MG widzi komunikat po rozpoczęciu lub zakończeniu sesji, a błąd trafia do logów.
+
+## Co można stracić
+
+Zawsze zmiany zrobione po ostatniej kopii:
+
+| Kiedy | Co przepada przy odtwarzaniu |
+|---|---|
+| W trakcie sesji | w najgorszym razie cała bieżąca sesja |
+| Zmiana karty w ciągu doby od poprzedniej kopii, np. awans tuż po sesji | ta zmiana, dopóki nie obejmie jej następna kopia. Powstanie ona przy pierwszej zmianie po upływie doby, a gdy nikt już nic nie zmieni, dopiero na początku następnej sesji, czyli nawet po miesiącu |
+| Kilka dni poprawiania kart | zmiany z ostatniej doby |
+| Błędna zmiana zauważona późno | kopia zmian między sesjami ma jedno miejsce, więc mogła już zostać zastąpiona. Wcześniejszy stan jest w kopii z końca sesji |
+| Utrata całej bazy lub projektu Google | wszystko od ostatniej zaszyfrowanej kopii na komputerze |
+
+Michał zaakceptował to ryzyko 31 grudnia 2026, bez codziennego harmonogramu. Po większych zmianach kart, np. awansie całej drużyny, można je zmniejszyć zaszyfrowaną kopią na komputer. Wymaga ona zgody jak każde polecenie na prawdziwej bazie.
+
+## Kopie a szybkość gry
+
+- **W trakcie walki aplikacja nie robi kopii zmian między sesjami.** Działania w walce nigdy na kopię nie czekają, a pozostałe zmiany nie czekają, dopóki trwa walka rozpoczęta w ciągu ostatnich 12 godzin.
+- Na kopię czekają: MG przy rozpoczęciu i zakończeniu sesji, jedna zmiana na dobę między sesjami i pierwsze otwarcie nowej wersji aplikacji. W pomiarach trwało to do 2 s, a z serwerem blisko bazy około 0,5 s.
+- Vercel może uruchomić kilka serwerów naraz. Blokada w bazie dopuszcza jedną kopię w danej chwili, a serwer nowej wersji czeka na kopię z otwarciem bazy. Blokada przerwanego serwera wygasa po 15 s.
+- Po 20 s oczekiwania gra toczy się dalej, a MG dostaje komunikat, że kopii nie potwierdzono.
+
+Wyniki: [ETAP_4_PLAN.md](ETAP_4_PLAN.md#wydajność-całego-etapu-z-kopiami).
+
+## Koszty
+
+0 zł. Kopia to około 350 odczytów i kilka zapisów, a darmowe limity to 50 000 odczytów i 20 000 zapisów dziennie. Pięć kopii zajmie najwyżej kilka MB z darmowego 1 GB.
+
+Płatne kopie Google i cofanie do dowolnej minuty (PITR) pozostają wyłączone.
 
 ## Polecenia
 
 ```sh
-npm run db:backup -- --production=<FIREBASE_PROJECT_ID>
 npm run db:backup -- --production=<FIREBASE_PROJECT_ID> --przed-zmiana
+npm run db:backup:verify
 npm run db:backup:retention
 npm run db:backup:retention -- --usun
-npm run db:backup:verify
+npm run db:backup:cloud -- --production=<FIREBASE_PROJECT_ID>
+npm run db:backup:cloud -- --production=<FIREBASE_PROJECT_ID> --pobierz=<nazwa kopii>
 ```
 
-`db:backup:retention` domyślnie tylko pokazuje plan. Nie rusza kopii `PRZED-ZMIANA` ani `NIEKOMPLETNA`. Liczy dni i tygodnie, w których powstała kopia, więc po dłuższej przerwie nie usunie starszych.
+- `db:backup:retention` sprawdza wszystkie pliki i pokazuje, które są starsze niż pięć najnowszych dobrych. Usuwa je tylko z `--usun`. Uszkodzonych i niekompletnych nie liczy ani nie usuwa.
+- `db:backup:cloud` pokazuje kopie w chmurze. Z `--pobierz` zapisuje wybraną jako zwykły zaszyfrowany plik, który potem sprawdza `db:backup:verify`.
+- Każde polecenie na prawdziwej bazie wymaga osobnej zgody.
 
-Z `--usun` nie usuwa **niczego** i kończy się błędem, gdy najnowsza kopia:
+Przywrócenie danych do produkcji opisuje [DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md#awaria-produkcji). Celowo nie dzieje się automatycznie.
 
-- ma ponad 36 godzin albo datę z przyszłości,
-- jest niekompletna,
-- nie daje się odszyfrować, ma złą sumę kontrolną lub aplikacja nie otworzyłaby jej danych,
-- nie zawiera żadnego konta.
+## Przed aktualizacją produkcji
 
-Data i kompletność pochodzą z zaszyfrowanej treści, a nie z samej nazwy pliku.
+1. Kopia na komputer z `--przed-zmiana`, potem `db:backup:verify`.
+2. Wdrożenie. Nowa wersja sama zrobi drugą kopię, zanim otworzy bazę.
+3. `db:backup:cloud`: na liście ma być kopia „nowa wersja aplikacji” albo starsza kopia z tymi samymi danymi.
+4. Podgląd `db:backup:retention` i, jeśli trzeba, `--usun`.
 
-## Sposoby automatyzacji
-
-| | Harmonogram zadań Windows | Kopie zaplanowane Google Cloud |
-|---|---|---|
-| Koszt | 0 zł. Kopia to kilkaset odczytów z darmowego dziennego limitu 50 000 | wymaga włączenia płatności. Przy bazie poniżej 1 MB szacunkowo poniżej 0,01 USD miesięcznie |
-| Zalety | kopia poza Google; własny klucz; próba odtworzenia już działa | działa przy wyłączonym komputerze; harmonogram dzienny i tygodniowy odpowiada tej polityce; bez klucza na komputerze |
-| Ryzyka | komputer musi być włączony; nieudane zadanie łatwo przeoczyć; klucz i kopie są na jednym komputerze | kopia w tym samym projekcie Google, więc nie chroni przed utratą konta lub projektu; odtwarza do nowej bazy, a nie do istniejącej; włączone płatności oznaczają rachunek po przekroczeniu darmowych limitów |
-| Szyfrowanie | AES-256-GCM, klucz ma tylko właściciel | domyślne szyfrowanie Google |
-
-Google pozwala też cofnąć bazę do dowolnej minuty z ostatnich 7 dni (PITR). To także wymaga płatności, a przy obecnej wielkości bazy kosztuje ułamek centa miesięcznie. Ceny zależą od regionu bazy, dlatego przed włączeniem trzeba je sprawdzić w [cenniku Firestore](https://cloud.google.com/firestore/pricing). Szczegóły: [kopie zaplanowane](https://docs.cloud.google.com/firestore/native/docs/backups), [PITR](https://docs.cloud.google.com/firestore/native/docs/use-pitr).
-
-## Rekomendacja
-
-1. **Teraz:** codzienne zadanie Windows, bez kosztów. Raz w tygodniu skopiuj najnowszy plik na inne urządzenie. Klucz trzymaj osobno, w menedżerze haseł.
-2. **Później:** kopie Google Cloud jako druga warstwa, jeśli współtwórcy zgodzą się na włączenie płatności. Najpierw ustawcie alert budżetowy. Alert tylko informuje, nie zatrzymuje naliczania.
-
-## Zadanie Windows: gotowe do przeglądu, nieaktywne
-
-Pliki: `scripts/ops/daily-backup.mjs` (co się wykonuje) i `scripts/ops/windows-schedule.ps1` (kiedy i na jakich zasadach).
-
-| Ustawienie | Wartość |
-|---|---|
-| Kiedy | codziennie o 18:00; po przegapieniu przy najbliższej okazji |
-| Konto | właściciel komputera, tylko po zalogowaniu, bez uprawnień administratora i bez zapisanego hasła |
-| Przebieg | nowa kopia, a po jej powodzeniu usunięcie zbędnych |
-| Nieudana próba | 3 ponowienia co 15 minut, powiadomienie Windows, wpis w `~/.dnd-rnr/kopie.log` |
-| Limit czasu | 30 minut |
-
-Zadanie działa bez nadzoru z dostępem do prawdziwych danych. Dlatego nie może korzystać z katalogu roboczego, który zmieniają agenci AI. Skrypt odmawia rejestracji, gdy inne konto może zmienić kod, Node.js lub konfigurację.
-
-Kroki po akceptacji:
-
-1. Sklonuj repozytorium do `~/.dnd-rnr/kopie-app`, wybierz sprawdzony commit i uruchom `npm ci --omit=dev`.
-2. Utwórz `~/.dnd-rnr/kopia.env` z tymi samymi zmiennymi Firebase co w `.env`. Dostęp ma mieć tylko Twoje konto.
-3. Obejrzyj podgląd. To polecenie niczego nie tworzy:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\ops\windows-schedule.ps1 -ProjectId <FIREBASE_PROJECT_ID>
-   ```
-
-4. Dodaj `-Zarejestruj`. Zadanie powstanie **wyłączone**.
-5. Włącz je: `Enable-ScheduledTask -TaskName 'DnD RnR - codzienna kopia'`. Uruchom raz ręcznie i sprawdź dziennik.
-
-Wyłączenie: `Disable-ScheduledTask`, usunięcie: `Unregister-ScheduledTask`, z tą samą nazwą. Kopie i klucz zostają.
-
-Kopia w tym katalogu nie aktualizuje się sama. Po zmianie formatu danych, zwłaszcza po dodaniu tabeli, przejdź w nim na nowy sprawdzony commit. Inaczej kopie będą oznaczane jako niekompletne, a usuwanie się zatrzyma.
-
-Gdy komputer jest wyłączony, nikt nie dostanie powiadomienia. Raz w tygodniu, przy kopiowaniu pliku na inne urządzenie, sprawdź jego datę.
+Migracja danych wymaga kroku 1 także wtedy, gdy kod się nie zmienia.
 
 ## Do decyzji
 
-- [ ] Sposób automatyzacji i godzina
-- [ ] Miejsce drugiego egzemplarza
-- [ ] Osoba odpowiedzialna za kopie i osoba ją zastępująca
-- [ ] Kto i którego dnia miesiąca wykonuje próbę odtworzenia
-- [ ] Czy włączyć płatności i kopie Google Cloud
+- [x] Ten sposób: Michał i Radek
+- [ ] Miejsce drugiego egzemplarza plików
+- [ ] Kto wykonuje próbę odtworzenia i jak często. Propozycja: przy każdej aktualizacji produkcji

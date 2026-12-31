@@ -5,7 +5,6 @@ export const originFeats: OriginFeat[];
 export const originFeatNames: string[];
 export function originFeatForName(name: string): OriginFeat | undefined;
 export function eligibleOriginFeats(character: { species?: string }): OriginFeat[];
-export function eligibleOriginFeatNames(character: { species?: string }): string[];
 export function selectedOriginFeats(character: { class?: string; level: number; species?: string; background?: string }, traits?: Record<string, string[]>): OriginFeat[];
 export function originSpellGrants(feats: OriginFeat[], traits?: Record<string, string[]>): { id: string; reason: string; ability: string; freeCast: boolean }[];
 export function originFeatSheet(names: string[], character: { level: number }, stats: { traits?: Record<string, string[]>; values?: Record<string, number | null> }): OriginFeatEntry[];

@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, initializeDatabase } from './db.mjs';
 import { exportRows, hydrate } from './firestore.mjs';
-import { handleOriginFeats } from './origin-feats.mjs';
 import feats from '../shared/origin-feats.json' with { type: 'json' };
 import { originFeatSheet, originFeatNames } from '../shared/origin-feats.mjs';
 import options from '../shared/trait-options.json' with { type: 'json' };
@@ -25,23 +24,6 @@ test('Origin catalog seeds idempotently and survives the Firestore round trip', 
     assert.equal(restored.prepare('SELECT COUNT(*) AS count FROM origin_feat_catalog').get().count, feats.length);
     assert.deepEqual(new Set(options.originFeats), new Set(originFeatNames));
   } finally { restored?.close(); db.close(); }
-});
-
-test('Origin catalog API requires authentication and allows only reading', () => {
-  const db = openDatabase(':memory:');
-  try {
-    const call = (user, method) => {
-      let result;
-      assert.equal(handleOriginFeats(db, user, '/api/origin-feats', method, {}, (status, body) => { result = { status, body }; }), true);
-      return result;
-    };
-    assert.equal(call(null, 'GET').status, 401);
-    assert.equal(call({ id: 1 }, 'POST').status, 405);
-    const result = call({ id: 1 }, 'GET');
-    assert.equal(result.status, 200);
-    assert.equal(result.body.feats.length, feats.length);
-    assert.ok(result.body.feats.every(f => f.category === 'Origin'));
-  } finally { db.close(); }
 });
 
 test('Origin sheet uses the chosen casting ability and computes level-dependent values', () => {

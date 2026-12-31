@@ -9,7 +9,7 @@ Ten etap zastępuje regularne pytania powiadomieniem „zapisano zmianę”.
 2. Firebase Admin SDK nasłuchuje `dnd_rnr/main` przez `onSnapshot`.
 3. Każda instancja mająca aktywnych odbiorców otrzymuje sygnał z Firestore,
    również jeśli zapis pochodzi z innej instancji albo skryptu używającego adaptera.
-4. Serwer sprawdza sesje odbiorców w transakcji i wysyła przez SSE pusty komunikat.
+4. Serwer sprawdza sesje odbiorców na aktualnej wersji bazy i wysyła przez SSE pusty komunikat.
 5. Przeglądarka odświeża aktywne widoki przez dotychczasowe autoryzowane API.
 
 Nie dodano brokera, nowej kolekcji, Firebase Auth ani dostępu do Firestore z przeglądarki.
@@ -84,8 +84,8 @@ Pusty sygnał nie uprawnia do odczytu jakichkolwiek danych.
 
 Heartbeat w otwartym streamie nie wykonuje żadnych operacji Firestore. Listener
 root kosztuje odczyt początkowy i odczyty zmienionego dokumentu; obejmuje wyłącznie
-root, nie wszystkie kolekcje. Przy sygnale dochodzi jedna transakcja odświeżająca
-cache i sprawdzająca sesje na instancję oraz żądania aktywnych widoków klientów.
+root, nie wszystkie kolekcje. Przy sygnale dochodzi jedno sprawdzenie wersji
+odświeżające cache i sesje na instancję oraz żądania aktywnych widoków klientów.
 Selektywne pobieranie kolekcji z pierwszego etapu nadal działa.
 
 SSE na Vercel ma ograniczony czas życia. **Wznowienia nadal generują odczyty**:

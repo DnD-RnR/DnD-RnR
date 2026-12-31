@@ -45,9 +45,10 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
     if (current && !window.confirm(`Zakończyć sesję? ${session.activeBattle ? 'Trwająca walka też się zakończy. ' : ''}Wszystkie postacie zakończą w niej udział. Nadal będą należeć do gry.`)) return;
     setPending(true); setError(''); setMessage('');
     try {
-      if (!current) await api(`/games/${gameId}/sessions/start`, {});
-      else if (!await endWithConfirmation(`/games/${gameId}/sessions/end`, { sessionId: current.id })) return;
-      setMessage(current ? 'Sesja zakończona.' : 'Sesja rozpoczęta. Właściciele mogą teraz dołączać swoimi postaciami.');
+      const saved = await (current ? endWithConfirmation<{ backupFailed?: true }>(`/games/${gameId}/sessions/end`, { sessionId: current.id })
+        : api<{ backupFailed?: true }>(`/games/${gameId}/sessions/start`, {}));
+      if (!saved) return;
+      setMessage(`${current ? 'Sesja zakończona.' : 'Sesja rozpoczęta. Właściciele mogą teraz dołączać swoimi postaciami.'}${saved.backupFailed ? ' Nie udało się zrobić automatycznej kopii danych. Gra działa normalnie, ale poproś opiekuna aplikacji o ręczną kopię.' : ''}`);
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : 'Błąd połączenia.'); }
     finally { setPending(false); }

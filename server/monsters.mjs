@@ -4,8 +4,6 @@ import { damageTypeName } from '../shared/warlock.mjs';
 import { listMark } from './game-settings.mjs';
 
 const bestiaryById = new Map(bestiary.map(card => [card.id, card]));
-const bestiaryIndex = bestiary.map(({ id, name, size, type, challengeRating }) => ({ id, name, size, type, challengeRating }))
-  .sort((a, b) => a.name.localeCompare(b.name, 'en'));
 
 const legacyId = (gameId, id) => 'legacy:' + gameId + ':' + id;
 const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
@@ -131,30 +129,18 @@ export function battleMonsterCatalog(db, gmId, gameId) {
 
 export function handleMonsters(db, user, path, method, body, send) {
   const reply = (status, data) => { send(status, data); return true; };
-  const catalog = path.match(/^\/api\/monsters\/srd(?:\/(srd521-[a-z0-9-]+))?$/);
-  if (catalog) {
-    if (method !== 'GET') return reply(405, { error: 'Niedozwolona metoda.' });
-    if (!catalog[1]) return reply(200, { monsters: bestiaryIndex });
-    const card = bestiaryById.get(catalog[1]);
-    return card ? reply(200, { monster: card }) : reply(404, { error: 'Nie znaleziono potwora w SRD.' });
-  }
-  const route = path.match(/^\/api\/(?:monsters\/private|games\/([1-9]\d*)\/monsters)(?:\/(create|update|delete|import|copy))?$/);
+  const route = path.match(/^\/api\/monsters\/private(?:\/(create|update|delete|import))?$/);
   if (!route) return false;
   body ??= {};
-  const action = route[2];
-  const gameId = route[1] ? Number(route[1]) : action === 'import' ? body.gameId : undefined;
+  const action = route[1];
   const ownsGame = id => Number.isSafeInteger(id) && db.prepare('SELECT id FROM games WHERE id = ? AND gm_id = ?').get(id, user.id);
-  if (user.role !== 'gm' || (gameId !== undefined && !ownsGame(gameId))) return reply(404, { error: 'Nie znaleziono katalogu.' });
+  if (user.role !== 'gm') return reply(404, { error: 'Nie znaleziono katalogu.' });
   if ((!action && method !== 'GET') || (action && method !== 'POST')) return reply(405, { error: 'Niedozwolona metoda.' });
 
   const legacy = legacyMonsters(db, user.id);
   const lookup = id => readPrivate(db, user.id, id) ?? legacy.get(id)?.monster;
   if (!action) {
     migrateMonsters(db, user.id, legacy);
-  } else if (action === 'copy') {
-    const monster = srdMonster(body.id);
-    if (!monster) return reply(404, { error: 'Nie znaleziono potwora w SRD.' });
-    if (!lookup(monster.id)) savePrivate(db, user.id, monster);
   } else if (action === 'delete') {
     if (typeof body.id !== 'string' || !lookup(body.id)) return reply(404, { error: 'Nie znaleziono potwora.' });
     db.prepare('DELETE FROM gm_monsters WHERE gm_id = ? AND id = ?').run(user.id, body.id);
@@ -167,8 +153,8 @@ export function handleMonsters(db, user, path, method, body, send) {
     if (!valid(body.monster) || (action !== 'update' && !validId(body.monster.id))) return reply(400, { error: 'Nieprawidłowe dane potwora.' });
     const monster = clean(body.monster);
     if (action === 'import') {
-      if (!ownsGame(gameId)) return reply(404, { error: 'Nie znaleziono gry.' });
-      monster.id = legacyId(gameId, monster.id);
+      if (!ownsGame(body.gameId)) return reply(404, { error: 'Nie znaleziono gry.' });
+      monster.id = legacyId(body.gameId, monster.id);
     }
     const previous = lookup(monster.id);
     if (action === 'update' && !previous) return reply(404, { error: 'Nie znaleziono potwora.' });

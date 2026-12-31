@@ -86,10 +86,10 @@ Każde polecenie używające prawdziwej bazy, w tym `npm run server`, wymaga arg
 
 API nie otwiera `data/dnd.sqlite` i nie przełącza się na lokalną bazę przy awarii
 Firestore. SQLite działa wyłącznie w RAM jako silnik istniejących zapytań
-i ograniczeń relacyjnych. Każde żądanie sprawdza wersję danych w transakcji
-Firestore, a odpowiedź jest wysyłana po zatwierdzeniu zapisu. Konflikt lub brak
-połączenia zwraca 503. Nowe dane z innego procesu są pobierane przy następnym
-żądaniu; strumień GM sprawdza je także co 20 sekund. Zmiany danych należy
+i ograniczeń relacyjnych. Każde żądanie sprawdza wersję danych w Firestore,
+zapis odbywa się w transakcji, a odpowiedź jest wysyłana po jego zatwierdzeniu.
+Konflikt lub brak połączenia zwraca 503. Nowe dane z innego procesu są pobierane
+przy następnym żądaniu. Zmiany danych należy
 wykonywać przez API, które aktualizuje wspólny numer wersji.
 
 To rozwiązanie dla niewielkiej aplikacji: każdy proces przechowuje w pamięci
@@ -107,7 +107,8 @@ tymczasowych i nie łączą się z produkcyjnym Firestore.
 ## Wspólna walka GM i graczy
 
 GM przygotowuje przeciwników, uczestników i końcowe wyniki inicjatywy przyciskiem
-**Rozpocznij walkę**. Po zatwierdzeniu serwer zapisuje walkę w
+**Rozpocznij walkę**. Remis inicjatywy rozstrzyga się przed pierwszą turą:
+kolejność postaci zapisują gracze, a potworów GM. Po zatwierdzeniu serwer zapisuje walkę w
 `dnd_rnr/main/session_battles/{sessionId}`. Stan obejmuje kolejność tur, rundę,
 wykorzystane działania, rozpoczęte rzuty, PW uczestników oraz ostatnie 100 wpisów
 dziennika. Ekrany graczy i GM odczytują ten sam stan co 2 sekundy. Kolekcja
@@ -268,10 +269,8 @@ Zmiana nie usuwa wzoru z katalogu i powiadamia otwarte panele GM przez SSE.
 
 ## Aktualizacje panelu GM
 
-Panel GM odbiera powiadomienia SSE z `/api/games/:id/events` zamiast pobierać dane
-co 15 sekund. Po udanym zapisie przez API serwer porównuje bieżący widok gry
-z poprzednim i wysyła sygnał tylko wtedy, gdy zmieniły się dane tej gry lub katalog
-przedmiotów. Dotyczy to m.in. udziału w sesji, statystyk, ekwipunku i członkostwa.
+Panel GM odbiera powiadomienia SSE z `/api/sync/events` zamiast pobierać dane
+co 15 sekund. Po każdym udanym zapisie serwer wysyła sygnał, a widok się odświeża.
 Sygnał nie zawiera danych postaci; aktualne dane są pobierane przez istniejące API.
 
 Po przerwaniu połączenia przeglądarka automatycznie łączy się ponownie i pobiera
@@ -367,7 +366,8 @@ biegłości. Niekompletny wybór można zapisać; karta pokazuje, co zostało do
 Wyniki testów uwzględniają automatyczne biegłości, wybrane ekspertyzy, Jack of
 All Trades, premie Thaumaturge / Magician i Otherworldly Glamour. Monk na poziomie
 14 otrzymuje wszystkie rzuty obronne, a Rogue na poziomie 15 Mądrość i Charyzmę.
-Alert zwiększa inicjatywę. Na 1. poziomie maksymalne PW mogą być wyliczone
+Alert zwiększa inicjatywę i pozwala zamienić się nią z chętnym sojusznikiem przed
+pierwszą turą. Na 1. poziomie maksymalne PW mogą być wyliczone
 z klasy i Kondycji, z premiami Dwarf i Tough; ręcznie wpisane maksymalne PW mają
 pierwszeństwo. Szybkość bazowa i podstawowe zmysły / odporności gatunku są pokazane
 osobno od efektów warunkowych i wariantów gatunku.
