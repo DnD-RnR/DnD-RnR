@@ -17,7 +17,8 @@ import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { hashPassword, verifyPassword } from './db.mjs';
-import { openFirestoreDatabase } from './firestore.mjs';
+import { connectFirestore, openFirestoreDatabase } from './firestore.mjs';
+import { createSnapshots } from './snapshots.mjs';
 import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
 import { fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
 import { emptyStatistics } from './statistics.mjs';
@@ -45,7 +46,7 @@ const recipientsOf = (db, characterId) => db.prepare(`SELECT c.id, c.name FROM c
   ORDER BY c.name, c.id`).all(characterId);
 const publicUser = (db, user) => ({ id: user.id, username: user.username, name: user.name, role: user.role, ...(hasTemporaryPassword(db, user) && { mustChangePassword: true }) });
 const tooManyAttempts = { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' };
-export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false, trustProxy = false } = {}) {
+export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false, trustProxy = false, snapshots } = {}) {
   const metricsInstance = randomBytes(8).toString('hex');
   let requestCount = 0;
   const attempts = db.loginAttempts ?? memoryAttempts();
@@ -71,10 +72,10 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     });
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    let respond;
+    let respond, answer;
     let requestBody = {};
     // Do not report success (or send cookies) until Firestore commits.
-    const send = (status, data) => { respond = () => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }; };
+    const send = (status, data) => { answer = { status, data }; respond = () => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }; };
     const cookie = (value, age) => res.setHeader('Set-Cookie', `session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
     const startSession = (account, previousToken, now) => {
       db.prepare('DELETE FROM sessions WHERE token = ?').run(digest(previousToken));
@@ -138,6 +139,12 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       });
       if (!changed) return send(409, { error: 'Konto zmieniło się w międzyczasie. Zaloguj się ponownie i powtórz zmianę.' });
       await release(reservation);
+    };
+    // The change is already saved. The GM learns if the copy after it failed.
+    const copyAfter = async () => {
+      const event = path.match(/^\/api\/games\/\d+\/sessions\/(start|end)$/)?.[1];
+      if (!event) return snapshots.afterChange();
+      if (!await snapshots.session(event)) answer.data.backupFailed = true;
     };
     const execute = async () => {
       respond = undefined;
@@ -403,7 +410,10 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       if (path === '/api/login' && req.method === 'POST') await login();
       else if (path === '/api/account/password' && req.method === 'POST') await changePassword();
       else if (req.method === 'GET') await transactRead(execute);
-      else await transact(execute);
+      else {
+        await transact(execute);
+        if (snapshots && answer?.status < 300) await copyAfter();
+      }
       respond?.();
     } catch (error) {
       const refused = error instanceof RuleError;
@@ -426,6 +436,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
   return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const db = await openFirestoreDatabase();
-  createApp(db).listen(Number(process.env.PORT || 3001), '127.0.0.1', () => console.log('API: http://127.0.0.1:' + (process.env.PORT || 3001)));
+  const firestore = connectFirestore();
+  const db = await openFirestoreDatabase(firestore);
+  createApp(db, undefined, { snapshots: createSnapshots(firestore) }).listen(Number(process.env.PORT || 3001), '127.0.0.1', () => console.log('API: http://127.0.0.1:' + (process.env.PORT || 3001)));
 }

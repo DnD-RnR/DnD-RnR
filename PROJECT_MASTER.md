@@ -63,7 +63,7 @@ Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypych
 | [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md) | zgodność z D&D 2024 |
 | [docs/HOMEBREW.md](docs/HOMEBREW.md) | zasady domowe |
 | [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) | środowiska, gałęzie, kopie danych |
-| [docs/BACKUP_POLICY.md](docs/BACKUP_POLICY.md) | propozycja harmonogramu i przechowywania kopii |
+| [docs/BACKUP_POLICY.md](docs/BACKUP_POLICY.md) | kiedy powstają kopie, gdzie są i ile ich zostaje |
 | [docs/ALERTS.md](docs/ALERTS.md) | propozycja powiadomień o awariach |
 | [docs/TESTING.md](docs/TESTING.md) | testy i CI |
 | [docs/ETAP_4_PLAN.md](docs/ETAP_4_PLAN.md) | pomiary wydajności i plan etapu 4 |

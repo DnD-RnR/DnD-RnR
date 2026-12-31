@@ -4,6 +4,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- Kopia danych powstaje sama na początku i końcu sesji, przed uruchomieniem nowej wersji aplikacji i po zmianach kart między sesjami. Zostaje pięć ostatnich sprawdzonych kopii. MG widzi komunikat, gdy kopia po sesji się nie uda.
+- Usunięto nieużywany codzienny harmonogram Windows. Kopie na komputerze też są ograniczane do pięciu ostatnich sprawdzonych.
 - Usunięto nieużywane adresy API, 12 jednorazowych skryptów i dwie nieużywane funkcje. Tabele i dane pozostają bez zmian.
 - Zmiana w walce dociera do MG i sześciu graczy w pomiarach po 0,7 s zamiast 4,1 s. Serwer zachowuje bazę w pamięci między żądaniami i przed każdą odpowiedzią sprawdza jej wersję w Firestore. Format danych się nie zmienia.
 - Plan etapu 4 z pomiarami wydajności i `npm run perf:emulator`, które je powtarza na danych syntetycznych.

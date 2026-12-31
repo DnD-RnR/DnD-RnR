@@ -1,6 +1,6 @@
 # Powiadamianie o awariach
 
-**Status: propozycja.** Niczego nie włączono ani nie zmieniono w Vercelu. Ceny sprawdzono 29 grudnia 2026.
+**Status:** Michał zaakceptował darmowy monitoring 31 grudnia 2026. Czeka na założenie konta. Niczego nie włączono ani nie zmieniono w Vercelu. Ceny sprawdzono 29 grudnia 2026.
 
 ## Co działa dziś
 
@@ -24,8 +24,21 @@
 
 Sprawdzanie co 5 minut to około 288 odczytów Firestore dziennie z darmowego limitu 50 000. Ta wersja działa na produkcji od 29 grudnia 2026, więc można je włączyć. Poprzednia po każdym uśpieniu serwera wczytywała całą bazę, około 330 rekordów. W najgorszym razie było to 95 000 odczytów dziennie, czyli więcej niż darmowy limit.
 
+## Jak włączyć (około 5 minut, bez terminala)
+
+Konto zakłada właściciel adresu e-mail. Nie trzeba podawać karty ani dostępu do Vercela, Firebase lub GitHuba.
+
+1. Załóż darmowe konto na [uptimerobot.com](https://uptimerobot.com/) i potwierdź adres e-mail.
+2. Dodaj monitor typu **Keyword**: adres `https://dnd-rnr.vercel.app/api/health`, odstęp 5 minut.
+3. Słowo kluczowe: `"ok":true`. Alarm ma się włączyć, gdy tekstu **nie ma** na stronie.
+4. Włącz powiadomienia e-mail i zapisz monitor. Po kilku minutach stan ma być „Up”.
+5. Sprawdź powiadomienia: zmień na chwilę słowo kluczowe na `test`, poczekaj na e-mail i przywróć poprzednie.
+
+Nie zakładaj publicznej strony statusu. Jeśli usługa zaproponuje płatny plan, odmów: darmowy wystarcza.
+
+Po e-mailu o awarii otwórz stronę aplikacji. Jeśli nie działa, sprawdź w Vercelu logi funkcji z ostatniej godziny i postępuj według [DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md#wycofanie).
+
 ## Do decyzji
 
-- [ ] Czy założyć monitoring zewnętrzny i na czyje konto
-- [ ] Kto dostaje powiadomienia
-- [ ] Jaki plan Vercela ma projekt. Sprawdza to właściciel konta Vercel
+- [x] Darmowy monitoring zewnętrzny, bez płatnych usług
+- [ ] Na czyje konto i kto dostaje powiadomienia

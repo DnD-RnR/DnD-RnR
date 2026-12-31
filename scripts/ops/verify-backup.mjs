@@ -10,7 +10,7 @@ delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 requireEmulator();
 const { connectFirestore } = await import('../../server/firestore.mjs');
-const { rehearseRestore } = await import('./backup-format.mjs');
+const { rehearseRestore } = await import('../../server/backup-format.mjs');
 
 const { directory, keyFile } = backupLocations();
 const file = process.env.BACKUP_FILE || newestBackup(directory);

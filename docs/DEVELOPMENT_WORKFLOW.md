@@ -137,7 +137,7 @@ npm run db:backup -- --production=<FIREBASE_PROJECT_ID>
 - Drugi egzemplarz kopii trzymaj na innym urządzeniu. Klucza nie przesyłaj razem z nią.
 - Kopia zawiera prywatne dane i skróty haseł, ale nie aktywne logowania. Nie dodawaj jej do Issue ani Pull Requesta.
 
-Przed zmianą danych dodaj argument `--przed-zmiana`. Harmonogram i czas przechowywania opisuje [BACKUP_POLICY.md](BACKUP_POLICY.md).
+Przed zmianą danych i aktualizacją produkcji dodaj argument `--przed-zmiana`. Aplikacja sama zapisuje też kopie w bazie, m.in. po sesji. Oba rodzaje i liczbę przechowywanych kopii opisuje [BACKUP_POLICY.md](BACKUP_POLICY.md).
 
 ### Próba odtworzenia
 
@@ -154,9 +154,9 @@ Do ręcznego odtwarzania służy `scripts/ops/restore-firestore.mjs`. Zapisuje t
 ### Awaria produkcji
 
 1. Zatrzymaj zapisy: ustalcie, że nikt nie korzysta z aplikacji.
-2. Zrób kopię obecnego stanu, nawet uszkodzonego.
+2. Zrób kopię obecnego stanu, nawet uszkodzonego. Kopię z chwili przed awarią pobierz poleceniem `db:backup:cloud`.
 3. Sprawdź wybraną kopię na emulatorze.
 4. Jeśli potrzebne jest porównanie w chmurze, odtwórz ją do pustej przestrzeni `restore-…`. Aplikacja i podglądy nie potrafią jej otworzyć. Po porównaniu usuńcie ją, bo zawiera prywatne dane.
 5. Przywrócenie do `main` wymaga zgody obu współtwórców. Skrypt celowo tego nie robi.
 
-Uruchomienie automatycznych kopii i odtwarzania do punktu w czasie w Google Cloud czeka na decyzję, ponieważ zmienia konfigurację i koszty.
+Płatne kopie Google Cloud i odtwarzanie do punktu w czasie są wyłączone.
