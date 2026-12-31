@@ -92,6 +92,7 @@ Skrócić drogę do najczęstszych działań, także na telefonie.
 | UX-11 | Podział panelu administratora | P3 | UX-04 | [#39](https://github.com/DnD-RnR/DnD-RnR/issues/39) |
 | TXT-02 | Spójne nazewnictwo i język | P3 | — | [#40](https://github.com/DnD-RnR/DnD-RnR/issues/40) |
 | PERF-03 | Mniejszy pierwszy pakiet aplikacji | P3 | UX-04 | [#41](https://github.com/DnD-RnR/DnD-RnR/issues/41) |
+| PERF-04 | Szybsze równoczesne logowanie drużyny | P3 | – | [#102](https://github.com/DnD-RnR/DnD-RnR/issues/102) |
 
 ## Etap 7: nowe funkcjonalności
 

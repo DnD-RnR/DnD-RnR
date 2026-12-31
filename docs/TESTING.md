@@ -38,6 +38,7 @@ Gałąź `master` jest chroniona, także dla administratorów: zmiana wchodzi do
 - Nowy adres API dopisz do tabeli w `server/api-access.test.mjs`. Test sprawdza, że odmawia on pozostałym kontom.
 - E2E działa na zbudowanej aplikacji z nagłówkami z `vercel.json`. Nowe zewnętrzne źródło skryptu, obrazu lub połączenia wymaga zmiany `Content-Security-Policy`.
 - Testy E2E mają wspólną bazę. Zaczynaj od `freshSession` lub `endSession` z `tests/e2e/helpers.mjs` i loguj się przez `login`, bo serwer ogranicza liczbę prób logowania.
+- Postać z atutem Alert wstrzymuje start walki do decyzji o zamianie inicjatywy, jeśli walczy w niej jeszcze jedna postać. `withHero` wybiera Człowiekowi pierwszy atut z listy, czyli Alert, więc w scenariuszu z walką podaj `humanFeat`.
 
 ## Znane luki
 
