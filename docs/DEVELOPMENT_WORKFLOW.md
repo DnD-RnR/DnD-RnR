@@ -82,7 +82,15 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 
 Poprzednia wersja przy starcie usuwa z rekordów pola, których nie zna. Nowe dane trafiają więc do nowych tabel albo do pól JSON, a nie do nowych kolumn.
 
-Produkcja działa na etapie 3 (`f739a0c`). Skutki cofnięcia do etapu 2 (`cfd7e4b`):
+Produkcja działa na etapie 3 (`f739a0c`). Etap 4 nie zmienia formatu danych. Skutki cofnięcia etapu 4 do etapu 3:
+
+| Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
+|---|---|---|
+| Konta, karty, kampanie, trwające walki | bez zmian | bez zmian |
+| Walka czekająca na zamianę lub remis inicjatywy | zaczyna się od najwyższej inicjatywy, remis według kolejności dodania | toczy się dalej; jeśli pierwsza tura się nie skończyła, znów czeka na kolejność |
+| Automatyczne kopie | zostają, nowe nie powstają | nadal czytelne, znów powstają |
+
+Skutki cofnięcia z etapu 3 do etapu 2 (`cfd7e4b`):
 
 | Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
 |---|---|---|

@@ -1,6 +1,6 @@
 # Polityka kopii danych
 
-Decyzja Michała z 31 grudnia 2026: gramy najwyżej raz w miesiącu, więc zamiast codziennego harmonogramu kopie powstają przy ważnych zdarzeniach. Zgoda Radka: otwarta, [#15](https://github.com/DnD-RnR/DnD-RnR/issues/15).
+Decyzja Michała z 31 grudnia 2026: gramy najwyżej raz w miesiącu, więc zamiast codziennego harmonogramu kopie powstają przy ważnych zdarzeniach. Radek się zgadza (przekazano 31 grudnia 2026). Zadanie: [#15](https://github.com/DnD-RnR/DnD-RnR/issues/15).
 
 **Status:** rozwiązanie jest gotowe w kodzie. Kopie automatyczne zaczną powstawać po wdrożeniu tej wersji.
 
@@ -24,6 +24,8 @@ Decyzja Michała z 31 grudnia 2026: gramy najwyżej raz w miesiącu, więc zamia
 | Dostęp | tylko serwer aplikacji, jak do reszty bazy | tylko osoba z kluczem (AES-256-GCM) |
 | Komputer musi działać | nie | tak, przez kilka sekund |
 
+**Kopia w chmurze nie zastępuje zaszyfrowanej kopii na komputerze.** Leży w tej samej bazie co dane, więc znika razem z nią: przy usunięciu bazy lub projektu Google, utracie konta albo błędzie, który skasuje całą bazę.
+
 Żadna kopia nie zawiera aktywnych logowań. Obie zawierają skróty haseł i dane graczy.
 
 ## Pięć ostatnich sprawdzonych kopii
@@ -34,11 +36,32 @@ Decyzja Michała z 31 grudnia 2026: gramy najwyżej raz w miesiącu, więc zamia
 - Gdy od poprzedniej kopii nic się nie zmieniło, nowa nie powstaje.
 - Nieudana kopia nie usuwa żadnej dobrej i nie blokuje gry. MG widzi komunikat po rozpoczęciu lub zakończeniu sesji, a błąd trafia do logów.
 
-**Co można stracić:** zmiany zrobione po ostatniej kopii. W trakcie sesji to w najgorszym razie cała bieżąca sesja. Między sesjami to zmiany z jednego dnia pracy nad kartami, a przy rzadszych zmianach te od ostatniej kopii.
+## Co można stracić
+
+Zawsze zmiany zrobione po ostatniej kopii:
+
+| Kiedy | Co przepada przy odtwarzaniu |
+|---|---|
+| W trakcie sesji | w najgorszym razie cała bieżąca sesja |
+| Zmiana karty w ciągu doby od poprzedniej kopii, np. awans tuż po sesji | ta zmiana, dopóki nie obejmie jej następna kopia. Powstanie ona przy pierwszej zmianie po upływie doby, a gdy nikt już nic nie zmieni, dopiero na początku następnej sesji, czyli nawet po miesiącu |
+| Kilka dni poprawiania kart | zmiany z ostatniej doby |
+| Błędna zmiana zauważona późno | kopia zmian między sesjami ma jedno miejsce, więc mogła już zostać zastąpiona. Wcześniejszy stan jest w kopii z końca sesji |
+| Utrata całej bazy lub projektu Google | wszystko od ostatniej zaszyfrowanej kopii na komputerze |
+
+Michał zaakceptował to ryzyko 31 grudnia 2026, bez codziennego harmonogramu. Po większych zmianach kart, np. awansie całej drużyny, można je zmniejszyć zaszyfrowaną kopią na komputer. Wymaga ona zgody jak każde polecenie na prawdziwej bazie.
+
+## Kopie a szybkość gry
+
+- **W trakcie walki aplikacja nie robi kopii zmian między sesjami.** Działania w walce nigdy na kopię nie czekają, a pozostałe zmiany nie czekają, dopóki trwa walka rozpoczęta w ciągu ostatnich 12 godzin.
+- Na kopię czekają: MG przy rozpoczęciu i zakończeniu sesji, jedna zmiana na dobę między sesjami i pierwsze otwarcie nowej wersji aplikacji. W pomiarach trwało to do 2 s, a z serwerem blisko bazy około 0,5 s.
+- Vercel może uruchomić kilka serwerów naraz. Blokada w bazie dopuszcza jedną kopię w danej chwili, a serwer nowej wersji czeka na kopię z otwarciem bazy. Blokada przerwanego serwera wygasa po 15 s.
+- Po 20 s oczekiwania gra toczy się dalej, a MG dostaje komunikat, że kopii nie potwierdzono.
+
+Wyniki: [ETAP_4_PLAN.md](ETAP_4_PLAN.md#wydajność-całego-etapu-z-kopiami).
 
 ## Koszty
 
-0 zł. Kopia to około 350 odczytów i kilka zapisów, a darmowe limity to 50 000 odczytów i 20 000 zapisów dziennie. Pięć kopii zajmie najwyżej kilka MB z darmowego 1 GB. Rozpoczęcie i zakończenie sesji trwa o czas kopii dłużej, najwyżej o 20 sekund.
+0 zł. Kopia to około 350 odczytów i kilka zapisów, a darmowe limity to 50 000 odczytów i 20 000 zapisów dziennie. Pięć kopii zajmie najwyżej kilka MB z darmowego 1 GB.
 
 Płatne kopie Google i cofanie do dowolnej minuty (PITR) pozostają wyłączone.
 
@@ -70,6 +93,6 @@ Migracja danych wymaga kroku 1 także wtedy, gdy kod się nie zmienia.
 
 ## Do decyzji
 
-- [ ] Zgoda Radka na ten sposób
+- [x] Ten sposób: Michał i Radek
 - [ ] Miejsce drugiego egzemplarza plików
 - [ ] Kto wykonuje próbę odtworzenia i jak często. Propozycja: przy każdej aktualizacji produkcji

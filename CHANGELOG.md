@@ -4,6 +4,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- Automatyczna kopia nigdy nie zatrzymuje walki. Przy kilku serwerach naraz powstaje jedna kopia, a nie kilka.
 - Atut Alert pozwala zamienić się inicjatywą z jednym sojusznikiem zaraz po rzutach. Gracz sojusznika musi się zgodzić, a obezwładnione postacie nie mogą się zamieniać. Remisy rozstrzyga się po zamianach.
 - Remis inicjatywy rozstrzyga się według zasad 2024 przed pierwszą turą: kolejność postaci zapisują gracze, a potworów MG. Wcześniej decydowała kolejność dodania. MG może zapisać kolejność za graczy.
 - Kod walki jest podzielony na mniejsze pliki w `server/battle`. Zasady i wygląd się nie zmieniły.

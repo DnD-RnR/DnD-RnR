@@ -26,7 +26,7 @@ DnD RnR to aplikacja do prowadzenia sesji D&D 2024: karty postaci, kampanie, ses
 
 Źródłem referencyjnym jest https://dnd2024.wikidot.com/. Przed zmianą mechaniki wykonaj procedurę z [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md): konkretna podstrona, wersja zasad, porównanie, [docs/HOMEBREW.md](docs/HOMEBREW.md), kryteria, implementacja, testy, wpis w rejestrze.
 
-- Homebrew i Unearthed Arcana wymagają decyzji właścicieli.
+- Homebrew i Unearthed Arcana wymagają decyzji Michała. Od 31 grudnia 2026 decyduje on o dalszym rozwoju, za zgodą Radka.
 - Obecność mechaniki w kodzie nie oznacza statusu VERIFIED.
 - Nie kopiuj opisów ze źródeł. Pisz własne i dodawaj odnośniki.
 

@@ -1,6 +1,6 @@
 # Plan etapu 4: silnik walki, wydajność, porządki
 
-**Status: zaakceptowany przez Michała 31 grudnia 2026.** Zgoda Radka pozostaje otwarta. Scalenie i wdrożenie każdego kroku wymaga osobnej akceptacji. Zadania: [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26), [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27), [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28).
+**Status: gotowy do końcowego audytu, niewdrożony.** Plan zaakceptował Michał 31 grudnia 2026, Radek się zgadza. Etap trafi na produkcję jednym wdrożeniem, po osobnej akceptacji. Zadania: [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26), [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27), [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28).
 
 ## W skrócie
 
@@ -112,6 +112,46 @@ Zabezpieczenia wariantu B:
 
 Nowe testy: dwa serwery na zmianę, cofnięty zapis nie zostawia śladu, odczyt równoległy z zapisem, wylogowanie na innym serwerze, utrata połączenia w trakcie zapisu.
 
+### Wydajność całego etapu z kopiami
+
+Pomiar z 31 grudnia 2026: cały etap 4 z automatycznymi kopiami, 9 działań na wariant. „Kopia bez przerwy” to najgorszy przypadek: przez całą walkę ten sam serwer robi kopię za kopią. Aplikacja tak nie postępuje. Mediana w ms, w nawiasie 95. percentyl.
+
+| Opóźnienie bazy | Baza, gracze, serwery | Kopie | Działanie w walce | Wszyscy widzą zmianę | Koniec sesji |
+|---|---|---|---|---|---|
+| 100 ms | 1 kampania, 6, 1 | warstwa danych z produkcji, bez kopii | 292 (1453) | 3996 (5667) | 294 |
+| 100 ms | 1 kampania, 6, 1 | wyłączone | 265 (277) | 688 (705) | 274 |
+| 100 ms | 1 kampania, 6, 1 | jak na produkcji | 259 (273) | 674 (683) | 1866 |
+| 100 ms | 1 kampania, 6, 1 | bez przerwy | 259 (274) | 667 (696) | 1878 |
+| 100 ms | 1 kampania, 6, 3 | bez przerwy | 267 (275) | 955 (987) | 1867 |
+| 100 ms | 1 kampania, 10, 1 | bez przerwy | 263 (275) | 733 (753) | 1923 |
+| 10 ms | 1 kampania, 6, 1 | bez przerwy | 69 (85) | 211 (256) | 500 |
+| 10 ms | 20 kampanii, 6, 1 | wyłączone | 113 (131) | 281 (306) | 111 |
+| 10 ms | 20 kampanii, 6, 1 | bez przerwy | 115 (232) | 322 (419) | 671 |
+
+- Przy obecnej wielkości bazy kopia nie zmienia czasu działań w walce. Różnice poniżej 10 ms to rozrzut pomiaru.
+- Pierwszy serwer nowej wersji czeka na kopię 1,8–2,1 s (100 ms) lub 0,5 s (10 ms). Każdy następny sprawdza tylko listę kopii: 125 lub 32 ms.
+- Sześć serwerów uruchomionych jednocześnie zrobiło jedną kopię, a żaden nie otworzył bazy przed jej końcem.
+
+Powtórzenie: `PERF_ARGS="--copies=off,on,busy" npm run perf:emulator`.
+
+### Region Vercela
+
+Wybór: **`fra1` (Frankfurt)**. Konfiguracja nie jest jeszcze zmieniona.
+
+| Region | Do bazy `eur3` (Belgia i Holandia) | Od gracza w Polsce, 5 połączeń |
+|---|---|---|
+| `fra1` Frankfurt | sąsiedni kraj | 38–52 ms |
+| `cdg1` Paryż | sąsiedni kraj | 41–71 ms |
+| `arn1` Sztokholm | dalej | 38–59 ms |
+| `dub1` Dublin | dalej | 50–66 ms |
+| `iad1` Waszyngton (dziś) | inny kontynent | 131–149 ms |
+
+- Czas do gracza zmierzono 31 grudnia 2026 do centrów danych AWS w tych samych miastach. Czas z funkcji do bazy pokaże dopiero podgląd z nowym regionem.
+- **Koszt: 0 zł.** Plan Hobby pozwala wybrać [jeden region](https://vercel.com/docs/functions/configuring-functions/region), a po przekroczeniu [darmowych limitów](https://vercel.com/docs/plans/hobby) projekt jest wstrzymywany, a nie obciążany. Stawki zależne od regionu dotyczą planu Pro. Dokumentacja nie mówi wprost, że limity Hobby są takie same w każdym regionie.
+- Firestore ma [10 GiB transferu miesięcznie za darmo](https://cloud.google.com/firestore/pricing) i tę samą stawkę dla Europy i USA.
+- Przed zmianą trzeba potwierdzić w panelu Vercela, że projekt jest w planie Hobby.
+- Zmiana to `"regions": ["fra1"]` w `vercel.json` i nowe wdrożenie. Wycofanie: usunięcie wpisu i kolejne wdrożenie.
+
 Osobno: Vercel dopuszcza dziś funkcje do [300 s](https://vercel.com/docs/limits). Wydłużenie połączenia z 45 s do około 4,5 minuty zmniejszyłoby odczyty bezczynnych kart około sześciokrotnie. To zmiana `vercel.json`, warto ją rozważyć razem z A.
 
 ## 2. Silnik walki (#26)
@@ -197,7 +237,7 @@ Przy kroku 2 naprawiany jest drobny błąd diagnostyki: gdy przygotowanie odpowi
 ### Wynik, 31 grudnia 2026
 
 - `battles.mjs` ma 92 linie zamiast 1316. Doszły cztery pliki spoza planu: `fighters.mjs` (postać z karty), `damage.mjs`, `ruling.mjs` (decyzje MG) oraz `waiting.mjs` z jedną tabelą zamiast powtarzanych list.
-- Porównanie z produkcją: 22 566 żądań, 578 rodzajów działań, zero różnic.
+- Porównanie samego podziału z produkcją: 22 566 żądań, 578 rodzajów działań, zero różnic. Późniejsze zmiany zasad (remisy i Alert) różnią się od produkcji tylko w walkach z remisem lub atutem Alert.
 - Kroki 2–7 są w jednym Pull Requeście, w dwóch commitach, bo moduły zależą od siebie nawzajem. Cofnięcie to jeden `git revert`.
 
 ## 3. Porządki (#28)
@@ -241,8 +281,9 @@ Usuwany jest kod, a nie dane w Firestore. Każda grupa ma osobny Pull Request.
 
 ## Decyzje do podjęcia
 
-- [x] #27: wariant B. Michał: tak. Zgoda Radka: otwarta
-- [ ] #27: zmiana regionu funkcji. Baza jest w `eur3`, a funkcje w `iad1`. Propozycja: `cdg1` (Paryż) lub `fra1` (Frankfurt)
-- [x] #26: podział i kolejność kroków. Michał: tak. Zgoda Radka: otwarta
+- [x] #27: wariant B. Michał i Radek: tak
+- [x] #27: przeniesienie funkcji do Europy. Michał: kierunek zaakceptowany, region poniżej
+- [ ] #27: termin zmiany regionu, jako osobne wdrożenie
+- [x] #26: podział i kolejność kroków. Michał i Radek: tak
 - [x] #28: usuwanie tylko elementów o potwierdzonym braku użycia, bez danych i tabel produkcyjnych
 - [ ] #28: czy zachować import z dawnego pliku SQLite
