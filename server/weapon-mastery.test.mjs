@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { battleFixture } from './test-fixtures/battle.mjs';
+import { answerFlow } from './test-fixtures/reactions.mjs';
 import { handleStatistics } from './statistics.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { weaponMasteryChoicesValid, weaponMasteryCount, weaponMasteryEligible, weapons } from '../shared/weapon-mastery.mjs';
@@ -156,10 +157,9 @@ test('Graze: a miss offers damage equal to the ability modifier, once, until the
 
 test('Graze ends when another feature turns the miss into a hit', () => duel('glaive', f => {
   saveResources(f.db, 1, { ...resourceState(f.db, 1), bardicInspiration: { die: 6, expiresAt: Date.now() + 60000 } });
-  assert.ok(f.swing(4).battle.grazeOffer);
-  const hit = f.act('bard-use', { actorId: f.ids[HERO], roll: 6 });
-  assert.equal(hit.status, 200, hit.error);
-  assert.deepEqual([hit.battle.pending.kind, hit.battle.grazeOffer], ['damage', null]);
+  const missed = f.swing(4);
+  const { result } = answerFlow(f.call, missed, { 1: f.player, 2: f.other, gm: f.gm }, { use: { [f.ids[HERO]]: { 'bardic-inspiration': {} } }, dice: () => [6] });
+  assert.deepEqual([result.battle.pending.kind, result.battle.grazeOffer], ['damage', null]);
   assert.equal(f.act('graze').status, 409);
 }));
 

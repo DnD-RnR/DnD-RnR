@@ -1,13 +1,17 @@
+import { beforeD20, otherDie, reviewSaves } from '../reactions/d20.mjs';
 import { gainTempHp } from '../../shared/temp-hp.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
 import { speciesD20 } from '../../shared/species.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
-import { conditionSourcesOf, exhaustionPenalty, conditionSpeedZero, hasCondition } from '../../shared/conditions.mjs';
+import { exhaustionPenalty, conditionSpeedZero, hasCondition } from '../../shared/conditions.mjs';
 import { endCondition } from '../conditions.mjs';
 import { spellSpeed, spellFlySpeed, spellClimbSpeed, healingBlocked } from '../spell-conditions.mjs';
 import { luckBonus } from '../warlock-features.mjs';
 import { fighterIndomitable, fighterShift } from '../fighter.mjs';
 import { planEquipmentChange } from '../inventory-equipment.mjs';
+import { moveCost, turnLimit } from './movement.mjs';
+import { arrive, disengages, passReach } from '../reactions/movement.mjs';
+import { movedAway } from '../reactions/facts.mjs';
 import { resourceState, saveResources, proficiencyBonus } from '../spell-resources.mjs';
 import { log } from '../battle-log.mjs';
 import { int, refreshCombatGear, changeCombatGear, persistVitals } from './fighters.mjs';
@@ -19,27 +23,23 @@ export function deathSave({ db, b, body, actor }) {
   const survivor = actor.fighter?.survivor;
   requireValue(!survivor || int(body.roll2, 1, 20), 'Defy Death wymaga dwóch kości k20.');
   const first = speciesD20(actor, body.roll, body.halflingRoll);
-  body = { ...body, roll: survivor ? Math.max(first, speciesD20(actor, body.roll2, body.halflingRoll2)) : first };
-  const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor);
+  const second = survivor ? speciesD20(actor, body.roll2, body.halflingRoll2) : body.roll2;
+  const prepared = beforeD20({ kind: 'save', f: actor, ability: null, death: true, title: `${actor.name}: rzut przeciw śmierci — przed rzutem` }, Boolean(survivor), false);
+  const { roll2 } = otherDie(actor, { roll2: second }, prepared);
+  body = { ...body, roll: prepared.advantage === prepared.disadvantage ? first : prepared.advantage ? Math.max(first, roll2) : Math.min(first, roll2) };
+  const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor) + prepared.bonus;
   const revivalRoll = survivor ? 18 : 20;
   const captured = {};
   const original = body.roll >= revivalRoll ? Math.max(10, body.roll + modifier) : body.roll === 1 ? Math.min(9, body.roll + modifier) : body.roll + modifier;
-  const total = fighterIndomitable(db, actor, body, original, 10, modifier, Boolean(survivor), false, message => log(b, message), captured);
+  let total = fighterIndomitable(db, actor, body, original, 10, modifier, Boolean(survivor), false, message => log(b, message), captured);
   body = { ...body, roll: captured.roll ?? body.roll };
+  const certain = body.roll >= revivalRoll || body.roll === 1;
+  const [result] = reviewSaves([{ f: actor, ability: null, dc: 10, total, success: total >= 10, natural: body.roll, modifier: total - body.roll, settled: certain, conditions: [] }], { title: `${actor.name}: rzut przeciw śmierci` });
+  if (!certain) { total = result.total; body = { ...body, roll: result.natural }; }
   if (body.roll >= revivalRoll) { actor.hp = 1; actor.deathSuccesses = 0; actor.deathFailures = 0; }
   else if (body.roll !== 1 && total >= 10) actor.deathSuccesses = Math.min(3, actor.deathSuccesses + 1);
   else actor.deathFailures = Math.min(3, actor.deathFailures + (body.roll === 1 ? 2 : 1));
   actor.action = actor.hp > 0 ? '' : 'Rzut przeciw śmierci'; persistVitals(db, actor); log(b, `${actor.name}: rzut przeciw śmierci ${body.roll}.`);
-}
-
-export function protection({ b, body, actor }) {
-  requireValue(!b.pending && actor.protectionAvailable && !actor.reaction && body.targetId, 'Protection wymaga dostępnej reakcji, tarczy i wybranego celu.');
-  const target = b.fighters.find(f => f.id === body.targetId);
-  requireValue(target && target.id !== actor.id && target.hp > 0 && target.deathFailures < 3, 'Wybierz pobliski cel Protection.');
-  actor.reaction = 'Protection';
-  target.protectedBy = [...(target.protectedBy ?? []), actor.id];
-  target.attackDisadvantage = true;
-  log(b, `${actor.name}: Protection chroni ${target.name} do początku następnej tury.`);
 }
 
 export function monkBonusAttacks({ db, b, body, actor }) {
@@ -76,20 +76,22 @@ export function standUp({ db, b, actor }) {
   log(b, `${actor.name}: wstaje, koszt ${cost} stóp ruchu.`);
 }
 
-export function move({ b, body, actor }) {
-  requireValue(!conditionSpeedZero(actor), 'Szybkość wynosi 0 i nie może wzrosnąć.');
-  const dragged = body.draggedIds ?? [];
-  requireValue(Array.isArray(dragged) && new Set(dragged).size === dragged.length && dragged.every(id => b.fighters.some(f => f.id === id && conditionSourcesOf(f, 'grappled').some(e => e.sourceId === actor.id))), 'Możesz przeciągać tylko pochwycone przez siebie cele.');
-  const terrain = body.terrainFeet ?? 0;
-  requireValue(Number.isInteger(terrain) && terrain >= 0 && terrain <= body.feet && (!actor.zoneDifficultTerrain || body.terrainFeet !== undefined), 'MG musi określić liczbę stóp trudnego terenu (0 do długości ruchu).');
-  const cost = body.feet * (1 + (hasCondition(actor, 'prone') ? 1 : 0) + (dragged.length && body.confirmedDragExempt !== true ? 1 : 0)) + terrain;
-  requireValue(body.movementMode !== 'swim' || actor.swimSpeed > 0, 'Brak szybkości pływania.');
-  requireValue(body.movementMode !== 'climb' || spellClimbSpeed(actor) > 0, 'Brak dostępnej szybkości wspinaczki.');
-  requireValue(body.movementMode !== 'fly' || spellFlySpeed(actor) > 0, 'Brak dostępnej szybkości lotu.');
-  requireValue(!actor.aloft || body.movementMode === 'fly' || body.confirmedGrounded === true, 'MG musi potwierdzić lądowanie przed ruchem po ziemi.');
-  requireValue(int(body.feet, 1, 999) && actor.moved + cost <= (body.movementMode === 'fly' ? spellFlySpeed(actor) + (actor.extraFlyMove ?? 0) : body.movementMode === 'climb' ? spellClimbSpeed(actor) + (actor.extraClimbMove ?? 0) : body.movementMode === 'swim' ? spellSpeed({ ...actor, speed: actor.swimSpeed }) + actor.extraMove : spellSpeed(actor) + actor.extraMove), 'Przekroczono dostępny ruch.');
-  actor.aloft = body.movementMode === 'fly';
-  actor.moved += cost; log(b, `${actor.name}: ruch ${body.feet} stóp.`);
+// "leaves" and "enters" name the creatures whose reach matters. Their reactions
+// come first, and a move that they stop costs nothing.
+export function move({ b, body, actor, gm }) {
+  const measure = () => {
+    const { mode, cost } = moveCost(b, actor, body);
+    requireValue(actor.moved + cost <= turnLimit(actor, mode), 'Przekroczono dostępny ruch.');
+    return { mode, cost };
+  };
+  measure();
+  if (!passReach(actor, body, { known: gm })) return;
+  const { mode, cost } = measure();
+  actor.aloft = mode === 'fly';
+  actor.moved += cost;
+  movedAway(b, actor);
+  log(b, `${actor.name}: ruch ${body.feet} stóp.`);
+  arrive(actor, body, { known: gm });
 }
 
 export function equipment({ db, b, body, actor }) {
@@ -198,4 +200,5 @@ export function simpleAction({ b, body, actor }) {
   if (kind === 'dodge') actor.dodge = true;
   if (kind === 'disengage') actor.disengaged = true;
   if (kind !== 'skip') log(b, `${actor.name}: ${labels[kind]}.`);
+  if (kind === 'disengage') disengages(b, actor);
 }

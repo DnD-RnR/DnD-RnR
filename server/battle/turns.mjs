@@ -18,18 +18,17 @@ import { beginDelayedSpellDamage, dueSpellDamage } from '../delayed-spells.mjs';
 import { beginStartZoneEvent, beginZoneDamage, dueZoneDamage, restoreSpellZones } from '../spell-zones.mjs';
 import { restoreRepeatSpells } from '../repeat-spells.mjs';
 import { log } from '../battle-log.mjs';
+import { context, emit } from '../reactions/flow.mjs';
+import { payDebts } from '../reactions/effects.mjs';
+import { dropLostMarks, expireMarks } from '../reactions/marks.mjs';
+import { dropReady } from '../reactions/ready.mjs';
+import { openWindow, useSettings } from '../reactions/window.mjs';
 import { applyMonsterDefenses } from '../damage-defenses.mjs';
 import { int, fresh, characterFighter, persistVitals } from './fighters.mjs';
 import { damage } from './damage.mjs';
 import { beginOrdering, isOrdering } from './initiative.mjs';
 import { beforeEnd, beforeNextTurn, isWaiting, requireSettled } from './waiting.mjs';
 
-const clearProtection = (b, protectorId) => b.fighters.forEach(f => {
-  if (Array.isArray(f.protectedBy)) {
-    f.protectedBy = f.protectedBy.filter(id => id !== protectorId);
-    f.attackDisadvantage = f.protectedBy.length > 0;
-  }
-});
 export function removeDeadMonsters(b) {
   const previous = b.fighters;
   const dead = previous.filter(f => !f.characterId && f.hp <= 0);
@@ -48,15 +47,21 @@ export function removeDeadMonsters(b) {
   if (nextIndex <= oldTurn) b.round++;
   b.turn = b.fighters.findIndex(f => f.id === previous[nextIndex].id);
   b.slotCasters = [];
+  dropLostMarks(b);
+  expireMarks(b, b.fighters[b.turn], 'start');
   fresh(b.fighters[b.turn]);
   log(b, `Runda ${b.round}: tura ${b.fighters[b.turn].name}.`);
+  emit(b, { type: 'turn-start', actorId: b.fighters[b.turn].id });
 }
 
 // Only on the GM's explicit decision: the battle ends without the remaining
 // rolls and damage, so nothing can keep a session open forever.
 export function discardUnresolved(b) {
-  Object.assign(b, { pending: null, suspendedAction: null, legendaryWindow: null, retaliations: [], retaliationSuspended: null, delayedSpellDamage: [] });
+  Object.assign(b, { pending: null, legendaryWindow: null, retaliations: [], retaliationSuspended: null, delayedSpellDamage: [] });
   delete b.weaponAfterAttack;
+  delete b.flow;
+  delete b.events;
+  delete b.postponed;
   for (const zone of b.spellZones ?? []) zone.fires = [];
   for (const f of b.fighters) {
     Object.assign(f, { falling: false, fallLiquid: false, concentrationDC: null, concentrationChecks: [], relentlessRagePending: null });
@@ -64,6 +69,18 @@ export function discardUnresolved(b) {
   }
 }
 
+// Reactions at the borders of a turn, and short effects that end there.
+function turnEnds(b, current) {
+  if (context()) {
+    openWindow('turn-end', { type: 'turn-end', f: current, title: `Koniec tury: ${current.name}` });
+    payDebts(current);
+  }
+  expireMarks(b, current, 'end');
+}
+function turnStarts(b, next) {
+  expireMarks(b, next, 'start');
+  emit(b, { type: 'turn-start', actorId: next.id });
+}
 function beginNextTurn(db, b) {
   b.legendaryWindow = null;
   b.slotCasters = [];
@@ -71,12 +88,13 @@ function beginNextTurn(db, b) {
   delete b.fighters[b.turn].tempHpChoice;
   if (++b.turn === b.fighters.length) { b.turn = 0; b.round++; }
   const next = b.fighters[b.turn];
+  dropReady(db, next);
   startSpellTurn(b, next);
-  clearProtection(b, next.id);
   clearMasterySource(b, next);
   startFighterTurn(db, b, next, persistVitals, log);
   fresh(next);
   log(b, `Runda ${b.round}: tura ${next.name}.`);
+  turnStarts(b, next);
 }
 
 export function startBattle({ db, user, gm, gameId, sessionId, body, previous, reactionsEnabled }) {
@@ -121,7 +139,7 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
   });
   const battle = { sessionId, startedAt: Date.now(), version: previous?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: ['Walka rozpoczęta.'], reactionsEnabled };
   if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
-  for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; delete state.fastCraftOpen; closeOffers(state); restoreInitiativeInspiration(f, state);
+  for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; delete state.fastCraftOpen; closeOffers(state); restoreInitiativeInspiration(f, state); useSettings(f, state.reactionSettings);
     const character = db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId);
     restoreEvergreen(character, state);
     f.wildShapeUses = wildShapeUses(character, state);
@@ -145,12 +163,11 @@ export function openBattle(db, b, { firstTurn = true } = {}) {
 }
 
 export function endBattle(b, gm) {
-  requireSettled(b, ['falling', 'casting', 'webFire']);
+  requireSettled(b, ['falling', 'webFire']);
   requireValue(gm, 'Tylko GM może zakończyć walkę.');
   requireSettled(b, beforeEnd);
   b.active = false;
   b.pending = null;
-  b.suspendedAction = null;
   log(b, 'GM zakończył walkę.');
 }
 
@@ -165,7 +182,6 @@ export function nextTurn({ db, b, gm, user, activeMember }) {
     requireValue(!isWaiting(b, 'zonePosition') && !isWaiting(b, 'concentration'), 'Najpierw odtwórz pozycje stref i rozlicz koncentrację.');
     beginStartZoneEvent(b, current);
   } else {
-    requireSettled(b, ['casting']);
     b.fighters.forEach(f => { f.lastAbilityCheck = null; });
     requireSettled(b, ['concentration']);
     requireValue(mayEnd, 'To nie jest twoja tura.');
@@ -179,12 +195,12 @@ export function nextTurn({ db, b, gm, user, activeMember }) {
       beginDelayedSpellDamage(b, current);
       log(b, `${current.name}: obrażenia opóźnione na koniec tury — rozlicz czar przed przejściem dalej.`);
     } else {
+      turnEnds(b, current);
       endSpeciesTurn({ db, b, f: current, damage, log });
       endSpellTurn(b, current);
       endFighterTurn(current);
       current.moonlightStepAdvantage = false;
       b.pending = null;
-      b.suspendedAction = null;
       if (current.mockery && current.mockery.expiresRound <= b.round) current.mockery = null;
       if (current.rage && !current.rageProfile.persistent && b.round >= current.rage.expiresRound) { endRage(current); log(b, `${current.name}: Szał wygasł.`); }
       current.rageRecoveryOffered = false;

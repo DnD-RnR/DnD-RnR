@@ -177,5 +177,10 @@ export function persistVitals(db, f) {
   db.prepare(`INSERT INTO character_statistics (character_id, data) VALUES (?, ?)
     ON CONFLICT(character_id) DO UPDATE SET data = excluded.data`).run(f.characterId, JSON.stringify(stats));
 }
+// Who decides for a creature: its player, the owner of a summoned one, or the GM.
+export function controls(b, f, user, gm) {
+  if (f.characterId) return f.ownerId === user.id;
+  return Boolean(gm) || f.ownerId === user.id;
+}
 export const takesPart = (db, sessionId, f) => !f.characterId || Boolean(db.prepare(`SELECT 1 FROM session_participants p JOIN game_members m ON m.id = p.member_id
   WHERE p.session_id = ? AND p.member_id = ? AND m.character_id = ? AND m.status = 'accepted'`).get(sessionId, f.memberId, f.characterId));

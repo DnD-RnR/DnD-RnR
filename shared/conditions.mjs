@@ -25,6 +25,7 @@ export function conditionsOf(fighter) {
   for (const id of fighter.visibleConditions ?? []) result.add(id);
   for (const e of fighter.conditionSources ?? []) result.add(e.kind);
   for (const e of fighter.zoneConditions ?? []) result.add(e.kind);
+  for (const mark of fighter.marks ?? []) if (mark.kind === 'condition') result.add(mark.condition);
   if (fighter.exhaustion > 0) result.add('exhaustion');
   for (const name of Object.keys(conditionDefinitions)) if (fighter[name] === true) result.add(name);
   for (const e of fighter.spellConditions ?? []) if (conditionDefinitions[e.kind]) result.add(e.kind);
@@ -38,11 +39,14 @@ export function conditionsOf(fighter) {
 }
 export const hasCondition = (fighter, kind) => conditionsOf(fighter).has(kind);
 export const isIncapacitated = fighter => hasCondition(fighter, 'incapacitated');
-export const conditionSpeedZero = fighter => Boolean(fighter?.branchHold) || ['paralyzed', 'petrified', 'unconscious', 'restrained', 'grappled'].some(c => hasCondition(fighter, c)) || strongestEffects(fighter.timedEffects).some(e => e.modifiers.speedZero);
+// Divine Shield: nothing lowers the Speed or moves the creature. The conditions stay.
+export const isUnhindered = fighter => Boolean(fighter?.marks?.some(mark => mark.kind === 'unhindered'));
+export const conditionSpeedZero = fighter => ['paralyzed', 'petrified', 'unconscious'].some(c => hasCondition(fighter, c))
+  || !isUnhindered(fighter) && (Boolean(fighter?.marks?.some(mark => mark.kind === 'speed-zero')) || ['restrained', 'grappled'].some(c => hasCondition(fighter, c)) || strongestEffects(fighter.timedEffects).some(e => e.modifiers.speedZero));
 export const exhaustionPenalty = fighter => 2 * Math.min(6, Math.max(0, fighter?.exhaustion ?? 0));
 export function conditionSourcesOf(fighter, kind) {
   if (fighter?.rage && fighter.rageProfile?.berserker && fighter.level >= 6 && ['charmed', 'frightened'].includes(kind)) return [];
-  return [...(fighter?.conditionSources ?? []).filter(e => e.kind === kind), ...strongestEffects(fighter?.timedEffects).filter(e => e.modifiers.condition === kind).map(e => ({ kind, sourceId: e.sourceFighterId, visible: true }))];
+  return [...(fighter?.marks ?? []).filter(mark => mark.kind === 'condition' && mark.condition === kind).map(mark => ({ kind, sourceId: mark.sourceId, visible: true })), ...(fighter?.conditionSources ?? []).filter(e => e.kind === kind), ...strongestEffects(fighter?.timedEffects).filter(e => e.modifiers.condition === kind).map(e => ({ kind, sourceId: e.sourceFighterId, visible: true }))];
 }
 export const cannotHarm = (actor, target) => conditionSourcesOf(actor, 'charmed').some(e => e.sourceId === target?.id);
 export const socialAdvantage = (actor, target) => conditionSourcesOf(target, 'charmed').some(e => e.sourceId === actor?.id);

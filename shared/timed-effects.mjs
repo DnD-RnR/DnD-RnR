@@ -25,6 +25,11 @@ export const timedSpellDefinitions = {
   stoneskin: { seconds: 3600, concentration: true, targets: 1, resistances: ['obuchowe', 'kłute', 'cięte'] },
   barkskin: { seconds: 3600, targets: 1, minimumAc: 17 },
   'mage-armor': { seconds: 28800, targets: 1, mageArmor: true },
+  'entropic-embrace': { seconds: 60, self: true, targets: 1, voidTouch: true, voidCalm: true },
+  'elminster-s-effulgent-spheres': { seconds: 3600, self: true, targets: 1, spheres: 6 },
+  'fount-of-moonlight': { seconds: 600, concentration: true, self: true, targets: 1, resistances: ['promieniste'], moonlight: true },
+  'alustriel-s-mooncloak': { seconds: 60, concentration: true, targets: 50, resistances: ['zimno', 'błyskawice', 'promieniste'], cover: 2, mooncloak: true },
+  'holy-star-of-mystra': { seconds: 60, concentration: true, self: true, targets: 1, cover: 5, holyStar: true },
   aid: { seconds: 28800, targets: 3, hpBonus: 5, hpPerLevel: 5 },
 };
 export function strongestEffects(effects = []) {
@@ -45,12 +50,14 @@ export function timedAc(fighter) {
     base = Math.max(base, mageArmorAc);
   }
   base += effects.reduce((n, e) => n + (e.modifiers.acBonus ?? 0), 0);
-  return Math.max(base, ...effects.map(e => e.modifiers.minimumAc ?? 0)) + (fighter.natureSanctuaryCover ? 2 : 0);
+  return Math.max(base, ...effects.map(e => e.modifiers.minimumAc ?? 0)) + coverBonus(fighter);
 }
+// Only the best cover counts.
+export const coverBonus = fighter => Math.max(fighter.natureSanctuaryCover ? 2 : 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.cover ?? 0));
 export const timedSpeedBonus = fighter => (fighter.speciesEffects?.large ? 10 : 0) - (fighter.brutalEffects?.some(e => e.kind === 'hamstring') ? 15 : 0) - (fighter.speciesFrost ? 10 : 0) + strongestEffects(fighter.timedEffects).reduce((n, e) => n + (e.modifiers.speedBonus ?? 0), 0);
 export const timedSpeedMultiplier = fighter => strongestEffects(fighter.timedEffects).reduce((n, e) => n * (e.modifiers.speedMultiplier ?? 1), 1);
 export const hasTimedModifier = (fighter, key) => strongestEffects(fighter?.timedEffects).some(e => e.modifiers[key]);
-export const timedSaveModifier = (fighter, ability) => ability === 'dex' ? (fighter.natureSanctuaryCover ? 2 : 0) - (hasTimedModifier(fighter, 'slow') ? 2 : 0) : 0;
+export const timedSaveModifier = (fighter, ability) => ability === 'dex' ? coverBonus(fighter) - (hasTimedModifier(fighter, 'slow') ? 2 : 0) : 0;
 export const timedFlySpeed = fighter => Math.max(fighter.divineForm || fighter.rage?.power === 'falcon' && !fighter.wearingAnyArmor ? fighter.speed ?? 0 : 0, fighter.speciesEffects?.flight || fighter.speciesEffects?.revelation?.form === 'wings' ? fighter.speed ?? 0 : 0, fighter.flySpeed ?? 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.flySpeed ?? 0));
 export const timedDarkvision = fighter => Math.max(fighter.darkvision ?? 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.darkvision ?? 0));
 export const weaponSizeModifier = fighter => strongestEffects(fighter?.timedEffects).find(e => e.modifiers.sizeDelta)?.modifiers.sizeDelta ?? 0;

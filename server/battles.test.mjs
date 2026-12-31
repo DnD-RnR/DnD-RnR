@@ -8,6 +8,7 @@ import { handleGames } from './games.mjs';
 import { exportRows, hydrate } from './firestore.mjs';
 import { resourceState, saveResources, handleSpellResources, publicCaster } from './spell-resources.mjs';
 import { battleFixture as fixture } from './test-fixtures/battle.mjs';
+import { answerFlow } from './test-fixtures/reactions.mjs';
 import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import { rageProfile, barbarianResistance, frenzyDice, wolfAttackAdvantage } from '../shared/barbarian.mjs';
 
@@ -614,8 +615,8 @@ test('Fiend blessing preserves higher temporary HP and is unavailable below leve
   }
 });
 
-test('the battle default rejects player and monster reactions and still advances normal turns', () => {
-  const { db, call, player } = fixture({});
+test('without reactions player and monster reactions are refused and normal turns go on', () => {
+  const { db, call, player } = fixture({ reactionsEnabled: false });
   try {
     const started = call('start', { fighters: [
       { memberId: 1, initiative: 20 },
@@ -630,9 +631,7 @@ test('the battle default rejects player and monster reactions and still advances
     assert.match(feature.error, /wyłączone/);
     assert.equal(call('act', { kind: 'dodge' }, player).status, 200);
     assert.equal(call('next', {}, player).battle.turn, 1);
-    const opportunity = call('act', { kind: 'attack', slot: 'reaction', actorId: hero.id,
-      targetId: monster.id, roll: 20, attackId: '1', opportunityAttack: true, confirmedOpportunity: true }, player);
-    assert.match(opportunity.error, /wyłączone/);
+    assert.match(call('act', { kind: 'event-report', event: 'leave-reach', moverId: monster.id, reactorIds: [hero.id] }).error, /włączonych reakcji/);
     assert.equal(call().battle.pending, null);
   } finally { db.close(); }
 });
@@ -1162,27 +1161,28 @@ test('Unarmed Fighting changes unarmed strike damage dice based on held equipmen
   } finally { shield.db.close(); }
 });
 
-test('Protection uses a reaction only while holding a shield and gives attacks disadvantage until the protector turns', () => {
-  const { db, call, start, player } = fixture();
+test('Protection asks before the roll, needs a shield and lasts until the protector turns', () => {
+  const { db, call, start, player, other, gm } = fixture();
   try {
     db.prepare(`INSERT INTO character_items (id, character_id, name, quantity, slot, equipped, armor_id)
       VALUES (2, 1, 'Shield', 1, 'off-hand', 1, 'shield')`).run();
     db.prepare(`UPDATE character_statistics
       SET data = json_set(data, '$.choices.fightingStyle', 'protection') WHERE character_id = 1`).run();
-    const battle = start().battle, protector = battle.fighters[0], target = battle.fighters[2], enemy = battle.fighters[1];
-    assert.equal(protector.protectionAvailable, true);
-    const protectedBattle = call('act', { kind: 'protection', actorId: protector.id, targetId: target.id }, player).battle;
-    assert.deepEqual(protectedBattle.fighters.find(f => f.id === target.id).protectedBy, [protector.id]);
-    assert.equal(protectedBattle.fighters.find(f => f.id === protector.id).reaction, 'Protection');
+    const [protector, , target] = start().battle.fighters, users = { 1: player, 2: other, gm };
     call('next', {}, player);
-    assert.equal(call().battle.fighters.find(f => f.id === target.id).attackDisadvantage, true);
-    const attack = call('act', { kind: 'attack', slot: 'action', attackId: 'attack', targetId: target.id, roll: 20, roll2: 1, attack: { name: 'Claw', bonus: 4, dice: 1, sides: 6, damageBonus: 2 } });
-    assert.equal(attack.status, 200);
-    assert.equal(attack.battle.pending, null);
-    call('next');
-    call('next');
-    const afterProtectorTurn = call().battle.fighters.find(f => f.id === target.id);
-    assert.equal(afterProtectorTurn.attackDisadvantage, false);
+    const claw = { kind: 'attack', slot: 'action', attackId: 'attack', targetId: target.id, roll: 20, attack: { name: 'Claw', bonus: 4, dice: 1, sides: 6, damageBonus: 2 } };
+    const { result, asked } = answerFlow(call, call('act', claw), users, { use: { [protector.id]: { protection: {} } }, dice: () => [1] });
+    assert.deepEqual(asked.map(question => question.kind), ['choice', 'facts', 'form'], 'the player, then the GM, then only the other die');
+    assert.equal(result.battle.pending, null, 'the lower die misses');
+    assert.equal(call().battle.fighters[0].reaction, 'Protection');
+    assert.equal(call().battle.fighters[2].marks[0].kind, 'guarded');
+    answerFlow(call, call('next'), users); answerFlow(call, call('next'), users);
+    assert.equal(call().battle.fighters[2].marks, undefined);
+    const b = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data);
+    b.fighters[0].equipmentShieldBonus = 0;
+    db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(b));
+    call('next', {}, player);
+    assert.equal(call('act', claw).battle.flow, undefined, 'no shield, no question');
   } finally { db.close(); }
 });
 
@@ -1475,7 +1475,7 @@ test('a Nick weapon can be used second from either hand without adding the abili
 });
 
 test('Sneak Attack checks weapon and positioning, doubles dice on a critical and refreshes on another creature’s turn', () => {
-  const { db, call, start, player } = fixture();
+  const { db, call, start, player, other, gm } = fixture();
   try {
     db.prepare('UPDATE characters SET class = ?, level = 3 WHERE id = 1').run('Łotrzyk (Rogue)');
     db.exec("UPDATE character_items SET weapon_id = 'shortsword' WHERE id = 1; INSERT INTO character_items (id,character_id,name,quantity,slot,equipped,weapon_id) VALUES (3,1,'Dagger',1,'off-hand',1,'dagger')");
@@ -1491,11 +1491,13 @@ test('Sneak Attack checks weapon and positioning, doubles dice on a critical and
     assert.equal(call('act', damage, player).status, 409);
     assert.equal(call('act', { kind: 'damage', rolls: [1, 1] }, player).status, 200);
     assert.equal(call('next', {}, player).status, 200);
-    const reaction = { ...hit, slot: 'reaction', actorId: rogue.id, opportunityAttack: true, confirmedOpportunity: true, advantage: true, roll: 12, roll2: 16 };
-    assert.equal(call('act', { ...reaction, confirmedOpportunity: false }, player).status, 409);
-    assert.deepEqual(call('act', reaction, player).battle.pending.sneakAttack, { dice: 2, withAdvantage: true, allyIds: [] });
-    assert.equal(call('act', { kind: 'damage', rolls: [1], sneakAttackRolls: [1, 1] }, player).status, 200);
-    assert.equal(call('act', reaction, player).status, 409);
+    const leaves = { kind: 'event-report', event: 'leave-reach', moverId: enemy.id, reactorIds: [rogue.id] };
+    let offered;
+    answerFlow(call, call('act', leaves), { 1: player, 2: other, gm }, { use: { [rogue.id]: { 'opportunity-attack': {} } }, forms: {
+      attack: () => ({ action: { attackId: '1', advantage: true, roll: 12, roll2: 16 } }),
+      damage: question => { offered = question.pending.sneakAttack; return { action: { rolls: [1], sneakAttackRolls: [1, 1] } }; } } });
+    assert.deepEqual(offered, { dice: 2, withAdvantage: true, allyIds: [] }, 'once a turn, not once a round');
+    assert.equal(call('act', leaves).battle.flow, undefined, 'one reaction');
   } finally { db.close(); }
 });
 
@@ -1560,23 +1562,21 @@ test('Psi Warrior level three: weapon strike spends its own die and rejects inva
   } finally { db.close(); }
 });
 
-test('Protective Field reduces incoming damage before temporary HP and consumes reaction', () => {
-  const { db, call, start, player, other } = fixture();
+test('Protective Field reduces known damage before temporary HP and consumes reaction', () => {
+  const { db, call, start, player, other, gm } = fixture();
   try {
     db.prepare("UPDATE characters SET subclass = 'Psi Warrior', level = 3 WHERE id = 1").run();
     const id = start().battle.fighters[0].id;
     call('next');
-    const attack = { id: 'club', name: 'Club', bonus: 5, dice: 1, sides: 8, damageBonus: 4 };
-    call('act', { kind: 'attack', slot: 'action', targetId: id, roll: 15, attack });
-    const field = { kind: 'protective-field', actorId: id, targetId: id, roll: 6, psiConfirmed: true };
-    assert.equal(call('act', field, other).status, 409);
-    assert.equal(call('act', { ...field, roll: undefined }, player).status, 409);
-    assert.equal(call('act', field, player).status, 200);
-    assert.equal(call('act', field, player).status, 409);
-    const result = call('act', { kind: 'damage', rolls: [8] });
-    assert.equal(result.status, 200);
+    call('act', { kind: 'attack', slot: 'action', targetId: id, roll: 15, attack: { id: 'club', name: 'Club', bonus: 5, dice: 1, sides: 8, damageBonus: 4 } });
+    const asks = call('act', { kind: 'damage', rolls: [8] }), { flow } = call('', {}, player).battle;
+    const use = { kind: 'flow-answer', flowId: flow.id, key: flow.questions[0].key, option: 'protective-field' };
+    assert.equal(call('act', use, other).status, 409, 'somebody else cannot decide');
+    assert.equal(call('', {}, other).battle.flow.questions.length, 0);
+    const { result } = answerFlow(call, asks, { 1: player, 2: other, gm }, { use: { [id]: { 'protective-field': {} } }, dice: () => [6] });
     assert.equal(result.battle.fighters.find(f => f.id === id).hp, 27);
     assert.equal(resourceState(db, 1).psiUses, 3);
+    assert.equal(call('act', use, player).status, 409, 'the answer cannot be repeated');
   } finally { db.close(); }
 });
 
@@ -1615,7 +1615,7 @@ test('Psi Warrior powers are unavailable below level three or for another subcla
 
 
 test('Protective Field reduces spell damage before resistance', () => {
-  const { db, call, start, player } = fixture();
+  const { db, call, start, player, other, gm } = fixture();
   try {
     db.prepare("UPDATE characters SET subclass = 'Psi Warrior', level = 3 WHERE id = 1").run();
     const b = start().battle, id = b.fighters[0].id;
@@ -1623,12 +1623,9 @@ test('Protective Field reduces spell damage before resistance', () => {
       spec: { mode: 'save', dice: 2, sides: 6, bonus: 0, type: 'moc' },
       targets: [{ id, saved: false, defenseReady: true, multiplier: 0.5 }] };
     db.prepare('UPDATE session_battles SET data = ? WHERE session_id = 1').run(JSON.stringify(b));
-    assert.equal(call('act', { kind: 'protective-field', actorId: id, targetId: id, roll: 6, psiConfirmed: true }, player).status, 200);
-    const effect = call('act', { kind: 'spell-effect', rolls: [6, 6] });
-    assert.equal(effect.status, 200);
-    assert.equal(effect.battle.fighters[0].hp, 30);
-    assert.equal(effect.battle.fighters[0].tempHp, 0);
-    assert.equal(effect.battle.fighters[0].damageTaken, 3);
+    const { result } = answerFlow(call, call('act', { kind: 'spell-effect', rolls: [6, 6] }), { 1: player, 2: other, gm }, { use: { [id]: { 'protective-field': {} } }, dice: () => [6] });
+    const [hero] = result.battle.fighters;
+    assert.deepEqual([hero.hp, hero.tempHp, hero.damageTaken], [30, 0, 3]);
   } finally { db.close(); }
 });
 

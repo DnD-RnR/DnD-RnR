@@ -21,7 +21,6 @@ const resolutions = {
   'sanctuary-save': ['rzut przeciw Sanctuary', pendingActor],
   'sanctuary-choice': ['wybór celu po Sanctuary', pendingActor],
   'dispel-check': ['test Dispel Magic', pendingActor],
-  'counterspell-save': ['rzut obronny', pendingActor],
 };
 
 // Optional abilities with limited uses, and choices with a cost, stay with the player.

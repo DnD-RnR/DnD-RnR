@@ -25,7 +25,6 @@ function removeDeletedCharacters(db, b) {
   if (!b.fighters.length) { b.active = false; b.turn = 0; b.pending = null; return; }
   const involved = p => p && (ids.has(p.actorId) || ids.has(p.sourceId) || ids.has(p.targetId) || p.targets?.some(t => ids.has(t.id)));
   if (involved(b.pending)) b.pending = null;
-  if (involved(b.suspendedAction)) b.suspendedAction = null;
   if (involved(b.retaliationSuspended)) b.retaliationSuspended = null;
   if (!ids.has(previous[oldTurn].id)) { b.turn = b.fighters.findIndex(f => f.id === previous[oldTurn].id); return; }
   let next = (oldTurn + 1) % previous.length;

@@ -1,0 +1,54 @@
+import { conditionsOf, isUnhindered } from '../../shared/conditions.mjs';
+import { ask, context } from './flow.mjs';
+
+// What the GM has said about positions. There is no map, so the application
+// never guesses a distance. An answer is kept until one of the two creatures
+// changes its place or can see differently.
+const name = id => context().b.fighters.find(f => f.id === id)?.name ?? '?';
+export const within = (a, c, feet) => ({ kind: 'near', pair: [a.id, c.id].sort(), feet, text: `${a.name} i ${c.name} są w odległości do ${feet} stóp.` });
+export const sees = (viewer, target) => ({ kind: 'sees', pair: [viewer.id, target.id], text: `${viewer.name} widzi ${target.name}.` });
+export const hears = (listener, speaker) => ({ kind: 'senses', pair: [listener.id, speaker.id], text: `${listener.name} widzi albo słyszy ${speaker.name}.` });
+export const other = text => ({ text });
+
+const place = id => context().b.fighters.find(f => f.id === id)?.place ?? 0;
+const senses = id => [...conditionsOf(context().b.fighters.find(f => f.id === id))].filter(kind => ['blinded', 'deafened', 'invisible', 'unconscious'].includes(kind)).join();
+const state = fact => [...fact.pair.map(place), ...(fact.kind === 'near' ? [] : fact.pair.map(senses))].join('|');
+const key = fact => `${fact.kind}:${fact.pair.join(':')}`;
+
+export function isKnown(fact) {
+  if (!fact.pair) return false;
+  if (fact.pair[0] === fact.pair[1]) return true;
+  const known = context().b.facts?.[key(fact)];
+  return Boolean(known && known.state === state(fact) && (fact.feet == null || known.feet <= fact.feet))
+    || fact.kind === 'senses' && isKnown({ ...fact, kind: 'sees' });
+}
+export function remember(fact) {
+  if (!fact.pair || fact.pair[0] === fact.pair[1]) return;
+  const b = context().b, known = b.facts?.[key(fact)], now = state(fact);
+  const feet = fact.feet == null ? undefined : known?.state === now ? Math.min(known.feet, fact.feet) : fact.feet;
+  b.facts = { ...b.facts, [key(fact)]: { state: now, ...(feet != null && { feet }) } };
+}
+// After a move, a teleport or a push nothing is known about this creature.
+export function movedAway(b, f) {
+  f.place = (f.place ?? 0) + 1;
+  if (!b.facts) return;
+  for (const known of Object.keys(b.facts)) if (known.includes(f.id)) delete b.facts[known];
+}
+
+// Moved against its will. The GM decides about the place.
+export function pushed(b, target, text, log) {
+  if (isUnhindered(target)) { log(b, `${target.name}: Divine Shield — nie można przemieścić wbrew woli.`); return; }
+  movedAway(b, target);
+  log(b, text);
+}
+
+// Asks the GM only for what is not known yet. A reaction of a monster is the
+// GM's own decision, so choosing it already says that its conditions are met.
+export function confirmed(f, facts, title, { byGm = !f.characterId } = {}) {
+  const unknown = (facts ?? []).filter(fact => fact && !isKnown(fact));
+  if (!unknown.length) return true;
+  if (!byGm && !ask({ kind: 'facts', about: f.id, title: `${f.name}: ${title}`, facts: unknown.map(fact => fact.text) }).yes) return false;
+  unknown.forEach(remember);
+  return true;
+}
+export const nameOf = name;

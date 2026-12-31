@@ -1,3 +1,4 @@
+import { restPools } from '../shared/class-pools.mjs';
 import { RuleError, ruleMessage } from '../shared/errors.mjs';
 import { inActiveCombat } from './active-battle.mjs';
 import { selectedFightingStyles, wizardCantrips } from '../shared/fighting-style.mjs';
@@ -466,6 +467,7 @@ export function finishRest(db, id, kind, recovery) {
   restPaladin(character, state, kind);
   restCleric(character, state, kind);
   restPsi(character, state, kind);
+  restPools(character, state, kind);
   const maxSecondWind = secondWindMaximum(character);
   if (maxSecondWind) state.actionSurgeUses = fighterProfile(character).surgeMax;
   restDruid(character, state, kind);

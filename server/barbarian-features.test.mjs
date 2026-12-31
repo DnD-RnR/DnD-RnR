@@ -4,6 +4,7 @@ import { openDatabase } from './db.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { handleBattles } from './battles.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
+import { answerFlow } from './test-fixtures/reactions.mjs';
 import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
@@ -38,7 +39,8 @@ function fixture(subclass = 'Path of the Berserker', level = 14, traits = {}) {
   const mutate = fn => { const b = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data); fn(b); db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(b)); };
   const rest = type => { let result; completeRest(db, gm, '/api/games/1/spell-rest', 'POST', restRequestWithRations(db, type, [1, 2]), (status, data) => { result = { status, ...data }; }); return result; };
   const hit = (extra = {}) => { const b = call().battle; return act('attack', { slot: 'action', attackId: '1', targetId: b.fighters[1].id, roll: 15, ...extra }); };
-  return { db, stats, call, start, act, ok, round, mutate, rest, hit, gm, player, ally };
+  const answer = (result, plan) => answerFlow(call, result, { 1: player, 2: ally, gm }, plan);
+  return { db, stats, call, start, act, ok, round, mutate, rest, hit, answer, gm, player, ally };
 }
 
 test('Fast Movement excludes heavy armor; Feral Instinct rolls two dice with ability modifiers', () => {
@@ -107,18 +109,18 @@ test('Mindless Rage ends existing fear and charm and rejects new sources while a
   } finally { f.db.close(); }
 });
 
-test('Retaliation uses a reaction and its owner resolves damage outside their turn', () => {
+test('Retaliation is offered after damage and its owner strikes outside their turn', () => {
   const f = fixture('Path of the Berserker', 10);
   try {
-    const b = f.ok(f.start()).battle, actorId = b.fighters[0].id, targetId = b.fighters[1].id;
+    const b = f.ok(f.start()).battle, actorId = b.fighters[0].id;
     f.ok(f.call('next'));
-    f.ok(f.act('attack', { slot: 'action', targetId: actorId, attack: { name: 'Club', bonus: 10, dice: 1, sides: 6, damageBonus: 0, type: 'obuchowe' }, roll: 15 }, f.gm));
-    f.ok(f.act('damage', { rolls: [6] }, f.gm));
-    assert.equal(f.act('attack', { actorId, slot: 'reaction', attackId: '1', targetId, roll: 15 }).status, 409);
-    f.ok(f.act('attack', { actorId, slot: 'reaction', attackId: '1', targetId, within5Feet: true, roll: 15 }));
-    f.ok(f.act('damage', { rolls: [4] }));
+    f.ok(f.act('attack', { slot: 'action', targetId: actorId, attack: { name: 'Club', bonus: 10, dice: 1, sides: 6, damageBonus: 0, type: 'obuchowe' }, attackRange: 'melee', roll: 15 }, f.gm));
+    const hurt = f.ok(f.act('damage', { rolls: [6] }, f.gm));
+    const { asked } = f.answer(hurt, { use: { [actorId]: { retaliation: {} } }, forms: { attack: () => ({ action: { attackId: '1', roll: 15, within5Feet: true } }), damage: () => ({ action: { rolls: [4] } }) } });
+    assert.deepEqual(asked.map(question => question.kind), ['choice', 'attack', 'damage'], 'a melee attack already says that they are close');
     assert.equal(f.call().battle.fighters[1].hp, 93);
     assert.equal(f.call().battle.fighters[0].action, '');
+    assert.equal(f.call().battle.fighters[0].reaction, 'Retaliation');
   } finally { f.db.close(); }
 });
 
@@ -168,13 +170,13 @@ test('World Tree vitality grants temporary HP, gift once at turn start and remov
 test('World Tree Branches teleports a failed STR target and holds it until the current turn ends', () => {
   const f = fixture('Path of the World Tree', 6);
   try {
-    const b = f.ok(f.start()).battle, actorId = b.fighters[0].id, targetId = b.fighters[1].id;
-    f.ok(f.act('rage')); f.ok(f.call('next'));
-    f.ok(f.act('barb-branches', { actorId, confirmed: true, hold: true }));
-    f.ok(f.act('spell-save', { targetId, roll: 1 }, f.gm)); f.ok(f.act('spell-defense', { targetId, multiplier: 1 }, f.gm)); f.ok(f.act('spell-effect', { rolls: [] }));
-    assert.equal(f.call().battle.fighters[1].speed, 0);
+    const b = f.ok(f.start()).battle, actorId = b.fighters[0].id;
+    f.ok(f.act('rage'));
+    f.answer(f.ok(f.call('next')), { use: { [actorId]: { 'branches-of-the-tree': {} } }, forms: { save: question => { assert.equal(question.dc, 14); return { action: { roll: 1 } }; } } });
+    assert.equal(f.call().battle.fighters[1].speed, 0, 'an enemy is held unless the Barbarian decides otherwise');
     assert.equal(f.act('move', { feet: 1 }, f.gm).status, 409);
-    f.ok(f.call('next')); assert.equal(f.call().battle.fighters[1].speed, 30);
+    f.answer(f.ok(f.call('next'))); assert.equal(f.call().battle.fighters[1].speed, 30);
+    assert.equal(f.call().battle.flow, undefined, 'one reaction until the next own turn');
   } finally { f.db.close(); }
 });
 
@@ -183,7 +185,8 @@ test('World Tree extended travel is once per Rage and its activation teleport sh
   try {
     const b = f.ok(f.start()).battle; f.ok(f.act('rage'));
     f.ok(f.act('barb-travel', { confirmed: true, extended: true, targetIds: [b.fighters[2].id] }));
-    f.round(); assert.equal(f.act('barb-travel', { confirmed: true, extended: true, targetIds: [] }).status, 409);
+    for (let i = 0; i < 3; i++) f.answer(f.ok(f.call('next')));
+    assert.equal(f.act('barb-travel', { confirmed: true, extended: true, targetIds: [] }).status, 409);
     f.ok(f.act('barb-travel', { confirmed: true, targetIds: [] }));
     assert.equal(f.act('barb-travel', { confirmed: true, targetIds: [] }).status, 409);
   } finally { f.db.close(); }
@@ -229,8 +232,10 @@ test('Zealot presence grants ally attack/save advantage; divine form flies, resi
     assert.ok(f.call().battle.fighters[2].barbarianPresence);
     f.ok(f.call('next'));
     f.ok(f.act('attack', { slot: 'action', targetId, attack: { name: 'Club', bonus: 20, dice: 1, sides: 100, damageBonus: 0, type: 'obuchowe' }, roll: 15 }, f.gm));
-    f.ok(f.act('barb-revivification', { actorId, targetId, confirmed: true }));
-    f.ok(f.act('damage', { rolls: [80] }, f.gm)); assert.equal(f.call().battle.fighters[2].hp, 14);
+    const uses = f.call().battle.fighters[0].rageUses;
+    f.answer(f.ok(f.act('damage', { rolls: [80] }, f.gm)), { use: { [actorId]: { revivification: {} } } });
+    const [barbarian, , saved] = f.call().battle.fighters;
+    assert.equal(saved.hp, 14); assert.equal(barbarian.rageUses, uses - 1);
     assert.equal(resourceState(f.db, 1).divineFormUsed, true);
   } finally { f.db.close(); }
 });
@@ -252,14 +257,14 @@ test('Combat Prowess converts a miss and Irresistible Offense ignores physical r
   try {
     f.stats.levelFeats = [{ name: 'Boon of Combat Prowess', level: 19 }, { name: 'Boon of Irresistible Offense', level: 19, ability: 'str' }];
     f.db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(f.stats));
-    f.ok(f.start()); f.ok(f.hit({ roll: 1 }));
-    assert.match(f.call().battle.log.at(-1), /pudło\.$/);
-    f.ok(f.act('epic-prowess')); f.mutate(b => { b.fighters[1].damageResistance = 'cięte'; });
+    const self = f.ok(f.start()).battle.fighters[0].id, aim = { use: { [self]: { 'peerless-aim': {} } } };
+    f.answer(f.ok(f.hit({ roll: 1 })), aim);
+    f.mutate(b => { b.fighters[1].damageResistance = 'cięte'; });
     f.ok(f.act('damage', { rolls: [3] })); assert.equal(f.call().battle.fighters[1].hp, 94);
-    const attackLog = f.call().battle.log.filter(entry => /pudło|trafienie/.test(entry));
+    const attackLog = f.call().battle.log.filter(entry => /→.*(pudło|trafienie)/.test(entry));
     assert.equal(attackLog.length, 1);
     assert.match(attackLog[0], /trafienie, 6 obrażeń/);
-    f.ok(f.hit({ roll: 1 })); assert.equal(f.act('epic-prowess').status, 409);
+    assert.equal(f.ok(f.hit({ roll: 1 })).battle.flow, undefined, 'once until the next own turn');
   } finally { f.db.close(); }
 });
 
@@ -267,8 +272,8 @@ test('Improve Fate can change a just-rolled attack outcome and restores on Initi
   const f = fixture('Path of the World Tree', 19);
   try {
     f.stats.levelFeats = [{ name: 'Boon of Fate', level: 19 }]; f.db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(f.stats));
-    f.ok(f.start()); f.ok(f.hit({ roll: 2 }));
-    f.ok(f.act('epic-fate', { rolls: [4, 4], sign: 1, confirmed: true }));
+    const self = f.ok(f.start()).battle.fighters[0].id;
+    f.answer(f.ok(f.hit({ roll: 2 })), { use: { [self]: { 'improve-fate': {} } }, dice: () => [4, 4] });
     assert.equal(f.call().battle.pending.kind, 'damage'); assert.equal(resourceState(f.db, 1).epicFateUsed, true);
     f.ok(f.act('damage', { rolls: [3] })); f.ok(f.call('end')); f.ok(f.start()); assert.equal(resourceState(f.db, 1).epicFateUsed, false);
   } finally { f.db.close(); }
@@ -352,9 +357,9 @@ test('Peerless Aim also converts a spell attack miss without spending another sp
   const f = fixture('Path of the World Tree', 19);
   try {
     f.stats.levelFeats = [{ name: 'Boon of Combat Prowess', level: 19 }]; f.db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(f.stats));
-    const b = f.ok(f.start()).battle, targetId = b.fighters[1].id;
+    const b = f.ok(f.start()).battle, self = b.fighters[0].id, targetId = b.fighters[1].id;
     f.mutate(b => { b.pending = { kind: 'spell', castingId: 'beam-test', actorId: b.fighters[0].id, spellId: 'fire-bolt', spellName: 'Test', attackBonus: 5, spec: { mode: 'attack', dice: 1, sides: 10, type: 'Fire', bonus: 0 }, stage: 'attack', targets: [{ id: targetId }] }; });
-    f.ok(f.act('spell-attack', { roll: 1 })); f.ok(f.act('epic-prowess'));
+    f.answer(f.ok(f.act('spell-attack', { roll: 1 })), { use: { [self]: { 'peerless-aim': {} } } });
     f.ok(f.act('spell-defense', { targetId, multiplier: 1 }, f.gm)); f.ok(f.act('spell-effect', { rolls: [5] }));
     assert.equal(f.call().battle.fighters[1].hp, 95);
   } finally { f.db.close(); }

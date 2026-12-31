@@ -1,0 +1,100 @@
+import { check } from '../../shared/errors.mjs';
+import { conditionSpeedZero } from '../../shared/conditions.mjs';
+import { endConcentration, startConcentration } from '../concentration.mjs';
+import { casterData } from '../spell-resources.mjs';
+import { reactionAttack } from './attacks.mjs';
+import { readySpell } from './casting.mjs';
+import { onEvent } from './events.mjs';
+import { context } from './flow.mjs';
+import { confirmed, other } from './facts.mjs';
+import { disengages, moveSpecially } from './movement.mjs';
+import { select } from './questions.mjs';
+import { alive, allies, byId, canReact, react } from './world.mjs';
+import { define, openWindow } from './window.mjs';
+
+// The Ready action. The trigger is a text for people; the GM says when it happens.
+export const readyTriggers = { 'enter-reach': 'przeciwnik wchodzi w mój zasięg', 'attack-ally': 'przeciwnik atakuje sojusznika', casting: 'przeciwnik zaczyna rzucać czar', appears: 'pojawia się przeciwnik', opens: 'otwierają się drzwi' };
+const actions = { dodge: 'Unik', disengage: 'Wycofanie', help: 'Pomoc', other: 'działanie rozstrzygane przez MG' };
+const line = (f, text) => { const { b, log } = context(); log(b, `${f.name}: ${text}`); };
+
+export function handleReady({ b, db, body, gm, canControl, activeMember }) {
+  if (body.kind === 'ready') {
+    const f = b.fighters[b.turn];
+    check(context() && canControl(f) && activeMember(db, b.sessionId, f) && alive(f), 'Nie możesz sterować tym uczestnikiem.');
+    check(!b.pending && !f.action, 'Ready wymaga wolnej akcji.');
+    const trigger = readyTriggers[body.trigger] ?? (typeof body.trigger === 'string' ? body.trigger.trim() : '');
+    check(trigger && trigger.length <= 200, 'Opisz dostrzegalny wyzwalacz (do 200 znaków).');
+    check(['attack', 'move', 'spell', 'action'].includes(body.response), 'Wybierz przygotowaną reakcję.');
+    const ready = { trigger, response: body.response };
+    if (body.response === 'action') {
+      check(Object.hasOwn(actions, body.readyAction), 'Wybierz przygotowane działanie.');
+      const description = typeof body.description === 'string' ? body.description.trim() : '';
+      check(body.readyAction !== 'other' || description && description.length <= 300, 'Opisz przygotowane działanie.');
+      Object.assign(ready, { action: body.readyAction, ...(description && { description: description.slice(0, 300) }) });
+    }
+    if (body.response === 'spell') {
+      // The spell is cast now and waits; others can counter this casting only.
+      const cast = readySpell(f, body);
+      if (!cast) { f.action = 'Ready'; return true; }
+      startConcentration(db, f, { id: 'ready', name: `Ready: ${cast.name}`, duration: '' }, b);
+      Object.assign(ready, { spell: cast, concentrationKey: f.concentrationKey });
+    }
+    f.action = 'Ready';
+    f.ready = ready;
+    line(f, `Ready — ${describeReady(ready)}. Wyzwalacz: ${trigger}.`);
+    return true;
+  }
+  if (body.kind !== 'ready-trigger') return false;
+  // Sent by the GM, or by the player who says that the trigger has happened.
+  const f = b.fighters.find(t => t.id === body.actorId);
+  check(context() && f?.ready && (gm || canControl(f) && activeMember(db, b.sessionId, f)), 'Ta postać nie ma przygotowanego działania.');
+  check(!b.pending, 'Najpierw rozstrzygnij rozpoczęte działanie.');
+  if (!confirmed(f, [other(`Wyzwalacz nastąpił: ${f.ready.trigger}.`)], 'Ready', { byGm: gm })) { line(f, 'Ready — MG: wyzwalacz nie nastąpił, przygotowanie trwa.'); return true; }
+  (b.events ??= []).push({ type: 'ready', actorId: f.id });
+  return true;
+}
+export const describeReady = ready => ready.response === 'attack' ? 'jeden atak' : ready.response === 'move' ? 'ruch do szybkości' : ready.response === 'spell' ? `czar ${ready.spell.name}` : ready.description ?? actions[ready.action];
+export function dropReady(db, f, why) {
+  if (!f.ready) return;
+  const { concentrationKey } = f.ready;
+  delete f.ready;
+  if (concentrationKey && f.concentrationKey === concentrationKey) endConcentration(db, f);
+  return why;
+}
+// A readied spell is lost together with its concentration.
+export function syncReady(b, log) {
+  for (const f of b.fighters) if (f.ready?.concentrationKey && f.ready.concentrationKey !== f.concentrationKey) { delete f.ready; log(b, `${f.name}: przygotowany czar przepada razem z koncentracją.`); }
+}
+
+onEvent('ready', ({ actorId }) => {
+  const f = byId(actorId);
+  if (f?.ready) openWindow('ready', { type: 'ready', f, title: `Ready: ${f.ready.trigger}`, detail: () => '' }, { only: other => other === f });
+});
+define({
+  id: 'ready', rule: 'R21', name: 'Przygotowane działanie (Ready)', on: 'ready',
+  offer(f, event) {
+    if (event.f !== f || !f.ready || !canReact(f)) return null;
+    const { b } = context(), { ready } = f, targets = b.fighters.filter(t => t !== f && alive(t));
+    if (ready.response === 'move' && conditionSpeedZero(f)) return null;
+    return { useful: true, text: `${describeReady(ready)}. Możesz też nie reagować; przygotowanie trwa do początku twojej następnej tury.`,
+      fields: ready.response === 'attack' ? [select('target', 'Cel', targets.map(t => ({ value: t.id, label: t.name })), (targets.find(t => !allies(f, t)) ?? targets[0])?.id)] : [] };
+  },
+  use(f, event, values) {
+    const { b, db, engine } = context(), { ready } = f;
+    if (ready.response !== 'attack') react(f, 'Ready');
+    delete f.ready;
+    if (ready.response === 'attack') { reactionAttack(f, byId(values.target), { title: 'Ready', reason: 'Ready', only: () => true }); return; }
+    if (ready.response === 'move') { moveSpecially(f, { name: 'Ready' }); return; }
+    if (ready.response === 'spell') {
+      const { spellId, level, source, input } = ready.spell, sheet = casterData(db, f.characterId), spell = sheet.spells.find(s => s.id === spellId) ?? ready.spell.stored;
+      if (spell.duration?.includes('Koncentracja')) startConcentration(db, f, spell, b); else endConcentration(db, f);
+      line(f, `uwalnia przygotowany czar ${spell.name}.`);
+      engine.release({ ...input, actorId: f.id, spellId, level, source }, { ...sheet, spell, castingLevel: level, ability: spell.ability, attack: spell.attack, dc: spell.dc });
+      return;
+    }
+    if (ready.action === 'dodge') f.dodge = true;
+    if (ready.action === 'disengage') { f.disengaged = true; disengages(b, f); }
+    line(f, `Ready — ${describeReady(ready)}.`);
+    if (ready.action === 'other') b.pending = { kind: 'request', actorId: f.id, slot: 'reaction', description: ready.description };
+  },
+});

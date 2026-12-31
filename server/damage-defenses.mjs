@@ -1,6 +1,6 @@
+import { marksOf } from './reactions/marks.mjs';
 import { barbarianResistance, rageDamageTypes } from '../shared/barbarian.mjs';
 import { hasCondition } from '../shared/conditions.mjs';
-import { defendSpellDamage } from '../shared/spell-damage.mjs';
 import { strongestEffects, timedResistance } from '../shared/timed-effects.mjs';
 import { damageTypeName, warlockResistance } from '../shared/warlock.mjs';
 import { draconicOriginDamageTypes, hasDraconicOrigin } from '../shared/monster-usage.mjs';
@@ -15,26 +15,18 @@ export const weaponDamageContext = (attacker, attack) => ({
 
 export function damageDefense(fighter, type, manual = {}, { ignorePhysicalResistance = false, blessedWeapon = false } = {}) {
   type = damageTypeName(type);
-  const resistant = hasCondition(fighter, 'petrified') || type && (
+  const marked = kind => marksOf(fighter, kind).some(mark => mark.types.includes('all') || mark.types.includes(type));
+  const resistant = marked('resist') || hasCondition(fighter, 'petrified') || type && (
     timedResistance(fighter, type) || damageTypeName(fighter.damageResistance) === type ||
     hasType(fighter.damageResistances, type) || hasType(fighter.natureSanctuaryResistances, type) ||
     warlockResistance(fighter, type) || barbarianResistance(fighter, type)
   );
   return {
-    immune: Boolean(manual.immune || type && hasType(fighter.damageImmunities, type)),
+    immune: Boolean(manual.immune || marked('immune') || type && hasType(fighter.damageImmunities, type)),
     resistant: Boolean((manual.resistant || resistant) && !(ignorePhysicalResistance && rageDamageTypes.includes(type))),
     vulnerable: Boolean(manual.vulnerable || type && (hasType(fighter.damageVulnerabilities, type)
       || type === 'kłute' && blessedWeapon && fighter.damageVulnerabilities?.includes(blessedWeaponVulnerability))),
   };
-}
-
-export function resolveDamageParts(fighter, parts, { saved = false, half = false, manual = {}, alreadyResolved = false, ...context } = {}) {
-  if (alreadyResolved) return parts;
-  const defenses = Object.fromEntries(parts.map(({ type }) => [type, damageDefense(fighter, type, manual[type], context)]));
-  const reduction = (fighter.psiReduction ?? 0) + (fighter.speciesReduction ?? 0);
-  fighter.psiReduction = 0;
-  fighter.speciesReduction = 0;
-  return defendSpellDamage(parts, saved, half, defenses, reduction);
 }
 
 export function applyMonsterDefenses(fighter, block) {

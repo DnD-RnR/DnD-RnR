@@ -51,7 +51,7 @@ export function handleRepeatSpell({ db, b, body, gm, canControl, activeMember, l
     check(gm, 'Zasięg, pełną osłonę i koniec efektu zatwierdza MG.');
     endConcentration(db, source); log(b, `${e.name}: MG potwierdza zakończenie efektu.`); return true;
   }
-  check(!b.pending && !b.suspendedAction && !b.fighters.some(f => f.concentrationDC), 'Najpierw rozlicz rozpoczęte działanie i koncentrację.');
+  check(!b.pending && !b.fighters.some(f => f.concentrationDC), 'Najpierw rozlicz rozpoczęte działanie i koncentrację.');
   if (body.kind === 'repeat-contacts') {
     check(gm && e.spellId !== 'spiritual-weapon', 'Kontakty z obiektem i ciągłość celu zatwierdza MG.');
     check(Array.isArray(body.targetIds) && new Set(body.targetIds).size === body.targetIds.length && body.targetIds.every(id => b.fighters.some(f => f.id === id && f.deathFailures < 3)), 'Wybierz właściwe cele.');
