@@ -1,6 +1,6 @@
 # Zasady domowe RnR
 
-Homebrew i Unearthed Arcana nie są częścią zasad aplikacji, dopóki obaj współtwórcy ich nie zatwierdzą. Data i osoby zatwierdzające trafiają do tabeli, a mechanika dostaje status HOMEBREW w [RULES_COMPLIANCE.md](RULES_COMPLIANCE.md).
+Homebrew i Unearthed Arcana nie są częścią zasad aplikacji, dopóki Michał ich nie zatwierdzi ([kto decyduje](../AGENTS.md#kto-decyduje)). Data i osoba zatwierdzająca trafiają do tabeli, a mechanika dostaje status HOMEBREW w [RULES_COMPLIANCE.md](RULES_COMPLIANCE.md).
 
 ## Decyzje z 30 grudnia 2026
 

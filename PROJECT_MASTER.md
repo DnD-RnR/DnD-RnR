@@ -49,7 +49,7 @@ Etapy 0–8 i ich kolejność opisuje [ROADMAP.md](ROADMAP.md). Bieżące zadani
 
 ## Współpraca
 
-Decyzje dotyczące dalszego rozwoju podejmuje obecnie Michał. Radek się na to zgadza (przekazano 31 grudnia 2026).
+**Stałe ustalenie z 31 grudnia 2026:** o dalszym rozwoju decyduje Michał, a Radek udzielił na to stałej zgody. Kolejne etapy nie czekają na jego osobną akceptację. Szczegóły: [AGENTS.md](AGENTS.md#kto-decyduje).
 
 Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypycha zmian funkcjonalnych bezpośrednio na `master`. Zadań nie przypisuje się bez uzgodnienia. Szczegóły: [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md).
 

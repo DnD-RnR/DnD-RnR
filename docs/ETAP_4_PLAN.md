@@ -1,6 +1,6 @@
 # Plan etapu 4: silnik walki, wydajność, porządki
 
-**Status: gotowy do końcowego audytu, niewdrożony.** Plan zaakceptował Michał 31 grudnia 2026, Radek się zgadza. Etap trafi na produkcję jednym wdrożeniem, po osobnej akceptacji. Zadania: [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26), [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27), [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28).
+**Status: gotowy do końcowego audytu, niewdrożony.** Kierunek i zakres zaakceptował Michał 31 grudnia 2026. Etap trafi na produkcję jednym wdrożeniem, po osobnej akceptacji. Zadania: [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26), [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27), [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28).
 
 ## W skrócie
 
@@ -114,29 +114,29 @@ Nowe testy: dwa serwery na zmianę, cofnięty zapis nie zostawia śladu, odczyt 
 
 ### Wydajność całego etapu z kopiami
 
-Pomiar z 31 grudnia 2026: cały etap 4 z automatycznymi kopiami, 9 działań na wariant. „Kopia bez przerwy” to najgorszy przypadek: przez całą walkę ten sam serwer robi kopię za kopią. Aplikacja tak nie postępuje. Mediana w ms, w nawiasie 95. percentyl.
+Pomiar z 31 grudnia 2026: cały etap 4 z automatycznymi kopiami, 9 działań na wariant. „Kopia bez przerwy” to najgorszy przypadek: przez całą walkę ten sam serwer robi kopię za kopią. Aplikacja tak nie postępuje. Trzy wiersze z kopiami dla 100 ms i 6 graczy zmierzono ponownie po dodaniu odnawiania blokady kopii, po 6 działań. Mediana w ms, w nawiasie 95. percentyl.
 
 | Opóźnienie bazy | Baza, gracze, serwery | Kopie | Działanie w walce | Wszyscy widzą zmianę | Koniec sesji |
 |---|---|---|---|---|---|
 | 100 ms | 1 kampania, 6, 1 | warstwa danych z produkcji, bez kopii | 292 (1453) | 3996 (5667) | 294 |
 | 100 ms | 1 kampania, 6, 1 | wyłączone | 265 (277) | 688 (705) | 274 |
-| 100 ms | 1 kampania, 6, 1 | jak na produkcji | 259 (273) | 674 (683) | 1866 |
-| 100 ms | 1 kampania, 6, 1 | bez przerwy | 259 (274) | 667 (696) | 1878 |
-| 100 ms | 1 kampania, 6, 3 | bez przerwy | 267 (275) | 955 (987) | 1867 |
+| 100 ms | 1 kampania, 6, 1 | jak na produkcji | 274 (279) | 701 (705) | 1942 |
+| 100 ms | 1 kampania, 6, 1 | bez przerwy | 260 (273) | 670 (686) | 1893 |
+| 100 ms | 1 kampania, 6, 3 | bez przerwy | 266 (275) | 977 (984) | 1896 |
 | 100 ms | 1 kampania, 10, 1 | bez przerwy | 263 (275) | 733 (753) | 1923 |
 | 10 ms | 1 kampania, 6, 1 | bez przerwy | 69 (85) | 211 (256) | 500 |
 | 10 ms | 20 kampanii, 6, 1 | wyłączone | 113 (131) | 281 (306) | 111 |
 | 10 ms | 20 kampanii, 6, 1 | bez przerwy | 115 (232) | 322 (419) | 671 |
 
-- Przy obecnej wielkości bazy kopia nie zmienia czasu działań w walce. Różnice poniżej 10 ms to rozrzut pomiaru.
-- Pierwszy serwer nowej wersji czeka na kopię 1,8–2,1 s (100 ms) lub 0,5 s (10 ms). Każdy następny sprawdza tylko listę kopii: 125 lub 32 ms.
+- Przy obecnej wielkości bazy kopia nie zmienia czasu działań w walce. Różnice do kilkunastu ms to rozrzut pomiaru.
+- Pierwszy serwer nowej wersji czeka na kopię 1,8–2,2 s (100 ms) lub 0,5 s (10 ms). Każdy następny sprawdza tylko listę kopii: 125 lub 32 ms.
 - Sześć serwerów uruchomionych jednocześnie zrobiło jedną kopię, a żaden nie otworzył bazy przed jej końcem.
 
 Powtórzenie: `PERF_ARGS="--copies=off,on,busy" npm run perf:emulator`.
 
 ### Region Vercela
 
-Wybór: **`fra1` (Frankfurt)**. Konfiguracja nie jest jeszcze zmieniona.
+Wybór: **`fra1` (Frankfurt)**, zaakceptowany przez Michała 31 grudnia 2026 pod warunkiem braku dodatkowych kosztów. Konfiguracja nie jest jeszcze zmieniona.
 
 | Region | Do bazy `eur3` (Belgia i Holandia) | Od gracza w Polsce, 5 połączeń |
 |---|---|---|
@@ -282,7 +282,8 @@ Usuwany jest kod, a nie dane w Firestore. Każda grupa ma osobny Pull Request.
 ## Decyzje do podjęcia
 
 - [x] #27: wariant B. Michał i Radek: tak
-- [x] #27: przeniesienie funkcji do Europy. Michał: kierunek zaakceptowany, region poniżej
+- [x] #27: przeniesienie funkcji do Europy. Michał: region `fra1`
+- [ ] #27: potwierdzenie w panelu Vercela, że projekt jest w planie Hobby, czyli bez dodatkowych kosztów
 - [ ] #27: termin zmiany regionu, jako osobne wdrożenie
 - [x] #26: podział i kolejność kroków. Michał i Radek: tak
 - [x] #28: usuwanie tylko elementów o potwierdzonym braku użycia, bez danych i tabel produkcyjnych

@@ -1,6 +1,6 @@
 # Polityka kopii danych
 
-Decyzja Michała z 31 grudnia 2026: gramy najwyżej raz w miesiącu, więc zamiast codziennego harmonogramu kopie powstają przy ważnych zdarzeniach. Radek się zgadza (przekazano 31 grudnia 2026). Zadanie: [#15](https://github.com/DnD-RnR/DnD-RnR/issues/15).
+Decyzja Michała z 31 grudnia 2026: gramy najwyżej raz w miesiącu, więc zamiast codziennego harmonogramu kopie powstają przy ważnych zdarzeniach. Za kopie i próby odtworzenia odpowiada Michał, a wykonuje je agent. Zadanie: [#15](https://github.com/DnD-RnR/DnD-RnR/issues/15).
 
 **Status:** rozwiązanie jest gotowe w kodzie. Kopie automatyczne zaczną powstawać po wdrożeniu tej wersji.
 
@@ -54,7 +54,10 @@ Michał zaakceptował to ryzyko 31 grudnia 2026, bez codziennego harmonogramu. P
 
 - **W trakcie walki aplikacja nie robi kopii zmian między sesjami.** Działania w walce nigdy na kopię nie czekają, a pozostałe zmiany nie czekają, dopóki trwa walka rozpoczęta w ciągu ostatnich 12 godzin.
 - Na kopię czekają: MG przy rozpoczęciu i zakończeniu sesji, jedna zmiana na dobę między sesjami i pierwsze otwarcie nowej wersji aplikacji. W pomiarach trwało to do 2 s, a z serwerem blisko bazy około 0,5 s.
-- Vercel może uruchomić kilka serwerów naraz. Blokada w bazie dopuszcza jedną kopię w danej chwili, a serwer nowej wersji czeka na kopię z otwarciem bazy. Blokada przerwanego serwera wygasa po 15 s.
+- Vercel może uruchomić kilka serwerów naraz. Blokada w bazie dopuszcza jedną kopię w danej chwili, a serwer nowej wersji czeka na kopię z otwarciem bazy.
+- Trwająca kopia odnawia blokadę co 5 s, więc nawet wolna jej nie traci. Gdy serwer został zatrzymany lub uśpiony, blokada wygasa po 15 s i kopię robi inny.
+- Serwer, który stracił blokadę, po obudzeniu niczego nie zapisze i nie usunie cudzych kopii. Kasuje tylko swoją niedokończoną. Blokada i zapis są sprawdzane razem, w jednej transakcji.
+- Kopia, która trwa ponad 2 minuty, przestaje odnawiać blokadę. Inaczej zawieszony serwer zablokowałby wszystkie następne kopie.
 - Po 20 s oczekiwania gra toczy się dalej, a MG dostaje komunikat, że kopii nie potwierdzono.
 
 Wyniki: [ETAP_4_PLAN.md](ETAP_4_PLAN.md#wydajność-całego-etapu-z-kopiami).
@@ -91,8 +94,16 @@ Przywrócenie danych do produkcji opisuje [DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_
 
 Migracja danych wymaga kroku 1 także wtedy, gdy kod się nie zmienia.
 
-## Do decyzji
+## Próby odtworzenia
 
-- [x] Ten sposób: Michał i Radek
-- [ ] Miejsce drugiego egzemplarza plików
-- [ ] Kto wykonuje próbę odtworzenia i jak często. Propozycja: przy każdej aktualizacji produkcji
+Próba należy do każdej aktualizacji produkcji: `db:backup:verify` odtwarza kopię w jednorazowym emulatorze i porównuje każdy rekord. Dopisz wynik poniżej.
+
+| Data | Kopia | Wynik |
+|---|---|---|
+| 31 grudnia 2026 | zaszyfrowana, z 30 grudnia 2026 | komplet 328 rekordów, 0 różnic, kod etapu 4 |
+
+## Decyzje
+
+- [x] Pięć ostatnich sprawdzonych kopii, bez codziennego harmonogramu Windows: Michał, 31 grudnia 2026
+- [x] Osoba odpowiedzialna za kopie i próby odtworzenia: Michał, wykonuje agent. Zgoda na każde polecenie na prawdziwej bazie nadal jest osobna
+- [ ] Miejsce drugiego egzemplarza plików. Bez niego awaria komputera i utrata bazy naraz oznaczają utratę danych

@@ -1,6 +1,6 @@
 # Powiadamianie o awariach
 
-**Status:** Michał zaakceptował darmowy monitoring 31 grudnia 2026. Czeka na założenie konta. Niczego nie włączono ani nie zmieniono w Vercelu. Ceny sprawdzono 29 grudnia 2026.
+**Status:** Michał zaakceptował darmowy monitoring 31 grudnia 2026. Płatne możliwości z tabeli są wykluczone. Czeka na założenie konta. Niczego nie włączono ani nie zmieniono w Vercelu. Ceny sprawdzono 29 grudnia 2026.
 
 ## Co działa dziś
 

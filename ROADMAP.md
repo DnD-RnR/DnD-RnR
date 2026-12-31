@@ -14,7 +14,7 @@ Uporządkować współpracę i oddzielić pracę lokalną od prawdziwych danych.
 
 ## Etap 1: stabilizacja walki i sesji
 
-Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączenie lub wychodzi. Wdrożony 29 grudnia 2026; zadanie ORG-07 pozostaje otwarte.
+Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączenie lub wychodzi. Wdrożony 29 grudnia 2026.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -92,11 +92,11 @@ Skrócić drogę do najczęstszych działań, także na telefonie.
 | UX-11 | Podział panelu administratora | P3 | UX-04 | [#39](https://github.com/DnD-RnR/DnD-RnR/issues/39) |
 | TXT-02 | Spójne nazewnictwo i język | P3 | — | [#40](https://github.com/DnD-RnR/DnD-RnR/issues/40) |
 | PERF-03 | Mniejszy pierwszy pakiet aplikacji | P3 | UX-04 | [#41](https://github.com/DnD-RnR/DnD-RnR/issues/41) |
-| PERF-04 | Szybsze równoczesne logowanie drużyny | P3 | – | [#102](https://github.com/DnD-RnR/DnD-RnR/issues/102) |
+| PERF-04 | Szybsze równoczesne logowanie drużyny, zaakceptowane 31 grudnia 2026 | P3 | — | [#102](https://github.com/DnD-RnR/DnD-RnR/issues/102) |
 
 ## Etap 7: nowe funkcjonalności
 
-Dodać funkcje zaakceptowane przez współtwórców.
+Dodać funkcje zaakceptowane przez Michała.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -121,4 +121,4 @@ Sprawdzić wynik i porównać go z audytem bazowym.
 - Decyzja o odpoczynku (DEC-01) poprzedza jego dokończenie (RUL-02), a RUL-02 poprzedza Fast Crafting i szybkie leczenie.
 - Reakcje i zdolności kolejnych klas powstają po podziale silnika walki. RUL-01 nie musi na niego czekać.
 - Etap 2 może częściowo biec równolegle z Etapem 1, jeśli zmiany nie dotyczą tych samych plików.
-- Etap kończy się przejściem testów, aktualizacją dokumentów i akceptacją współtwórców.
+- Etap kończy się przejściem testów, aktualizacją dokumentów i akceptacją Michała ([stałe ustalenie](AGENTS.md#kto-decyduje)).
