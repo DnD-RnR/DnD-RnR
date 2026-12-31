@@ -97,8 +97,10 @@ function sortFighters(b) {
   b.initiativeTies = findTies(b.fighters);
 }
 export function beginOrdering(b) {
+  // Sorted from the beginning: an earlier release would start such a battle at once.
+  sortFighters(b);
   const swaps = findSwaps(b.fighters);
-  if (swaps.length) b.initiativeSwaps = swaps; else sortFighters(b);
+  if (swaps.length) { delete b.initiativeTies; b.initiativeSwaps = swaps; }
 }
 export function decideOrder({ b, gm, body, controls }) {
   requireAllowed(b, ['initiativeSwap', 'initiative'], body);

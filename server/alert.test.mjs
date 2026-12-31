@@ -169,7 +169,7 @@ test('before the decision players do not learn where the monsters are in the ord
   try {
     f.start(5, 20, 10, [{ enemyId: 'ogre', initiative: 30 }]);
     const { battle } = f.call('', {}, f.player);
-    assert.deepEqual(battle.fighters.map(x => x.name), ['Hero', 'Other', 'Ogre', 'Ogre']);
+    assert.deepEqual(battle.fighters.map(x => x.name), ['Other', 'Hero', 'Ogre', 'Ogre']);
     assert.ok(battle.fighters.filter(x => x.hidden).every(x => !('initiative' in x)));
     assert.deepEqual([...battle.fighters.filter(x => x.hidden).map(x => x.id)].sort(), battle.fighters.filter(x => x.hidden).map(x => x.id));
   } finally { f.db.close(); }

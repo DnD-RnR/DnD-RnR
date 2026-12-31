@@ -95,6 +95,8 @@ export function readBattle(db, sessionId, reactionsEnabled) {
   battle.reactionsEnabled = reactionsEnabled;
   battle.log = readBattleLog(db, battle);
   removeDeletedCharacters(db, battle);
+  // An earlier release, put back for a while, went on without settling the order.
+  if (battle.round > 1 || battle.turn > 0) { delete battle.initiativeSwaps; delete battle.initiativeTies; }
   for (const fighter of battle.fighters) if (!fighter.characterId) {
     applyMonsterDefenses(fighter, battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
   }
