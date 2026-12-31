@@ -44,7 +44,7 @@ function withLatency(firestore, delay) {
   return new Proxy(firestore, { get(target, key) {
     if (key === 'runTransaction') return (work, settings) => target.runTransaction(async transaction => {
       const result = await work({ get: async reference => { await sleep(delay); return transaction.get(reference); },
-        set: (...a) => transaction.set(...a), update: (...a) => transaction.update(...a), delete: (...a) => transaction.delete(...a) });
+        create: (...a) => transaction.create(...a), set: (...a) => transaction.set(...a), update: (...a) => transaction.update(...a), delete: (...a) => transaction.delete(...a) });
       // Reading alone needs no commit.
       if (!settings?.readOnly) await sleep(delay);
       return result;

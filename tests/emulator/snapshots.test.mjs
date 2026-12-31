@@ -6,6 +6,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
@@ -150,11 +151,114 @@ test('a lock left by a stopped server ends by itself and changes do not wait for
   // A server whose lock was taken over does not remove the new one.
   const old = await store.lock(Date.now() - 60_000), current = await store.lock(Date.now());
   assert.ok(old && current);
-  await store.unlock(old);
+  await assert.rejects(store.unlock(old), /przejął inny serwer/);
   assert.equal((await collection('snapshots').doc('~lock').get()).get('holder'), current);
   await store.unlock(current);
   assert.equal(await createSnapshots(firestore, { rootId }).session('end'), true);
   assert.equal(logged.mock.callCount(), 0);
+});
+
+const lockMs = 900;
+// A server whose copy stops at the chosen step until the test lets it go on:
+// "read" is after reading the database, "check" is after saving the unverified copy.
+function pausedServer(t, rootId, step, options) {
+  let reached, resume;
+  const paused = new Promise(resolve => { reached = resolve; }), resumed = new Promise(resolve => { resume = resolve; });
+  // Also after a failure, or the copy would wait forever.
+  t.after(() => resume());
+  const pause = async () => { reached(); await resumed; };
+  const slow = new Proxy(firestore, { get(target, key) {
+    if (step === 'check' && key === 'getAll') return async (...refs) => { await pause(); return target.getAll(...refs); };
+    if (step === 'read' && key === 'runTransaction') return async (work, settings) => { const result = await target.runTransaction(work, settings); if (settings?.readOnly) await pause(); return result; };
+    return typeof target[key] === 'function' ? target[key].bind(target) : target[key];
+  } });
+  return { paused, resume, copy: createSnapshots(slow, { rootId, lockMs, ...options }).session('end') };
+}
+
+test('a copy that takes longer than the lock keeps it, and no other copy runs beside it', async t => {
+  const { db, rootId, store, award, collection } = await application(t, 'slow');
+  const slow = pausedServer(t, rootId, 'check');
+  await slow.paused;
+  await db.run(() => db.exec("UPDATE games SET name = 'Po kopii' WHERE id = 1"));
+  let finished = false;
+  const next = createSnapshots(firestore, { rootId, lockMs }).session('end').then(result => { finished = true; return result; });
+  for (const end = Date.now() + 4 * lockMs; Date.now() < end; await sleep(100)) {
+    assert.equal(await store.lock(Date.now()), undefined);
+    // Only the slow copy: the second server has not started its own.
+    assert.equal((await collection('snapshot_parts').get()).size, 1);
+  }
+  // A change by a player does not wait for the slow copy, even though a new one is due.
+  const started = performance.now();
+  assert.equal((await award(1)).status, 201);
+  assert.ok(performance.now() - started < 3000);
+  assert.equal(finished, false);
+  slow.resume();
+  assert.deepEqual(await Promise.all([slow.copy, next]), [true, true]);
+  const copies = await store.list();
+  assert.equal(copies.length, 2);
+  assert.equal((await store.read(copies[0])).rows.games[0].name, 'Po kopii');
+  assert.notEqual((await store.read(copies[1])).rows.games[0].name, 'Po kopii');
+  assert.equal((await collection('snapshots').doc('~lock').get()).exists, false);
+});
+
+for (const step of ['read', 'check']) test(`a server suspended after "${step}" loses the lock and saves nothing when it wakes up`, async t => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const { db, rootId, store, collection } = await application(t, `lost-${step}`);
+  // No renewal, as in a suspended server.
+  const old = pausedServer(t, rootId, step, { longestMs: 0 });
+  await old.paused;
+  await db.run(() => db.exec("UPDATE games SET name = 'Nowsza' WHERE id = 1"));
+  await sleep(lockMs + 100);
+  // The next server takes over and is still copying when the old one wakes up.
+  const current = pausedServer(t, rootId, 'check');
+  await current.paused;
+  const holder = (await collection('snapshots').doc('~lock').get()).get('holder');
+  old.resume();
+  assert.equal(await old.copy, false, 'the old server does not claim a copy');
+  assert.match(logged.mock.calls[0].arguments[0], /snapshot_failed/);
+  assert.equal((await collection('snapshots').doc('~lock').get()).get('holder'), holder);
+  // Its unfinished copy is gone, the one in progress stays.
+  assert.deepEqual([(await collection('snapshots').get()).size, (await collection('snapshot_parts').get()).size], [2, 1]);
+  current.resume();
+  assert.equal(await current.copy, true);
+  const copies = await store.list();
+  assert.equal(copies.length, 1);
+  assert.equal((await store.read(copies[0])).rows.games[0].name, 'Nowsza');
+  assert.deepEqual([(await collection('snapshots').get()).size, (await collection('snapshot_parts').get()).size], [1, 1]);
+});
+
+test('renewing the lock and saving the result of a copy never wait for each other', async t => {
+  const { rootId, store } = await application(t, 'renewal');
+  const backup = await createBackup(firestore, { projectId: 'demo-dnd-rnr', rootId });
+  for (let i = 0; i < 10; i++) {
+    const holder = await store.lock(Date.now()), copy = await store.create(holder, { ...backup, sha256: `change ${i}` }, { reason: 'session-end', release: '' });
+    let renewing = true;
+    const renewals = (async () => { while (renewing) await store.renew(holder, Date.now()); })();
+    await sleep(i * 5);
+    const started = performance.now();
+    await store.settle(holder, copy, true, Date.now());
+    // They used to block each other for 10 to 30 seconds.
+    assert.ok(performance.now() - started < 3000);
+    renewing = false;
+    await renewals;
+    await store.unlock(holder);
+  }
+});
+
+test('without the lock a server cannot save, confirm, verify, renew or unlock anything', async t => {
+  const { rootId, store, collection } = await application(t, 'fence');
+  const backup = await createBackup(firestore, { projectId: 'demo-dnd-rnr', rootId }), details = { reason: 'session-end', release: '' };
+  const old = await store.lock(Date.now() - 60_000), abandoned = await store.create(old, backup, details);
+  const current = await store.lock(Date.now()), copy = await store.create(current, backup, details);
+  await store.settle(current, copy, true, Date.now());
+  const until = (await collection('snapshots').doc('~lock').get()).get('until');
+  for (const work of [() => store.create(old, backup, details), () => store.unlock(old), () => store.renew(old, Date.now() + day), () => store.settle(old, abandoned, true, Date.now())]) {
+    await assert.rejects(work(), /przejął inny serwer/);
+  }
+  assert.deepEqual((await store.list()).map(({ id, checkedAt }) => [id, checkedAt]), [[copy.id, copy.checkedAt]]);
+  assert.equal((await collection('snapshots').doc('~lock').get()).get('until'), until);
+  assert.equal((await collection('snapshot_parts').get()).size, 1);
+  await store.unlock(current);
 });
 
 test('a battle is never held up by a copy, also a day after the last one', async t => {
