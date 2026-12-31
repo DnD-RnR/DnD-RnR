@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDatabase, hashPassword } from './db.mjs';
 import { createApp } from './index.mjs';
+import { listWeapons } from './weapons.mjs';
 
-test('weapon catalog is seeded and available to authenticated users', async () => {
+test('weapon catalog is seeded and its weapons can be equipped', async () => {
   const db = openDatabase(':memory:');
   const password = 'weapon-test-password';
   const hash = await hashPassword(password);
@@ -14,7 +15,6 @@ test('weapon catalog is seeded and available to authenticated users', async () =
     headers: { Cookie: cookie, Origin: 'http://127.0.0.1:5173' },
   });
   try {
-    assert.equal((await request('/weapons')).status, 401);
     const login = await fetch(`http://127.0.0.1:${app.address().port}/api/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:5173' },
@@ -22,9 +22,7 @@ test('weapon catalog is seeded and available to authenticated users', async () =
     });
     assert.equal(login.status, 200);
     const cookie = login.headers.get('set-cookie').split(';')[0];
-    const response = await request('/weapons', cookie);
-    assert.equal(response.status, 200);
-    const { weapons } = await response.json();
+    const weapons = listWeapons(db);
     assert.equal(weapons.length, 38);
     assert.deepEqual(weapons.find(weapon => weapon.id === 'dagger'), {
       id: 'dagger',

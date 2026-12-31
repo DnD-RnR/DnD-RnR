@@ -14,7 +14,7 @@ Uporządkować współpracę i oddzielić pracę lokalną od prawdziwych danych.
 
 ## Etap 1: stabilizacja walki i sesji
 
-Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączenie lub wychodzi. Wdrożony 29 grudnia 2026; zadanie ORG-07 pozostaje otwarte.
+Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączenie lub wychodzi. Wdrożony 29 grudnia 2026.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -28,7 +28,7 @@ Sesja i walka mają działać do końca także wtedy, gdy ktoś traci połączen
 
 ## Etap 2: bezpieczeństwo i niezawodność
 
-Utrzymanie kont, danych i zależności. Wdrożony 29 grudnia 2026, commit `cfd7e4b`. Otwarte pozostają: zgoda drugiego współtwórcy na kopię danych, harmonogram kopii i powiadomienia.
+Utrzymanie kont, danych i zależności. Wdrożony 29 grudnia 2026, commit `cfd7e4b`. Otwarte pozostają: miejsce drugiego egzemplarza kopii, włączenie powiadomień i pozostałe sprawy z prywatnego rejestru.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Utrzymanie kont, danych i zależności. Wdrożony 29 grudnia 2026, commit `cfd7e
 
 ## Etap 3: podstawowe mechaniki D&D 2024
 
-Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 grudnia 2026. Wszystkie zmiany czekają na przegląd w jednym Pull Requeście. Decyzje DEC-01, DEC-02 i DEC-03 oraz interpretacje INT-01 i INT-02 zatwierdzili Michał i Radek 30 grudnia 2026; opisuje je [HOMEBREW.md](docs/HOMEBREW.md). We wszystkich etapach obowiązuje zasada kompletności mechanik z [AGENTS.md](AGENTS.md).
+Poprawić potwierdzone rozbieżności w podstawowych zasadach. Wdrożony 30 grudnia 2026, commit `f739a0c`. Decyzje DEC-01, DEC-02 i DEC-03 oraz interpretacje INT-01 i INT-02 zatwierdzili Michał i Radek 30 grudnia 2026; opisuje je [HOMEBREW.md](docs/HOMEBREW.md). We wszystkich etapach obowiązuje zasada kompletności mechanik z [AGENTS.md](AGENTS.md).
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -56,13 +56,15 @@ Poprawić potwierdzone rozbieżności w podstawowych zasadach. W trakcie od 30 g
 
 ## Etap 4: modernizacja silnika walki
 
-Umożliwić dalszy rozwój bez ryzyka regresji.
+Umożliwić dalszy rozwój bez ryzyka regresji. Pomiary, plan i wyniki opisuje [docs/ETAP_4_PLAN.md](docs/ETAP_4_PLAN.md). Gotowy do końcowego audytu, niewdrożony. Obejmuje też automatyczne kopie z ORG-04.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
 | ARC-01 | Podział silnika walki na mniejsze moduły | P2 | TST-01 | [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26) |
 | PERF-01 | Model danych, który nie odtwarza całej bazy (**decyzja**) | P2 | ORG-04 | [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27) |
 | CLN-01 | Usunięcie starszych tabel, endpointów i skryptów jednorazowych | P3 | ORG-04 | [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28) |
+| INIT-01 | Remisy inicjatywy według zasad 2024 | P2 | ARC-01 | [#98](https://github.com/DnD-RnR/DnD-RnR/issues/98) |
+| RUL-10 | Alert: zamiana inicjatywy z sojusznikiem | P2 | INIT-01 | [#99](https://github.com/DnD-RnR/DnD-RnR/issues/99) |
 
 ## Etap 5: reakcje, klasy, zasoby i czary
 
@@ -90,10 +92,11 @@ Skrócić drogę do najczęstszych działań, także na telefonie.
 | UX-11 | Podział panelu administratora | P3 | UX-04 | [#39](https://github.com/DnD-RnR/DnD-RnR/issues/39) |
 | TXT-02 | Spójne nazewnictwo i język | P3 | — | [#40](https://github.com/DnD-RnR/DnD-RnR/issues/40) |
 | PERF-03 | Mniejszy pierwszy pakiet aplikacji | P3 | UX-04 | [#41](https://github.com/DnD-RnR/DnD-RnR/issues/41) |
+| PERF-04 | Szybsze równoczesne logowanie drużyny, zaakceptowane 31 grudnia 2026 | P3 | — | [#102](https://github.com/DnD-RnR/DnD-RnR/issues/102) |
 
 ## Etap 7: nowe funkcjonalności
 
-Dodać funkcje zaakceptowane przez współtwórców.
+Dodać funkcje zaakceptowane przez Michała.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -118,4 +121,4 @@ Sprawdzić wynik i porównać go z audytem bazowym.
 - Decyzja o odpoczynku (DEC-01) poprzedza jego dokończenie (RUL-02), a RUL-02 poprzedza Fast Crafting i szybkie leczenie.
 - Reakcje i zdolności kolejnych klas powstają po podziale silnika walki. RUL-01 nie musi na niego czekać.
 - Etap 2 może częściowo biec równolegle z Etapem 1, jeśli zmiany nie dotyczą tych samych plików.
-- Etap kończy się przejściem testów, aktualizacją dokumentów i akceptacją współtwórców.
+- Etap kończy się przejściem testów, aktualizacją dokumentów i akceptacją Michała ([stałe ustalenie](AGENTS.md#kto-decyduje)).

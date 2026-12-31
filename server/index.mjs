@@ -10,17 +10,15 @@ import { createGameEvents } from './game-events.mjs';
 import { handleGameSessions } from './game-sessions.mjs';
 import { handleItems, itemDefinition } from './items.mjs';
 import { applyEquipmentChange, planEquipmentChange } from './inventory-equipment.mjs';
-import { accountInBattle, inActiveCombat } from './active-battle.mjs';
-import { handleWeapons } from './weapons.mjs';
-import { handleArmors } from './armors.mjs';
+import { accountInBattle, battleUnderWay, inActiveCombat } from './active-battle.mjs';
 import { handleStatistics } from './statistics.mjs';
-import { handleOriginFeats } from './origin-feats.mjs';
 import options from '../shared/character-options.json' with { type: 'json' };
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { hashPassword, verifyPassword } from './db.mjs';
-import { openFirestoreDatabase } from './firestore.mjs';
+import { connectFirestore, openFirestoreDatabase } from './firestore.mjs';
+import { createSnapshots } from './snapshots.mjs';
 import { weaponMasteryChoicesValid } from '../shared/weapon-mastery.mjs';
 import { fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
 import { emptyStatistics } from './statistics.mjs';
@@ -48,11 +46,12 @@ const recipientsOf = (db, characterId) => db.prepare(`SELECT c.id, c.name FROM c
   ORDER BY c.name, c.id`).all(characterId);
 const publicUser = (db, user) => ({ id: user.id, username: user.username, name: user.name, role: user.role, ...(hasTemporaryPassword(db, user) && { mustChangePassword: true }) });
 const tooManyAttempts = { error: 'Za dużo prób. Spróbuj ponownie za 15 minut.' };
-export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false, trustProxy = false } = {}) {
+export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0.1:5173', { previewGmLogin = false, trustProxy = false, snapshots } = {}) {
   const metricsInstance = randomBytes(8).toString('hex');
   let requestCount = 0;
   const attempts = db.loginAttempts ?? memoryAttempts();
   const transact = work => db.run ? db.run(work) : work();
+  const transactRead = work => db.read ? db.read(work) : transact(work);
   const gameEvents = createGameEvents(db);
   const dummyHash = hashPassword(randomBytes(32).toString('hex'));
   const allowedOrigins = new Set([origin]);
@@ -73,10 +72,10 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     });
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    let respond;
+    let respond, answer;
     let requestBody = {};
     // Do not report success (or send cookies) until Firestore commits.
-    const send = (status, data) => { respond = () => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }; };
+    const send = (status, data) => { answer = { status, data }; respond = () => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); }; };
     const cookie = (value, age) => res.setHeader('Set-Cookie', `session=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`);
     const startSession = (account, previousToken, now) => {
       db.prepare('DELETE FROM sessions WHERE token = ?').run(digest(previousToken));
@@ -106,7 +105,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       const username = requestBody.username.trim().toLowerCase();
       const reservation = await attempts.reserve(loginLimits(username, clientNetwork(req, trustProxy)));
       if (!reservation) return send(429, tooManyAttempts);
-      const found = await transact(() => db.prepare('SELECT id, password FROM users WHERE username = ?').get(username));
+      const found = await transactRead(() => db.prepare('SELECT id, password FROM users WHERE username = ?').get(username));
       const valid = await verifyPassword(requestBody.password, found?.password || await dummyHash);
       const signedIn = found && valid && await transact(() => {
         res.removeHeader('Set-Cookie');
@@ -119,7 +118,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     };
     const changePassword = async () => {
       const { currentPassword, newPassword } = requestBody;
-      const user = await transact(sessionUser);
+      const user = await transactRead(sessionUser);
       if (!user) return send(401, { error: 'Zaloguj się, aby kontynuować.' });
       if (typeof currentPassword !== 'string' || currentPassword.length > maxPasswordLength) return send(400, { error: 'Podaj obecne hasło.' });
       const invalid = newPasswordError(newPassword, user.username) ?? (newPassword === currentPassword ? 'Nowe hasło musi się różnić od obecnego.' : null);
@@ -140,6 +139,12 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       });
       if (!changed) return send(409, { error: 'Konto zmieniło się w międzyczasie. Zaloguj się ponownie i powtórz zmianę.' });
       await release(reservation);
+    };
+    // The change is already saved. The GM learns if the copy after it failed.
+    const copyAfter = async () => {
+      const event = path.match(/^\/api\/games\/\d+\/sessions\/(start|end)$/)?.[1];
+      if (!event) return path.includes('/battle/') || snapshots.afterChange(() => battleUnderWay(db, Date.now() - 12 * 60 * 60 * 1000));
+      if (!await snapshots.session(event)) answer.data.backupFailed = true;
     };
     const execute = async () => {
       respond = undefined;
@@ -171,28 +176,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         respond = () => gameEvents.subscribe(req, res, client);
         return;
       }
-      const snapshotRoute = path.match(/^\/api\/games\/([1-9]\d*)\/snapshot$/);
-      if (snapshotRoute && req.method === 'GET') {
-        let status, snapshot, items, armors;
-        handleGames(db, user, `/api/games/${snapshotRoute[1]}`, 'GET', {}, (code, data) => { status = code; snapshot = data; });
-        if (status !== 200) return send(status, snapshot);
-        handleItems(db, user, '/api/items', 'GET', {}, (_code, data) => { items = data.items; });
-        handleArmors(db, user, '/api/armors', 'GET', {}, (_code, data) => { armors = data.armors; });
-        return send(200, { ...snapshot, items, armors });
-      }
       if (handleAdvancement(db, user, path, req.method, body, send)) return;
-      if (handleWeapons(db, user, path, req.method, body, send)) return;
-      if (handleOriginFeats(db, user, path, req.method, body, send)) return;
-      if (handleArmors(db, user, path, req.method, body, send)) return;
-      const eventsRoute = path.match(/^\/api\/games\/([1-9]\d*)\/events$/);
-      if (eventsRoute && req.method === 'GET') {
-        const gameId = Number(eventsRoute[1]);
-        if (user.role !== 'gm' || !db.prepare('SELECT id FROM games WHERE id = ? AND gm_id = ?').get(gameId, user.id)) return send(404, { error: 'Nie znaleziono gry.' });
-        const client = { gameId, userId: user.id, token: digest(token) };
-        client.fingerprint = gameEvents.fingerprint(client);
-        respond = () => gameEvents.subscribe(req, res, client);
-        return;
-      }
       if (handleGameSessions(db, user, path, req.method, body, send)) return;
       if (handleMonsters(db, user, path, req.method, body, send)) return;
       if (handleBattles(db, user, path, req.method, body, send)) return;
@@ -270,15 +254,15 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
           if (action === 'transfer') {
             const { recipientId, quantity } = body;
             if (!Number.isSafeInteger(recipientId) || recipientId === characterId || !Number.isInteger(quantity) || quantity < 1 || quantity > 9999) return send(400, { error: 'Wybierz inną postać i podaj poprawną ilość w liczbach całkowitych.' });
-            db.exec('BEGIN IMMEDIATE');
+            db.exec('SAVEPOINT request_change');
             try {
               const source = db.prepare('SELECT * FROM character_items WHERE id = ? AND character_id = ?').get(itemId, characterId);
               if (!source || source.equipped || quantity > source.quantity) {
-                db.exec('ROLLBACK');
+                db.exec('ROLLBACK TO request_change; RELEASE request_change');
                 return send(409, { error: 'Przedmiot musi być w plecaku w wybranej ilości. Odśwież ekwipunek.' });
               }
               if (!recipientsOf(db, characterId).some(recipient => recipient.id === recipientId)) {
-                db.exec('ROLLBACK');
+                db.exec('ROLLBACK TO request_change; RELEASE request_change');
                 return send(404, { error: 'Możesz przekazać przedmiot tylko uczestnikowi tej samej gry, a poza grą swojej innej postaci, która też do żadnej nie należy.' });
               }
               if (quantity === source.quantity) {
@@ -288,8 +272,8 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
                 db.prepare(`INSERT INTO character_items (character_id, name, description, quantity, slot, equipped, weapon_id, armor_id, grip, weight, cost, source_id, catalog_item_id)
                   VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`).run(recipientId, source.name, source.description, quantity, source.slot, source.weapon_id, source.armor_id, source.grip, source.weight, source.cost, source.source_id, source.catalog_item_id);
               }
-              db.exec('COMMIT');
-            } catch (error) { db.exec('ROLLBACK'); throw error; }
+              db.exec('RELEASE request_change');
+            } catch (error) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw error; }
           }
           if (action === 'delete') db.prepare('DELETE FROM character_items WHERE id = ? AND character_id = ?').run(itemId, characterId);
           if (action === 'equip' || action === 'unequip') {
@@ -323,14 +307,14 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
               : inActiveCombat(db, id) ? 'Ta postać bierze udział w trwającej walce. Najpierw zakończcie walkę.' : null;
             if (fighting) return send(409, { error: fighting });
             if (kind === 'players') {
-              db.exec('BEGIN');
+              db.exec('SAVEPOINT request_change');
               try {
                 db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
                 db.prepare('DELETE FROM characters WHERE user_id = ?').run(id);
                 db.prepare('DELETE FROM temporary_passwords WHERE user_id = ?').run(id);
                 db.prepare('DELETE FROM users WHERE id = ?').run(id);
-                db.exec('COMMIT');
-              } catch (error) { db.exec('ROLLBACK'); throw error; }
+                db.exec('RELEASE request_change');
+              } catch (error) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw error; }
             } else db.prepare('DELETE FROM characters WHERE id = ?').run(id);
             return send(200, { ok: true });
           }
@@ -340,15 +324,15 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
             if (typeof username !== 'string' || !/^[a-z0-9._-]{3,40}$/.test(username) || typeof name !== 'string' || !name.trim() || name.length > 80 || (password !== undefined && (typeof password !== 'string' || (password !== '' && (password.length < minPasswordLength || password.length > maxPasswordLength))))) return send(400, { error: 'Podaj poprawny login, imię (do 80 znaków) i opcjonalne hasło (10–128 znaków).' });
             const hashed = password ? await hashPassword(password) : null;
             try {
-              db.exec('BEGIN');
+              db.exec('SAVEPOINT request_change');
               db.prepare('UPDATE users SET username = ?, name = ?, password = COALESCE(?, password) WHERE id = ?').run(username, name.trim(), hashed, id);
               if (hashed) {
                 markTemporary(db, id, hashed);
                 db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
               }
-              db.exec('COMMIT');
+              db.exec('RELEASE request_change');
             } catch (error) {
-              db.exec('ROLLBACK');
+              db.exec('ROLLBACK TO request_change; RELEASE request_change');
               if (error.errcode === 2067 || String(error.code).includes('CONSTRAINT')) return send(409, { error: 'Ten login jest już zajęty.' });
               throw error;
             }
@@ -425,7 +409,11 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       if (respond) return respond();
       if (path === '/api/login' && req.method === 'POST') await login();
       else if (path === '/api/account/password' && req.method === 'POST') await changePassword();
-      else await transact(execute);
+      else if (req.method === 'GET') await transactRead(execute);
+      else {
+        await transact(execute);
+        if (snapshots && answer?.status < 300) await copyAfter();
+      }
       respond?.();
     } catch (error) {
       const refused = error instanceof RuleError;
@@ -448,6 +436,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
   return server;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const db = await openFirestoreDatabase();
-  createApp(db).listen(Number(process.env.PORT || 3001), '127.0.0.1', () => console.log('API: http://127.0.0.1:' + (process.env.PORT || 3001)));
+  const firestore = connectFirestore();
+  const db = await openFirestoreDatabase(firestore);
+  createApp(db, undefined, { snapshots: createSnapshots(firestore) }).listen(Number(process.env.PORT || 3001), '127.0.0.1', () => console.log('API: http://127.0.0.1:' + (process.env.PORT || 3001)));
 }

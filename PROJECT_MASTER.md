@@ -41,13 +41,15 @@ Ograniczenia: reakcje w walce są wyłączone, a wsparcie klas nierówne. Stan z
 
 ## Stan rozwoju
 
-Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) jest gotowy do przeglądu, a jego ustalenia zatwierdzili obaj współtwórcy. Nie jest jeszcze wdrożony. Pełne raporty nie są publiczne.
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) wdrożono 30 grudnia 2026 (commit `f739a0c`), a jego ustalenia zatwierdzili obaj współtwórcy. Etap 4 (wydajność, podział silnika walki, automatyczne kopie, inicjatywa) jest gotowy do końcowego audytu i niewdrożony. Pełne raporty nie są publiczne.
 
 ## Roadmapa
 
 Etapy 0–8 i ich kolejność opisuje [ROADMAP.md](ROADMAP.md). Bieżące zadania są w [Issues](https://github.com/DnD-RnR/DnD-RnR/issues), pogrupowane w kamienie milowe odpowiadające etapom.
 
 ## Współpraca
+
+**Stałe ustalenie z 31 grudnia 2026:** o dalszym rozwoju decyduje Michał, a Radek udzielił na to stałej zgody. Kolejne etapy nie czekają na jego osobną akceptację. Szczegóły: [AGENTS.md](AGENTS.md#kto-decyduje).
 
 Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypycha zmian funkcjonalnych bezpośrednio na `master`. Zadań nie przypisuje się bez uzgodnienia. Szczegóły: [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md).
 
@@ -63,9 +65,10 @@ Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypych
 | [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md) | zgodność z D&D 2024 |
 | [docs/HOMEBREW.md](docs/HOMEBREW.md) | zasady domowe |
 | [docs/DEVELOPMENT_WORKFLOW.md](docs/DEVELOPMENT_WORKFLOW.md) | środowiska, gałęzie, kopie danych |
-| [docs/BACKUP_POLICY.md](docs/BACKUP_POLICY.md) | propozycja harmonogramu i przechowywania kopii |
+| [docs/BACKUP_POLICY.md](docs/BACKUP_POLICY.md) | kiedy powstają kopie, gdzie są i ile ich zostaje |
 | [docs/ALERTS.md](docs/ALERTS.md) | propozycja powiadomień o awariach |
 | [docs/TESTING.md](docs/TESTING.md) | testy i CI |
+| [docs/ETAP_4_PLAN.md](docs/ETAP_4_PLAN.md) | pomiary wydajności i plan etapu 4 |
 | pozostałe pliki w [docs/](docs/) oraz `server/*.md` | opisy poszczególnych mechanik |
 
 Gdy dokumenty się różnią, pierwszeństwo mają ten plik i dokumenty z tabeli. Starsze opisy popraw przy najbliższej zmianie danego obszaru.

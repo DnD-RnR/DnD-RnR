@@ -6,7 +6,7 @@ import { longRest } from './two-servers.mjs';
 // Withdrawing a deployment runs the previous code on data written by the new
 // one. This uses the real code of the previous release: the last commit deployed
 // to production. Change it after each production deployment.
-const previousRelease = 'cfd7e4b9da63dae30863fdbc06b1fa9936973561';
+const previousRelease = 'f739a0cee5a640991649a2a9cb832969f600a194';
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -16,6 +16,8 @@ const { createApp } = await import('../../server/index.mjs');
 const { hashPassword } = await import('../../server/db.mjs');
 const { reductionsOf } = await import('../../server/gm-vitals.mjs');
 const { resourceState, saveResources } = await import('../../server/spell-resources.mjs');
+const { createSnapshots, snapshotStore } = await import('../../server/snapshots.mjs');
+const { validateBackup } = await import('../../server/backup-format.mjs');
 const { emptyStatistics } = await import('../../server/statistics.mjs');
 
 requireEmulator();
@@ -128,11 +130,10 @@ test('withdrawing the deployment keeps weapon masteries, rest state and crafted 
       assert.equal(response.status, 200, `${id}/${path}: ${response.data.error}`);
     }
     assert.deepEqual((await request('/characters/1/inventory', cookie)).data.items.map(item => item.name).sort(), before);
-    // The previous version knows no masteries of this class, so it refuses to save
-    // these choices instead of dropping them.
+    // Since stage 3 the previous version saves the masteries of this class too.
     const { choices } = (await request('/characters/1/choices', cookie)).data;
     assert.deepEqual(choices.weaponMastery, masteries);
-    assert.equal((await request('/characters/1/choices', cookie, choices)).status, 400);
+    assert.equal((await request('/characters/1/choices', cookie, choices)).status, 200);
     const rush = await request('/characters/2/spell-resources', cookie, { kind: 'species-outside', ability: 'species-adrenaline', confirmed: true, version: (await request('/characters/2/spell-resources', cookie)).data.spellcasting.resourceVersion });
     assert.equal(rush.status, 200, rush.data.error);
   });
@@ -187,21 +188,20 @@ test('withdrawing the deployment keeps campaign rules, lowered values, knockouts
   });
 
   await run(previous, rootId, async ({ request }) => {
-    // The lowered value stays on the sheet, the campaign needs rations again.
+    // The lowered value and the rule of the campaign stay.
     assert.deepEqual([(await values(request, 1, player)).maxHp, (await values(request, 1, player)).hp], [6, 6]);
-    const { longRest } = (await request('/games/1', gm)).data;
-    assert.ok(longRest.requiredUnits > 0);
+    assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: false });
     // The crafted item is thrown away and the GM awards an ordinary one: it gets the same number.
     assert.equal((await request(`/characters/1/inventory/${bucket}/delete`, player, {})).status, 200);
     const { items } = (await request('/games/1/equipment', gm)).data;
     const awarded = await request('/games/1/equipment/batch', gm, { characterIds: [1], items: [{ itemId: items.find(item => item.name === 'Wiadro').id, quantity: 1 }], gold: 0 });
     assert.ok(awarded.status < 300, awarded.data.error);
     assert.equal((await request('/characters/1/inventory', player)).data.items.find(item => item.name === 'Wiadro').id, bucket);
-    // A write of the previous version keeps the parts it does not know.
-    for (const id of [1, 2]) {
+    // A character knocked out before the withdrawal stays unconscious.
+    for (const [id, status] of [[1, 200], [2, 409]]) {
       const version = (await request(`/characters/${id}/spell-resources`, player)).data.spellcasting.resourceVersion;
       const rush = await request(`/characters/${id}/spell-resources`, player, { kind: 'species-outside', ability: 'species-adrenaline', confirmed: true, version });
-      assert.equal(rush.status, 200, rush.data.error);
+      assert.equal(rush.status, status, rush.data.error);
     }
   });
 
@@ -256,7 +256,6 @@ test('records deleted and created again by the previous version take over nothin
     admin = (await login('szef', password)).cookie; player = (await login('ania', password)).cookie;
     const gm = (await login('mg', password)).cookie;
     assert.equal((await request('/games', gm, { name: 'Kampania' })).data.id, 1);
-    assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: false });
     for (const [id, name] of [[1, 'Towarzysz'], [2, 'Rzemieślnik']]) {
       assert.equal((await request('/characters', player, { ...crafter, name })).data.id, id);
       await complete(request, id);
@@ -270,6 +269,7 @@ test('records deleted and created again by the previous version take over nothin
     assert.equal((await request('/characters/2/spell-resources', player, { kind: 'fast-craft', option: 'item:bucket', version })).status, 200);
     bucket = (await inventory(request, 2)).find(item => item.name === 'Wiadro').id;
     assert.equal((await request(`/characters/2/inventory/${bucket}/transfer`, player, { recipientId: 1, quantity: 1 })).status, 200);
+    assert.equal((await request('/games/1/settings', gm, { rationsRequired: true })).status, 200);
   });
 
   // The same numbers, the same names, other records.
@@ -289,9 +289,7 @@ test('records deleted and created again by the previous version take over nothin
   });
 
   await run(current, rootId, async ({ db, request }) => {
-    // The new campaign was created by the previous version, so it has its rules.
-    assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: true });
-    assert.equal((await request('/games/1/settings', gm, { rationsRequired: false })).status, 200);
+    // The new campaign starts with the default rules, not with the ones chosen for the deleted campaign.
     assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: false });
     const { crafting } = (await request('/characters/2/choices', player)).data;
     assert.deepEqual([crafting.open, crafting.crafted], [false, null]);
@@ -302,12 +300,12 @@ test('records deleted and created again by the previous version take over nothin
     assert.equal((await db.run(() => db.prepare('SELECT COUNT(*) AS n FROM characters').get())).n, 2);
   });
 
-  // The rule chosen for the new campaign survives another withdrawal.
+  // The rule of the new campaign survives another withdrawal.
   await run(previous, rootId, async ({ request }) => assert.equal((await request('/games/1', gm)).status, 200));
   await run(current, rootId, async ({ request }) => assert.deepEqual((await request('/games/1', gm)).data.settings, { rationsRequired: false }));
 });
 
-test('a rest in progress survives a withdrawal, unless the previous version recorded another one', async () => {
+test('a rest in progress survives a withdrawal and can be finished once by either version', async () => {
   const rootId = `preview-rollback-rest-${Date.now()}`;
   const { root } = firestoreLayout(firestore, rootId);
   await root.create({ revision: 1, schemaVersion: 1 });
@@ -332,12 +330,62 @@ test('a rest in progress survives a withdrawal, unless the previous version reco
   await run(previous, rootId, async ({ request }) => assert.equal((await request('/games/1', gm)).status, 200));
   await run(current, rootId, async ({ request }) => assert.equal((await game(request, gm)).rest.id, rest));
   await run(previous, rootId, async ({ request }) => {
-    const rested = await request('/games/1/spell-rest', gm, { rest: 'short' });
+    const rested = await request('/games/1/spell-rest', gm, { rest: 'finish', restId: rest, step });
     assert.equal(rested.status, 200, rested.data.error);
   });
   await run(current, rootId, async ({ db, request }) => {
     assert.equal((await game(request, gm)).rest, null);
     assert.equal((await request('/games/1/spell-rest', gm, { rest: 'finish', restId: rest, step })).status, 409);
     assert.equal(await db.run(() => resourceState(db, 1).rageUses), 1);
+  });
+});
+
+test('a battle waiting for the order of initiative goes on after a withdrawal, and automatic copies stay readable', async () => {
+  const rootId = `preview-rollback-order-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  const store = snapshotStore(firestore, rootId), copy = event => createSnapshots(firestore, { rootId }).session(event);
+  let gm;
+  const act = async (request, action, body = {}) => {
+    const { battle } = (await request('/games/1/battle', gm)).data;
+    const { status, data } = await request(`/games/1/battle/${action}`, gm, { sessionId: 1, version: battle?.version ?? 0, ...body });
+    assert.equal(status, 200, data.error);
+    return data.battle;
+  };
+  const fighters = [{ memberId: 1, initiative: 5 }, { memberId: 2, initiative: 20 }, { enemyId: 'srd521-goblin-boss', enemySource: 'srd', initiative: 10 }];
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => {
+      db.prepare("INSERT INTO users (username, name, password, role) VALUES ('mg', 'mg', ?, 'gm')").run(hashed);
+      db.exec(`INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Gra');
+        INSERT INTO characters (id, user_id, name, class, level) VALUES (1, 1, 'Czujny', 'Łotrzyk (Rogue)', 5), (2, 1, 'Wolny', 'Bard', 5);
+        INSERT INTO game_members (id, game_id, character_id, status) VALUES (1, 1, 1, 'accepted'), (2, 1, 2, 'accepted');
+        INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
+        INSERT INTO session_participants VALUES (1, 1, 1), (1, 2, 1)`);
+      for (const id of [1, 2]) {
+        const stats = emptyStatistics(); Object.assign(stats.values, { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, hp: 10, maxHp: 10, ac: 12, speed: 30 });
+        if (id === 1) stats.levelFeats = [{ level: 4, name: 'Alert' }];
+        db.prepare('INSERT INTO character_statistics VALUES (?, ?)').run(id, JSON.stringify(stats));
+      }
+    });
+    gm = (await login('mg', password)).cookie;
+    assert.equal((await act(request, 'start', { fighters })).initiativeSwaps.length, 1);
+    assert.equal(await copy('start'), true);
+  });
+  await run(previous, rootId, async ({ request }) => {
+    // The earlier release does not know the swap and starts with the highest initiative.
+    const battle = await act(request, 'next');
+    assert.deepEqual(battle.fighters.map(f => f.name), ['Wolny', 'Goblin Boss', 'Czujny']);
+    assert.equal(battle.turn, 1);
+  });
+  await run(current, rootId, async ({ request }) => {
+    // The battle that has moved on is not stopped again to settle the order.
+    const battle = await act(request, 'next');
+    assert.deepEqual([battle.turn, battle.initiativeSwaps, battle.initiativeTies], [2, undefined, undefined]);
+    assert.equal(await copy('end'), true);
+    const copies = await store.list();
+    assert.deepEqual(copies.map(each => each.reason), ['session-end', 'session-start']);
+    for (const each of copies) assert.equal(validateBackup(await store.read(each)).characters.length, 2);
+    await act(request, 'end', { discardUnresolved: true });
   });
 });

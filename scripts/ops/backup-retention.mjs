@@ -1,81 +1,51 @@
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateBackup } from '../../server/backup-format.mjs';
 import { hydrate } from '../../server/firestore.mjs';
-import { validateBackup } from './backup-format.mjs';
 import { backupLocations, decryptBackup, readKey } from './backup-vault.mjs';
 
-const dayMs = 24 * 60 * 60 * 1000;
-// Only ordinary complete backups are ever deleted. Incomplete ones and those made before a data
-// change have a suffix and are left for a person to decide.
-const ordinary = /^firestore-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d\.\d{3}Z)\.dndbak$/;
-const timeOf = name => Date.parse(name.replace(ordinary, '$1T$2:$3:$4'));
-const day = time => Math.floor(time / dayMs);
-// 1 January 1970 was a Thursday, so weeks start on Monday.
-const week = time => Math.floor((day(time) + 3) / 7);
-
-// Keeps the newest backup of each of the last 7 days and 4 weeks that have one.
-// Counting existing backups, not the calendar, protects old ones after a break.
-export function planRetention(names, { days = 7, weeks = 4 } = {}) {
-  const backups = names.filter(name => Number.isFinite(timeOf(name))).sort().reverse();
-  const keep = new Set();
-  for (const [period, count] of [[day, days], [week, weeks]]) {
-    const seen = new Set();
-    for (const name of backups) {
-      const key = period(timeOf(name));
-      if (seen.has(key) || seen.size >= count) continue;
-      seen.add(key); keep.add(name);
-    }
-  }
-  return { keep: backups.filter(name => keep.has(name)), remove: backups.filter(name => !keep.has(name)) };
-}
-
-// Every file made by the backup command, also with a suffix such as NIEKOMPLETNA.
+export const kept = 5;
+// Every file made by the backup commands, also with a suffix such as PRZED-ZMIANA.
 const anyBackup = /^firestore-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d\.\d{3}Z).*\.dndbak$/;
 const madeAt = name => Date.parse(name.replace(anyBackup, '$1T$2:$3:$4'));
-const maxAgeMs = 36 * 60 * 60 * 1000;
 
-// Reasons not to delete anything. The date and completeness come from the
-// encrypted content, not only from the name, which anybody can change.
-export function deletionObstacles(directory, readBackupKey, now = Date.now()) {
-  const newest = (existsSync(directory) ? readdirSync(directory) : []).filter(name => Number.isFinite(madeAt(name))).sort((a, b) => madeAt(a) - madeAt(b)).at(-1);
-  if (!newest) return ['nie ma żadnej kopii'];
-  let backup, rows;
+// Why a file does not count as a good backup. The date and completeness come from
+// the encrypted content, not from the name, which anybody can change.
+function defectOf(file, name, key) {
   try {
-    backup = decryptBackup(readFileSync(join(directory, newest)), readBackupKey());
-    rows = validateBackup(backup);
+    const backup = decryptBackup(readFileSync(file), key), rows = validateBackup(backup);
+    if (backup.complete !== true) return 'jest niekompletna';
+    if (!rows.users.length) return 'nie zawiera żadnego konta';
+    if (Date.parse(backup.createdAt) !== madeAt(name)) return 'ma inną datę w nazwie niż w treści';
     // Opens the data the way the application does, including links between records.
     hydrate(rows).close();
-  } catch (error) { return [`najnowsza kopia nie przechodzi weryfikacji (${newest}): ${error.message}`]; }
-  const created = Date.parse(backup.createdAt), obstacles = [];
-  if (backup.complete !== true || /NIEKOMPLETNA/.test(newest)) obstacles.push(`najnowsza kopia jest niekompletna: ${newest}`);
-  if (!rows.users.length) obstacles.push(`najnowsza kopia nie zawiera żadnego konta: ${newest}`);
-  if (!(now - created <= maxAgeMs)) obstacles.push(`najnowsza kopia ma ponad 36 godzin: ${newest}`);
-  if (created > now + 5 * 60 * 1000) obstacles.push(`najnowsza kopia ma datę z przyszłości: ${newest}`);
-  if (created !== madeAt(newest)) obstacles.push(`nazwa najnowszej kopii nie zgadza się z jej datą: ${newest}`);
-  return obstacles;
+  } catch (error) { return error.message; }
 }
 
-export function applyRetention(directory, readBackupKey, now = Date.now()) {
-  const obstacles = deletionObstacles(directory, readBackupKey, now);
-  if (obstacles.length) throw new Error(`Niczego nie usunięto: ${obstacles.join('; ')}.`);
-  const { remove } = planRetention(readdirSync(directory));
-  for (const name of remove) rmSync(join(directory, name));
-  return remove;
+// Keeps the five newest backups that pass verification. Only older verified ones
+// may be deleted; a file that fails never counts and is left for a person.
+export function planRetention(directory, key) {
+  const keep = [], remove = [], defective = [];
+  const names = (existsSync(directory) ? readdirSync(directory) : []).filter(name => Number.isFinite(madeAt(name)));
+  for (const name of names.sort((a, b) => madeAt(b) - madeAt(a))) {
+    const defect = defectOf(join(directory, name), name, key);
+    if (defect) defective.push({ name, defect });
+    else (keep.length < kept ? keep : remove).push(name);
+  }
+  return { keep, remove, defective };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { directory, keyFile } = backupLocations();
-  const key = () => readKey(keyFile);
+  const { keep, remove, defective } = planRetention(directory, readKey(keyFile));
+  console.log('Sprawdzone kopie, które zostają:', keep);
+  if (defective.length) console.log('Pliki, które nie przeszły weryfikacji i też zostają:', defective);
   if (process.argv.includes('--usun')) {
-    try { console.log(`Usunięto kopii: ${applyRetention(directory, key).length}.`); }
-    catch (error) { console.error(error.message); process.exitCode = 1; }
+    for (const name of remove) rmSync(join(directory, name));
+    console.log('Usunięto:', remove);
   } else {
-    const { keep, remove } = planRetention(existsSync(directory) ? readdirSync(directory) : []);
-    const obstacles = deletionObstacles(directory, key);
-    console.log('Zostają:', keep);
     console.log('Do usunięcia:', remove);
-    if (obstacles.length) { console.error(`Usuwanie jest zablokowane: ${obstacles.join('; ')}.`); process.exitCode = 1; }
-    else console.log('To tylko podgląd. Aby usunąć, dodaj argument --usun.');
+    if (remove.length) console.log('To tylko podgląd. Aby usunąć, dodaj argument --usun.');
   }
 }

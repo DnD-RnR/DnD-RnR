@@ -253,7 +253,8 @@ test('GM games require owner consent and isolate character access', async () => 
     const catalog = (await (await request('/items', undefined, gm)).json()).items;
     assert.equal(catalog.find(item => item.id === catalogId).name, 'Helmet');
     const award = { characterId, itemId: catalogId, quantity: 2 };
-    assert.equal((await request(`${base}/equipment`, award, gm)).status, 404);
+    const awarding = ({ characterId, ...item }) => ({ characterIds: [characterId], items: [item] });
+    assert.equal((await request(`${base}/equipment/batch`, awarding(award), gm)).status, 404);
     db.prepare("INSERT INTO character_items (character_id, name, description, quantity, slot) VALUES (?, 'Secret item', 'Hidden', 1, 'backpack')").run(characterId);
     const itemId = db.prepare('SELECT id FROM character_items').get().id;
     assert.equal((await request(`${base}/candidates`, undefined, othergm)).status, 404);
@@ -263,7 +264,7 @@ test('GM games require owner consent and isolate character access', async () => 
     assert.equal(candidates[0].class, undefined);
     assert.equal((await request(`${base}/invitations`, { characterId: 9999 }, gm)).status, 400);
     assert.equal((await request(`${base}/invitations`, { characterId }, gm)).status, 201);
-    assert.equal((await request(`${base}/equipment`, award, gm)).status, 404);
+    assert.equal((await request(`${base}/equipment/batch`, awarding(award), gm)).status, 404);
     assert.equal((await request(`${base}/invitations`, { characterId }, gm)).status, 409);
     const secondGameId = (await (await request('/games', { name: 'Second campaign' }, gm)).json()).id;
     const secondBase = `/games/${secondGameId}`;
@@ -280,15 +281,15 @@ test('GM games require owner consent and isolate character access', async () => 
     assert.equal((await request(`/invitations/${invitationId}/accept`, {}, bob)).status, 404);
     assert.equal((await request(`/invitations/${invitationId}/accept`, {}, gm)).status, 404);
     assert.equal((await request(`/invitations/${invitationId}/accept`, {}, alice)).status, 200);
-    assert.equal((await request(`${base}/equipment`, award)).status, 401);
-    for (const cookie of [othergm, alice, admin]) assert.equal((await request(`${base}/equipment`, award, cookie)).status, 404);
+    assert.equal((await request(`${base}/equipment/batch`, awarding(award))).status, 401);
+    for (const cookie of [othergm, alice, admin]) assert.equal((await request(`${base}/equipment/batch`, awarding(award), cookie)).status, 404);
     for (const invalid of [{ quantity: 0 }, { quantity: 10000 }, { quantity: 1.5 }, { quantity: '2' }, { itemId: '1' }, { characterId: null }]) {
-      assert.equal((await request(`${base}/equipment`, { ...award, ...invalid }, gm)).status, 400);
+      assert.equal((await request(`${base}/equipment/batch`, awarding({ ...award, ...invalid }), gm)).status, 400);
     }
-    assert.equal((await request(`${base}/equipment`, { ...award, itemId: 999999 }, gm)).status, 404);
-    assert.equal((await request(`${base}/equipment`, { ...award, characterId: 999999 }, gm)).status, 404);
-    assert.equal((await request(`${secondBase}/equipment`, award, gm)).status, 404);
-    assert.equal((await request(`${base}/equipment`, { ...award, name: 'Forged name', slot: 'feet', equipped: 1 }, gm)).status, 201);
+    assert.equal((await request(`${base}/equipment/batch`, awarding({ ...award, itemId: 999999 }), gm)).status, 404);
+    assert.equal((await request(`${base}/equipment/batch`, awarding({ ...award, characterId: 999999 }), gm)).status, 404);
+    assert.equal((await request(`${secondBase}/equipment/batch`, awarding(award), gm)).status, 404);
+    assert.equal((await request(`${base}/equipment/batch`, awarding({ ...award, name: 'Forged name', slot: 'feet', equipped: 1 }), gm)).status, 201);
     const awarded = (await (await request(`/characters/${characterId}/inventory`, undefined, alice)).json()).items.find(i => i.name === 'Helmet');
     assert.deepEqual({ ...awarded, id: 0 }, { id: 0, name: 'Helmet', description: 'Sturdy helmet', quantity: 2, slot: 'head', equipped: 0 });
     // Catalog edits never rewrite copies that have already been awarded.
@@ -331,7 +332,7 @@ test('GM games require owner consent and isolate character access', async () => 
     assert.equal((await (await request('/characters', undefined, alice)).json()).characters[0].gameName, null);
     assert.equal(db.prepare('SELECT COUNT(*) AS n FROM character_items WHERE character_id = ?').get(characterId).n, 2);
     assert.equal((await request(`/characters/${characterId}/inventory`, undefined, alice)).status, 200);
-    assert.equal((await request(`${base}/equipment`, award, gm)).status, 404);
+    assert.equal((await request(`${base}/equipment/batch`, awarding(award), gm)).status, 404);
     assert.ok((await (await request(`${base}/candidates`, undefined, gm)).json()).characters.some(c => c.id === characterId));
     // Rejoining requires a new invitation and the owner's consent.
     assert.equal((await request(`${base}/invitations`, { characterId }, gm)).status, 201);
@@ -345,7 +346,7 @@ test('GM games require owner consent and isolate character access', async () => 
     assert.equal((await request(`${base}/invitations`, { characterId }, gm)).status, 201);
     const bobInvitation = (await (await request('/invitations', undefined, bob)).json()).invitations[0].id;
     assert.equal((await request(`/invitations/${bobInvitation}/decline`, {}, bob)).status, 200);
-    assert.equal((await request(`${base}/equipment`, award, gm)).status, 404);
+    assert.equal((await request(`${base}/equipment/batch`, awarding(award), gm)).status, 404);
     members = (await (await request(base, undefined, gm)).json()).members;
     assert.equal(members[0].status, 'declined');
     assert.equal(members[0].character, undefined);
@@ -357,7 +358,7 @@ test('GM games require owner consent and isolate character access', async () => 
     assert.equal(renewedInvitations.filter(i => i.characterName === hero.name).length, 1);
     const renewedInvitation = renewedInvitations.find(i => i.id === bobInvitation);
     assert.ok(renewedInvitation);
-    assert.equal((await request(`${base}/equipment`, award, gm)).status, 404);
+    assert.equal((await request(`${base}/equipment/batch`, awarding(award), gm)).status, 404);
     assert.equal((await request(`${base}/invitations`, { characterId }, gm)).status, 409);
     assert.ok(!(await (await request(`${base}/candidates`, undefined, gm)).json()).characters.some(c => c.id === characterId));
     assert.equal((await request(`/invitations/${renewedInvitation.id}/accept`, {}, alice)).status, 404);

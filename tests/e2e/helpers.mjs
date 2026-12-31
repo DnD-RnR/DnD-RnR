@@ -14,7 +14,8 @@ export async function login(page, username) {
   await page.getByLabel('Login').fill(username);
   await page.getByLabel('Hasło').fill(localPassword);
   await page.getByRole('button', { name: /Wejdź do drużyny/ }).click();
-  await expect(page.getByRole('heading', { name: 'Zaloguj się' })).toHaveCount(0);
+  // Several accounts sign in at once from one address and share the attempt counter, so they wait for each other.
+  await expect(page.getByRole('heading', { name: 'Zaloguj się' })).toHaveCount(0, { timeout: 15_000 });
   signedIn.set(username, await page.context().cookies());
 }
 export async function logout(page, username) {

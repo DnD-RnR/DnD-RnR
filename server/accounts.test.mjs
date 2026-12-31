@@ -116,7 +116,7 @@ test('a password set by an administrator must be replaced before the account is 
   const first = await login('ania', 'od-administratora'), cookie = first.cookie.split(';')[0];
   assert.equal(first.data.user.mustChangePassword, true);
   assert.equal((await request('/me', cookie)).data.user.mustChangePassword, true);
-  for (const path of ['/characters', '/games', '/sync/events', '/monsters/srd']) assert.equal((await request(path, cookie)).status, 403, path);
+  for (const path of ['/characters', '/games', '/sync/events', '/invitations']) assert.equal((await request(path, cookie)).status, 403, path);
   const changed = await request('/account/password', cookie, { currentPassword: 'od-administratora', newPassword: 'moje-wlasne-haslo' });
   assert.equal(changed.data.user.mustChangePassword, undefined);
   assert.equal((await request('/characters', changed.cookie.split(';')[0])).status, 200);

@@ -9,6 +9,7 @@ const { readFile } = await import('node:fs/promises');
 const { build, createServer, preview } = await import('vite');
 const { connectFirestore } = await import('../../server/firestore.mjs');
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
+const { createSnapshots } = await import('../../server/snapshots.mjs');
 const { createApp } = await import('../../server/index.mjs');
 const { seedEmulator, localUsers, localPassword } = await import('./seed.mjs');
 
@@ -16,8 +17,9 @@ requireEmulator();
 const apiPort = Number(process.env.LOCAL_API_PORT || 3001);
 const webPort = Number(process.env.LOCAL_WEB_PORT || 5173);
 const origin = `http://127.0.0.1:${webPort}`;
-const db = await seedEmulator(connectFirestore());
-await new Promise((resolve, reject) => createApp(db, origin).listen(apiPort, '127.0.0.1', resolve).on('error', reject));
+const firestore = connectFirestore();
+const db = await seedEmulator(firestore);
+await new Promise((resolve, reject) => createApp(db, origin, { snapshots: createSnapshots(firestore) }).listen(apiPort, '127.0.0.1', resolve).on('error', reject));
 const address = { host: '127.0.0.1', port: webPort, strictPort: true, proxy: { '/api': `http://127.0.0.1:${apiPort}` } };
 if (process.env.LOCAL_BUILT === '1') {
   // The built application with the response headers that Vercel sends.

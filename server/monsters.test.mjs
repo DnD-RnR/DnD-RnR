@@ -6,6 +6,7 @@ import { handleBattles } from './battles.mjs';
 import { exportRows, hydrate, rowId } from './firestore.mjs';
 import { convertMonsters } from '../scripts/build_full_srd_521.mjs';
 import { monsterFeatures } from '../shared/monster-usage.mjs';
+import bestiary from '../shared/monsters_extended_srd521.json' with { type: 'json' };
 import samples from '../shared/sample-monsters.json' with { type: 'json' };
 
 test('SRD monster actions spend per-instance uses, check recharge once and enforce legendary windows', () => {
@@ -17,7 +18,6 @@ test('SRD monster actions spend per-instance uses, check recharge once and enfor
       INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
       INSERT INTO game_monster_entries VALUES (1,'dummy','Dummy',50,10,30,'','{}');`);
     const id = 'srd521-adult-black-dragon';
-    handleMonsters(db, gm, '/api/games/1/monsters/copy', 'POST', { id }, status => assert.equal(status, 200));
     let version = 0;
     const call = (action, body = {}) => {
       let result;
@@ -75,11 +75,11 @@ test('private monster catalogs share an owner’s games, isolate other GMs and s
     INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'First'), (2, 2, 'Second'), (3, 1, 'Third');`);
   const call = (gameId, action = '', body = {}, user = { id: 1, role: 'gm' }) => {
     let result;
-    assert.equal(handleMonsters(db, user, `/api/games/${gameId}/monsters${action ? '/' + action : ''}`, action ? 'POST' : 'GET', body, (status, data) => { result = { status, ...data }; }), true);
+    assert.equal(handleMonsters(db, user, `/api/monsters/private${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { gameId, ...body }, (status, data) => { result = { status, ...data }; }), true);
     return result;
   };
   try {
-    assert.equal(call(2).status, 404);
+    assert.equal(call(2, 'import', { monster: samples[0] }).status, 404);
     assert.equal(call(1, '', {}, { id: 1, role: 'player' }).status, 404);
     assert.equal(call(1).monsters.length, 0);
     for (const sample of samples) assert.equal(call(1, 'create', { monster: sample }).status, 200);
@@ -118,17 +118,16 @@ test('legacy catalogs preserve colliding IDs across games and move ownership to 
   db.prepare('INSERT INTO game_monsters VALUES (?, ?)').run(2, '[]');
   db.prepare('INSERT INTO game_monster_entries VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
     .run(2, monster.id, monster.name, 76, monster.ac, monster.speed, monster.notes, JSON.stringify(monster.saves));
-  const load = id => {
+  const load = () => {
     let result;
-    handleMonsters(db, { id: 1, role: 'gm' }, `/api/games/${id}/monsters`, 'GET', {}, (status, data) => { assert.equal(status, 200); result = data.monsters; });
+    handleMonsters(db, { id: 1, role: 'gm' }, '/api/monsters/private', 'GET', {}, (status, data) => { assert.equal(status, 200); result = data.monsters; });
     return result;
   };
   try {
     const expected = [{ ...monster, id: 'legacy:1:legacy' }, { ...monster, id: 'legacy:2:legacy', hp: 76 }];
-    assert.deepEqual(load(1), expected);
-    assert.deepEqual(load(2), expected);
+    assert.deepEqual(load(), expected);
     db.prepare('DELETE FROM games WHERE id = 1').run();
-    assert.deepEqual(load(2), expected);
+    assert.deepEqual(load(), expected);
     assert.equal(db.prepare('SELECT count(*) AS n FROM game_monster_entries').get().n, 0);
     assert.equal(db.prepare('SELECT count(*) AS n FROM gm_monsters').get().n, 2);
   } finally { db.close(); }
@@ -173,20 +172,12 @@ test('public SRD and editable private copies work side by side in the same fight
     return result;
   };
   try {
-    const catalog = '/monsters/srd';
-    const campaign = '/games/1/monsters';
-    const index = call(catalog).monsters;
-    assert.equal(index.length, 330);
-    assert.equal(new Set(index.map(monster => monster.id)).size, 330);
-    assert.deepEqual(index.find(monster => monster.id === 'srd521-knight'), {
-      id: 'srd521-knight', name: 'Knight', size: 'Medium or Small', type: 'Humanoid', challengeRating: '3',
-    });
-    assert.equal(call(catalog, { user: player }).status, 200);
-    assert.equal(call('/monsters/private', { user: player }).status, 404);
+    const catalog = '/monsters/private';
+    assert.equal(bestiary.length, 330);
+    assert.equal(new Set(bestiary.map(monster => monster.id)).size, 330);
+    assert.equal(call(catalog, { user: player }).status, 404);
     assert.equal(update(catalog, {}).status, 405);
-    assert.equal(update('/games/3/monsters/copy', { id }).status, 404);
-    assert.equal(update(`${campaign}/copy`, { id: 'srd521-missing' }).status, 404);
-    assert.deepEqual(call(campaign).monsters, []);
+    assert.deepEqual(call(catalog).monsters, []);
     const foreign = { ...samples[0], id: 'foreign-private-monster' };
     assert.equal(call('/monsters/private/create', { user: { id: 3, role: 'gm' }, method: 'POST', body: { monster: foreign } }).status, 200);
     assert.equal(fight('/start', gm, { sessionId: 1, version: 0, fighters: [
@@ -194,26 +185,26 @@ test('public SRD and editable private copies work side by side in the same fight
       { enemyId: id, enemySource: 'srd', initiative: 12 },
     ] }).status, 409);
 
-    const { monster: aboleth } = call(`${catalog}/${id}`);
+    const aboleth = bestiary.find(monster => monster.id === id);
     assert.deepEqual([aboleth.hp, aboleth.ac, aboleth.challengeRating, aboleth.xp, aboleth.xpInLair], [150, 17, '10', 5900, 7200]);
     assert.ok(aboleth.traits.some(trait => trait.name === 'Mucus Cloud' && trait.description));
     assert.ok(aboleth.actions.some(action => action.name === 'Tentacle' && action.description.includes('+9')));
     assert.ok(aboleth.legendaryActions.actions.some(action => action.name === 'Psychic Drain'));
-    assert.ok(call(`${catalog}/srd521-unicorn`).monster.bonusActions.some(action => action.name.startsWith('Unicorn’s Blessing')));
-    const { monsters: [copied] } = update(`${campaign}/copy`, { id, monster: { hp: 3 } });
-    assert.deepEqual(copied.statBlock.actions, aboleth.actions);
-    assert.deepEqual([copied.id, copied.hp, copied.speed, copied.statBlock.source, copied.statBlock.rulesVersion], [id, 150, 10, 'SRD 5.2.1', '2024/2025']);
-    assert.deepEqual(call('/games/2/monsters').monsters, [copied]);
+    assert.ok(bestiary.find(monster => monster.id === 'srd521-unicorn').bonusActions.some(action => action.name.startsWith('Unicorn’s Blessing')));
+    // Earlier versions stored copies together with the whole SRD card.
+    const { id: _id, name, hp, ac, movement, savingThrows, ...card } = aboleth;
+    const copied = { id, name, hp, ac, speed: movement.walk, notes: '', saves: savingThrows, statBlock: { ...card, movement } };
+    db.prepare('INSERT INTO gm_monsters (gm_id, id, data) VALUES (1, ?, ?)').run(id, JSON.stringify(copied));
+    assert.deepEqual(call(catalog).monsters, [copied]);
     const { statBlock, ...base } = copied;
-    const edited = update(`${campaign}/update`, { monster: { ...base, hp: 125, notes: 'GM note' } }).monsters[0];
+    const edited = update(`${catalog}/update`, { monster: { ...base, hp: 125, notes: 'GM note' } }).monsters[0];
     assert.deepEqual(edited.statBlock, statBlock);
     assert.equal(edited.hp, 125);
-    assert.deepEqual(update(`${campaign}/copy`, { id }).monsters, [edited]);
     const rows = exportRows(db);
     const restored = hydrate(rows);
     try {
       assert.equal(rowId('gm_monsters', rows.gm_monsters.find(row => row.gm_id === gm.id)), `1~${id}`);
-      assert.deepEqual(call(campaign, { database: restored }).monsters, [edited]);
+      assert.deepEqual(call(catalog, { database: restored }).monsters, [edited]);
     } finally { restored.close(); }
 
     const { battle } = fight('/start', gm, { sessionId: 1, version: 0, fighters: [
@@ -224,9 +215,8 @@ test('public SRD and editable private copies work side by side in the same fight
     assert.deepEqual(battle.monsterStatBlocks, { [id]: statBlock, [`srd:${id}`]: statBlock });
     assert.equal(fight('', player).battle.monsterStatBlocks, undefined);
     assert.ok(fight('', player).battle.fighters.every(f => f.hidden && !f.monsterStatBlockId));
-    assert.deepEqual(update(`${campaign}/delete`, { id }).monsters, []);
+    assert.deepEqual(update(`${catalog}/delete`, { id }).monsters, []);
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM gm_monsters WHERE gm_id = ?').get(gm.id).count, 0);
     assert.deepEqual(fight('').battle.monsterStatBlocks, battle.monsterStatBlocks);
-    assert.equal(call(`${catalog}/${id}`).monster.hp, 150);
   } finally { db.close(); }
 });

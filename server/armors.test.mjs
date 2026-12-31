@@ -5,6 +5,7 @@ import { createApp } from './index.mjs';
 import { armorClassFromEquipment, armorTrainingEffects, equipmentAcBonus, hasStealthDisadvantage, speedFromEquipment } from './armor-class.mjs';
 import { timedAc } from '../shared/timed-effects.mjs';
 import { handleItems } from './items.mjs';
+import { listArmors } from './armors.mjs';
 
 test('the GM equipment browser reads the combined catalog and rejects writes and player access', () => {
   const db = openDatabase();
@@ -76,11 +77,7 @@ test('armor catalog is seeded and available to authenticated users', async () =>
     });
     assert.equal(login.status, 200);
     const cookie = login.headers.get('set-cookie').split(';')[0];
-    const response = await fetch(`${baseUrl}/armors`, {
-      headers: { Cookie: cookie, Origin: 'http://127.0.0.1:5173' },
-    });
-    assert.equal(response.status, 200);
-    const { armors } = await response.json();
+    const armors = listArmors(db);
     assert.equal(armors.length, 13);
     assert.deepEqual(armors.find(armor => armor.id === 'plate'), {
       id: 'plate',

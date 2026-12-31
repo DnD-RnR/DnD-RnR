@@ -21,9 +21,9 @@ export function battleFixture(options = { reactionsEnabled: true }) {
   for (const id of [1, 2]) db.prepare('INSERT INTO character_statistics VALUES (?, ?)').run(id, JSON.stringify(stats));
   const gm = { id: 1, role: 'gm' }, player = { id: 2, role: 'player' }, other = { id: 3, role: 'player' };
   let version = 0;
-  const call = (action = '', body = {}, user = gm) => {
+  const call = (action = '', body = {}, user = gm, connection = db) => {
     let result;
-    assert.equal(handleBattles(db, user, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; }, options), true);
+    assert.equal(handleBattles(connection, user, `/api/games/1/battle${action ? '/' + action : ''}`, action ? 'POST' : 'GET', { sessionId: 1, version, ...body }, (status, data) => { result = { status, ...data }; }, options), true);
     if (result.battle) version = result.battle.version;
     return result;
   };

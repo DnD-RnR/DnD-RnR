@@ -22,11 +22,19 @@ DnD RnR to aplikacja do prowadzenia sesji D&D 2024: karty postaci, kampanie, ses
 - Nie aktualizuj zależności przy okazji innego zadania.
 - Repozytorium, Issues i Pull Requesty są publiczne. Nie publikuj sekretów, danych graczy, raportów audytu, opisów podatności ani sposobów ich wykorzystania. Miejsce na nie to ignorowany katalog `.private/`.
 
+## Kto decyduje
+
+Stałe ustalenie z 31 grudnia 2026, obowiązuje we wszystkich kolejnych etapach.
+
+- O dalszym rozwoju DnD RnR decyduje Michał. Radek udzielił na to stałej zgody. Nie czekaj na jego osobną akceptację etapu, zadania ani mechaniki.
+- To ustalenie nie zastępuje zgód z sekcji [Granice](#granice): na wdrożenie, konfigurację, produkcyjną bazę i kopię Michał zgadza się za każdym razem osobno.
+- Współpraca z Radkiem trwa: nie nadpisuj jego zmian i nie przypisuj mu zadań bez uzgodnienia.
+
 ## Zasady D&D
 
 Źródłem referencyjnym jest https://dnd2024.wikidot.com/. Przed zmianą mechaniki wykonaj procedurę z [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md): konkretna podstrona, wersja zasad, porównanie, [docs/HOMEBREW.md](docs/HOMEBREW.md), kryteria, implementacja, testy, wpis w rejestrze.
 
-- Homebrew i Unearthed Arcana wymagają decyzji właścicieli.
+- Homebrew i Unearthed Arcana wymagają decyzji Michała, zob. [Kto decyduje](#kto-decyduje).
 - Obecność mechaniki w kodzie nie oznacza statusu VERIFIED.
 - Nie kopiuj opisów ze źródeł. Pisz własne i dodawaj odnośniki.
 

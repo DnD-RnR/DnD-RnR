@@ -47,7 +47,8 @@ test('nadmiarowa inspiracja od MG: gracz oddaje ją na telefonie, MG rozstrzyga 
     await expect(gm.getByText(`Tura: ${ally.name}`)).toBeVisible();
     await act(gm, {}, 'end');
   });
-}, { build: { species: 'Człowiek (Human)' } }));
+  // Named, because the first feat on the list is Alert, and a battle then waits for the initiative swap.
+}, { build: { species: 'Człowiek (Human)' }, traits: { humanFeat: ['Arcane Undertaker'], crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] } }));
 
 test('Inspiring Magic po czarze Iluzji: wybór sojusznika na telefonie, raz na długi odpoczynek', ({ browser }) => withHero(browser, 'Testowy Iluzjonista', 10, async ({ gm, player, admin, id }) => {
   await withAlly({ browser, gm, admin }, 'Testowy Widz', async ({ ally, inspired }) => {

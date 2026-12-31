@@ -22,3 +22,7 @@ export function accountInBattle(db, userId) {
   const led = db.prepare('SELECT id, name FROM games WHERE gm_id = ?').all(userId).find(({ id }) => activeBattleInGame(db, id));
   return led ? `W grze „${led.name}” trwa walka. Najpierw zakończcie walkę.` : null;
 }
+
+// Whether anybody is fighting right now. A battle left open for days does not count.
+export const battleUnderWay = (db, since) => Boolean(db.prepare(`SELECT 1 FROM session_battles b JOIN game_sessions s ON s.id = b.session_id
+  WHERE s.ended_at IS NULL AND json_extract(b.data, '$.active') = 1 AND json_extract(b.data, '$.startedAt') > ? LIMIT 1`).get(since));

@@ -17,7 +17,7 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 const { changesBetween, connectFirestore, openFirestoreDatabase, readRows, tables, tablesAddedLater } = await import('../../server/firestore.mjs');
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
 const { createApp } = await import('../../server/index.mjs');
-const { rehearseRestore, restoreBackup, restoreLayout, validateBackup } = await import('../../scripts/ops/backup-format.mjs');
+const { rehearseRestore, restoreBackup, restoreLayout, validateBackup } = await import('../../server/backup-format.mjs');
 const { decryptBackup, readOrCreateKey } = await import('../../scripts/ops/backup-vault.mjs');
 
 requireEmulator();
