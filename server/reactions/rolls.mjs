@@ -257,9 +257,9 @@ define({
     if (cast) lasting(f, f, cast.spell, cast.level, cast);
   },
 });
-export function lasting(source, target, spell, level, options = {}) {
+export function lasting(source, target, spell, level, { castingId = randomUUID(), ...options } = {}) {
   const { db, b } = context();
-  applyTimedEffect(db, b, source, target, spell, level, randomUUID(), options);
+  applyTimedEffect(db, b, source, target, spell, level, castingId, options);
   if (!target.characterId) return;
   target.timedEffects = resources(target).activeEffects;
 }

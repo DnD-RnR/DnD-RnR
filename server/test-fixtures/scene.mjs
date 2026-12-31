@@ -52,7 +52,7 @@ export function scene({ hero = {}, friend = {}, first = 'hero', foes = 1, foe = 
     stats.traits = { ...stats.traits, ...traits };
     stats.levelFeats = feats.map(name => ({ name, level: 1 }));
     stats.choices = { ...stats.choices, ...choices };
-    if (spells) stats.spells.selections = { cantrips: [], prepared: spells, ...(classId === 'wizard' && { book: spells }), ...selections };
+    if (spells) stats.spells.selections = { ...(!['paladin', 'ranger'].includes(classId) && { cantrips: [] }), prepared: spells, ...(classId === 'wizard' && { book: spells }), ...selections };
     db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), id);
     if (weapons) db.prepare('DELETE FROM character_items WHERE character_id = ?').run(id);
     for (const weapon of weapons ?? []) db.prepare("INSERT INTO character_items (character_id,name,quantity,slot,equipped,weapon_id) VALUES (?,?,1,'main-hand',1,?)").run(id, weapon, weapon);

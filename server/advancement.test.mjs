@@ -134,6 +134,39 @@ test('a Fighter can adopt Arcane Warrior at advancement when old stats have no s
   } finally { db.close(); }
 });
 
+test('a Battle Master learns maneuvers and may replace one of those known, but only then', () => {
+  const db = fixture(6);
+  try {
+    const known = ['parry', 'riposte', 'ambush'];
+    db.exec("UPDATE characters SET subclass='Battle Master'");
+    db.prepare("UPDATE character_statistics SET data=json_set(data,'$.traits.maneuvers',json(?))").run(JSON.stringify(known));
+    grant(db);
+    const data = get(db), complete = maneuvers => submit(db, 'complete', data, { choices: { ...data.statistics.choices, weaponMastery: ['longsword', 'shortsword', 'longbow', 'mace'] }, traits: { ...data.statistics.traits, maneuvers } });
+    assert.equal(complete([...known, 'rally']).status, 400, 'one is missing');
+    assert.match(complete(['parry', 'rally', 'lunging-attack', 'feinting-attack', 'trip-attack']).error, /nie pozwala usuwać/, 'two replaced');
+    assert.equal(complete([...known, 'rally', 'rally']).status, 400, 'twice the same');
+    const done = complete(['parry', 'riposte', 'rally', 'lunging-attack', 'trip-attack']);
+    assert.equal(done.status, 200, done.error);
+    assert.equal(get(db).statistics.traits.maneuvers.length, 5);
+  } finally { db.close(); }
+});
+
+test('a general feat raises one of its abilities by 1, never above 20', () => {
+  const db = fixture(3);
+  try {
+    db.exec("UPDATE characters SET subclass='Champion'");
+    db.exec("UPDATE character_statistics SET data=json_set(data,'$.values.str',19,'$.values.dex',14)");
+    grant(db);
+    const data = get(db), complete = draft => submit(db, 'complete', data, { featMode: 'feat', choices: { ...data.statistics.choices, weaponMastery: ['longsword', 'shortsword', 'longbow', 'mace'] }, ...draft });
+    assert.equal(complete({ feat: 'Sentinel' }).status, 400, 'the increase is missing');
+    assert.match(complete({ feat: 'Sentinel', increases: { con: 1 } }).error, /zwiększ jedną dozwoloną cechę/);
+    assert.equal(complete({ feat: 'Sentinel', increases: { str: 2 } }).status, 400);
+    const done = complete({ feat: 'Sentinel', increases: { str: 1 } });
+    assert.equal(done.status, 200, done.error);
+    assert.equal(get(db).statistics.values.str, 20);
+  } finally { db.close(); }
+});
+
 test('a saved Fighter draft can be completed with the previous masteries and no long rest', () => {
   const db = fixture(2);
   try {

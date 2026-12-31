@@ -1,10 +1,10 @@
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { canSeeConditionTarget } from '../../shared/conditions.mjs';
-import { applyTimedEffect } from '../timed-effects.mjs';
 import { randomUUID } from 'node:crypto';
 import { testBonus } from '../ability-tests.mjs';
 import { castable } from './casting.mjs';
 import { askCheck } from './d20.mjs';
+import { lasting } from './rolls.mjs';
 import { onEvent } from './events.mjs';
 import { ask, context } from './flow.mjs';
 import { isKnown, remember, within } from './facts.mjs';
@@ -34,7 +34,6 @@ define({
       fields: [...spell.fields, ...(falling.length > 1 ? [several('targets', 'Kogo chronisz', falling.map(target => ({ value: target.id, label: target.name })), { max: 5, value: falling.length <= 5 ? falling.map(target => target.id) : [] })] : [])] };
   },
   use(f, event, values) {
-    const { db, b } = context();
     let targets = (values.targets ?? inDanger(event).map(target => target.id)).map(byId);
     const unknown = targets.filter(target => !isKnown(within(f, target, 60)));
     if (unknown.length) {
@@ -47,7 +46,7 @@ define({
     const cast = castable(f, 'feather-fall').cast(values);
     if (!cast) return;
     const castingId = randomUUID();
-    for (const target of targets) applyTimedEffect(db, b, f, target, cast.spell, cast.level, castingId);
+    for (const target of targets) lasting(f, target, cast.spell, cast.level, { castingId });
     say(`Feather Fall chroni: ${targets.map(target => target.name).join(', ')}.`);
   },
 }, {
