@@ -1,5 +1,6 @@
 import { damageDefense } from '../damage-defenses.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
+import { isIncapacitated } from '../../shared/conditions.mjs';
 import { ask, context } from './flow.mjs';
 import { openWindow } from './window.mjs';
 import { currentFighter, sheet } from './world.mjs';
@@ -33,8 +34,10 @@ export function spreadReduction(parts, reduction) {
 
 // The order of the rules: a halved save, halving, reductions, then Resistance,
 // then Vulnerability.
-export function defend(f, parts, { saved = false, half = false, manual = {}, ...defenseContext }, guard = noGuard()) {
-  let amounts = parts.map(part => saved && !part.whole ? half ? Math.floor(part.amount / 2) : 0 : part.amount);
+export function defend(f, parts, { saved = false, half = false, evasion = false, manual = {}, ...defenseContext }, guard = noGuard()) {
+  // Evasion of the homunculus: nothing after a success, half after a failure.
+  const evades = evasion && half && f.evasion && !isIncapacitated(f);
+  let amounts = parts.map(part => evades && !part.whole ? saved ? 0 : Math.floor(part.amount / 2) : saved && !part.whole ? half ? Math.floor(part.amount / 2) : 0 : part.amount);
   if (guard.halve) {
     let rest = Math.floor(amounts.reduce((sum, n) => sum + n, 0) / 2) - amounts.reduce((sum, n) => sum + Math.floor(n / 2), 0);
     amounts = amounts.map(n => Math.floor(n / 2) + (n % 2 && rest-- > 0 ? 1 : 0));

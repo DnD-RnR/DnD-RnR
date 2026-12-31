@@ -1,4 +1,5 @@
 import { conditionsOf, isUnhindered } from '../../shared/conditions.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { ask, context } from './flow.mjs';
 import { addMark, hasMark } from './marks.mjs';
@@ -48,7 +49,7 @@ export function pushed(b, target, text, log) {
 
 // Asks the GM only for what is not known yet. A reaction of a monster is the
 // GM's own decision, so choosing it already says that its conditions are met.
-export function confirmed(f, facts, title, { byGm = !f.characterId } = {}) {
+export function confirmed(f, facts, title, { byGm = !isParty(f) } = {}) {
   const unknown = (facts ?? []).filter(fact => fact && !isKnown(fact));
   if (!unknown.length) return true;
   if (!byGm && !ask({ kind: 'facts', about: f.id, title: `${f.name}: ${title}`, facts: unknown.map(fact => fact.text) }).yes) return false;

@@ -1,4 +1,5 @@
 import { RuleError } from './errors.mjs';
+const dominate = { concentration: true, targets: 1, save: 'wis', condition: 'charmed', dominate: true, requiresSight: true, dismissible: true };
 // SRD 5.2 pp. 106, 179: different spells combine; strongest/latest same spell wins.
 export const timedSpellDefinitions = {
   'protection-from-energy': { seconds: 3600, concentration: true, targets: 1, willingOnly: true, energyProtection: true, effectOptions: ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'] },
@@ -18,6 +19,10 @@ export const timedSpellDefinitions = {
   'hold-monster': { seconds: 60, concentration: true, targets: 1, targetsPerLevel: 1, save: 'wis', condition: 'paralyzed', repeatSave: 'wis' },
   'hold-person': { seconds: 60, concentration: true, targets: 1, targetsPerLevel: 1, save: 'wis', condition: 'paralyzed', repeatSave: 'wis', humanoid: true },
   'power-word-stun': { seconds: null, hostile: true, dismissible: false, targets: 1, condition: 'stunned', repeatSave: 'con', hpThreshold: 150 },
+  // The caster gives orders; damage brings a new save, see server/reactions/companions.mjs.
+  'dominate-beast': { ...dominate, seconds: 60, longer: { 5: 600, 6: 3600, 7: 28800 }, creature: 'Beast' },
+  'dominate-person': { ...dominate, seconds: 60, longer: { 6: 600, 7: 3600, 8: 28800 }, creature: 'Humanoid' },
+  'dominate-monster': { ...dominate, seconds: 3600, longer: { 9: 28800 } },
   bless: { seconds: 60, concentration: true, targets: 3, targetsPerLevel: 1, attackDie: 4, saveDie: 4 },
   bane: { seconds: 60, concentration: true, targets: 3, targetsPerLevel: 1, save: 'cha', attackPenaltyDie: 4, savePenaltyDie: 4 },
   'shield-of-faith': { seconds: 600, concentration: true, targets: 1, acBonus: 2 },
@@ -50,6 +55,8 @@ export function strongestEffects(effects = []) {
   }
   return [...result.values()];
 }
+// Some spells last longer with a higher slot.
+export const timedSeconds = (definition, level) => Object.entries(definition?.longer ?? {}).reduce((seconds, [from, longer]) => level >= Number(from) ? longer : seconds, definition?.seconds);
 export const timedHpBonus = effects => strongestEffects(effects).reduce((n, e) => n + (e.modifiers.hpBonus ?? 0), 0);
 export function timedAc(fighter) {
   if (fighter.ac == null) return null;

@@ -1,3 +1,4 @@
+import { isParty } from './sides.mjs';
 import { isIncapacitated } from './conditions.mjs';
 
 export function rageProfile(character) {
@@ -82,7 +83,7 @@ export function barbarianResistance(fighter, type) {
     || Boolean(fighter?.divineForm && ['necrotic', 'psychic', 'radiant', 'nekrotyczne', 'psychiczne', 'promieniste'].includes(damageType));
 }
 export function wolfAttackAdvantage(battle, actor, target) {
-  return Boolean(target && battle.fighters.some(f => f.id !== actor.id && Boolean(f.characterId) === Boolean(actor.characterId)
+  return Boolean(target && battle.fighters.some(f => f.id !== actor.id && isParty(f) === isParty(actor)
     && f.rage?.animal === 'wolf' && f.hp > 0 && !f.incapacitated && !f.unconscious
     && f.rage.wolfTargets?.includes(target.id)));
 }

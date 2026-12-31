@@ -1,5 +1,6 @@
 import { storedKnockout } from '../knockout.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { bardResources } from '../bard.mjs';
 import { defensiveEquipment } from '../armor-class.mjs';
 import { itemDefinition } from '../items.mjs';
@@ -186,8 +187,16 @@ export function persistVitals(db, f) {
   db.prepare(`INSERT INTO character_statistics (character_id, data) VALUES (?, ?)
     ON CONFLICT(character_id) DO UPDATE SET data = excluded.data`).run(f.characterId, JSON.stringify(stats));
 }
+// The caster of Dominate who can give orders to this creature now.
+export function masterIn(b, f) {
+  const effect = f?.timedEffects?.find(effect => effect.modifiers.dominate), master = effect && b.fighters.find(other => other.id === effect.sourceFighterId);
+  return master && master !== f && master.hp > 0 && master.concentrationKey === effect.concentrationKey ? master : null;
+}
 // Who decides for a creature: its player, the owner of a summoned one, or the GM.
+// Whoever dominates a character can carry out an order, so the player cannot refuse it.
 export function controls(b, f, user, gm) {
+  const master = f.characterId && masterIn(b, f);
+  if (master && (isParty(master) ? master.ownerId === user.id : gm)) return true;
   if (f.characterId) return f.ownerId === user.id;
   return Boolean(gm) || f.ownerId === user.id;
 }

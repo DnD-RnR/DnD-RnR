@@ -28,6 +28,8 @@ import { armorAgainst } from '../reactions/attacks.mjs';
 import { context, emit } from '../reactions/flow.mjs';
 import { int, changeCombatGear } from './fighters.mjs';
 import { damage, spare } from './damage.mjs';
+import { companionAttack } from './companions.mjs';
+import { isParty } from '../../shared/sides.mjs';
 
 // Attacks with weapons and the damage rolled after a hit.
 export const attacksOf = (battle, fighter) => fighter.characterId || fighter.ownAttacks ? fighter.attacks : catalogAttacks(battle, fighter);
@@ -79,12 +81,14 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   let attack = actor.characterId ? actor.attacks.find(a => a.id === body.attackId) : catalogAttack;
   if (!actor.characterId && !attack) {
     requireValue(typeof body.attackId !== 'string' || !body.attackId.startsWith('monster:'), 'Wybierz atak z karty tego potwora.');
-    requireValue(gm && body.attack && typeof body.attack.name === 'string' && body.attack.name.trim() && body.attack.name.length <= 80 && int(body.attack.bonus, -30, 40)
+    requireValue((gm || actor.summon && !catalogAttacks(b, actor).length) && body.attack && typeof body.attack.name === 'string' && body.attack.name.trim() && body.attack.name.length <= 80 && int(body.attack.bonus, -30, 40)
       && int(body.attack.dice, 0, 20) && int(body.attack.sides, 0, 100) && (body.attack.dice === 0 || body.attack.sides >= 2) && int(body.attack.damageBonus, -30, 100), 'Podaj parametry ataku potwora.');
     requireValue(body.attack.type == null || typeof body.attack.type === 'string' && body.attack.type.length <= 40, 'Podaj typ obrażeń.');
     attack = { ...body.attack, type: body.attack.type || 'wg opisu potwora', ability: null, light: false };
   }
   requireValue(attack, 'Wybierz dostępną broń.');
+  requireValue(actor.summon?.kind !== 'familiar' || body.reactionAttack, 'Chowaniec nie atakuje sam. Pozwala na to rozkaz właściciela z odpowiednią inwokacją.');
+  attack = companionAttack(actor, attack);
   const reaction = body.reactionAttack;
   let attackRange = body.attackRange;
   if (catalogAttack) {
@@ -194,7 +198,7 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   if (actor.sneakAttackDice && actor.sneakAttackTurn !== sneakTurn && (attack.finesse || attack.melee === false)) {
     const withAdvantage = advantage && !disadvantage;
     const allyIds = advantage === disadvantage ? b.fighters.filter(ally => ally.id !== actor.id && ally.id !== target.id &&
-      ally.characterId && activeMember(db, b.sessionId, ally) && ally.hp > 0 && !isIncapacitated(ally)).map(ally => ally.id) : [];
+      isParty(ally) && activeMember(db, b.sessionId, ally) && ally.hp > 0 && !isIncapacitated(ally)).map(ally => ally.id) : [];
     if (withAdvantage || allyIds.length) attackPending.sneakAttack = { dice: actor.sneakAttackDice, withAdvantage, allyIds };
   }
   b.lastRoll = { kind: 'attack', actorId: actor.id, targetId: target.id, natural: roll, total: attackPending.attackTotal, dc: armorAgainst(target, { melee }), hit, critThreshold, melee, ...(context() && conditionModifiers.criticalOnHit && { criticalOnHit: true }), ...(reaction?.opportunity && { opportunity: true }), pending: attackPending, missMessage, ...(!hit && { graze: grazeOffer(actor, attack, attackPending.hit.melee) }) };

@@ -11,6 +11,8 @@ import { reductionsOf } from '../gm-vitals.mjs';
 import { publicCaster, resourceState } from '../spell-resources.mjs';
 import { takesPart } from './fighters.mjs';
 import { catalogAttacks } from './attack.mjs';
+import { isCompanionBlock } from './companions.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { visibleFighters, visibleTies } from './initiative.mjs';
 
 // Lasting effects that change attack rolls of the current creature. They depend on
@@ -27,11 +29,17 @@ function attackHints(b, visible) {
   }).filter(([, hint]) => hint.advantage || hint.disadvantage));
 }
 
+// Cards of called creatures are known to the party, those of monsters only to the GM.
+function companionBlocks(blocks = {}) {
+  const own = Object.entries(blocks).filter(([id]) => isCompanionBlock(id));
+  return own.length ? Object.fromEntries(own) : undefined;
+}
+
 // What the user may see of the battle. The GM gets everything; a player gets no
 // data of monsters beyond their name, visible conditions and the damage taken.
 export function battleView({ db, user, gm, sessionId, battle, owns }) {
   const publicLog = (entries = battle.log) => {
-    const monsterPrefixes = gm ? [] : [...battle.fighters.filter(f => !f.characterId), ...(battle.defeatedMonsters ?? [])]
+    const monsterPrefixes = gm ? [] : [...battle.fighters.filter(f => !isParty(f)), ...(battle.defeatedMonsters ?? [])]
       .map(f => `${f.name} → `);
     return entries.filter(entry => !entry.endsWith(': Pominięto.') || entry.startsWith('GM: ')).map(entry => {
       const clean = entry.replace(/ vs KP -?\d+/g, '');
@@ -46,15 +54,15 @@ export function battleView({ db, user, gm, sessionId, battle, owns }) {
     const asked = question => question.to ? battle.fighters.find(f => f.id === question.to) : null;
     const mine = question => { const f = asked(question); return f ? owns(f) && takesPart(db, sessionId, f) : Boolean(gm); };
     return { id, canUndo: Boolean(gm) && unit.type === 'request', log: publicLog(log),
-      waitingFor: [...new Set(questions.map(question => asked(question)?.characterId ? asked(question).name : 'MG'))],
+      waitingFor: [...new Set(questions.map(question => isParty(asked(question)) ? asked(question).name : 'MG'))],
       questions: questions.filter(question => gm || mine(question)).map(question => ({ ...question, mine: mine(question), ...(gm && asked(question) && !mine(question) && { absent: !takesPart(db, sessionId, asked(question)) }) })) };
   };
   return {
-    battle: battle ? { ...battle, ...(battle.flow && { flow: flowView(battle.flow) }), events: undefined, facts: undefined, postponed: undefined,
+    battle: battle ? { ...battle, ...(battle.flow && { flow: flowView(battle.flow) }), followers: undefined, events: undefined, facts: undefined, postponed: undefined,
       initiativeTies: visibleTies(battle.initiativeTies, gm),
-      monsterStatBlocks: gm ? battle.monsterStatBlocks : undefined,
+      monsterStatBlocks: gm ? battle.monsterStatBlocks : companionBlocks(battle.monsterStatBlocks),
       defeatedMonsters: gm ? battle.defeatedMonsters : battle.defeatedMonsters?.map(f => ({ id: f.id, name: f.name, damageTaken: f.damageTaken })),
-      fighters: visibleFighters(battle, gm).map(f => !gm && !f.characterId ? {
+      fighters: visibleFighters(battle, gm).map(f => !gm && !isParty(f) ? {
         id: f.id, name: f.name, hidden: true, ...(f.falling ? { falling: true } : {}), attackDisadvantage: dodgeAttackDisadvantage(f, battle.fighters.find(a => a.id === battle.pending?.actorId) ?? battle.fighters[battle.turn]),
         ...(knockedOut(f) ? { knockedOut: true } : {}),
         ...(f.seenInvisibleIds?.length ? { seenInvisibleIds: f.seenInvisibleIds } : {}),
@@ -62,7 +70,7 @@ export function battleView({ db, user, gm, sessionId, battle, owns }) {
         ...(masteryEffects(f).length ? { masteryEffects: masteryEffects(f) } : {}),
         damageTaken: f.damageTaken ?? Math.max(0, f.maxHp - f.hp),
       } : { ...f, attacks: f.characterId ? f.attacks.map(a => ({ ...a, reach: (a.reach ?? 5) + (f.rageProfile?.worldTree && f.level >= 10 && a.roots && battle.fighters[battle.turn].id === f.id ? 10 : 0) })) : catalogAttacks(battle, f), ...(!f.characterId && { monsterMultiattack: monsterMultiattack(battle.monsterStatBlocks?.[f.monsterStatBlockId]) }), swimSpeed: f.swimSpeed ? spellSpeed({ ...f, speed: f.swimSpeed }) : 0, tremorsense: f.speciesEffects?.stonecunning ? 60 : 0, size: timedSize(f), flySpeed: spellFlySpeed(f), climbSpeed: spellClimbSpeed(f), darkvision: timedDarkvision(f), canHover: Boolean(f.divineForm) || (f.timedEffects?.some(e => e.modifiers.hover) ?? false), ac: timedAc(f), speed: spellSpeed(f), dodge: dodging(f), divineSense: f.divineSense?.expiresAt > Date.now() && f.hp > 0 && !f.incapacitated && !f.unconscious && !(f.deathFailures >= 3) ? f.divineSense : null, ...(f.characterId && (gm || f.ownerId === user.id) ? { spellcasting: publicCaster(db, f.characterId), reductions: reductionsOf(resourceState(db, f.characterId, { persistDefault: false })) } : {}) }),
-      pending: battle.pending?.fanaticalTargetId && battle.fighters.find(f => f.id === battle.pending.fanaticalTargetId)?.ownerId === user.id ? { kind: 'spell', actorId: battle.pending.actorId, spellName: battle.pending.spellName, stage: 'save', fanaticalTargetId: battle.pending.fanaticalTargetId, dc: battle.pending.dc, attackBonus: 0, spec: { mode: 'save', save: battle.pending.spec.save, dice: 0, sides: 0 }, targets: [{ id: battle.pending.fanaticalTargetId, saved: false }] } : !gm && battle.pending && !(battle.pending.reactive && battle.fighters.find(f => f.id === battle.pending.sourceId)?.ownerId === user.id) && !battle.fighters.find(f => f.id === battle.pending.actorId)?.characterId
+      pending: battle.pending?.fanaticalTargetId && battle.fighters.find(f => f.id === battle.pending.fanaticalTargetId)?.ownerId === user.id ? { kind: 'spell', actorId: battle.pending.actorId, spellName: battle.pending.spellName, stage: 'save', fanaticalTargetId: battle.pending.fanaticalTargetId, dc: battle.pending.dc, attackBonus: 0, spec: { mode: 'save', save: battle.pending.spec.save, dice: 0, sides: 0 }, targets: [{ id: battle.pending.fanaticalTargetId, saved: false }] } : !gm && battle.pending && !(battle.pending.reactive && battle.fighters.find(f => f.id === battle.pending.sourceId)?.ownerId === user.id) && !isParty(battle.fighters.find(f => f.id === battle.pending.actorId))
         ? { kind: 'waiting', actorId: battle.pending.actorId } : battle.pending?.kind === 'sanctuary' ? { kind: 'sanctuary', actorId: battle.pending.actorId, targetId: battle.pending.targetId, dc: battle.pending.dc, stage: battle.pending.stage, visited: battle.pending.visited } : !gm && battle.pending?.kind === 'spell'
           ? { ...battle.pending, targets: battle.pending.targets.map(({ multiplier, ...target }) => target) } : battle.pending,
       bardRoll: battle.lastRoll && { kind: battle.lastRoll.kind, actorId: battle.lastRoll.actorId, targetId: battle.lastRoll.targetId, failed: battle.lastRoll.hit === undefined ? Number.isFinite(battle.lastRoll.dc) && battle.lastRoll.total < battle.lastRoll.dc : !battle.lastRoll.hit },

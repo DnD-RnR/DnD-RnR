@@ -3,7 +3,8 @@ import { resourceState, saveResources } from '../spell-resources.mjs';
 import { askAll, context } from './flow.mjs';
 import { confirmed } from './facts.mjs';
 import { chanceAtLeast, chanceD20 } from './chance.mjs';
-import { currentFighter } from './world.mjs';
+import { masterIn } from '../battle/fighters.mjs';
+import { canReact, currentFighter, react } from './world.mjs';
 
 // The one place where creatures decide about reactions. A definition says when it
 // is possible, what it costs and what it does:
@@ -48,12 +49,13 @@ function judge(event, asked) {
   });
 }
 const percent = chance => chance == null ? undefined : Math.round(chance * 100);
-function question(f, event, options) {
+const orderKey = f => `order:${f.id}`;
+function question(f, event, options, by = null) {
   // The cheapest of the options that work as well as any other.
   const best = Math.max(...options.map(option => option.chance ?? 0));
   const effective = options.filter(option => option.useful && (option.chance ?? 0) >= best - 0.001);
   const recommended = effective.sort((a, c) => (a.price ?? 1) - (c.price ?? 1))[0];
-  return { kind: 'choice', to: f.id, title: event.title, detail: event.detail?.(f), pass: true,
+  return { kind: 'choice', to: by?.id ?? f.id, ...(by && { about: `order:${f.id}` }), title: by ? `Dominate, rozkaz dla ${f.name} (twoja reakcja i jego): ${event.title}` : event.title, detail: event.detail?.(by ?? f), pass: true,
     options: options.map(option => ({ id: option.definition.id, name: option.definition.name, cost: option.cost ?? 'reakcja', text: option.text,
       chance: percent(option.chance), recommended: options.length > 1 && option === recommended || undefined, helps: option.useful || option.secret ? undefined : false, fields: option.fields })) };
 }
@@ -66,14 +68,18 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
   const passed = event.passed[moment] ??= new Set(), refused = new Set();
   for (let used = false; ; used = true) {
     if (over()) return used;
-    const possible = b.fighters.filter(f => !passed.has(f.id) && (!only || only(f))).map(f => ({ f, options: offersFor(f, moment, event, refused) }));
+    // Under Dominate the caster decides first, and an order costs both reactions.
+    const possible = b.fighters.filter(f => !passed.has(f.id) && (!only || only(f))).map(f => {
+      const master = masterIn(b, f), by = master && canReact(master) && !passed.has(orderKey(f)) ? master : null;
+      return { f, by, options: offersFor(f, moment, event, refused) };
+    });
     judge(event, possible);
-    const asked = possible.filter(({ f, options }) => options.some(option => option.useful || f.askAlways));
+    const asked = possible.filter(({ f, by, options }) => options.some(option => option.useful || (by ?? f).askAlways));
     if (!asked.length) return used;
-    const answers = askAll(asked.map(({ f, options }) => question(f, event, options)));
-    let chosen = asked.flatMap(({ f }, index) => {
-      if (answers[index].option) return [{ f, id: answers[index].option, values: answers[index].values }];
-      passed.add(f.id);
+    const answers = askAll(asked.map(({ f, by, options }) => question(f, event, options, by)));
+    let chosen = asked.flatMap(({ f, by }, index) => {
+      if (answers[index].option) return [{ f, by, id: answers[index].option, values: answers[index].values }];
+      passed.add(by ? orderKey(f) : f.id);
       return [];
     }).map(choice => ({ ...choice, definition: definitions.find(d => d.id === choice.id) })).sort((a, c) => a.definition.order - c.definition.order);
     chosen.push(...event.alongside?.(chosen) ?? []);
@@ -83,8 +89,8 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
       const { order, pass } = askAll([{ kind: 'order', to: currentFighter().id, title: 'Kolejność jednoczesnych reakcji', items, pass: true }])[0];
       if (!pass) chosen = order.map(id => chosen.find(choice => (choice.key ?? choice.f.id) === id));
     }
-    for (const { f, definition, values } of chosen) {
-      const still = !over() && b.fighters.includes(f) && definition.offer(f, event);
+    for (const { f, by, definition, values } of chosen) {
+      const still = !over() && b.fighters.includes(f) && (!by || canReact(by)) && definition.offer(f, event);
       if (!still) { log(b, `${f.name}: ${definition.name} — już niepotrzebne, bez kosztu.`); continue; }
       const facts = typeof still.facts === 'function' ? still.facts(values) : still.facts;
       if (!confirmed(f, facts, definition.name)) {
@@ -92,7 +98,12 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
         log(b, `${f.name}: ${definition.name} — MG: warunki nie są spełnione, bez kosztu.`);
         continue;
       }
+      const free = !f.reaction;
       definition.use(f, event, values);
+      if (by && free && f.reaction) {
+        react(by, `Dominate: ${f.name}`);
+        log(b, `${by.name}: rozkazuje ${f.name} użyć reakcji — ${definition.name}. Zużyte są obie reakcje.`);
+      }
     }
   }
 }

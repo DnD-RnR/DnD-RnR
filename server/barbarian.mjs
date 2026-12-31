@@ -1,3 +1,4 @@
+import { isParty } from '../shared/sides.mjs';
 import { check } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
 import { barbarianRageStarted, barbarianSaveTotal } from './barbarian-features.mjs';
@@ -27,7 +28,7 @@ export function recordAttackRoll(b, actor, target, body, log) {
   if (rageEnemy(actor, target)) extendRage(b, actor);
 }
 export function endRage(f) { f.rage = null; }
-export const rageEnemy = (actor, target) => target && Boolean(actor.characterId) !== Boolean(target.characterId);
+export const rageEnemy = (actor, target) => target && isParty(actor) !== isParty(target);
 export const rageAttackDamage = (actor, ability) => actor?.rage && ability === 'str' ? actor.rageProfile.damage : 0;
 
 export function extendRage(b, f) {
@@ -124,7 +125,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
   check(p?.max, 'Szał jest dostępny tylko dla barbarzyńcy.');
   if (body.kind === 'wolf-aura') {
     check(gm && f.rage?.animal === 'wolf' && !b.pending, 'Zasięg Wilka potwierdza GM podczas Szału.');
-    check(Array.isArray(body.targetIds) && body.targetIds.every(id => b.fighters.some(t => t.id === id && Boolean(t.characterId) !== Boolean(f.characterId) && t.hp > 0)), 'Wybierz wrogów w odległości 5 stóp.');
+    check(Array.isArray(body.targetIds) && body.targetIds.every(id => b.fighters.some(t => t.id === id && isParty(t) !== isParty(f) && t.hp > 0)), 'Wybierz wrogów w odległości 5 stóp.');
     f.rage.wolfTargets = [...new Set(body.targetIds)];
     log(b, `${f.name}: GM aktualizuje wrogów w zasięgu Wilka (5 stóp).`);
     return true;

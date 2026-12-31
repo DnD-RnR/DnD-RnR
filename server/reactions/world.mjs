@@ -3,7 +3,8 @@ import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { check } from '../../shared/errors.mjs';
 import { isIncapacitated } from '../../shared/conditions.mjs';
 import { selectedFightingStyles } from '../../shared/fighting-style.mjs';
-import { polearm, statsFor } from '../battle/fighters.mjs';
+import { masterIn, polearm, statsFor } from '../battle/fighters.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
 import { hasSpellCondition } from '../spell-conditions.mjs';
 import { changePool, poolsOf } from '../../shared/class-pools.mjs';
@@ -71,8 +72,10 @@ export function spendPool(f, id, count = 1) {
   resources(f, state => changePool(state, id, count));
 }
 // Everybody on the same side: characters with the creatures they have summoned, or monsters.
-export const isParty = f => Boolean(f.characterId || f.ownerId);
-export const allies = (a, c) => isParty(a) === isParty(c);
+// One under Dominate stands with the caster.
+const side = f => isParty(masterIn(context().b, f) ?? f);
+export const allies = (a, c) => a === c || side(a) === side(c);
+export { isParty };
 export const turnKey = () => { const { b } = context(); return `${b.round}:${currentFighter().id}`; };
 // Uses up the reaction. Whoever offers it has checked that it is free.
 export function react(f, name) {

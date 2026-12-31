@@ -26,6 +26,8 @@ import { dropReady, syncReady } from '../reactions/ready.mjs';
 import { log, reconcileAttackMiss } from '../battle-log.mjs';
 import { changeCombatGear, persistVitals } from './fighters.mjs';
 import { finishSparing } from './damage.mjs';
+import { syncCompanions } from './companions.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { removeDeadMonsters } from './turns.mjs';
 
 // Work done around every action, in a fixed order. The order matters: an effect
@@ -98,6 +100,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
     delete b.weaponAfterAttack;
   }
   const previousCurrent = b.fighters[b.turn]?.id;
+  syncCompanions(db, b);
   if (!b.legendaryWindow || !b.active) removeDeadMonsters(b);
   const newCurrent = b.fighters[b.turn];
   if (b.active && newCurrent.id !== previousCurrent) {
@@ -111,8 +114,8 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   if (!b.active && !b.summary) b.summary = {
     endedAt: Date.now(), rounds: b.round,
     defeatedMonsterCount: b.defeatedMonsters?.length ?? 0,
-    remainingMonsterCount: b.fighters.filter(f => !f.characterId).length,
-    knockedOutMonsterCount: b.fighters.filter(f => !f.characterId && knockedOut(f)).length,
+    remainingMonsterCount: b.fighters.filter(f => !isParty(f)).length,
+    knockedOutMonsterCount: b.fighters.filter(f => !isParty(f) && knockedOut(f)).length,
   };
   reconcileAttackMiss(b);
   syncKnockouts(db, b, log, persistVitals);

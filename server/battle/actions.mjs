@@ -19,6 +19,7 @@ import { handlePaladin, syncVows } from '../paladin.mjs';
 import { handleDruid } from '../druid.mjs';
 import { handleFiend } from '../warlock.mjs';
 import { handleManeuver } from '../reactions/maneuvers.mjs';
+import { handleCompanion } from '../reactions/companions.mjs';
 import { handleMantle } from '../reactions/mobility.mjs';
 import { handleReady } from '../reactions/ready.mjs';
 import { handleReactionSettings } from '../reactions/window.mjs';
@@ -50,14 +51,14 @@ const withoutActing = new Set([
   'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn',
   'delayed-spell', 'condition-save', 'spell-save', 'dispel-check', 'concentration',
   'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-font', 'end-concentration',
-  'dismiss-effect', 'relentless-rage', 'event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'pool-change',
+  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'pool-change',
 ]);
 
 // Asked in this order. Each one recognises its own actions and returns true once
 // it has performed one. All share the transaction of the battle.
 const features = [
-  ({ b, body, gm }) => handleMonsterUsage(b, body, gm, log),
-  handleReactionSettings, handleReport, handleReady, handleManeuver, handleMantle, handleLasting, turn => handleClassAbility(turn, { saveResources, applyTimedEffect }), handleFalling, handleSourceConditions, handleFirstAid, handleRepeatSpell, handleSpellZone, handleWarlock, handleFiend, handlePsi, handleSpecies, handleFighter,
+  ({ b, body, gm, canControl }) => handleMonsterUsage(b, body, gm, log, canControl),
+  handleReactionSettings, handleReport, handleReady, handleManeuver, handleCompanion, handleMantle, handleLasting, turn => handleClassAbility(turn, { saveResources, applyTimedEffect }), handleFalling, handleSourceConditions, handleFirstAid, handleRepeatSpell, handleSpellZone, handleWarlock, handleFiend, handlePsi, handleSpecies, handleFighter,
   handlePaladin, handleDruid, handleCleric, handleBard, handleEpicBoons, handleBarbarianFeatures, handleBarbarian, handleCombatSpell,
 ];
 const rulings = { 'monster-damage-origin': monsterDamageOrigin, 'reduced-values': reducedValues, 'award-inspiration': grantInspiration, 'temp-hp-choice': tempHpChoice,

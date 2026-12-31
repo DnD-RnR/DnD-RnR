@@ -5,7 +5,7 @@ import { activeBattleForCharacter } from './active-battle.mjs';
 import { takeDeathWard } from './death-ward.mjs';
 import { damageTypeName } from '../shared/warlock.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
-import { timedDefinition, timedHpBonus } from '../shared/timed-effects.mjs';
+import { timedDefinition, timedHpBonus, timedSeconds } from '../shared/timed-effects.mjs';
 import { endConcentration } from './concentration.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 
@@ -112,7 +112,7 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
     modifiers.strAdvantage = modifiers.sizeDelta > 0; modifiers.strDisadvantage = modifiers.sizeDelta < 0;
   }
   if (definition.conditionOptions) modifiers.condition = options.condition;
-  let seconds = definition.seconds, endPhase = definition.endPhase;
+  let seconds = timedSeconds(definition, level), endPhase = definition.endPhase;
   if (definition.hpThreshold != null && target.hp > definition.hpThreshold) {
     modifiers.condition = null; modifiers.repeatSave = null; modifiers.speedZero = true; seconds = 6; endPhase = 'start';
   }

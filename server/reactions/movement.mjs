@@ -7,6 +7,7 @@ import { castableActions } from './casting.mjs';
 import { onEvent } from './events.mjs';
 import { confirmed, movedAway, other, sees, within } from './facts.mjs';
 import { ask, context, emit } from './flow.mjs';
+import { hasMark } from './marks.mjs';
 import { stop } from './place.mjs';
 import { several, text, tick } from './questions.mjs';
 import { alive, allies, byId, canReact, hasFeat, polearms, react } from './world.mjs';
@@ -42,7 +43,8 @@ export function enterReach(mover, ids, { known = true } = {}) {
   openWindow('enter-reach', { type: 'enter-reach', mover, known, title: `${mover.name} wchodzi w zasięg`, detail: () => '' }, { only: f => reactors.has(f.id), over: () => !alive(mover) });
 }
 // The ordinary move of a turn, see server/battle/basic.mjs.
-export const passReach = (mover, { leaves }, options) => mover.disengaged || leaveReach(mover, leaves, options);
+const flyby = f => context()?.b.monsterStatBlocks?.[f.monsterStatBlockId]?.traits?.some(trait => trait.name === 'Flyby');
+export const passReach = (mover, { leaves, movementMode }, options) => mover.disengaged || movementMode === 'fly' && flyby(mover) || leaveReach(mover, leaves, options);
 export const arrive = (mover, { enters }, options) => enterReach(mover, enters, options);
 export const disengages = (b, mover) => emit(b, { type: 'disengage', moverId: mover.id });
 onEvent('disengage', ({ moverId }) => { if (alive(byId(moverId))) passGuard(byId(moverId)); });
@@ -51,7 +53,9 @@ export function passGuard(mover, ids = null, { known = true } = {}) {
   openWindow('disengage', { type: 'disengage', mover, known, title: `${mover.name}: Wycofanie (Disengage) albo trafienie kogoś innego`, detail: () => '' }, { only: f => !reactors || reactors.has(f.id), over: () => !alive(mover) });
 }
 
-const mayOpportunity = (f, target) => canReact(f) && target !== f && canSeeConditionTarget(f, target) && !cannotHarm(f, target) && !hasSpellCondition(f, 'shocking-grasp') && !f.brutalEffects?.some(effect => effect.kind === 'no-opportunity');
+const mayOpportunity = (f, target) => canReact(f) && target !== f && canSeeConditionTarget(f, target) && !cannotHarm(f, target) && !hasSpellCondition(f, 'shocking-grasp') && !f.brutalEffects?.some(effect => effect.kind === 'no-opportunity') && !hasMark(f, 'lethargy')
+  // A familiar cannot attack, except when its owner commands it.
+  && f.summon?.kind !== 'familiar';
 const armed = f => !f.characterId || context().engine.attacksOf(f).some(attack => attack.melee);
 // The GM who names the creatures says at the same time that they see the mover.
 const left = (f, event) => event.known ? [] : [sees(f, event.mover), other(`${event.mover.name} opuszcza zasięg ${f.name} własnym ruchem.`)];

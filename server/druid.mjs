@@ -1,3 +1,6 @@
+import { familiarForms } from '../shared/companions.mjs';
+import { callCompanion } from './companions.mjs';
+import { joinBattle } from './battle/companions.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
@@ -184,7 +187,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   if (body.kind === 'wild-companion') {
     check(!f.action && !f.wildShape && !f.rage, 'Wild Companion wymaga akcji Magic i możliwości rzucania czarów.');
     check(!casterData(db, f.characterId).blocked, 'Brak wyszkolenia w pancerzu blokuje rzucanie czarów.');
-    check(typeof body.form === 'string' && ['bat', 'cat', 'crab', 'frog', 'hawk', 'lizard', 'octopus', 'owl', 'rat', 'raven', 'sea-horse', 'spider', 'weasel'].includes(body.form), 'Wybierz formę Find Familiar.');
+    check(typeof body.form === 'string' && (body.form === 'sea-horse' || familiarForms.some(form => form.id === body.form)), 'Wybierz formę Find Familiar.');
     if (body.source === 'wild-shape') { check(uses > 0, 'Brak użyć Wild Shape.'); state.wildShapeUses = uses - 1; }
     else {
       check(body.source === 'slot' && Number.isInteger(body.level) && body.level >= 1 && body.level <= 9 && !(b.slotCasters ?? []).includes(f.id), 'Wybierz dostępne miejsce na czar.');
@@ -214,6 +217,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   state.wildShapeMax = profile.max;
   f.wildShapeUses = state.wildShapeUses ?? uses;
   saveResources(db, f.characterId, state);
+  if (body.kind === 'wild-companion') joinBattle(db, b, f, callCompanion(db, f.characterId, { via: 'wild-companion', form: body.form === 'sea-horse' ? 'seahorse' : body.form, name: body.name }).entry, body.initiativeRoll ?? null);
   log(b, `${f.name}: ${body.kind}; Wild Shape ${f.wildShapeUses}/${profile.max}. ${f.notes ?? ''}`);
   return true;
 }

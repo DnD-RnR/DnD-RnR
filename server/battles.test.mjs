@@ -522,7 +522,7 @@ test('Wild Companion spends a shared Wild Shape use or spell slot and expires on
     const { db, call, start, player, gm } = druidFixture();
     try {
       start();
-      const summoned = call('act', { kind: 'wild-companion', source, level: 1, form: 'owl' }, player);
+      const summoned = call('act', { kind: 'wild-companion', source, level: 1, form: 'owl', initiativeRoll: 12 }, player);
       assert.equal(summoned.status, 200, summoned.error);
       const state = resourceState(db, 1);
       assert.equal(state.wildCompanion.creatureType, 'fey');
