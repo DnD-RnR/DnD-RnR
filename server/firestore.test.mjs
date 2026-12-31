@@ -209,7 +209,7 @@ function cloud() {
       return () => watchers.delete(watcher);
     },
   }) });
-  let reject = false, rejectRead = false, loseAnswer = false, reads = 0, readGate;
+  let closed, reject = false, rejectRead = false, loseAnswer = false, reads = 0, readGate;
   return {
     collection,
     failNextRead() { rejectRead = true; },
@@ -218,6 +218,7 @@ function cloud() {
     reads: () => reads,
     holdReads() { let open; readGate = new Promise(resolve => { open = resolve; }); return () => { readGate = undefined; open(); }; },
     failNextCommit() { reject = true; },
+    failNextTransactionRead(error) { closed = error; },
     data,
     watcherCount: () => watchers.size,
     failWatch() { for (const watcher of [...watchers]) watcher.error(new Error('Watch unavailable')); },
@@ -225,8 +226,10 @@ function cloud() {
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const snapshot = new Map([...data].map(([key, value]) => [key, structuredClone(value)]));
       const writes = [];
-      const output = await work({
+      let output;
+      try { output = await work({
         get: async ref => {
+          if (closed) { const error = closed; closed = undefined; throw error; }
           if (ref.path.split('/').length % 2 === 0) {
             const value = structuredClone(snapshot.get(ref.path));
             return { exists: value !== undefined, get: field => value?.[field] };
@@ -237,7 +240,11 @@ function cloud() {
         set: (ref, value) => writes.push(() => data.set(ref.path, structuredClone(value))),
         delete: ref => writes.push(() => data.delete(ref.path)),
         update: (ref, value) => writes.push(() => data.set(ref.path, { ...data.get(ref.path), ...value })),
-      });
+      }); } catch (error) {
+        // Like the SDK: only an aborted transaction is repeated.
+        if (error.code !== 10 || attempt + 1 === maxAttempts) throw error;
+        continue;
+      }
       if (readOnly) { assert.equal(writes.length, 0); return output; }
       if (reject) { reject = false; throw new Error('Cloud unavailable'); }
       if (data.get(root).revision !== snapshot.get(root).revision) {
@@ -782,4 +789,17 @@ test('mixed reads and writes on three servers keep every change and never go bac
     await Promise.all(Array.from({ length: 90 }, (_, i) => (i % 3 ? look : increase)(servers[(i * 7 + (i >> 2)) % 3])));
     for (const db of servers) assert.equal(await db.read(() => count(db)), 30);
   } finally { servers.forEach(db => db.close()); }
+});
+
+test('a transaction closed by contention is repeated, other invalid requests are not', async () => {
+  const firestore = cloud(), db = await openFirestoreDatabase(firestore);
+  const rename = name => db.run(() => db.prepare('UPDATE users SET name = ? WHERE id = 1').run(name));
+  const name = () => db.read(() => db.prepare('SELECT name FROM users WHERE id = 1').get().name);
+  firestore.failNextTransactionRead(Object.assign(new Error('3 INVALID_ARGUMENT: Transaction is invalid or closed.'), { code: 3 }));
+  await rename('Nowa');
+  assert.equal(await name(), 'Nowa');
+  firestore.failNextTransactionRead(Object.assign(new Error('3 INVALID_ARGUMENT: Invalid document name.'), { code: 3 }));
+  await assert.rejects(rename('Inna'), /Invalid document name/);
+  assert.equal(await name(), 'Nowa');
+  db.close();
 });
