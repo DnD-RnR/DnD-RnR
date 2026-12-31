@@ -322,6 +322,17 @@ test('a copy that cannot be made or verified never blocks the game and never rep
   await createSnapshots(firestore, { rootId: `${rootId}-x`, release: 'a' }).beforeRelease();
 });
 
+test('the copy of a preview is complete although the main space lies next to it', async t => {
+  const { rootId, store } = await application(t, 'beside');
+  const { root } = firestoreLayout(firestore, 'main');
+  await root.set({ revision: 1, schemaVersion: 1 });
+  assert.equal(await createSnapshots(firestore, { rootId }).session('end'), true);
+  assert.deepEqual((await store.list()).map(copy => copy.reason), ['session-end']);
+  // The main space is named, but its data is not copied.
+  assert.ok((await createBackup(firestore, { projectId: 'demo-dnd-rnr', rootId })).otherSpaces.includes('main'));
+  await root.delete();
+});
+
 test('large data is split into parts and read back unchanged', async t => {
   const { db, rootId, store } = await application(t, 'parts');
   // Random text does not compress, unlike real data.

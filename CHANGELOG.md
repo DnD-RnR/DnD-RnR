@@ -4,7 +4,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
-- Automatyczna kopia nigdy nie zatrzymuje walki. Przy kilku serwerach naraz powstaje jedna kopia, a nie kilka.
+- Automatyczna kopia nigdy nie zatrzymuje walki. Przy kilku serwerach naraz powstaje jedna kopia, a nie kilka, także gdy trwa długo. Serwer uśpiony w trakcie kopii po obudzeniu niczego nie nadpisze.
+- Automatyczne kopie działają też na podglądach Vercela. Wcześniej kopia podglądu zawsze wychodziła niekompletna, bo obok leży przestrzeń produkcyjna. Kopii produkcji to nie dotyczyło.
 - Atut Alert pozwala zamienić się inicjatywą z jednym sojusznikiem zaraz po rzutach. Gracz sojusznika musi się zgodzić, a obezwładnione postacie nie mogą się zamieniać. Remisy rozstrzyga się po zamianach.
 - Remis inicjatywy rozstrzyga się według zasad 2024 przed pierwszą turą: kolejność postaci zapisują gracze, a potworów MG. Wcześniej decydowała kolejność dodania. MG może zapisać kolejność za graczy.
 - Kod walki jest podzielony na mniejsze pliki w `server/battle`. Zasady i wygląd się nie zmieniły.

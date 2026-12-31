@@ -34,7 +34,7 @@ async function dataOutsideTables(firestore, root) {
     inspect('przestrzenie danych', async () => {
       for (const { id } of await root.parent.listDocuments()) {
         if (id === root.id) continue;
-        if (/^(preview|restore)-/.test(id)) otherSpaces.push(id);
+        if (id === 'main' || /^(preview|restore)-/.test(id)) otherSpaces.push(id);
         else omissions.push(`przestrzeń ${id}`);
       }
     }),
