@@ -10,7 +10,7 @@ import { unpackRelease } from '../emulator/old-release.mjs';
 // earlier release, on the same data and with the same random identifiers and
 // time. See both.mjs. Move the baseline only together with an intended change of
 // a mechanic, to the commit from which the refactoring continues.
-export const baseline = 'f739a0cee5a640991649a2a9cb832969f600a194';
+export const baseline = '4c41b0da16505fe7dae90da31dbc8c71603a5add';
 
 const release = unpackRelease(baseline, 'engine'), counts = mkdtempSync(join(tmpdir(), 'dnd-engine-'));
 try {

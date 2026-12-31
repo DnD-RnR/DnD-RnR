@@ -107,7 +107,8 @@ tymczasowych i nie łączą się z produkcyjnym Firestore.
 ## Wspólna walka GM i graczy
 
 GM przygotowuje przeciwników, uczestników i końcowe wyniki inicjatywy przyciskiem
-**Rozpocznij walkę**. Po zatwierdzeniu serwer zapisuje walkę w
+**Rozpocznij walkę**. Remis inicjatywy rozstrzyga się przed pierwszą turą:
+kolejność postaci zapisują gracze, a potworów GM. Po zatwierdzeniu serwer zapisuje walkę w
 `dnd_rnr/main/session_battles/{sessionId}`. Stan obejmuje kolejność tur, rundę,
 wykorzystane działania, rozpoczęte rzuty, PW uczestników oraz ostatnie 100 wpisów
 dziennika. Ekrany graczy i GM odczytują ten sam stan co 2 sekundy. Kolekcja
