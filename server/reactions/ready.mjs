@@ -5,7 +5,7 @@ import { casterData } from '../spell-resources.mjs';
 import { reactionAttack } from './attacks.mjs';
 import { readySpell } from './casting.mjs';
 import { onEvent } from './events.mjs';
-import { context } from './flow.mjs';
+import { ask, context } from './flow.mjs';
 import { confirmed, other } from './facts.mjs';
 import { disengages, moveSpecially } from './movement.mjs';
 import { select } from './questions.mjs';
@@ -36,12 +36,12 @@ export function handleReady({ b, db, body, gm, canControl, activeMember }) {
       // The spell is cast now and waits; others can counter this casting only.
       const cast = readySpell(f, body);
       if (!cast) { f.action = 'Ready'; return true; }
-      startConcentration(db, f, { id: 'ready', name: `Ready: ${cast.name}`, duration: '' }, b);
-      Object.assign(ready, { spell: cast, concentrationKey: f.concentrationKey });
+      Object.assign(ready, { spell: { spellId: cast.spell.id, name: cast.spell.name, level: cast.level, source: cast.source }, concentrationKey: f.concentrationKey });
     }
     f.action = 'Ready';
     f.ready = ready;
-    line(f, `Ready — ${describeReady(ready)}. Wyzwalacz: ${trigger}.`);
+    // The plan of a monster belongs to the GM.
+    line(f, f.characterId ? `Ready — ${describeReady(ready)}. Wyzwalacz: ${trigger}.` : 'przygotowuje działanie (Ready).');
     return true;
   }
   if (body.kind !== 'ready-trigger') return false;
@@ -54,12 +54,11 @@ export function handleReady({ b, db, body, gm, canControl, activeMember }) {
   return true;
 }
 export const describeReady = ready => ready.response === 'attack' ? 'jeden atak' : ready.response === 'move' ? 'ruch do szybkości' : ready.response === 'spell' ? `czar ${ready.spell.name}` : ready.description ?? actions[ready.action];
-export function dropReady(db, f, why) {
+export function dropReady(db, f) {
   if (!f.ready) return;
   const { concentrationKey } = f.ready;
   delete f.ready;
   if (concentrationKey && f.concentrationKey === concentrationKey) endConcentration(db, f);
-  return why;
 }
 // A readied spell is lost together with its concentration.
 export function syncReady(b, log) {
@@ -86,10 +85,12 @@ define({
     if (ready.response === 'attack') { reactionAttack(f, byId(values.target), { title: 'Ready', reason: 'Ready', only: () => true }); return; }
     if (ready.response === 'move') { moveSpecially(f, { name: 'Ready' }); return; }
     if (ready.response === 'spell') {
-      const { spellId, level, source, input } = ready.spell, sheet = casterData(db, f.characterId), spell = sheet.spells.find(s => s.id === spellId) ?? ready.spell.stored;
+      const { spellId, level, source } = ready.spell, sheet = casterData(db, f.characterId), spell = sheet.spells.find(s => s.id === spellId);
+      check(spell, 'Przygotowany czar nie jest już dostępny.');
+      const { action } = ask({ kind: 'cast', to: f.id, title: `Ready: ${spell.name}`, spells: [spellId], paid: { level, source } });
       if (spell.duration?.includes('Koncentracja')) startConcentration(db, f, spell, b); else endConcentration(db, f);
       line(f, `uwalnia przygotowany czar ${spell.name}.`);
-      engine.release({ ...input, actorId: f.id, spellId, level, source }, { ...sheet, spell, castingLevel: level, ability: spell.ability, attack: spell.attack, dc: spell.dc });
+      engine.release({ ...action, actorId: f.id, spellId, level, source }, { ...sheet, spell, castingLevel: level, ability: spell.ability, attack: spell.attack, dc: spell.dc });
       return;
     }
     if (ready.action === 'dodge') f.dodge = true;

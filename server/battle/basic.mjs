@@ -11,7 +11,9 @@ import { fighterIndomitable, fighterShift } from '../fighter.mjs';
 import { planEquipmentChange } from '../inventory-equipment.mjs';
 import { moveCost, turnLimit } from './movement.mjs';
 import { arrive, disengages, passReach } from '../reactions/movement.mjs';
-import { movedAway } from '../reactions/facts.mjs';
+import { confirmed, movedAway, other } from '../reactions/facts.mjs';
+import { agree, context } from '../reactions/flow.mjs';
+import { canReact } from '../reactions/world.mjs';
 import { resourceState, saveResources, proficiencyBonus } from '../spell-resources.mjs';
 import { log } from '../battle-log.mjs';
 import { int, refreshCombatGear, changeCombatGear, persistVitals } from './fighters.mjs';
@@ -178,9 +180,15 @@ export function draconicFlight({ db, b, body, actor }) {
   log(b, `${actor.name}: Lot Smoka — szybkość lotu ${spellFlySpeed(actor)} stóp przez 10 minut.`);
 }
 
-export function request({ b, body, actor }) {
+export function request({ b, body, actor, gm }) {
   requireValue(['action', 'bonus', 'reaction'].includes(body.slot) && !actor[body.slot], 'Ten rodzaj działania został wykorzystany.');
   requireValue(typeof body.description === 'string' && body.description.trim() && body.description.length <= 1000 && (body.roll == null || int(body.roll, 1, 20)), 'Opisz działanie i ewentualny wynik k20.');
+  // A reaction that the application does not know: first the GM says that its
+  // trigger has happened, and only then is it used.
+  if (body.slot === 'reaction' && context()) {
+    requireValue(canReact(actor), 'Reakcja jest niedostępna.');
+    agree(confirmed(actor, [other(`Wyzwalacz tej reakcji nastąpił i warunki są spełnione: ${body.description.trim()}`)], 'reakcja zgłoszona ręcznie', { byGm: gm }), `${actor.name}: MG — reakcja jest teraz niemożliwa.`);
+  }
   actor[body.slot] = 'Rozstrzyga GM'; b.pending = { kind: 'request', actorId: actor.id, slot: body.slot, description: body.description, ...(body.roll ? { roll: body.roll } : {}) };
   log(b, `${actor.name}: ${body.description}${body.roll ? ` (k20: ${body.roll})` : ''} — oczekuje na GM.`);
 }

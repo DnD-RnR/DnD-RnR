@@ -22,7 +22,7 @@ import { inspirationKinds } from '../inspiration.mjs';
 import { syncDelayedSpellDamage } from '../delayed-spells.mjs';
 import { syncSpellZones } from '../spell-zones.mjs';
 import { syncRepeatSpells } from '../repeat-spells.mjs';
-import { syncReady } from '../reactions/ready.mjs';
+import { dropReady, syncReady } from '../reactions/ready.mjs';
 import { log, reconcileAttackMiss } from '../battle-log.mjs';
 import { changeCombatGear, persistVitals } from './fighters.mjs';
 import { finishSparing } from './damage.mjs';
@@ -102,6 +102,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   const newCurrent = b.fighters[b.turn];
   if (b.active && newCurrent.id !== previousCurrent) {
     clearMasterySource(b, newCurrent);
+    dropReady(db, newCurrent);
     startFighterTurn(db, b, newCurrent, persistVitals, log);
   }
   syncDelayedSpellDamage(b);

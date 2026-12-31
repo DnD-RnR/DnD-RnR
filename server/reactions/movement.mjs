@@ -53,7 +53,8 @@ export function passGuard(mover, ids = null, { known = true } = {}) {
 
 const mayOpportunity = (f, target) => canReact(f) && target !== f && canSeeConditionTarget(f, target) && !cannotHarm(f, target) && !hasSpellCondition(f, 'shocking-grasp') && !f.brutalEffects?.some(effect => effect.kind === 'no-opportunity');
 const armed = f => !f.characterId || context().engine.attacksOf(f).some(attack => attack.melee);
-const left = (f, event) => event.known ? [sees(f, event.mover)] : [sees(f, event.mover), other(`${event.mover.name} opuszcza zasięg ${f.name} własnym ruchem.`)];
+// The GM who names the creatures says at the same time that they see the mover.
+const left = (f, event) => event.known ? [] : [sees(f, event.mover), other(`${event.mover.name} opuszcza zasięg ${f.name} własnym ruchem.`)];
 
 define({
   id: 'opportunity-attack', rule: 'R03', name: 'Atak okazyjny', on: 'leave-reach',

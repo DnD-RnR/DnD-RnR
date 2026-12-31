@@ -1,0 +1,136 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { scene } from './test-fixtures/scene.mjs';
+
+const kinds = asked => asked.map(question => question.kind);
+function on(options, work) { const s = scene(options); try { work(s); } finally { s.db.close(); } }
+const caster = { classId: 'wizard', level: 9, values: { int: 18 }, spells: ['hold-person', 'magic-missile', 'burning-hands', 'counterspell', 'shield'], selections: { cantrips: ['fire-bolt'] } };
+const ready = (s, body) => s.play({ kind: 'ready', trigger: 'enter-reach', ...body }, {}, s.player);
+const trigger = (s, plan, user = s.gm) => s.play({ kind: 'ready-trigger', actorId: s.ids.hero }, plan, user);
+
+test('Ready: one attack after the trigger; an ignored trigger keeps it until the next own turn', () => on({}, s => {
+  assert.equal(s.call('act', { kind: 'ready', trigger: ' ', response: 'attack' }, s.player).status, 409, 'a trigger is needed');
+  assert.equal(s.call('act', { kind: 'ready-trigger', actorId: s.ids.hero }).status, 409, 'nothing is ready yet');
+  ready(s, { response: 'attack' });
+  assert.equal(s.fighter('hero').action, 'Ready');
+  assert.equal(s.call('act', { kind: 'ready', trigger: 'opens', response: 'attack' }, s.player).status, 409, 'one action');
+}));
+
+test('Ready: the GM or the player says that the trigger has happened, and the GM has the last word', () => on({}, s => {
+  ready(s, { trigger: 'ogr sięga po dźwignię', response: 'attack' });
+  s.call('next', {}, s.player);
+  let played = trigger(s, { facts: false }, s.player);
+  assert.deepEqual(kinds(played.asked), ['facts']);
+  assert.match(played.asked[0].facts[0], /sięga po dźwignię/);
+  assert.ok(s.fighter('hero').ready, 'still ready');
+  played = trigger(s, {});
+  assert.deepEqual(kinds(played.asked), ['choice'], 'the GM is not asked about their own report');
+  assert.ok(s.fighter('hero').ready, 'the player has ignored it');
+  played = trigger(s, { use: { hero: { ready: { target: s.ids.ogre } } }, forms: { attack: q => ({ action: { attackId: q.attackIds[0], roll: 18, attackRange: 'melee' } }) } });
+  assert.deepEqual(kinds(played.asked), ['choice', 'attack', 'damage']);
+  assert.equal(s.fighter('hero').ready, undefined);
+  assert.equal(s.fighter('hero').reaction, 'Ready');
+  assert.ok(s.fighter('ogre').damageTaken > 0);
+}));
+
+test('Ready: a move up to the Speed, and the readiness ends at the start of the next own turn', () => on({}, s => {
+  ready(s, { response: 'move' });
+  s.answer(s.call('next', {}, s.player));
+  const { asked } = trigger(s, { use: { hero: { ready: {} } }, forms: { move: q => ({ action: { feet: q.limits.walk - q.used } }) } });
+  assert.deepEqual(asked.find(q => q.kind === 'move').limits, { walk: 30 });
+  s.answer(s.call('next')); s.answer(s.call('next'));
+  ready(s, { response: 'action', readyAction: 'other', description: 'Pociągam za dźwignię' });
+  for (let i = 0; i < 3; i++) s.answer(s.call('next'));
+  assert.equal(s.fighter('hero').ready, undefined);
+  assert.equal(s.call('act', { kind: 'ready-trigger', actorId: s.ids.hero }).status, 409);
+}));
+
+test('Ready: a spell pays its slot and takes concentration now, and its targets are chosen on release', () => on({ hero: caster }, s => {
+  s.edit((b, f) => { f('hero').concentration = 'Bless'; f('hero').concentrationKey = 'old'; });
+  ready(s, { response: 'spell', spellId: 'magic-missile', source: 'slot', level: 1 });
+  assert.equal(s.resources('hero').spent[0], 1);
+  assert.match(s.fighter('hero').concentration, /Ready: Magic Missile/, 'the earlier concentration has ended');
+  s.answer(s.call('next', {}, s.player));
+  trigger(s, { use: { hero: { ready: {} } }, forms: { cast: q => { assert.deepEqual([q.spells, q.paid], [['magic-missile'], { level: 1, source: 'slot' }]); return { action: { targetIds: [s.ids.ogre, s.ids.ogre, s.ids.ogre] } }; } } });
+  assert.equal(s.resources('hero').spent[0], 1, 'paid once');
+  assert.equal(s.fighter('hero').concentration, null);
+  assert.equal(s.fighter('hero').reaction, 'Ready');
+  assert.match(s.raw().pending.spellName ?? s.raw().pending.description, /Magic Missile/);
+}));
+
+test('Ready: a concentration spell is concentrated on again once released, and is lost with broken concentration', () => {
+  on({ hero: caster }, s => {
+    ready(s, { response: 'spell', spellId: 'hold-person', source: 'slot', level: 2 });
+    s.answer(s.call('next', {}, s.player));
+    trigger(s, { use: { hero: { ready: {} } }, forms: { cast: () => ({ action: { targetIds: [s.ids.friend], conditionChoice: 'paralyzed', confirmedHumanoid: true } }) } });
+    assert.equal(s.fighter('hero').concentration, 'Hold Person');
+    assert.equal(s.raw().pending.spellId, 'hold-person');
+  });
+  on({ hero: caster }, s => {
+    ready(s, { response: 'spell', spellId: 'burning-hands', source: 'slot', level: 1 });
+    s.act({ kind: 'end-concentration' }, s.player);
+    assert.equal(s.fighter('hero').ready, undefined);
+    assert.match(s.call().battle.log.join('\n'), /przepada razem z koncentracją/);
+    assert.equal(s.resources('hero').spent[0], 1, 'the slot is gone');
+  });
+});
+
+test('Ready: Counterspell answers the casting, not the release', () => on({ hero: caster, friend: { ...caster, resources: { reactionSettings: { always: true, muted: [] } } } }, s => {
+  const first = s.play({ kind: 'ready', trigger: 'casting', response: 'spell', spellId: 'fire-bolt', source: 'cantrip', level: 0 }, {}, s.player);
+  assert.deepEqual(first.options.map(option => `${option.by}:${option.id}`), ['friend:counterspell']);
+  s.answer(s.call('next', {}, s.player));
+  const { options } = trigger(s, { use: { hero: { ready: {} } }, forms: { cast: () => ({ action: { targetIds: [s.ids.ogre] } }) } });
+  assert.ok(!options.some(option => option.id === 'counterspell'));
+}));
+
+test('Ready: a countered casting costs the action, but not the slot, and nothing is held', () => on({ hero: caster, friend: { ...caster, resources: { reactionSettings: { always: true, muted: [] } } } }, s => {
+  s.play({ kind: 'ready', trigger: 'casting', response: 'spell', spellId: 'magic-missile', source: 'slot', level: 1 }, { use: { friend: { counterspell: {} } }, forms: { save: () => ({ action: { roll: 1 } }) } }, s.player);
+  assert.equal(s.fighter('hero').action, 'Ready');
+  assert.equal(s.fighter('hero').ready, undefined);
+  assert.equal(s.fighter('hero').concentration, null);
+  assert.equal(s.resources('hero').spent[0], 0);
+}));
+
+test('a reaction described by the player is used only after the GM confirms its trigger', () => on({}, s => {
+  const request = { kind: 'request', slot: 'reaction', actorId: s.ids.hero, description: 'Zatrzaskuję drzwi' };
+  s.play(request, { facts: false }, s.player);
+  assert.equal(s.fighter('hero').reaction, '');
+  assert.equal(s.raw().pending, null);
+  assert.match(s.call().battle.log.at(-1), /Nic nie zostało zużyte/);
+  s.play(request, {}, s.player);
+  assert.equal(s.fighter('hero').reaction, 'Rozstrzyga GM');
+  assert.equal(s.raw().pending.kind, 'request');
+}));
+
+test('what the GM reports: rolls and attacks made outside the application', () => on({ hero: { classId: 'cleric', subclass: 'Light Domain', level: 6, values: { wis: 16 } }, friend: { classId: 'bard', subclass: 'College of Lore', level: 7, values: { cha: 16 } } }, s => {
+  const report = body => ({ kind: 'event-report', ...body });
+  assert.equal(s.call('act', report({ event: 'before-roll', roll: 'attack', actorId: s.ids.ogre, targetId: s.ids.friend }), s.player).status, 409, 'only the GM');
+  const flare = s.play(report({ event: 'before-roll', roll: 'attack', actorId: s.ids.ogre, targetId: s.ids.friend }), { use: { hero: { 'warding-flare': {} } } });
+  assert.match(flare.battle && s.call().battle.log.at(-1), /utrudnienie/);
+  // The DC is known only to the GM: the player sees no chance, and the GM says what the new total means.
+  const words = s.play(report({ event: 'result', roll: 'check', ability: 'dex', results: [{ targetId: s.ids.ogre, natural: 12, total: 14, success: true }] }), { use: { friend: { 'cutting-words-check': {} } }, facts: q => !/Nowy wynik/.test(q.facts[0]) });
+  assert.equal(words.options[0].chance, undefined);
+  assert.match(words.asked.at(-1).title, /z 14 na/);
+  assert.match(s.call().battle.log.at(-1), /porażka/);
+  assert.equal(s.call('act', report({ event: 'result', roll: 'save', ability: 'dex', dc: 15, results: [{ targetId: s.ids.ogre, natural: 12, total: 14, success: true }] })).status, 409, 'the result has to match the DC');
+  const charm = s.play(report({ event: 'result', roll: 'save', ability: 'wis', dc: 15, conditions: ['charmed'], results: [{ targetId: s.ids.hero, natural: 3, total: 6, success: false }, { targetId: s.ids.friend, natural: 2, total: 3, success: false }] }), {});
+  assert.equal(charm.options.length, 0, 'the bard has used the reaction');
+  const strike = s.play(report({ event: 'attack', actorId: s.ids.ogre, targetId: s.ids.hero, reason: 'Akcja legendarna' }), {});
+  assert.deepEqual(kinds(strike.asked).slice(0, 1), ['attack']);
+  assert.equal(s.fighter('ogre').action, '');
+  assert.equal(s.fighter('ogre').reaction, '');
+}));
+
+test('settings of reactions: ask about every legal one, or never about some', () => on({ hero: caster, first: 'ogre' }, s => {
+  const settings = body => ({ kind: 'reaction-settings', actorId: s.ids.hero, always: false, muted: [], ...body });
+  assert.equal(s.call('act', settings({}), s.other).status, 409);
+  assert.equal(s.call('act', settings({ muted: ['nic'] }), s.player).status, 409);
+  s.act(settings({ always: true }), s.player);
+  const hit = s.strike('hero', {}, { roll: 19 });
+  assert.deepEqual(hit.options.map(option => [option.id, option.helps]), [['shield', false]], 'legal, although it stops nothing now');
+  s.damage();
+  assert.deepEqual(s.resources('hero').reactionSettings, { always: true, muted: [] }, 'kept between battles');
+  s.act(settings({ muted: ['shield'] }), s.player);
+  s.answer(s.call('next')); s.answer(s.call('next')); s.answer(s.call('next'));
+  assert.deepEqual(s.strike('hero', {}, { roll: 10 }).options, []);
+}));

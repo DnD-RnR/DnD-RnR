@@ -170,6 +170,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       const key = c.spell.duration?.includes('Koncentracja') ? caster.concentrationKey : null;
       if (!castingGoesOn(caster, c.spell, body.level, visibleComponents(c))) { refundCasting(caster, body.source, body.level, key); return true; }
       spellWasCast(caster, c.spell, body.level, body.source);
+      emit(b, { type: 'spell-done', spellId: c.spell.id, casterId: caster.id, dc: c.dc });
     }
     } else c = resumingCast.cast;
     const wp = warlockProfile(c.character, c.stats.values.cha, c.state);
@@ -491,6 +492,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       for (const kind of p.spec.endsConditions ?? []) endCondition(db, target, kind);
       if (target.hp > 0) { target.deathFailures = 0; target.deathSuccesses = 0; }
       persistVitals(db, target); log(b, `${p.spellName} → ${target.name}: odzyskano ${restored} PW.`);
+      if (p.spellId === 'power-word-heal') emit(b, { type: 'stand-up', targetId: target.id, name: p.spellName });
     } else {
       const victim = victims.get(target.id), lost = lossOf(victim);
       spare(b, target, body, canKnockOut(p));
