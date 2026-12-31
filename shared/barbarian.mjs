@@ -28,6 +28,9 @@ export function barbarianAttackAdvantage(actor, target, ability) {
 }
 export const indomitableTotal = (fighter, ability, total) => fighter.rageProfile?.indomitable && ability === 'str' ? Math.max(total, fighter.strengthScore ?? 0) : total;
 export const mindlessImmune = (fighter, condition) => Boolean(fighter.rage && fighter.rageProfile?.berserker && fighter.level >= 6 && ['charmed', 'frightened'].includes(condition));
+// Immunity to a condition: of a class or from the card of a creature.
+export const conditionImmune = (fighter, condition) => mindlessImmune(fighter, condition) || Boolean(fighter.charmImmune && condition === 'charmed')
+  || Boolean(condition && fighter.conditionImmunities?.some(name => name.toLowerCase() === condition));
 export const brutalSaveDisadvantage = fighter => Boolean(fighter.brutalEffects?.some(e => e.kind === 'stagger-save'));
 export const consumeBrutalSave = fighter => { fighter.brutalEffects = (fighter.brutalEffects ?? []).filter(e => e.kind !== 'stagger-save'); };
 export function lionDisadvantage(b, actor, target) {

@@ -96,6 +96,14 @@ export function handleLasting({ b, db, body, gm, canControl, activeMember }) {
     context()?.log(b, `${f.name}: MG ${body.blocked ? 'odbiera możliwość reakcji' : 'przywraca możliwość reakcji'}.`);
     return true;
   }
+  // Extra reactions that only the card describes, for example the heads of a Hydra.
+  if (body.kind === 'restore-reaction') {
+    const f = b.fighters.find(f => f.id === body.fighterId);
+    check(gm && f?.reaction, 'Reakcję może zwrócić MG, gdy została zużyta.');
+    f.reaction = '';
+    context()?.log(b, `${f.name}: MG zwraca reakcję.`);
+    return true;
+  }
   if (!strikes[body.kind] && body.kind !== 'respite') return false;
   const f = b.fighters[b.turn];
   check(context() && canControl(f) && activeMember(db, b.sessionId, f) && alive(f) && !isIncapacitated(f), 'Nie możesz sterować tym uczestnikiem.');

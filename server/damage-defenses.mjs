@@ -36,5 +36,6 @@ export function applyMonsterDefenses(fighter, block) {
     fighter.damageResistances.push(fighter.draconicDamageType);
   }
   fighter.damageImmunities = block.damageImmunities ?? [];
+  fighter.conditionImmunities = block.conditionImmunities ?? [];
   fighter.damageVulnerabilities = block.damageVulnerabilities ?? [];
 }

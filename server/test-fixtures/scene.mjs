@@ -9,12 +9,12 @@ const classNames = { fighter: 'Wojownik (Fighter)', monk: 'Mnich (Monk)', rogue:
 // Two characters and an ogre in a battle with reactions. Every character is
 // described only by what matters for the test. The order is: hero, ogre,
 // friend, then more ogres (ogre2…) when "foes" says so.
-export function scene({ hero = {}, friend = {}, first = 'hero', foes = 1 } = {}) {
+export function scene({ hero = {}, friend = {}, first = 'hero', foes = 1, foe = null } = {}) {
   const table = battleFixture(), { db, call, gm, player, other } = table, users = { 1: player, 2: other, gm };
   describe(1, hero);
   describe(2, friend);
   const order = first === 'ogre' ? [10, 20, 5] : first === 'friend' ? [10, 5, 20] : [20, 10, 5];
-  const started = call('start', { fighters: [{ memberId: 1, initiative: order[0] }, { enemyId: 'ogre', initiative: order[1] }, { memberId: 2, initiative: order[2] }, ...Array.from({ length: foes - 1 }, () => ({ enemyId: 'ogre', initiative: 1 }))] });
+  const started = call('start', { fighters: [{ memberId: 1, initiative: order[0] }, { enemyId: foe ?? 'ogre', ...(foe && { enemySource: 'srd' }), initiative: order[1] }, { memberId: 2, initiative: order[2] }, ...Array.from({ length: foes - 1 }, () => ({ enemyId: 'ogre', initiative: 1 }))] });
   assert.equal(started.status, 200, started.error);
   let ogres = 0;
   const ids = Object.fromEntries(started.battle.fighters.map(f => [f.characterId === 1 ? 'hero' : f.characterId === 2 ? 'friend' : `ogre${ogres++ ? ogres : ''}`, f.id]));

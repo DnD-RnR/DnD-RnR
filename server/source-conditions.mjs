@@ -1,5 +1,5 @@
 import { check } from '../shared/errors.mjs';
-import { mindlessImmune } from '../shared/barbarian.mjs';
+import { conditionImmune } from '../shared/barbarian.mjs';
 import { randomUUID } from 'node:crypto';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
@@ -49,7 +49,7 @@ export function handleSourceConditions(context) {
     target.seenInvisibleIds = (target.seenInvisibleIds ?? []).filter(id => id !== body.targetId);
     if (body.visible) target.seenInvisibleIds.push(body.targetId);
   } else {
-    check(!body.enabled || !mindlessImmune(target, body.condition), 'Mindless Rage: niewrażliwość na Charmed i Frightened.');
+    check(!body.enabled || !conditionImmune(target, body.condition), 'Ta istota jest niewrażliwa na ten stan.');
     check(['charmed', 'frightened', 'grappled'].includes(body.condition) && typeof body.enabled === 'boolean', 'Wybierz stan ze źródłem.');
     if (!body.enabled && typeof body.effectId === 'string') {
       target.conditionSources = (target.conditionSources ?? []).filter(e => e.id !== body.effectId);

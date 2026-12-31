@@ -6,7 +6,7 @@ import { persistConditionState } from './conditions.mjs';
 import { applyTurnUndead, clericResources, healTarget } from './cleric.mjs';
 import { isBard } from './bard.mjs';
 import { applyBarbarianSaveEffect, barbarianSaveTotal } from './barbarian-features.mjs';
-import { brutalSaveDisadvantage, consumeBrutalSave, indomitableTotal, lionDisadvantage, mindlessImmune } from '../shared/barbarian.mjs';
+import { brutalSaveDisadvantage, consumeBrutalSave, indomitableTotal, lionDisadvantage, conditionImmune } from '../shared/barbarian.mjs';
 import { speciesD20, speciesSaveAdvantage } from '../shared/species.mjs';
 import { speciesHit, endSpeciesHide, applySpeciesFear } from './species.mjs';
 import { agree, aside, context as flowContext, emit } from './reactions/flow.mjs';
@@ -382,7 +382,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     target.defenses[type] = defenseFromMultiplier(body.multiplier);
     target.multiplier = body.multiplier;
     target.defenseReady = types.every(type => Object.hasOwn(target.defenses, type));
-    target.conditionImmune = body.conditionImmune === true || mindlessImmune(fighter, p.conditionChoice ?? p.spec.rider);
+    target.conditionImmune = body.conditionImmune === true || conditionImmune(fighter, p.conditionChoice ?? p.spec.condition ?? timedSpellDefinitions[p.spellId]?.condition ?? p.spec.rider);
     target.shapeShifted = p.spec.rider === 'moonbeam' && body.shapeShifted === true;
     if (p.spec.heatMetal) {
       target.heatHolder = body.heatHolder === true;

@@ -9,7 +9,7 @@ import { readAnswer } from '../reactions/questions.mjs';
 import '../reactions/index.mjs';
 import { controls, persistVitals, takesPart } from './fighters.mjs';
 import { readBattle } from './load.mjs';
-import { startBattle, openBattle, endBattle, nextTurn, discardUnresolved } from './turns.mjs';
+import { startBattle, openScene, openBattle, endBattle, nextTurn, discardUnresolved } from './turns.mjs';
 import { decideOrder, isOrdering } from './initiative.mjs';
 import { synchronize, settle, beginAction } from './settle.mjs';
 import { attack, attacksOf, graze, rollDamage } from './attack.mjs';
@@ -67,7 +67,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
     // nobody acts. The GM can still close it.
     const ordering = isOrdering(battle);
     let step = action, done = { body, activeMember: takesPart, damageSourceId: before.damageSourceId };
-    if (action === 'start') battle = context.b = startBattle({ db, user, gm, gameId: game.id, sessionId, body, previous: battle, reactionsEnabled });
+    if (action === 'start') battle = context.b = (body.scene === true ? openScene : startBattle)({ db, user, gm, gameId: game.id, sessionId, body, previous: battle, reactionsEnabled });
     else if (ordering && action !== 'end') {
       decideOrder({ b: battle, gm, body, controls: f => owns(f) && takesPart(db, sessionId, f) });
       if (!isOrdering(battle)) openBattle(db, battle);
@@ -195,6 +195,11 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
       } else requireValue(false, 'Najpierw rozstrzygnijcie oczekującą reakcję.');
     } else {
       if (battle) { delete battle.flow; if (action === 'end') delete battle.events; }
+      // Initiative is rolled: the scene that led to it is over.
+      if (action === 'start' && gm && battle?.active && battle.scene && body.scene !== true) {
+        battle = step(battle, { type: 'request', action: 'end', body: {}, userId: user.id, gm: true });
+        store(battle);
+      }
       battle = step(battle, { type: 'request', action, body, userId: user.id, gm: Boolean(gm) });
     }
     battle = settleEvents(battle);

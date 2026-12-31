@@ -2,7 +2,11 @@ import { check } from '../../shared/errors.mjs';
 import { canSeeConditionTarget } from '../../shared/conditions.mjs';
 import { afterDice, beforeD20, reviewSaves } from './d20.mjs';
 import { reactionAttack } from './attacks.mjs';
-import { ask, context } from './flow.mjs';
+import { ask, causedBy, context } from './flow.mjs';
+import { noGuard, prepareDamage } from './damage.mjs';
+import { damageTypeName } from '../../shared/warlock.mjs';
+import { damage as dealDamage } from '../battle/damage.mjs';
+import { reflectThoughtShield } from '../warlock-features.mjs';
 import { movedAway } from './facts.mjs';
 import { enterReach, leaveReach, passGuard } from './movement.mjs';
 import { spellById } from '../../shared/spellcasting.mjs';
@@ -69,6 +73,28 @@ const rolls = {
     check(spell && targets.length && Number.isInteger(body.level) && body.level >= spell.level && body.level <= 9, 'Podaj czar, jego krąg i cele.');
     const kept = spellReaches(caster, spell, body.level, targets);
     say(`${caster.name}: ${spell.name}${kept.size ? ` — nie działa na: ${[...kept].map(id => byId(id).name).join(', ')}` : ' — działa na wszystkie cele'}.`);
+  },
+  // Damage dealt at the table, for example by a trap. Everybody it hurts is asked together.
+  harm({ body }) {
+    const { b, db, damage } = context(), source = body.sourceId ? someone(body.sourceId, 'Wybierz źródło obrażeń.') : null;
+    check(Array.isArray(body.hits) && body.hits.length > 0 && body.hits.length <= 50 && new Set(body.hits.map(hit => hit?.targetId)).size === body.hits.length, 'Podaj, kto otrzymuje obrażenia.');
+    check(body.attack == null || ['melee', 'ranged'].includes(body.attack), 'Wybierz rodzaj ataku.');
+    const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 100) : 'Obrażenia zgłoszone przez MG';
+    const victims = body.hits.map(({ targetId, parts }) => {
+      const f = someone(targetId, 'Wybierz, kto otrzymuje obrażenia.');
+      check(Array.isArray(parts) && parts.length > 0 && parts.length <= 6 && parts.every(part => part && whole(part.amount, 9999) && part.amount >= 0 && (part.type == null || typeof part.type === 'string')), `${f.name}: podaj obrażenia i ich typ.`);
+      return { f, parts: parts.map(part => ({ type: damageTypeName(part.type ?? null), amount: part.amount })), rules: {}, guard: noGuard() };
+    });
+    const cause = { title, sourceId: source?.id ?? null, attacker: source, ...(body.attack && { attack: true, melee: body.attack === 'melee' }) };
+    causedBy(source?.id ?? null, () => {
+      prepareDamage(victims, cause);
+      for (const victim of victims) {
+        const dealt = damage(victim.f, 0, null, { victim, cause });
+        say(`${victim.f.name}: ${title}, obrażenia: ${victim.f.lastDamage.amount}.`);
+        const psychic = dealt.filter(part => part.type === 'psychiczne').reduce((sum, part) => sum + part.amount, 0);
+        if (source && victim.f.thoughtShield && psychic > 0) reflectThoughtShield(db, b, victim.f, source, 'psychiczne', psychic, dealDamage, context().log);
+      }
+    });
   },
   // An attack that some other rule allows, for example a Legendary Action.
   attack({ body }) {

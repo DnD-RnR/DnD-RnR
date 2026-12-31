@@ -4,7 +4,7 @@ import { askAll, context } from './flow.mjs';
 import { confirmed } from './facts.mjs';
 import { chanceAtLeast, chanceD20 } from './chance.mjs';
 import { masterIn } from '../battle/fighters.mjs';
-import { canReact, currentFighter, react } from './world.mjs';
+import { canReact, orderedBy, react } from './world.mjs';
 
 // The one place where creatures decide about reactions. A definition says when it
 // is possible, what it costs and what it does:
@@ -86,7 +86,7 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
     if (chosen.length > 1) {
       // Things that happen at the same time are ordered by whoever's turn it is.
       const items = chosen.map(({ f, definition, key = f.id }) => ({ id: key, name: `${f.name}: ${definition.name}` }));
-      const { order, pass } = askAll([{ kind: 'order', to: currentFighter().id, title: 'Kolejność jednoczesnych reakcji', items, pass: true }])[0];
+      const { order, pass } = askAll([{ kind: 'order', to: orderedBy(), title: 'Kolejność jednoczesnych reakcji', items, pass: true }])[0];
       if (!pass) chosen = order.map(id => chosen.find(choice => (choice.key ?? choice.f.id) === id));
     }
     for (const { f, by, definition, values } of chosen) {

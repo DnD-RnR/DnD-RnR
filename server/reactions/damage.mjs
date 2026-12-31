@@ -3,7 +3,7 @@ import { resourceState, saveResources } from '../spell-resources.mjs';
 import { isIncapacitated } from '../../shared/conditions.mjs';
 import { ask, context } from './flow.mjs';
 import { openWindow } from './window.mjs';
-import { currentFighter, sheet } from './world.mjs';
+import { orderedBy, sheet } from './world.mjs';
 
 export { damageTypeName as damageMark } from '../../shared/warlock.mjs';
 
@@ -110,7 +110,7 @@ export function prepareDamage(victims, info = {}) {
 export function savesFirst(entry, name) {
   if (!entry.first) return false;
   const items = [{ id: 'own', name: `${entry.victim.f.name}: ${entry.first}` }, { id: 'reaction', name }];
-  const { order, pass } = ask({ kind: 'order', to: currentFighter().id, about: entry.victim.f.id, title: 'Co ma uchronić przed spadkiem do 0 PW jako pierwsze?', items, pass: true });
+  const { order, pass } = ask({ kind: 'order', to: orderedBy(), about: entry.victim.f.id, title: 'Co ma uchronić przed spadkiem do 0 PW jako pierwsze?', items, pass: true });
   return pass || order[0] === 'own';
 }
 export { sheet };

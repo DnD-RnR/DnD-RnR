@@ -143,6 +143,7 @@ export function characterFighter(db, sessionId, memberId) {
     warlockResistance: warlockProfile(c, stats.values.cha, resources).resistance, thoughtShield: warlockProfile(c, stats.values.cha, resources).thoughtShield, warlockBond: warlockProfile(c, stats.values.cha, resources).awakenedMind, hex: resources.hex?.expiresAt > Date.now() && resources.concentration === resources.hex.name ? { ...resources.hex, defeatedRound: resources.hex.targetDefeated ? 0 : resources.hex.defeatedRound } : null,
     damageResistance: traits.ancestry?.damageType ?? traits.fiendishLegacy?.damageType ?? null,
     sleepImmune: traits.sleepImmune, carryingCapacity: traits.carryingCapacity, species: c.species, speciesCon: s.abilities.con.modifier, speciesCha: s.abilities.cha.modifier, damageResistances: traits.damageResistances, poisonConditionImmune: Boolean(landWard(c, stats.spells.choices)), speciesEffects: resources.speciesEffects ?? {},
+    ...(c.subclass === 'Fey Wanderer' && c.level >= 7 && { mindWard: true }), ...(c.subclass === 'Archfey Patron' && c.level >= 10 && { charmImmune: true }),
     creatureType: traits.creatureType, darkvision: traits.darkvision, size: traits.size,
     draconicFlightAvailable: speciesResources.draconicFlightAvailable,
     proneFighting: styles.includes('prone-fighting'),

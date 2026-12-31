@@ -74,8 +74,10 @@ export function askSave(f, ability, dc, { title, condition = null, advantage = f
     check(f.saves?.[ability] != null, `Uzupełnij rzut obronny ${label[ability]} — ${f.name}.`);
     const capture = {};
     const { action } = ask({ kind: 'save', to: f.id, title, ability, dc, condition, advantage, disadvantage });
-    result.total = barbarianSaveTotal(db, b, f, ability, { ...action, advantage: advantage || action.advantage === true, disadvantage: disadvantage || action.disadvantage === true, condition }, 0, null, capture, { dc, log });
-    Object.assign(result, { natural: capture.roll, modifier: capture.modifier, success: result.total >= dc });
+    // SRD, Saving Throws: a creature may choose to fail without rolling.
+    if (action.fail === true) result.automatic = true;
+    else result.total = barbarianSaveTotal(db, b, f, ability, { ...action, advantage: advantage || action.advantage === true, disadvantage: disadvantage || action.disadvantage === true, condition }, 0, null, capture, { dc, log });
+    if (!result.automatic) Object.assign(result, { natural: capture.roll, modifier: capture.modifier, success: result.total >= dc });
   }
   if (review) reviewSaves([result], { title, spell, casterId });
   log(b, `${f.name}: ${title}, ${label[ability]} — ${result.success ? 'sukces' : 'porażka'}.`);

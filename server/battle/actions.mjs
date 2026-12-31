@@ -51,11 +51,13 @@ const withoutActing = new Set([
   'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn',
   'delayed-spell', 'condition-save', 'spell-save', 'dispel-check', 'concentration',
   'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-font', 'end-concentration',
-  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'pool-change',
+  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'restore-reaction', 'pool-change',
 ]);
 
 // Asked in this order. Each one recognises its own actions and returns true once
 // it has performed one. All share the transaction of the battle.
+// Outside a battle nobody has a turn: only events, facts and what they lead to.
+const inScene = new Set([...withoutActing, 'damage', 'spell-effect', 'graze', 'monster-feature', 'companion-senses']);
 const features = [
   ({ b, body, gm, canControl }) => handleMonsterUsage(b, body, gm, log, canControl),
   handleReactionSettings, handleReport, handleReady, handleManeuver, handleCompanion, handleMantle, handleLasting, turn => handleClassAbility(turn, { saveResources, applyTimedEffect }), handleFalling, handleSourceConditions, handleFirstAid, handleRepeatSpell, handleSpellZone, handleWarlock, handleFiend, handlePsi, handleSpecies, handleFighter,
@@ -100,6 +102,7 @@ export function performAction({ db, user, gm, b, body, before, owns, reactionsEn
     activeMember = (db, sessionId, f) => f.id === behalf.id || takesPart(db, sessionId, f);
     log(b, behalf.note);
   }
+  requireValue(!b.scene || inScene.has(body.kind), 'W scenie poza walką nie ma tur. Czary i zdolności użyj z karty postaci, a zdarzenia zgłasza MG.');
   requireAllowed(b, ['legendary'], body);
   const ward = interceptSanctuary({ db, b, body, canControl, activeMember, log });
   if (ward.waiting) return { body, activeMember, damageSourceId: before.damageSourceId };

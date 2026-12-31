@@ -43,6 +43,7 @@ export function removeDeadMonsters(b) {
   b.fighters = previous.filter(f => !dead.includes(f));
   if (b.pending && dead.some(f => f.id === b.pending.actorId || f.id === b.pending.targetId)) b.pending = null;
   if (!b.fighters.length) { b.active = false; b.turn = 0; log(b, 'Walka zakończona: brak uczestników na polu bitwy.'); return; }
+  if (b.scene) { b.turn = 0; dropLostMarks(b); return; }
   const currentIndex = b.fighters.findIndex(f => f.id === current.id);
   if (currentIndex >= 0) { b.turn = currentIndex; return; }
   // If the current monster died, start the next surviving participant's turn.
@@ -131,39 +132,70 @@ function bringCompanion(db, b, entry) {
   requireValue(entry.initiativeRoll == null ? int(entry.initiative, -99, 99) : int(entry.initiativeRoll, 1, 20), `${called.name}: podaj inicjatywę chowańca.`);
   b.fighters.push({ ...fighter, initiative: entry.initiativeRoll == null ? entry.initiative : entry.initiativeRoll + initiativeModifier });
 }
+const isEntry = entry => entry && typeof entry === 'object' && (!entry.memberId || Number.isSafeInteger(entry.memberId));
+// Turns the chosen characters and monsters into participants, one by one.
+function arrivals({ db, user, gameId, sessionId, monsterStatBlocks }) {
+  const seen = new Set(), findMonster = battleMonsterCatalog(db, user.id, gameId);
+  return entry => {
+    if (entry.memberId) {
+      requireValue(!seen.has(entry.memberId), 'Postać może wystąpić w walce tylko raz.'); seen.add(entry.memberId);
+      const { fighter: f, initiativeModifier } = characterFighter(db, sessionId, entry.memberId);
+      requireValue(!isResting(db, f.characterId), 'Drużyna odpoczywa, a rzut na inicjatywę to przerywa. Wróć do gry i oznacz przerwanie odpoczynku tych postaci.');
+      return { f, initiativeModifier };
+    }
+    const m = findMonster(entry.enemyId, entry.enemySource);
+    requireValue(m, 'Nie znaleziono potwora w bestiariuszu ani katalogu GM.');
+    const f = fresh({ id: randomUUID(), name: m.name, hp: m.hp, maxHp: m.hp, tempHp: 0, ac: m.ac, speed: m.speed, saves: m.saves, notes: m.notes, attacks: [], maxAttacks: 1, deathSuccesses: 0, deathFailures: 0 });
+    if (!m.statBlock) return { f, initiativeModifier: 0 };
+    const statBlockId = entry.enemySource === 'srd' ? `srd:${m.id}` : m.id;
+    monsterStatBlocks[statBlockId] ??= m.statBlock;
+    f.monsterStatBlockId = statBlockId;
+    applyMonsterDefenses(f, m.statBlock);
+    f.monsterInLair = entry.inLair === true;
+    Object.assign(f, speeds(m.statBlock.movement));
+    return { f, initiativeModifier: m.statBlock.initiativeModifier ?? 0 };
+  };
+}
+// A scene outside a battle: the same creatures and the same reactions, but no
+// initiative and no turns. The GM opens it for something that calls for
+// reactions, for example a trap or a fall, and closes it afterwards.
+export function openScene({ db, user, gm, gameId, sessionId, body, previous, reactionsEnabled }) {
+  requireValue(gm && !previous?.active, 'Scenę poza walką otwiera MG, gdy nie trwa walka ani inna scena.');
+  requireValue(reactionsEnabled, 'Scena poza walką wymaga włączonych reakcji.');
+  requireValue(Array.isArray(body.fighters) && body.fighters.length <= 50 && body.fighters.every(isEntry) && body.fighters.some(entry => entry.memberId), 'Wybierz do 50 uczestników, w tym co najmniej jedną postać.');
+  const monsterStatBlocks = {}, arrive = arrivals({ db, user, gameId, sessionId, monsterStatBlocks });
+  const fighters = body.fighters.filter(entry => entry.companionOf == null).map(entry => ({ ...arrive(entry).f, initiative: 0 }));
+  const b = { sessionId, startedAt: Date.now(), version: previous?.version ?? 0, active: true, scene: true, round: 1, turn: 0, fighters, pending: null, log: ['Scena poza walką: reakcje bez inicjatywy i tur.'], reactionsEnabled };
+  if (Object.keys(monsterStatBlocks).length) b.monsterStatBlocks = monsterStatBlocks;
+  for (const entry of body.fighters.filter(entry => entry.companionOf != null)) bringCompanion(db, b, { ...entry, initiativeRoll: null, initiative: 0 });
+  for (const f of b.fighters.filter(f => f.characterId)) {
+    const state = resourceState(db, f.characterId);
+    useSettings(f, state.reactionSettings);
+    f.wildShapeUses = wildShapeUses(db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId), state);
+  }
+  openBattle(db, b, { firstTurn: false });
+  return b;
+}
+// Six seconds later: everybody has a reaction again and short effects are over.
+function nextMoment(b, gm) {
+  requireValue(gm && !b.pending, 'Kolejną chwilę sceny ogłasza MG, gdy nic nie czeka na rozliczenie.');
+  requireSettled(b, ['concentration', 'heatSave', 'retaliation', 'zoneEffect', 'delayedRoll']);
+  for (const f of b.fighters) { expireMarks(b, f, 'start'); expireMarks(b, f, 'end'); }
+  for (const f of b.fighters) fresh(f);
+  b.slotCasters = [];
+  b.round++;
+  log(b, 'Mija kilka sekund: reakcje wracają, a krótkie skutki się kończą.');
+}
 export function startBattle({ db, user, gm, gameId, sessionId, body, previous, reactionsEnabled }) {
   requireValue(gm && !previous?.active, 'Tylko GM może rozpocząć nową walkę, gdy inna nie trwa.');
   requireValue(Array.isArray(body.fighters) && body.fighters.length >= 2 && body.fighters.length <= 50 && body.fighters.filter(entry => entry?.companionOf == null).length >= 2, 'Wybierz od 2 do 50 uczestników.');
-  const seen = new Set();
-  const monsterStatBlocks = {};
-  const findMonster = battleMonsterCatalog(db, user.id, gameId);
-  requireValue(body.fighters.every(entry => entry && typeof entry === 'object' && (!entry.memberId || Number.isSafeInteger(entry.memberId))), 'Niepoprawna lista uczestników.');
-  const opening = ['Walka rozpoczęta.'];
+  requireValue(body.fighters.every(isEntry), 'Niepoprawna lista uczestników.');
+  const opening = ['Walka rozpoczęta.'], monsterStatBlocks = {};
   const creatures = body.fighters.filter(entry => entry.companionOf != null), others = body.fighters.filter(entry => entry.companionOf == null);
+  const arrive = arrivals({ db, user, gameId, sessionId, monsterStatBlocks });
   const fighters = others.map(entry => {
     if (entry.initiativeRoll == null) requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
-    let f;
-    let initiativeModifier = 0;
-    if (entry.memberId) {
-      requireValue(!seen.has(entry.memberId), 'Postać może wystąpić w walce tylko raz.'); seen.add(entry.memberId);
-      const character = characterFighter(db, sessionId, entry.memberId);
-      f = character.fighter;
-      requireValue(!isResting(db, f.characterId), 'Drużyna odpoczywa, a rzut na inicjatywę to przerywa. Wróć do gry i oznacz przerwanie odpoczynku tych postaci.');
-      initiativeModifier = character.initiativeModifier;
-    } else {
-      const m = findMonster(entry.enemyId, entry.enemySource);
-      requireValue(m, 'Nie znaleziono potwora w bestiariuszu ani katalogu GM.');
-      f = fresh({ id: randomUUID(), name: m.name, hp: m.hp, maxHp: m.hp, tempHp: 0, ac: m.ac, speed: m.speed, saves: m.saves, notes: m.notes, attacks: [], maxAttacks: 1, deathSuccesses: 0, deathFailures: 0 });
-      if (m.statBlock) {
-        const statBlockId = entry.enemySource === 'srd' ? `srd:${m.id}` : m.id;
-        monsterStatBlocks[statBlockId] ??= m.statBlock;
-        f.monsterStatBlockId = statBlockId;
-        applyMonsterDefenses(f, m.statBlock);
-        f.monsterInLair = entry.inLair === true;
-        Object.assign(f, speeds(m.statBlock.movement));
-        initiativeModifier = m.statBlock.initiativeModifier ?? 0;
-      }
-    }
+    const { f, initiativeModifier } = arrive(entry);
     if (entry.initiativeRoll != null) {
       const advantage = f.rageProfile?.feralInstinct || f.fighter?.athlete;
       requireValue(int(entry.initiativeRoll, 1, 20), 'Podaj wynik k20 inicjatywy od 1 do 20.');
@@ -204,14 +236,15 @@ export function openBattle(db, b, { firstTurn = true } = {}) {
 
 export function endBattle(b, gm) {
   requireSettled(b, ['falling', 'webFire']);
-  requireValue(gm, 'Tylko GM może zakończyć walkę.');
+  requireValue(gm, b.scene ? 'Scenę zamyka MG.' : 'Tylko GM może zakończyć walkę.');
   requireSettled(b, beforeEnd);
   b.active = false;
   b.pending = null;
-  log(b, 'GM zakończył walkę.');
+  log(b, b.scene ? 'MG zamyka scenę.' : 'GM zakończył walkę.');
 }
 
 export function nextTurn({ db, b, gm, user, activeMember }) {
+  if (b.scene) { nextMoment(b, gm); return; }
   const current = b.fighters[b.turn];
   const mayEnd = gm || current.ownerId === user.id && activeMember(db, b.sessionId, current);
   if (isWaiting(b, 'legendary')) {

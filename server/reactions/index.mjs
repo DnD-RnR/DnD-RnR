@@ -16,3 +16,4 @@ import './ready.mjs';
 import './lasting.mjs';
 import './reach.mjs';
 import './companions.mjs';
+import './monsters.mjs';

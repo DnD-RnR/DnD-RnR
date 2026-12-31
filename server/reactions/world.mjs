@@ -76,7 +76,10 @@ export function spendPool(f, id, count = 1) {
 const side = f => isParty(masterIn(context().b, f) ?? f);
 export const allies = (a, c) => a === c || side(a) === side(c);
 export { isParty };
-export const turnKey = () => { const { b } = context(); return `${b.round}:${currentFighter().id}`; };
+// Outside a battle there are no turns, so nobody acts on their own one.
+export const turnKey = () => { const { b } = context(); return `${b.round}:${b.scene ? 'scene' : currentFighter().id}`; };
+// Who orders things that happen at the same time; without turns it is the GM.
+export const orderedBy = () => context().b.scene ? null : currentFighter().id;
 // Uses up the reaction. Whoever offers it has checked that it is free.
 export function react(f, name) {
   check(canReact(f), 'Reakcja jest niedostępna.');

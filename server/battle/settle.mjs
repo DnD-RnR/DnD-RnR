@@ -37,7 +37,7 @@ import { removeDeadMonsters } from './turns.mjs';
 export function beginAction(db, b, action, body) {
   if (b) syncSpecies(db, b);
   // An event continues the action that has caused it, so it clears nothing.
-  const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'pool-change'].includes(body.kind);
+  const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'restore-reaction', 'pool-change'].includes(body.kind);
   if (acts && !['graze', 'species-inspiration', 'award-inspiration', ...inspirationKinds].includes(body.kind)) b.lastRoll = null;
   if (acts && b.cleave && !(action === 'act' && (body.kind === 'attack' && body.cleave === true
     || ['concentration', 'spell-defense', 'spell-save', 'spell-effect'].includes(body.kind)))) b.cleave = null;
@@ -103,7 +103,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   syncCompanions(db, b);
   if (!b.legendaryWindow || !b.active) removeDeadMonsters(b);
   const newCurrent = b.fighters[b.turn];
-  if (b.active && newCurrent.id !== previousCurrent) {
+  if (b.active && !b.scene && newCurrent.id !== previousCurrent) {
     clearMasterySource(b, newCurrent);
     dropReady(db, newCurrent);
     startFighterTurn(db, b, newCurrent, persistVitals, log);
@@ -111,7 +111,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   syncDelayedSpellDamage(b);
   syncSpellZones(db, b);
   syncRepeatSpells(db, b);
-  if (!b.active && !b.summary) b.summary = {
+  if (!b.active && !b.summary && !b.scene) b.summary = {
     endedAt: Date.now(), rounds: b.round,
     defeatedMonsterCount: b.defeatedMonsters?.length ?? 0,
     remainingMonsterCount: b.fighters.filter(f => !isParty(f)).length,
