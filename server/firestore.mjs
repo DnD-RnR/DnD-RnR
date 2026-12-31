@@ -99,6 +99,17 @@ export function assertCommitSize(changes) {
     if (size > maxDocumentBytes || total > maxCommitBytes) throw new RuleError('Ta zmiana obejmuje zbyt dużo danych naraz. Niczego nie zapisano. Podziel ją na mniejsze części.');
   }
 }
+// When two transactions block each other, Firestore aborts one of them. A read
+// still on its way can then answer that the transaction is closed, which the SDK
+// does not repeat, unlike the abort itself. Nothing was saved, so it is the same.
+const invalidArgument = 3, aborted = 10;
+async function readInTransaction(work) {
+  try { return await work(); }
+  catch (error) {
+    if (error?.code !== invalidArgument || !/transaction/i.test(error.message)) throw error;
+    throw Object.assign(new Error('The transaction was aborted.', { cause: error }), { code: aborted });
+  }
+}
 const writesOf = db => db.prepare('SELECT total_changes() AS n').get().n;
 export async function openFirestoreDatabase(firestore = connectFirestore(), rootId) {
   const { root, collection } = firestoreLayout(firestore, rootId);
@@ -210,7 +221,7 @@ export async function openFirestoreDatabase(firestore = connectFirestore(), root
         // A previous attempt can have been aborted by Firestore contention.
         abandon();
         changes = [];
-        const loaded = await load(transaction, versionOf(await transaction.get(root)));
+        const loaded = await readInTransaction(async () => load(transaction, versionOf(await transaction.get(root))));
         loaded.db.exec('BEGIN');
         next = loaded;
         saved = { rows: next.rows };
