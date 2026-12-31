@@ -24,7 +24,7 @@ import { inspirationKinds } from '../inspiration.mjs';
 import { handleMonsterUsage } from '../monster-usage.mjs';
 import { casterData } from '../spell-resources.mjs';
 import { handleCombatSpell } from '../spell-combat.mjs';
-import { dueStartZoneEvents, handleSpellZone, zoneMovementDue } from '../spell-zones.mjs';
+import { handleSpellZone } from '../spell-zones.mjs';
 import { handleRepeatSpell } from '../repeat-spells.mjs';
 import { log } from '../battle-log.mjs';
 import { persistVitals, takesPart } from './fighters.mjs';
@@ -32,11 +32,23 @@ import { damage, spare } from './damage.mjs';
 import { rollDamage, monsterMultiattackAction, monsterMultiattackStep, attack, graze } from './attack.mjs';
 import { deathSave, protection, monkBonusAttacks, pactWeapon, standUp, move, equipment, secondWind, adrenalineRush, breathWeapon, draconicFlight, request, simpleAction } from './basic.mjs';
 import { inspirationChoice, monsterDamageOrigin, reducedValues, grantInspiration, tempHpChoice, resolve } from './ruling.mjs';
+import { requireAllowed, requireSettled } from './waiting.mjs';
 
 // Switched off until reactions are complete, see issue #29.
 const reactionActions = new Set([
   'protection', 'protective-field', 'barb-branches', 'barb-revivification', 'species-stone', 'species-storm',
   'fall-water', 'bard-cutting', 'bard-countercharm', 'casting-pass', 'monster-counterspell-config',
+]);
+
+// Rolls, facts and rulings that need no action, so they are possible also for a
+// creature that is incapacitated or has ended its turn.
+const withoutActing = new Set([
+  'species-inspiration', 'award-inspiration', ...inspirationKinds, 'zone-start', 'zone-free', 'zone-fire', 'zone-fire-members', 'flight-state',
+  'fall-start', 'fall-stop', 'fall-land', 'fall-water', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'heat-save', 'repeat-contacts',
+  'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn',
+  'delayed-spell', 'condition-save', 'spell-save', 'casting-pass', 'casting-continue', 'counterspell-save', 'dispel-check', 'concentration',
+  'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-use', 'bard-font', 'end-concentration',
+  'dismiss-effect', 'relentless-rage',
 ]);
 
 // Asked in this order. Each one recognises its own actions and returns true once
@@ -59,7 +71,7 @@ const handlerIn = (table, kind) => Object.hasOwn(table, kind) ? table[kind] : un
 function takeTurn(turn) {
   const { db, b, body, current, canControl, activeMember } = turn, { kind } = body;
   const actor = kind === 'damage' ? b.fighters.find(f => f.id === b.pending?.actorId) : (kind === 'request' && body.slot === 'reaction' || kind === 'protection' || kind === 'attack' && body.slot === 'reaction') ? b.fighters.find(f => f.id === body.actorId) : current;
-  requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.');
+  requireSettled(b, ['concentration']);
   requireValue(actor && activeMember(db, b.sessionId, actor) && canControl(actor), 'Nie możesz sterować tym uczestnikiem.');
   const own = { ...turn, actor };
   if (kind === 'death') return deathSave(own);
@@ -83,16 +95,15 @@ export function performAction({ db, user, gm, b, body, before, owns, reactionsEn
     activeMember = (db, sessionId, f) => f.id === behalf.id || takesPart(db, sessionId, f);
     log(b, behalf.note);
   }
-  requireValue(!b.legendaryWindow || ['monster-feature', 'resolve', 'concentration', 'relentless-rage', 'condition', 'condition-source'].includes(body.kind), 'Najpierw rozstrzygnij akcje legendarne.');
+  requireAllowed(b, ['legendary'], body);
   const ward = interceptSanctuary({ db, b, body, canControl, activeMember, log });
   if (ward.waiting) return { body, activeMember, damageSourceId: before.damageSourceId };
   body = ward.body;
   const kind = body.kind;
-  if (b.pending?.kind === 'casting') requireValue(['casting-pass', 'casting-continue', 'counterspell-save'].includes(kind) || ['cast', 'monster-cast'].includes(kind) && body.spellId === 'counterspell', 'Najpierw rozstrzygnij rzucany czar.');
-  requireValue(!dueStartZoneEvents(b, current).length || ['zone-start', 'zone-place', 'zone-leave', 'zone-end', 'zone-free', 'zone-fire-members', 'spell-save', 'spell-defense', 'spell-effect', 'condition', 'condition-source', 'condition-sight', 'exhaustion', 'flight-state', 'base-size', 'concentration', 'end-concentration', 'death', 'relentless-rage', 'resolve'].includes(kind), 'Najpierw rozlicz wyzwalacze początku tury w Web.');
-  requireValue(!zoneMovementDue(b) || ['flight-state', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'zone-move', 'zone-place', 'zone-end', 'end-concentration', 'concentration', 'spell-defense', 'spell-save', 'spell-effect', 'relentless-rage', 'condition', 'resolve'].includes(kind), 'MG musi odtworzyć położenie stref lub potwierdzić przesunięcie chmury na początku tury.');
+  requireAllowed(b, ['casting', 'zoneStart', 'zonePosition'], body);
   const acting = b.fighters.find(f => f.id === (body.actorId ?? (['spell-effect', 'spell-attack'].includes(kind) ? b.pending?.actorId : null) ?? current.id));
-  if (!(kind === 'spell-effect' && (b.pending?.delayedDamageId || b.pending?.zoneEvent || b.pending?.reactive)) && !['species-inspiration', 'award-inspiration', ...inspirationKinds, 'zone-start', 'zone-free', 'zone-fire', 'zone-fire-members', 'flight-state', 'fall-start', 'fall-stop', 'fall-land', 'fall-water', 'base-size', 'condition-source', 'condition-sight', 'exhaustion', 'heat-save', 'repeat-contacts', 'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn', 'delayed-spell', 'condition-save', 'spell-save', 'casting-pass', 'casting-continue', 'counterspell-save', 'dispel-check', 'concentration', 'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-use', 'bard-font', 'end-concentration', 'dismiss-effect', 'relentless-rage'].includes(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
+  const automatic = kind === 'spell-effect' && (b.pending?.delayedDamageId || b.pending?.zoneEvent || b.pending?.reactive);
+  if (!automatic && !withoutActing.has(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
   if (kind === 'attack') requireValue(!cannotHarm(acting, b.fighters.find(f => f.id === body.targetId)), 'Charmed: nie możesz atakować sprawcy.');
   if (kind === 'move' && conditionSourcesOf(acting, 'frightened').length) requireValue(body.confirmedFearSafe === true, 'Frightened: MG musi potwierdzić, że dobrowolny ruch nie zbliża do żadnego źródła strachu.');
   syncVows(b);

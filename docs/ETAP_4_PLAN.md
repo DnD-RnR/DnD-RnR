@@ -166,9 +166,9 @@ Zapis w bazie się nie zmienia: tabela czyta istniejące pola. Każde przejście
 
 ### Zdarzenia i reakcje
 
-- Działanie zwraca listę tego, co się stało: trafienie, obrażenia, rzucenie czaru, ruch, koniec tury. Lista istnieje tylko podczas żądania. Zastępuje część porównywania stanu przed i po w krokach końcowych.
-- Przygotowanie pod reakcje: zdarzenie będzie mogło dodać do `waiting.mjs` wpis „reakcja możliwa”. Działanie wstrzyma się istniejącym `suspendedAction` i wróci po decyzji.
-- W etapie 4 nie powstaje żadna reakcja ani zapisana kolejka. Jej format określi #29, na podstawie konkretnych zdolności.
+Lista zdarzeń nie powstała, choć była w planie. Dziś nic by jej nie używało, bo porównanie stanu przed działaniem i po nim wystarcza krokom końcowym, a jej kształt zależy od konkretnych reakcji. Powstanie razem z [#29](https://github.com/DnD-RnR/DnD-RnR/issues/29).
+
+Reakcja będzie nowym wpisem w `waiting.mjs`. Działanie wstrzyma się istniejącym `suspendedAction` i wróci po decyzji.
 
 ### Synchronizacja
 
@@ -193,6 +193,12 @@ Każdy krok to osobny Pull Request, możliwy do samodzielnego cofnięcia.
 | 7 | `actions.mjs` i lista zdarzeń |
 
 Przy kroku 2 naprawiany jest drobny błąd diagnostyki: gdy przygotowanie odpowiedzi się nie powiedzie, dziennik pokazuje błąd cofania zamiast prawdziwej przyczyny. Dane są już dziś bezpieczne, bo cała zmiana się cofa.
+
+### Wynik, 31 grudnia 2026
+
+- `battles.mjs` ma 92 linie zamiast 1316. Doszły cztery pliki spoza planu: `fighters.mjs` (postać z karty), `damage.mjs`, `ruling.mjs` (decyzje MG) oraz `waiting.mjs` z jedną tabelą zamiast powtarzanych list.
+- Porównanie z produkcją: 22 566 żądań, 578 rodzajów działań, zero różnic.
+- Kroki 2–7 są w jednym Pull Requeście, w dwóch commitach, bo moduły zależą od siebie nawzajem. Cofnięcie to jeden `git revert`.
 
 ## 3. Porządki (#28)
 

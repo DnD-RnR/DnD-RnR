@@ -30,12 +30,29 @@ Kod obsługi żądania może zostać powtórzony, więc nie wolno w nim wysyła�
 |---|---|---|
 | Logowanie, konta, postacie, ekwipunek | `server/index.mjs`, `accounts.mjs`, `login-limits.mjs`, `inventory-equipment.mjs`, `items.mjs` | `src/features/auth`, `admin`, `characters` |
 | Kampanie i sesje | `games.mjs`, `game-sessions.mjs` | `src/features/games` |
-| Walka | `battles.mjs`, `spell-combat.mjs`, moduły klas, stanów i czarów | `BattlePage.tsx`, `LiveBattle.tsx` |
+| Walka | `battles.mjs`, katalog `battle/`, `spell-combat.mjs`, moduły klas, stanów i czarów | `BattlePage.tsx`, `LiveBattle.tsx` |
 | Karta, wybory, awans | `statistics.mjs`, `advancement.mjs` | `src/features/game` |
 | Zasoby i odpoczynek | `spell-resources.mjs`, `rest-*.mjs` | `SpellResources.tsx`, `SpellRestControls.tsx` |
 | Dane i transakcje | `db.mjs`, `firestore.mjs`, `firestore-target.mjs` | — |
 | Synchronizacja | `/api/sync/events` | `src/lib/live-sync.ts`, `ConnectionBanner.tsx` |
 | Reguły i katalogi wspólne | `shared/` | `shared/` |
+
+### Silnik walki
+
+`battles.mjs` sprawdza dostęp, prowadzi transakcję i zapisuje walkę. Resztę robią pliki w `server/battle`:
+
+| Plik | Zadanie |
+|---|---|
+| `load.mjs` | wczytuje walkę i uzupełnia starsze zapisy |
+| `view.mjs` | widok MG i widok gracza |
+| `settle.mjs` | stała kolejność kroków przed działaniem i po nim |
+| `turns.mjs` | początek, następna tura, koniec |
+| `waiting.mjs` | co czeka na rzut lub decyzję, co wtedy wolno i co to wstrzymuje |
+| `actions.mjs` | kto wykonuje działanie: decyzje MG, moduły klas i czarów, własna tura |
+| `attack.mjs`, `basic.mjs`, `ruling.mjs` | ataki, pozostałe działania, decyzje MG |
+| `fighters.mjs`, `damage.mjs` | uczestnik walki z karty postaci, obrażenia |
+
+Nowe działanie dopisz w `actions.mjs`. Jeśli coś ma czekać na rozstrzygnięcie, dodaj wpis w `waiting.mjs`. Zmianę bez wpływu na zasady sprawdź przez `npm run test:engine`.
 
 ## Dane
 
@@ -57,7 +74,7 @@ Uprawnienia sprawdza serwer przy każdym żądaniu.
 
 ## Najważniejszy dług techniczny
 
-- `battles.mjs` i `LiveBattle.tsx` skupiają zbyt wiele odpowiedzialności.
+- `LiveBattle.tsx` skupia zbyt wiele odpowiedzialności ([#38](https://github.com/DnD-RnR/DnD-RnR/issues/38)).
 - Serwer jest w JavaScripcie bez sprawdzania typów i nie ma lintera.
 - Serwer trzyma w pamięci wszystkie kampanie, a przy zapisie porównuje je w całości.
 

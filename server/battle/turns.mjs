@@ -4,7 +4,6 @@ import { endSpeciesTurn, bindSpecies } from '../species.mjs';
 import { bindConditionSources } from '../source-conditions.mjs';
 import { battleMonsterCatalog } from '../monsters.mjs';
 import { exhaustionPenalty } from '../../shared/conditions.mjs';
-import { strongestEffects } from '../../shared/timed-effects.mjs';
 import { bindTimedEffects } from '../timed-effects.mjs';
 import { endSpellTurn, startSpellTurn } from '../spell-conditions.mjs';
 import { restoreEvergreen, wildShapeUses } from '../druid.mjs';
@@ -16,12 +15,13 @@ import { randomUUID } from 'node:crypto';
 import { openLegendaryWindow } from '../monster-usage.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
 import { beginDelayedSpellDamage, dueSpellDamage } from '../delayed-spells.mjs';
-import { dueStartZoneEvents, beginStartZoneEvent, beginZoneDamage, dueZoneDamage, restoreSpellZones, zoneMovementDue } from '../spell-zones.mjs';
+import { beginStartZoneEvent, beginZoneDamage, dueZoneDamage, restoreSpellZones } from '../spell-zones.mjs';
 import { restoreRepeatSpells } from '../repeat-spells.mjs';
 import { log } from '../battle-log.mjs';
 import { applyMonsterDefenses } from '../damage-defenses.mjs';
 import { int, fresh, characterFighter, persistVitals } from './fighters.mjs';
 import { damage } from './damage.mjs';
+import { beforeEnd, beforeNextTurn, isWaiting, requireSettled } from './waiting.mjs';
 
 const clearProtection = (b, protectorId) => b.fighters.forEach(f => {
   if (Array.isArray(f.protectedBy)) {
@@ -135,16 +135,9 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
 }
 
 export function endBattle(b, gm) {
-  requireValue(!b.fighters.some(f => f.falling), 'Rozlicz lądowanie lub zatrzymaj spadanie przed zakończeniem walki.');
-  requireValue(b.pending?.kind !== 'casting', 'Najpierw rozstrzygnij rzucany czar.');
-  requireValue(!b.spellZones?.some(z => z.fires?.some(f => !f.expired)), 'Rozlicz wypalanie płonących fragmentów Web albo koniec czaru przed zakończeniem walki.');
+  requireSettled(b, ['falling', 'casting', 'webFire']);
   requireValue(gm, 'Tylko GM może zakończyć walkę.');
-  requireValue(!b.fighters.some(f => f.spellConditions?.some(e => e.kind === 'heated-metal')), 'Dokończ krótki skutek Heat Metal do początku następnej tury rzucającego.');
-  requireValue(b.pending?.stage !== 'heat-save', 'Najpierw rozlicz CON po Heat Metal.');
-  requireValue(!b.pending?.reactive && !b.retaliations?.length && !b.retaliationSuspended, 'Najpierw rozlicz automatyczne obrażenia osłon.');
-  requireValue(!b.pending?.zoneId, 'Najpierw rozlicz działanie strefy.');
-  requireValue(!(b.delayedSpellDamage ?? []).length, 'Dokończ tury celów i rozlicz obrażenia opóźnione przed zakończeniem walki.');
-  requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.');
+  requireSettled(b, beforeEnd);
   b.active = false;
   b.pending = null;
   b.suspendedAction = null;
@@ -152,28 +145,22 @@ export function endBattle(b, gm) {
 }
 
 export function nextTurn({ db, b, gm, user, activeMember }) {
-  const sessionId = b.sessionId, current = b.fighters[b.turn];
-  if (b.legendaryWindow) {
-    requireValue(gm && !b.pending && !b.fighters.some(f => f.concentrationDC), 'MG musi rozstrzygnąć akcje legendarne przed następną turą.');
+  const current = b.fighters[b.turn];
+  const mayEnd = gm || current.ownerId === user.id && activeMember(db, b.sessionId, current);
+  if (isWaiting(b, 'legendary')) {
+    requireValue(gm && !b.pending && !isWaiting(b, 'concentration'), 'MG musi rozstrzygnąć akcje legendarne przed następną turą.');
     beginNextTurn(db, b);
-  }
-  else if (dueStartZoneEvents(b, current).length) {
-    requireValue(gm || current.ownerId === user.id && activeMember(db, sessionId, current), 'To nie jest twoja tura.');
-    requireValue(!zoneMovementDue(b) && !b.fighters.some(f => f.concentrationDC), 'Najpierw odtwórz pozycje stref i rozlicz koncentrację.');
+  } else if (isWaiting(b, 'zoneStart')) {
+    requireValue(mayEnd, 'To nie jest twoja tura.');
+    requireValue(!isWaiting(b, 'zonePosition') && !isWaiting(b, 'concentration'), 'Najpierw odtwórz pozycje stref i rozlicz koncentrację.');
     beginStartZoneEvent(b, current);
-  }
-  else {
-    requireValue(b.pending?.kind !== 'casting', 'Najpierw rozstrzygnij rzucany czar.');
+  } else {
+    requireSettled(b, ['casting']);
     b.fighters.forEach(f => { f.lastAbilityCheck = null; });
-    requireValue(!b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rzuty koncentracji.');
-    requireValue(gm || (current.ownerId === user.id && activeMember(db, sessionId, current)), 'To nie jest twoja tura.');
+    requireSettled(b, ['concentration']);
+    requireValue(mayEnd, 'To nie jest twoja tura.');
     requireValue(!b.pending || gm, 'Najpierw rozstrzygnij rozpoczęte działanie.');
-    requireValue(!b.pending?.delayedDamageId, 'Najpierw rozlicz obrażenia opóźnione.');
-    requireValue(b.pending?.stage !== 'heat-save', 'Najpierw rozlicz CON po Heat Metal.'); requireValue(!b.pending?.reactive && !b.retaliations?.length && !b.retaliationSuspended, 'Najpierw rozlicz automatyczne obrażenia osłon.'); requireValue(!b.pending?.zoneId, 'Najpierw rozlicz działanie strefy.');
-    requireValue(!zoneMovementDue(b), 'MG musi odtworzyć położenie stref lub potwierdzić przesunięcie chmury na początku tury.');
-    requireValue(!(current.barbarianFears ?? []).some(e => e.lastSave !== `${b.round}:${b.turn}`), 'Powtórz rzuty przeciw Intimidating Presence przed końcem tury.');
-    requireValue(!(current.spellConditions ?? []).some(e => e.concentrationKey && e.lastSaveRound !== b.round), 'Powtórz rzuty obronne na koniec tury.');
-    requireValue(!strongestEffects(current.timedEffects).some(e => e.modifiers.repeatSave && e.lastSaveRound !== b.round), 'Powtórz rzuty obronne na koniec tury.');
+    requireSettled(b, beforeNextTurn);
     if (dueZoneDamage(b, current).length) {
       beginZoneDamage(b, dueZoneDamage(b, current)[0], [current.id], true);
       log(b, `${current.name}: rozlicz strefę na koniec tury przed przejściem dalej.`);
