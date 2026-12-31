@@ -1,0 +1,67 @@
+import { dodgeAttackDisadvantage, dodging } from '../dodge.mjs';
+import { knockedOut } from '../../shared/knockout.mjs';
+import { lionDisadvantage, wolfAttackAdvantage } from '../../shared/barbarian.mjs';
+import { castingProjection } from '../counterspell.mjs';
+import { timedSize, timedDarkvision, timedAc } from '../../shared/timed-effects.mjs';
+import { monsterMultiattack } from '../monsters.mjs';
+import { conditionsOf } from '../../shared/conditions.mjs';
+import { spellSpeed, spellFlySpeed, spellClimbSpeed } from '../spell-conditions.mjs';
+import { vowAttackAdvantage } from '../paladin.mjs';
+import { studiedAdvantage, masteryEffects, openGraze, masteryAttackFlags } from '../fighter.mjs';
+import { reductionsOf } from '../gm-vitals.mjs';
+import { publicCaster, resourceState } from '../spell-resources.mjs';
+import { takesPart } from './fighters.mjs';
+import { catalogAttacks } from './attack.mjs';
+
+// Lasting effects that change attack rolls of the current creature. They depend on
+// data the players do not receive, so the server says how many dice to roll.
+function attackHints(b, visible) {
+  const actor = b.active && b.fighters[b.turn];
+  if (!actor || !visible(actor)) return undefined;
+  return Object.fromEntries(b.fighters.filter(target => target.id !== actor.id).map(target => {
+    const master = masteryAttackFlags(actor, target);
+    return [target.id, {
+      advantage: Boolean(master.advantage || studiedAdvantage(actor, target) || actor.moonlightStepAdvantage || vowAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target)),
+      disadvantage: Boolean(master.disadvantage || lionDisadvantage(b, actor, target)),
+    }];
+  }).filter(([, hint]) => hint.advantage || hint.disadvantage));
+}
+
+// What the user may see of the battle. The GM gets everything; a player gets no
+// data of monsters beyond their name, visible conditions and the damage taken.
+export function battleView({ db, user, gm, sessionId, battle, owns }) {
+  const publicLog = () => {
+    const monsterPrefixes = gm ? [] : [...battle.fighters.filter(f => !f.characterId), ...(battle.defeatedMonsters ?? [])]
+      .map(f => `${f.name} → `);
+    return battle.log.filter(entry => !entry.endsWith(': Pominięto.') || entry.startsWith('GM: ')).map(entry => {
+      const clean = entry.replace(/ vs KP -?\d+/g, '');
+      return monsterPrefixes.some(prefix => clean.startsWith(prefix))
+        ? clean.replace(/: \d+ \+ -?\d+:/, ':').replace(/ · wynik ataku -?\d+\.$/, '.')
+        : clean;
+    });
+  };
+  return {
+    battle: battle ? { ...battle,
+      monsterStatBlocks: gm ? battle.monsterStatBlocks : undefined,
+      defeatedMonsters: gm ? battle.defeatedMonsters : battle.defeatedMonsters?.map(f => ({ id: f.id, name: f.name, damageTaken: f.damageTaken })),
+      fighters: battle.fighters.map(f => !gm && !f.characterId ? {
+        id: f.id, name: f.name, hidden: true, ...(f.falling ? { falling: true } : {}), attackDisadvantage: dodgeAttackDisadvantage(f, battle.fighters.find(a => a.id === battle.pending?.actorId) ?? battle.fighters[battle.turn]),
+        ...(knockedOut(f) ? { knockedOut: true } : {}),
+        ...(f.seenInvisibleIds?.length ? { seenInvisibleIds: f.seenInvisibleIds } : {}),
+        ...(conditionsOf(f).size ? { visibleConditions: [...conditionsOf(f)] } : {}),
+        ...(masteryEffects(f).length ? { masteryEffects: masteryEffects(f) } : {}),
+        damageTaken: f.damageTaken ?? Math.max(0, f.maxHp - f.hp),
+      } : { ...f, attacks: f.characterId ? f.attacks.map(a => ({ ...a, reach: (a.reach ?? 5) + (f.rageProfile?.worldTree && f.level >= 10 && a.roots && battle.fighters[battle.turn].id === f.id ? 10 : 0) })) : catalogAttacks(battle, f), ...(!f.characterId && { monsterMultiattack: monsterMultiattack(battle.monsterStatBlocks?.[f.monsterStatBlockId]) }), swimSpeed: f.swimSpeed ? spellSpeed({ ...f, speed: f.swimSpeed }) : 0, tremorsense: f.speciesEffects?.stonecunning ? 60 : 0, size: timedSize(f), flySpeed: spellFlySpeed(f), climbSpeed: spellClimbSpeed(f), darkvision: timedDarkvision(f), canHover: Boolean(f.divineForm) || (f.timedEffects?.some(e => e.modifiers.hover) ?? false), ac: timedAc(f), speed: spellSpeed(f), dodge: dodging(f), divineSense: f.divineSense?.expiresAt > Date.now() && f.hp > 0 && !f.incapacitated && !f.unconscious && !(f.deathFailures >= 3) ? f.divineSense : null, ...(f.characterId && (gm || f.ownerId === user.id) ? { spellcasting: publicCaster(db, f.characterId), reductions: reductionsOf(resourceState(db, f.characterId, { persistDefault: false })) } : {}) }),
+      pending: battle.pending?.kind === 'casting' ? castingProjection(battle.pending) : battle.pending?.fanaticalTargetId && battle.fighters.find(f => f.id === battle.pending.fanaticalTargetId)?.ownerId === user.id ? { kind: 'spell', actorId: battle.pending.actorId, spellName: battle.pending.spellName, stage: 'save', fanaticalTargetId: battle.pending.fanaticalTargetId, dc: battle.pending.dc, attackBonus: 0, spec: { mode: 'save', save: battle.pending.spec.save, dice: 0, sides: 0 }, targets: [{ id: battle.pending.fanaticalTargetId, saved: false }] } : !gm && battle.pending && !(battle.pending.reactive && battle.fighters.find(f => f.id === battle.pending.sourceId)?.ownerId === user.id) && !battle.fighters.find(f => f.id === battle.pending.actorId)?.characterId
+        ? { kind: 'waiting', actorId: battle.pending.actorId } : battle.pending?.kind === 'sanctuary' ? { kind: 'sanctuary', actorId: battle.pending.actorId, targetId: battle.pending.targetId, dc: battle.pending.dc, stage: battle.pending.stage, visited: battle.pending.visited } : !gm && battle.pending?.kind === 'spell'
+          ? { ...battle.pending, targets: battle.pending.targets.map(({ multiplier, ...target }) => target) } : battle.pending,
+      bardRoll: battle.lastRoll && { kind: battle.lastRoll.kind, actorId: battle.lastRoll.actorId, targetId: battle.lastRoll.targetId, failed: battle.lastRoll.hit === undefined ? Number.isFinite(battle.lastRoll.dc) && battle.lastRoll.total < battle.lastRoll.dc : !battle.lastRoll.hit },
+      grazeOffer: openGraze(battle) && { actorId: battle.lastRoll.actorId, targetId: battle.lastRoll.targetId, amount: openGraze(battle).amount, melee: openGraze(battle).melee },
+      attackHints: attackHints(battle, f => gm || owns(f)),
+      lastRoll: undefined, suspendedAction: undefined, retaliations: undefined, retaliationSuspended: undefined, weaponAfterAttack: undefined,
+      logOffset: undefined, log: publicLog(),
+    } : null,
+    gm: Boolean(gm), controlledIds: battle?.fighters.filter(f => takesPart(db, sessionId, f) && owns(f)).map(f => f.id) ?? [],
+    ...(gm && { absentIds: battle?.fighters.filter(f => !takesPart(db, sessionId, f)).map(f => f.id) ?? [] }),
+  };
+}
