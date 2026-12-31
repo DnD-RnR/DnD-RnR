@@ -88,7 +88,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
   const battle = response?.battle;
   if (!battle || !response) return error ? <p role="alert" className="form-error">{error}</p> : null;
   if (!battle.active) return <BattleSummary controller={controller} onReturnToExploration={onReturnToExploration} />;
-  if (battle.initiativeTies) return <InitiativeOrder controller={controller} />;
+  if (battle.initiativeSwaps || battle.initiativeTies) return <InitiativeOrder controller={controller} />;
   const actor = battle.fighters[battle.turn];
   const controls = response.controlledIds.includes(actor.id);
   const canShowTurn = controls && !actor.incapacitated && !actor.unconscious && !actor.knockedOut;

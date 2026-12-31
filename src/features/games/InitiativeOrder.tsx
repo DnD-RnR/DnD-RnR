@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Card } from '../../components/ui/Card';
+import { isIncapacitated } from '../../../shared/conditions.mjs';
 import type { useBattle } from './LiveBattle';
-import type { Combatant } from './battle-types';
+import type { Combatant, InitiativeSwap } from './battle-types';
 
 type Controller = ReturnType<typeof useBattle>;
 type Entry = Combatant & { label: string };
@@ -35,16 +36,46 @@ function OrderForm({ entries, disabled, submit, onSubmit }: { entries: Entry[]; 
   </>;
 }
 
-// Between the initiative rolls and the first turn, only when someone is tied.
+// The Alert feat: one player offers a swap, the player of the ally agrees or not.
+function SwapForm({ offer, controller }: { offer: InitiativeSwap; controller: Controller }) {
+  const { response, pending, mutate } = controller;
+  const { battle, gm, controlledIds } = response!;
+  const actor = battle!.fighters.find(f => f.id === offer.actorId)!, target = battle!.fighters.find(f => f.id === offer.targetId);
+  const allies = battle!.fighters.filter(f => f.characterId && f.id !== actor.id && f.initiative !== actor.initiative && f.deathFailures < 3 && !isIncapacitated(f));
+  const [chosen, setChosen] = useState('');
+  const choice = allies.some(f => f.id === chosen) ? chosen : allies[0]?.id ?? '';
+  const mine = gm || controlledIds.includes(actor.id), answers = target && (gm || controlledIds.includes(target.id));
+  const decide = (decision: string, targetId?: string) => void mutate('act', { kind: 'initiative-swap', decision, actorId: actor.id, targetId });
+  return <Card title={`Alert: ${actor.name}`}>
+    {target ? <p role="status">{actor.name} ({actor.initiative}) chce zamienić się inicjatywą z {target.name} ({target.initiative}).{!answers && ` Odpowiada gracz postaci ${target.name}.`}</p>
+      : <p>{mine ? `${actor.name} ma inicjatywę ${actor.initiative}. Można ją zamienić z jednym chętnym sojusznikiem.` : `${actor.name} decyduje o zamianie inicjatywy.`}</p>}
+    {gm && <p>Decydują gracze. Możesz zapisać ich odpowiedzi.</p>}
+    {answers && <div className="battle-toolbar">
+      <button type="button" className="primary-button" disabled={pending} onClick={() => decide('accept')}>{gm ? 'Zapisz zgodę' : 'Zgadzam się'}</button>
+      <button type="button" className="text-button" disabled={pending} onClick={() => decide('refuse')}>{gm ? 'Zapisz odmowę' : 'Odmawiam'}</button>
+    </div>}
+    {mine && !target && allies.length > 0 && <div className="stack-form"><label>Sojusznik
+      <select value={choice} onChange={event => setChosen(event.target.value)}>{allies.map(f => <option key={f.id} value={f.id}>{f.name} · inicjatywa {f.initiative}</option>)}</select>
+    </label></div>}
+    {mine && <div className="battle-toolbar initiative-swap">
+      {!target && allies.length > 0 && <button type="button" className="primary-button" disabled={pending} onClick={() => decide('propose', choice)}>Zaproponuj zamianę</button>}
+      <button type="button" className="text-button" disabled={pending} onClick={() => decide('decline')}>{target ? 'Wycofaj propozycję i zostań przy swojej' : 'Nie zamieniam'}</button>
+    </div>}
+  </Card>;
+}
+
+// Between the initiative rolls and the first turn: swaps, then ties.
 export function InitiativeOrder({ controller }: { controller: Controller }) {
   const { response, error, pending, mutate } = controller;
-  const { battle, gm, controlledIds } = response!, ties = battle!.initiativeTies ?? [];
+  const { battle, gm, controlledIds } = response!, ties = battle!.initiativeTies ?? [], swaps = battle!.initiativeSwaps ?? [];
+  const title = swaps.length ? 'Zamiana inicjatywy' : 'Remis inicjatywy';
   const save = (initiative: number, decision: 'players' | 'gm') => (order: string[]) => void mutate('act', { kind: 'initiative-order', initiative, decision, order });
   const keyOf = (fighters: Combatant[]) => fighters.map(f => f.id).join();
-  return <section aria-label="Remis inicjatywy">
-    <header className="page-heading"><p className="eyebrow">WSPÓLNA WALKA</p><h1>Remis inicjatywy</h1><p>Pierwsza tura zacznie się po ustaleniu kolejności. Będzie obowiązywać przez całą walkę.</p></header>
+  return <section aria-label={title}>
+    <header className="page-heading"><p className="eyebrow">WSPÓLNA WALKA</p><h1>{title}</h1><p>{swaps.length ? 'Kolejność tur poznacie, gdy wszyscy z atutem Alert zdecydują.' : 'Pierwsza tura zacznie się po ustaleniu kolejności. Będzie obowiązywać przez całą walkę.'}</p></header>
     {error && <p role="alert" className="form-error">{error}</p>}
     {gm && <div className="battle-toolbar"><button className="text-button danger-button" disabled={pending} onClick={() => { if (window.confirm('Zakończyć walkę przed pierwszą turą?')) void mutate('end'); }}>Zakończ walkę</button></div>}
+    {swaps.map(offer => <SwapForm key={offer.actorId} offer={offer} controller={controller} />)}
     {ties.map(tie => {
       const tied = labelled(battle!.fighters.filter(f => f.initiative === tie.initiative));
       const characters = tied.filter(f => f.characterId);
@@ -62,6 +93,6 @@ export function InitiativeOrder({ controller }: { controller: Controller }) {
         </Card>}
       </div>;
     })}
-    {!ties.length && <p role="status">MG ustala kolejność przy remisie.</p>}
+    {!ties.length && !swaps.length && <p role="status">MG ustala kolejność przy remisie.</p>}
   </section>;
 }

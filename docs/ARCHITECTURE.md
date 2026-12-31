@@ -47,7 +47,7 @@ Kod obsługi żądania może zostać powtórzony, więc nie wolno w nim wysyła�
 | `view.mjs` | widok MG i widok gracza |
 | `settle.mjs` | stała kolejność kroków przed działaniem i po nim |
 | `turns.mjs` | początek, następna tura, koniec |
-| `initiative.mjs` | remisy inicjatywy; do ich rozstrzygnięcia walka czeka, a pierwszą turę otwiera `openBattle` |
+| `initiative.mjs` | zamiana inicjatywy z atutu Alert, potem remisy; do ich rozstrzygnięcia walka czeka, a pierwszą turę otwiera `openBattle` |
 | `waiting.mjs` | co czeka na rzut lub decyzję, co wtedy wolno i co to wstrzymuje |
 | `actions.mjs` | kto wykonuje działanie: decyzje MG, moduły klas i czarów, własna tura |
 | `attack.mjs`, `basic.mjs`, `ruling.mjs` | ataki, pozostałe działania, decyzje MG |

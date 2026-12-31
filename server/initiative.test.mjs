@@ -37,7 +37,7 @@ test('the players order tied characters and nobody acts before that', () => {
     for (const bad of [undefined, 'x', [], [order[0]], [order[0], order[0]], [...order, f.id('Ogre')], [order[0], null]]) refused(f.decide('players', bad, f.player), /Ustaw kolejność wszystkich/);
     refused(f.decide('players', order, f.player, 10), /już ustalona/);
     refused(f.decide('gm', order), /już ustalona/);
-    refused(f.decide('all', order), /ustalcie kolejność/);
+    refused(f.decide('all', order), /czyją kolejność/);
     const { battle } = f.decide('players', order, f.player);
     assert.deepEqual(f.names(), ['Other', 'Hero', 'Ogre']);
     assert.equal(battle.initiativeTies, undefined);

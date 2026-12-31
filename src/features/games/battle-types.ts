@@ -37,6 +37,7 @@ export type SpellZone = { restrainedIds?: string[]; startMemberIds?: string[]; s
 export type RepeatSpell = { id: string; sourceId: string; spellId: string; name: string; createdRound: number; spec: SpellEffect; contactIds: string[]; objectName?: string; targetName?: string; needsConfirmation?: boolean };
 type AttackGroup = { count: number; ids: string[] };
 // Decisions about equal initiative that are still open. A player gets only `players`.
+export type InitiativeSwap = { actorId: string; targetId?: string };
 export type InitiativeTie = { initiative: number; players?: boolean; gm?: boolean };
 export type Combat = {
   grazeOffer?: { actorId: string; targetId: string; amount: number; melee: boolean } | null;
@@ -44,6 +45,7 @@ export type Combat = {
   cleave?: { actorId: string; attackId: string; targetId: string } | null;
   reactionsEnabled?: boolean;
   monsterStatBlocks?: Record<string, MonsterStatBlock>;
+  initiativeSwaps?: InitiativeSwap[];
   initiativeTies?: InitiativeTie[];
   legendaryWindow?: { usedIds: string[] } | null;
   repeatSpells?: RepeatSpell[];

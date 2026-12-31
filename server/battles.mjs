@@ -7,8 +7,7 @@ import { refreshCombatGear, takesPart } from './battle/fighters.mjs';
 import { readBattle } from './battle/load.mjs';
 import { battleView } from './battle/view.mjs';
 import { startBattle, openBattle, endBattle, nextTurn, discardUnresolved } from './battle/turns.mjs';
-import { decideOrder } from './battle/initiative.mjs';
-import { isWaiting, requireAllowed } from './battle/waiting.mjs';
+import { decideOrder, isOrdering } from './battle/initiative.mjs';
 import { synchronize, settle, beginAction } from './battle/settle.mjs';
 import { performAction } from './battle/actions.mjs';
 
@@ -64,13 +63,12 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
     }
     // Until the order is settled the battle has not begun: nothing runs out and
     // nobody acts. The GM can still close it.
-    const ordering = battle?.active && isWaiting(battle, 'initiative');
+    const ordering = isOrdering(battle);
     let step = action, done = { body, activeMember: takesPart, damageSourceId: before.damageSourceId };
     if (action === 'start') battle = startBattle({ db, user, gm, gameId, sessionId: session.id, body, previous: battle, reactionsEnabled });
     else if (ordering && action !== 'end') {
-      requireAllowed(battle, ['initiative'], body);
       decideOrder({ b: battle, gm, body, controls: f => owns(f) && takesPart(db, session.id, f) });
-      if (!isWaiting(battle, 'initiative')) openBattle(db, battle);
+      if (!isOrdering(battle)) openBattle(db, battle);
       step = 'start';
     } else {
       requireValue(battle?.active, 'Walka nie trwa.');
@@ -88,7 +86,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
       else if (action === 'next') nextTurn({ db, b: battle, gm, user, activeMember: takesPart });
       else done = performAction({ db, user, gm, b: battle, body, before, owns, reactionsEnabled });
     }
-    if (!isWaiting(battle, 'initiative')) settle({ db, b: battle, action: step, before, ...done });
+    if (!isOrdering(battle)) settle({ db, b: battle, action: step, before, ...done });
     battle.version++;
     const battleState = { ...battle, log: undefined, reactionsEnabled: undefined };
     db.prepare(`INSERT INTO session_battles (session_id, data) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET data = excluded.data`).run(session.id, JSON.stringify(battleState));

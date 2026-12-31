@@ -12,7 +12,7 @@ import { reductionsOf } from '../gm-vitals.mjs';
 import { publicCaster, resourceState } from '../spell-resources.mjs';
 import { takesPart } from './fighters.mjs';
 import { catalogAttacks } from './attack.mjs';
-import { visibleTies } from './initiative.mjs';
+import { visibleFighters, visibleTies } from './initiative.mjs';
 
 // Lasting effects that change attack rolls of the current creature. They depend on
 // data the players do not receive, so the server says how many dice to roll.
@@ -46,7 +46,7 @@ export function battleView({ db, user, gm, sessionId, battle, owns }) {
       initiativeTies: visibleTies(battle.initiativeTies, gm),
       monsterStatBlocks: gm ? battle.monsterStatBlocks : undefined,
       defeatedMonsters: gm ? battle.defeatedMonsters : battle.defeatedMonsters?.map(f => ({ id: f.id, name: f.name, damageTaken: f.damageTaken })),
-      fighters: battle.fighters.map(f => !gm && !f.characterId ? {
+      fighters: visibleFighters(battle, gm).map(f => !gm && !f.characterId ? {
         id: f.id, name: f.name, hidden: true, ...(f.falling ? { falling: true } : {}), attackDisadvantage: dodgeAttackDisadvantage(f, battle.fighters.find(a => a.id === battle.pending?.actorId) ?? battle.fighters[battle.turn]),
         ...(knockedOut(f) ? { knockedOut: true } : {}),
         ...(f.seenInvisibleIds?.length ? { seenInvisibleIds: f.seenInvisibleIds } : {}),

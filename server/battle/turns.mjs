@@ -21,7 +21,7 @@ import { log } from '../battle-log.mjs';
 import { applyMonsterDefenses } from '../damage-defenses.mjs';
 import { int, fresh, characterFighter, persistVitals } from './fighters.mjs';
 import { damage } from './damage.mjs';
-import { findTies } from './initiative.mjs';
+import { beginOrdering, isOrdering } from './initiative.mjs';
 import { beforeEnd, beforeNextTurn, isWaiting, requireSettled } from './waiting.mjs';
 
 const clearProtection = (b, protectorId) => b.fighters.forEach(f => {
@@ -118,7 +118,7 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
       return { ...f, initiative: roll + initiativeModifier - exhaustionPenalty(f) };
     }
     return { ...f, initiative: entry.initiative };
-  }).sort((a, b) => b.initiative - a.initiative);
+  });
   const battle = { sessionId, startedAt: Date.now(), version: previous?.version ?? 0, active: true, round: 1, turn: 0, fighters, pending: null, log: ['Walka rozpoczęta.'], reactionsEnabled };
   if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
   for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; delete state.fastCraftOpen; closeOffers(state); restoreInitiativeInspiration(f, state);
@@ -126,14 +126,15 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
     restoreEvergreen(character, state);
     f.wildShapeUses = wildShapeUses(character, state);
     saveResources(db, f.characterId, state); }
-  battle.initiativeTies = findTies(fighters);
-  if (!battle.initiativeTies.length) openBattle(db, battle);
+  beginOrdering(battle);
+  if (!isOrdering(battle)) openBattle(db, battle);
   return battle;
 }
 
 // Once the order is known: the first turn, and effects from before the battle,
 // whose end is counted from the places of their creatures in that order.
 export function openBattle(db, b, { firstTurn = true } = {}) {
+  delete b.initiativeSwaps;
   delete b.initiativeTies;
   if (firstTurn) startFighterTurn(db, b, b.fighters[b.turn], persistVitals, log);
   bindSpecies(db, b);

@@ -15,7 +15,8 @@ const current = b => b.fighters[b.turn];
 const repeatSaves = 'Powtórz rzuty obronne na koniec tury.';
 
 export const waiting = {
-  // Nothing but the order and the end of the battle, see server/battles.mjs.
+  // Before the first turn: nothing but these and the end of the battle, see initiative.mjs.
+  initiativeSwap: { ask: 'Najpierw zdecydujcie o zamianie inicjatywy z atutu Alert.', open: b => b.initiativeSwaps?.length, allows: ['initiative-swap'] },
   initiative: { ask: 'Najpierw ustalcie kolejność przy remisie inicjatywy.', open: b => b.initiativeTies?.length, allows: ['initiative-order'] },
   legendary: { ask: 'Najpierw rozstrzygnij akcje legendarne.', open: b => b.legendaryWindow,
     allows: ['monster-feature', 'resolve', 'concentration', 'relentless-rage', 'condition', 'condition-source'] },

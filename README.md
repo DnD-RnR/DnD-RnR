@@ -366,7 +366,8 @@ biegłości. Niekompletny wybór można zapisać; karta pokazuje, co zostało do
 Wyniki testów uwzględniają automatyczne biegłości, wybrane ekspertyzy, Jack of
 All Trades, premie Thaumaturge / Magician i Otherworldly Glamour. Monk na poziomie
 14 otrzymuje wszystkie rzuty obronne, a Rogue na poziomie 15 Mądrość i Charyzmę.
-Alert zwiększa inicjatywę. Na 1. poziomie maksymalne PW mogą być wyliczone
+Alert zwiększa inicjatywę i pozwala zamienić się nią z chętnym sojusznikiem przed
+pierwszą turą. Na 1. poziomie maksymalne PW mogą być wyliczone
 z klasy i Kondycji, z premiami Dwarf i Tough; ręcznie wpisane maksymalne PW mają
 pierwszeństwo. Szybkość bazowa i podstawowe zmysły / odporności gatunku są pokazane
 osobno od efektów warunkowych i wariantów gatunku.
