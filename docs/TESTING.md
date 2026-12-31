@@ -5,6 +5,7 @@
 | `npm test` | reguły, API, uprawnienia, transakcje | w pamięci |
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
+| `npm run test:engine` | silnik walki działa tak samo jak na produkcji: każde żądanie walki ze wszystkich testów wykonuje też kod z wcześniejszego wydania, a wynik, widok MG i graczy oraz zapisane dane muszą być identyczne | baza w pamięci |
 | `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii etapu 1, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia, przekazywanie złota, wytwarzanie, odpoczynek i pieśń po odpoczynku przez dwa serwery naraz, rekordy odtworzone z tym samym numerem, zgodność pamięci serwerów z bazą, automatyczne kopie danych | emulator |
 | `npm run perf:emulator` | czas odpowiedzi, synchronizacja walki, odczyty i zapisy; opcje w `scripts/perf/measure.mjs`, w tym porównanie z wcześniejszym wydaniem (`--release=…`) | emulator |
 | `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota; na telefonie: odpoczynki z przerwaniem i wznowieniem, osiem właściwości broni, mistrzostwo broni, zdolność gatunku poza walką, Fast Crafting, ogłuszanie z pierwszą pomocą, obniżone maksimum PW i wybór puli tymczasowych PW | emulator |
@@ -50,3 +51,7 @@ Gałąź `master` jest chroniona, także dla administratorów: zmiana wchodzi do
 | `ExperimentalWarning: SQLite` | API Node może się zmienić; przed zmianą głównej wersji Node uruchom pełne testy |
 | Paczki JS powyżej 500 kB | wolniejsze pierwsze wczytanie na telefonie; Etap 6 |
 | Komunikaty `npm audit` | uruchom `npm audit` i `npm audit --omit=dev` po zmianach zależności. Raporty przechowuj tylko w `.private/` |
+
+## Porównanie silnika walki
+
+`npm run test:engine` służy do przebudowy kodu bez zmiany zachowania. Punktem odniesienia jest commit w `tests/engine/run.mjs`. Gdy mechanika walki zmienia się celowo, w tym samym Pull Requeście przesuń go na commit tuż po tej zmianie i opisz ją w CHANGELOG. Przy pracy nad jednym obszarem podaj wybrane pliki, np. `npm run test:engine -- server/knockout.test.mjs`.

@@ -4,6 +4,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- `npm run test:engine` porównuje silnik walki z wersją działającą na produkcji, żądanie po żądaniu. Doszły testy najstarszych zapisów walki.
 - Kopia danych powstaje sama na początku i końcu sesji, przed uruchomieniem nowej wersji aplikacji i po zmianach kart między sesjami. Zostaje pięć ostatnich sprawdzonych kopii. MG widzi komunikat, gdy kopia po sesji się nie uda.
 - Usunięto nieużywany codzienny harmonogram Windows. Kopie na komputerze też są ograniczane do pięciu ostatnich sprawdzonych.
 - Usunięto nieużywane adresy API, 12 jednorazowych skryptów i dwie nieużywane funkcje. Tabele i dane pozostają bez zmian.
