@@ -141,7 +141,7 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
         : { enemyId: f.enemy?.id, enemySource: f.enemy?.source, initiative: Number(f.initiative), inLair: f.inLair });
       if (await controller.mutate('start', { fighters })) setBattle(initial);
     }}>
-      <p>Postaciom wpisz wynik k20. Aplikacja doliczy modyfikator z karty postaci i odejmie 2 za każdy poziom wyczerpania. Jeśli widzisz jedno pole przy rzucie z ułatwieniem lub utrudnieniem, wpisz wynik wybranej kości. Potworom wpisz wynik końcowy. Przy remisie decyduje kolejność dodawania.</p>
+      <p>Postaciom wpisz wynik k20. Aplikacja doliczy modyfikator z karty postaci i odejmie 2 za każdy poziom wyczerpania. Jeśli widzisz jedno pole przy rzucie z ułatwieniem lub utrudnieniem, wpisz wynik wybranej kości. Potworom wpisz wynik końcowy, a identycznym potworom jeden wspólny. Remisy rozstrzygniecie przed pierwszą turą: postaci gracze, pozostałe MG.</p>
       {battle.fighters.map((f, i) => {
         const member = participants.find(m => m.id === f.memberId);
         const character = member?.character;

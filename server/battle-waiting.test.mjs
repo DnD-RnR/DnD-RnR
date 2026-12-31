@@ -6,6 +6,7 @@ import { beforeEnd, beforeNextTurn, isWaiting, waiting } from './battle/waiting.
 // The least that makes each entry wait, written into a saved battle.
 const zone = { id: 'z', ownerId: 'x', memberIds: [], fires: [] };
 const open = {
+  initiative: b => { b.initiativeTies = [{ initiative: 20, players: true, gm: false }]; },
   legendary: b => { b.legendaryWindow = { actorIds: [] }; },
   casting: (b, f) => { b.pending = { kind: 'casting', actorId: f.id }; },
   zoneEffect: (b, f) => { b.pending = { kind: 'spell', actorId: f.id, stage: 'effect', zoneId: 'z', targets: [] }; },

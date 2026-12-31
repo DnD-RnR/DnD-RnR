@@ -4,6 +4,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- Remis inicjatywy rozstrzyga się według zasad 2024 przed pierwszą turą: kolejność postaci zapisują gracze, a potworów MG. Wcześniej decydowała kolejność dodania. MG może zapisać kolejność za graczy.
 - Kod walki jest podzielony na mniejsze pliki w `server/battle`. Zasady i wygląd się nie zmieniły.
 - `npm run test:engine` porównuje silnik walki z wersją działającą na produkcji, żądanie po żądaniu. Doszły testy najstarszych zapisów walki.
 - Kopia danych powstaje sama na początku i końcu sesji, przed uruchomieniem nowej wersji aplikacji i po zmianach kart między sesjami. Zostaje pięć ostatnich sprawdzonych kopii. MG widzi komunikat, gdy kopia po sesji się nie uda.
