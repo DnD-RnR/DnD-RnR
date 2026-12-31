@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { createBackup, snapshotCollections, validateBackup } from './backup-format.mjs';
-import { firestoreLayout, hydrate } from './firestore.mjs';
+import { firestoreLayout, hydrate, readInTransaction } from './firestore.mjs';
 import { logError } from './log.mjs';
 
 // Automatic copies of the whole database, kept next to it in Firestore. They
@@ -12,10 +13,13 @@ const kept = 5;
 const day = 24 * 60 * 60 * 1000, hour = 60 * 60 * 1000;
 const partBytes = 900_000;
 const waitMs = 20_000;
+// Vercel runs several servers at once. One of them copies at a time; the lock of
+// a server that was stopped in the middle ends by itself.
+const lockId = '~lock', lockMs = 15_000, pollMs = 300;
 
 // The five newest verified copies stay. Copies of changes between sessions share
 // one place, so a busy week cannot push out the copies made after sessions, and
-// so do copies of the same data made by several servers at once. A copy that is
+// so do copies of the same data. A copy that is
 // not verified can still be in progress on another server, so it stays for an
 // hour; of the older ones only the newest stays, for inspection.
 export function planSnapshots(headers, now = Date.now()) {
@@ -33,7 +37,7 @@ export function snapshotStore(firestore, rootId = 'main') {
   const { collection } = firestoreLayout(firestore, rootId);
   const [headers, parts] = snapshotCollections.map(collection);
   const partRefs = ({ id, parts: count }) => Array.from({ length: count }, (_, i) => parts.doc(`${id}~${i}`));
-  const headersOf = ({ docs }) => docs.map(doc => ({ ...doc.data(), id: doc.id }));
+  const headersOf = ({ docs }) => docs.filter(doc => doc.id !== lockId).map(doc => ({ ...doc.data(), id: doc.id }));
   return {
     async list() { return planSnapshots(headersOf(await headers.get())).verified; },
     // Returns the backup in the same form as the encrypted files.
@@ -53,6 +57,18 @@ export function snapshotStore(firestore, rootId = 'main') {
       await batch.commit();
       return { ...copy, id };
     },
+    // Returns the holder, or nothing when another server is copying.
+    lock: now => firestore.runTransaction(async transaction => {
+      const lock = await readInTransaction(() => transaction.get(headers.doc(lockId)));
+      if (lock.exists && lock.get('until') > now) return undefined;
+      const holder = randomBytes(8).toString('hex');
+      transaction.set(headers.doc(lockId), { holder, until: now + lockMs });
+      return holder;
+    }),
+    unlock: holder => firestore.runTransaction(async transaction => {
+      const lock = await transaction.get(headers.doc(lockId));
+      if (lock.exists && lock.get('holder') === holder) transaction.delete(headers.doc(lockId));
+    }),
     update: (copy, change) => headers.doc(copy.id).update(change),
     // Records the result of the check. Only a verified copy makes older ones
     // unnecessary, so both happen at once.
@@ -91,6 +107,21 @@ export function createSnapshots(firestore, { rootId = 'main', release = '', now 
     }
     nextCheck = now() + day;
   }
+  // Copies unless another server has just made the copy that was needed. What a
+  // session needs waits for a copy in progress, because that one could have
+  // started before the change it is about.
+  async function saveOnce(reason, { needed = () => true, wait = true } = {}) {
+    const deadline = performance.now() + waitMs;
+    let holder;
+    while (!(holder = await store.lock(now()))) {
+      if (!wait) return;
+      if (performance.now() > deadline) throw new Error('Kopia na innym serwerze trwa zbyt długo.');
+      await sleep(pollMs);
+    }
+    try { if (await needed()) await save(reason); }
+    // The copy is done; a lock left behind ends by itself.
+    finally { await store.unlock(holder).catch(() => {}); }
+  }
   // A failed copy never fails the request that caused it, nor delays it for long.
   function attempt(work) {
     const task = queue.then(work).then(() => true, error => {
@@ -108,20 +139,26 @@ export function createSnapshots(firestore, { rootId = 'main', release = '', now 
   }
 
   return {
-    session: event => attempt(() => save(`session-${event}`)),
+    session: event => attempt(() => saveOnce(`session-${event}`)),
     // The first change made more than a day after the last copy is followed by a new one.
-    async afterChange() {
+    // Never during a battle, where everybody waits for each other's actions: the
+    // copy of the end of the session follows anyway.
+    async afterChange(inBattle = () => false) {
       if (now() < nextCheck) return;
       nextCheck = now() + hour;
       await attempt(async () => {
-        const due = ((await store.list())[0]?.checkedAt ?? 0) + day;
-        if (now() < due) nextCheck = due; else await save('changes');
+        if (inBattle()) return;
+        let due = 0;
+        const needed = async () => { due = ((await store.list())[0]?.checkedAt ?? 0) + day; return now() >= due; };
+        if (await needed()) await saveOnce('changes', { needed, wait: false });
+        if (now() < due) nextCheck = due;
       });
     },
     // Runs before a new version of the application opens the database.
     async beforeRelease() {
       if (!release) return;
-      await attempt(async () => { if (!(await store.list()).some(copy => copy.release === release)) await save('release'); });
+      const needed = async () => !(await store.list()).some(copy => copy.release === release);
+      await attempt(async () => { if (await needed()) await saveOnce('release', { needed }); });
     },
   };
 }

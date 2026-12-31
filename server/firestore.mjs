@@ -103,7 +103,7 @@ export function assertCommitSize(changes) {
 // still on its way can then answer that the transaction is closed, which the SDK
 // does not repeat, unlike the abort itself. Nothing was saved, so it is the same.
 const invalidArgument = 3, aborted = 10;
-async function readInTransaction(work) {
+export async function readInTransaction(work) {
   try { return await work(); }
   catch (error) {
     if (error?.code !== invalidArgument || !/transaction/i.test(error.message)) throw error;

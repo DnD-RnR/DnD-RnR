@@ -15,6 +15,7 @@ const { connectFirestore, firestoreLayout, openFirestoreDatabase } = await impor
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
 const { createApp } = await import('../../server/index.mjs');
 const { hashPassword } = await import('../../server/db.mjs');
+const { emptyStatistics } = await import('../../server/statistics.mjs');
 const { createBackup, rehearseRestore, validateBackup } = await import('../../server/backup-format.mjs');
 const { createSnapshots, snapshotStore } = await import('../../server/snapshots.mjs');
 const { decryptBackup, readKey } = await import('../../scripts/ops/backup-vault.mjs');
@@ -101,6 +102,86 @@ test('five verified copies stay and unchanged data makes no new one', async t =>
   const [newest] = await store.list();
   await change(10); await release('v9');
   assert.equal((await store.list())[0].id, newest.id);
+});
+
+test('servers started at the same moment make one copy, and none opens the database before it', async t => {
+  const { db, rootId, store, collection, root } = await application(t, 'together');
+  const before = (await root.get()).get('revision'), servers = 6, seen = [];
+  await Promise.all(Array.from({ length: servers }, async (_, i) => {
+    await createSnapshots(firestore, { rootId, release: 'v1' }).beforeRelease();
+    seen.push((await store.list()).length);
+    // What a server does next: opens the database and serves requests.
+    await db.run(() => db.prepare('UPDATE games SET name = ? WHERE id = 1').run(`Serwer ${i}`));
+  }));
+  assert.deepEqual(seen, Array(servers).fill(1));
+  const [copy, ...others] = await store.list();
+  assert.deepEqual([others.length, copy.reason, (await store.read(copy)).meta.revision], [0, 'release', before]);
+  // Neither the lock nor abandoned parts stay.
+  assert.deepEqual([(await collection('snapshots').get()).size, (await collection('snapshot_parts').get()).size], [1, 1]);
+});
+
+test('two sessions ending at once on two servers are both covered', async t => {
+  const { db, rootId, store } = await application(t, 'both');
+  const end = async game => {
+    const { changes } = await db.run(() => db.prepare('UPDATE games SET description = ? WHERE id = ?').run('koniec', game));
+    assert.equal(changes, 1);
+    const revision = db.prepare('SELECT count(*) AS n FROM games WHERE description = ?').get('koniec').n;
+    assert.equal(await createSnapshots(firestore, { rootId }).session('end'), true);
+    // A verified copy with this change exists before the GM gets the answer.
+    const [newest] = await store.list();
+    assert.ok((await store.read(newest)).rows.games.filter(row => row.description === 'koniec').length >= revision);
+  };
+  await Promise.all([end(1), end(2)]);
+  assert.equal((await store.list()).length <= 2, true);
+});
+
+test('a lock left by a stopped server ends by itself and changes do not wait for one', async t => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const { store, clock, rootId, award, reasons, collection } = await application(t, 'lock');
+  assert.ok(await store.lock(Date.now()));
+  assert.equal(await store.lock(Date.now()), undefined);
+  const started = performance.now();
+  assert.equal((await award(1)).status, 201);
+  assert.ok(performance.now() - started < 5000);
+  assert.deepEqual(await reasons(), []);
+  clock.offset += 60 * 60 * 1000 + 1000;
+  await award(1);
+  assert.deepEqual(await reasons(), ['changes']);
+  // A server whose lock was taken over does not remove the new one.
+  const old = await store.lock(Date.now() - 60_000), current = await store.lock(Date.now());
+  assert.ok(old && current);
+  await store.unlock(old);
+  assert.equal((await collection('snapshots').doc('~lock').get()).get('holder'), current);
+  await store.unlock(current);
+  assert.equal(await createSnapshots(firestore, { rootId }).session('end'), true);
+  assert.equal(logged.mock.callCount(), 0);
+});
+
+test('a battle is never held up by a copy, also a day after the last one', async t => {
+  const { db, clock, request, gm, award, reasons, collection } = await application(t, 'battle');
+  const { data: { sessionId } } = await request('/games/1/sessions/start', gm, {});
+  await db.run(() => {
+    db.prepare("INSERT INTO session_participants VALUES (?, 1, 1)").run(sessionId);
+    const stats = emptyStatistics(); Object.assign(stats.values, { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, hp: 10, maxHp: 10, ac: 12, speed: 30 });
+    db.prepare('INSERT INTO character_statistics VALUES (1, ?)').run(JSON.stringify(stats));
+  });
+  let { battle } = (await request('/games/1/battle/start', gm, { sessionId, version: 0, fighters: [{ memberId: 1, initiative: 20 }, { enemyId: 'srd521-goblin-boss', enemySource: 'srd', initiative: 1 }] })).data;
+  clock.offset += day + 1000;
+  const next = async () => { const { status, data } = await request('/games/1/battle/next', gm, { sessionId, version: battle.version }); assert.equal(status, 200, data.error); battle = data.battle; };
+  await next();
+  // Equipment handed out in the middle of the battle does not start a copy either.
+  assert.equal((await award(1)).status, 201);
+  assert.deepEqual(await reasons(), ['session-start']);
+  // In a battle left open since yesterday other changes are copied, turns still are not.
+  await db.run(() => db.exec("UPDATE session_battles SET data = json_set(data, '$.startedAt', 1)"));
+  clock.offset += 60 * 60 * 1000 + 1000;
+  await next();
+  assert.deepEqual(await reasons(), ['session-start']);
+  await award(1);
+  assert.deepEqual(await reasons(), ['changes', 'session-start']);
+  assert.equal((await collection('snapshots').get()).size, 2);
+  assert.equal((await request('/games/1/sessions/end', gm, { sessionId, discardUnresolved: true })).status, 200);
+  assert.equal((await reasons())[0], 'session-end');
 });
 
 test('a copy that cannot be made or verified never blocks the game and never replaces a good one', async t => {

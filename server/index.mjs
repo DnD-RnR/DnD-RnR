@@ -10,7 +10,7 @@ import { createGameEvents } from './game-events.mjs';
 import { handleGameSessions } from './game-sessions.mjs';
 import { handleItems, itemDefinition } from './items.mjs';
 import { applyEquipmentChange, planEquipmentChange } from './inventory-equipment.mjs';
-import { accountInBattle, inActiveCombat } from './active-battle.mjs';
+import { accountInBattle, battleUnderWay, inActiveCombat } from './active-battle.mjs';
 import { handleStatistics } from './statistics.mjs';
 import options from '../shared/character-options.json' with { type: 'json' };
 import { createServer } from 'node:http';
@@ -143,7 +143,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
     // The change is already saved. The GM learns if the copy after it failed.
     const copyAfter = async () => {
       const event = path.match(/^\/api\/games\/\d+\/sessions\/(start|end)$/)?.[1];
-      if (!event) return snapshots.afterChange();
+      if (!event) return path.includes('/battle/') || snapshots.afterChange(() => battleUnderWay(db, Date.now() - 12 * 60 * 60 * 1000));
       if (!await snapshots.session(event)) answer.data.backupFailed = true;
     };
     const execute = async () => {

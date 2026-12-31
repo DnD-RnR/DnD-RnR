@@ -1,6 +1,9 @@
 // Cost and speed of the application on the Firestore emulator, synthetic data only:
 //   npm run perf:emulator
 //   PERF_ARGS="--campaigns=1,20 --players=6 --latency=0,100" npm run perf:emulator
+//   PERF_ARGS="--copies=off,on,busy" npm run perf:emulator
+// "copies": automatic copies switched off, as in production, or made one after
+// another during the whole battle, which is worse than anything the application does.
 // "latency" is added to every Firestore call, because the emulator answers at once.
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -12,6 +15,7 @@ delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 const { requireEmulator } = await import('../../server/firestore-target.mjs');
 const { changesBetween, connectFirestore, exportRows, firestoreLayout, hydrate, openFirestoreDatabase, rowId, tables } = await import('../../server/firestore.mjs');
 const { createApp } = await import('../../server/index.mjs');
+const { createSnapshots } = await import('../../server/snapshots.mjs');
 const { syntheticRows } = await import('./synthetic.mjs');
 requireEmulator();
 
@@ -30,6 +34,12 @@ function withLatency(firestore, delay) {
   const document = Object.getPrototypeOf(firestore.doc('a/b'));
   document.read ??= document.get;
   document.get = delay ? async function () { await sleep(delay); return this.read(); } : document.read;
+  // Used only by the copies.
+  const slow = async work => { await sleep(delay); return work(); };
+  for (const [prototype, names] of [[document, ['update', 'listCollections']], [Object.getPrototypeOf(firestore.collection('a')), ['get', 'listDocuments']]]) for (const name of names) {
+    const real = prototype[`real_${name}`] ??= prototype[name];
+    prototype[name] = function (...a) { return delay ? slow(() => real.apply(this, a)) : real.apply(this, a); };
+  }
   if (!delay) return firestore;
   return new Proxy(firestore, { get(target, key) {
     if (key === 'runTransaction') return (work, settings) => target.runTransaction(async transaction => {
@@ -39,6 +49,8 @@ function withLatency(firestore, delay) {
       if (!settings?.readOnly) await sleep(delay);
       return result;
     }, settings);
+    if (key === 'getAll' || key === 'listCollections') return (...a) => slow(() => target[key](...a));
+    if (key === 'batch') return () => { const batch = target.batch(), commit = batch.commit.bind(batch); batch.commit = () => slow(commit); return batch; };
     const value = target[key];
     return typeof value === 'function' ? value.bind(target) : value;
   } });
@@ -58,17 +70,23 @@ function localWork(rows) {
   return Object.fromEntries(Object.entries(times).map(([key, values]) => [key, Number([...values].sort((a, b) => a - b)[7].toFixed(1))]));
 }
 
-async function scenario({ campaigns, players, latency }) {
+async function scenario({ campaigns, players, latency, copies }) {
   const firestore = connectFirestore(), rootId = `preview-perf-${Date.now()}`;
   const { rows, tokens, gameId, sessionId, members } = syntheticRows({ campaigns, players });
   await store(firestore, rootId, rows);
   const records = Object.values(rows).reduce((sum, list) => sum + list.length, 0);
   const bytes = Buffer.byteLength(JSON.stringify(rows));
+  const distant = withLatency(firestore, latency), snapshots = version => copies === 'off' ? undefined : createSnapshots(distant, { rootId, release: version });
+  // The first server of a new version copies the data; the later ones only look.
+  const opening = {};
+  if (snapshots()) for (const name of ['pierwszy serwer nowej wersji', 'kolejny serwer']) {
+    const started = performance.now(); await snapshots('v1').beforeRelease(); opening[name] = Math.round(performance.now() - started);
+  }
   const coldStarted = performance.now(), first = await open(withLatency(firestore, latency), rootId), coldMs = performance.now() - coldStarted;
   const cold = { ms: Math.round(coldMs), reads: first.metrics().documentReads };
   const databases = [first];
   while (databases.length < instances) databases.push(await open(withLatency(firestore, latency), rootId));
-  const apps = await Promise.all(databases.map(db => new Promise(resolve => { const app = createApp(db, origin); app.listen(0, '127.0.0.1', () => resolve(app)); })));
+  const apps = await Promise.all(databases.map(db => new Promise(resolve => { const app = createApp(db, origin, { snapshots: snapshots() }); app.listen(0, '127.0.0.1', () => resolve(app)); })));
   const base = client => `http://127.0.0.1:${apps[client % apps.length].address().port}/api`;
   const timings = {};
   const request = async (client, path, body) => {
@@ -121,6 +139,9 @@ async function scenario({ campaigns, players, latency }) {
     ({ battle } = (await sample('działanie w walce', client, `/games/${gameId}/battle/${action}`, { sessionId, version: battle.version, ...body })).data);
     if (await Promise.race([all.then(() => true), sleep(20_000).then(() => false)])) sync.push(performance.now() - started); else errors.push(new Error('Synchronizacja trwała ponad 20 s.'));
   };
+  // A copy for another campaign, on the same server and at every moment.
+  let copying = copies === 'busy', made = 0; const other = snapshots();
+  const busy = (async () => { while (copying) { if (!await other.session('start')) errors.push(new Error('Kopia się nie udała.')); made++; } })();
   const started = performance.now(); let actions = 0;
   for (let turn = 0; turn < turns; turn++) {
     const actor = battle.fighters[battle.turn];
@@ -129,22 +150,27 @@ async function scenario({ campaigns, players, latency }) {
     await act('next', {}); actions++;
   }
   const minutes = (performance.now() - started) / 60_000;
+  copying = false; await busy;
   await sleep(300 + latency * 5);
-  const total = key => databases.reduce((sum, db, i) => sum + db.metrics()[key] - before[i][key], 0);
+  const counted = databases.map(db => db.metrics());
+  const total = key => databases.reduce((sum, db, i) => sum + counted[i][key] - before[i][key], 0);
   const perAction = key => Number((total(key) / actions).toFixed(1));
   const beforeIdle = databases.reduce((sum, db) => sum + db.metrics().documentReads, 0);
   await sleep(idle * 1000);
   const idleReads = databases.reduce((sum, db) => sum + db.metrics().documentReads, 0) - beforeIdle;
   abort.abort();
+  // What the GM waits for at the ends of a session, with the copy.
+  const session = {};
+  for (const [name, path, body] of [['koniec sesji', 'end', { sessionId, discardUnresolved: true }], ['początek sesji', 'start', {}]]) session[name] = Math.round((await request(0, `/games/${gameId}/sessions/${path}`, body)).ms);
   for (const app of apps) { app.closeAllConnections(); await new Promise(resolve => app.close(resolve)); }
   databases.forEach(db => db.close());
   const battleBytes = Buffer.byteLength(JSON.stringify(battle));
   if (errors.length) console.error(`Błędy: ${errors.length}. ${errors[0].message}`);
   await firestore.recursiveDelete(firestoreLayout(firestore, rootId).root);
-  return { campaigns, players, instances, latency, records, 'baza kB': Math.round(bytes / 1024), 'walka kB': Math.round(battleBytes / 1024), local: localWork(rows), cold,
+  return { campaigns, players, instances, latency, kopie: copies, ...(copying === false && made && { 'kopie podczas walki': made }), records, 'baza kB': Math.round(bytes / 1024), 'walka kB': Math.round(battleBytes / 1024), local: localWork(rows), cold, ...opening, ...session,
     ...Object.fromEntries(Object.entries(timings).map(([key, values]) => [key, spread(values)])), 'wszyscy widzą zmianę': spread(sync),
     'na działanie': { odczyty: perAction('documentReads'), zapisy: perAction('documentWrites'), usunięcia: perAction('documentDeletes'), transakcje: perAction('transactions'), próby: perAction('attempts') },...(idle && { 'odczyty na godzinę bezczynności': Math.round(idleReads * 3600 / idle) }), actions, minutes: Number(minutes.toFixed(2)) };
 }
-for (const campaigns of list('campaigns', '1')) for (const players of list('players', '6')) for (const latency of list('latency', '0,100')) console.log(JSON.stringify(await scenario({ campaigns, players, latency })));
+for (const campaigns of list('campaigns', '1')) for (const players of list('players', '6')) for (const latency of list('latency', '0,100')) for (const copies of option('copies', 'on').split(',')) console.log(JSON.stringify(await scenario({ campaigns, players, latency, copies })));
 release?.remove();
 process.exit(0);
