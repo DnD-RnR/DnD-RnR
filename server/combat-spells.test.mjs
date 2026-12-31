@@ -12,7 +12,7 @@ import { enfeeblementReduction, syncSpellConditions } from './spell-conditions.m
 import { strongestEffects, timedAc, timedRollModifier, timedHpBonus } from '../shared/timed-effects.mjs';
 import { handleStatistics } from './statistics.mjs';
 import { hasCondition, isIncapacitated } from '../shared/conditions.mjs';
-import { defendSpellDamage, spellDamageParts } from '../shared/spell-damage.mjs';
+import { spellDamageParts } from '../shared/spell-damage.mjs';
 import { startConcentration } from './concentration.mjs';
 import { eligibleZoneTargets } from './spell-zones.mjs';
 import { applyTimedEffect, advanceEffectTime } from './timed-effects.mjs';
@@ -2180,13 +2180,10 @@ test('mixed spell damage is one concentration event, with separate saves and def
   } finally { db.close(); }
 });
 
-test('typed spell damage rounds resistance before vulnerability and applies reductions only once', () => {
+test('typed spell damage adds up its components and applies a reduction only once', () => {
   const spec = { components: [{ dice: 1, sides: 10, type: 'Fire' }, { dice: 1, sides: 6, type: 'Cold' }], bonus: 0 };
   const parts = spellDamageParts(spec, [9, 5], 2);
   assert.deepEqual(parts, [{ type: 'Fire', amount: 7 }, { type: 'Cold', amount: 5 }]);
-  assert.deepEqual(defendSpellDamage(parts, false, true, { Fire: { resistant: true, vulnerable: true }, Cold: { immune: true } }), [{ type: 'Fire', amount: 6 }, { type: 'Cold', amount: 0 }]);
-  assert.deepEqual(defendSpellDamage(parts, true, true, {}, 4), [{ type: 'Fire', amount: 0 }, { type: 'Cold', amount: 1 }]);
-  assert.deepEqual(defendSpellDamage(parts, false, false, { Fire: { immune: true } }, 4), [{ type: 'Fire', amount: 0 }, { type: 'Cold', amount: 1 }]);
   assert.deepEqual(spellDamageParts(spec, [7, 8, 4, 5], 0, true), [{ type: 'Fire', amount: 15 }, { type: 'Cold', amount: 9 }]);
   assert.deepEqual(spellDamageParts({ ...spec, components: spec.components.map(c => ({ ...c, type: 'Psychic' })) }, [9, 5]), [{ type: 'Psychic', amount: 14 }]);
 });

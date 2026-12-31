@@ -1195,15 +1195,14 @@ test('turn steps can skip remaining Extra Attacks and persist skipped actions', 
     assert.equal(call('act', { kind: 'skip', slot: 'action' }, player).battle.fighters[0].attacksLeft, 0);
     assert.equal(call('act', { kind: 'attack', slot: 'action', attackId: '1', targetId, roll: 20 }, player).status, 409);
     assert.equal(call('act', { kind: 'skip', slot: 'bonus' }, player).status, 200);
-    const skipped = call('act', { kind: 'skip', slot: 'reaction' }, player);
-    assert.equal(skipped.status, 200);
+    const skipped = call('', {}, player);
+    assert.equal(call('act', { kind: 'skip', slot: 'reaction' }, player).status, 409, 'a reaction is given up only by answering its question');
     assert.equal(skipped.battle.log.some(entry => entry.includes('Pominięto')), false);
     assert.match(skipped.battle.log.at(-1), /pudło\.$/);
     const fighter = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data).fighters[0];
     assert.equal(fighter.action, 'Pominięto');
     assert.equal(fighter.bonus, 'Pominięto');
     assert.equal(fighter.reaction, '');
-    assert.equal(fighter.reactionDeferred, true);
     assert.equal(call('next', {}, player).battle.turn, 1);
   } finally { db.close(); }
 });

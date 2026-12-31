@@ -198,10 +198,9 @@ export function simpleAction({ b, body, actor }) {
   requireValue(['skip', 'dash', 'dodge', 'disengage', 'help'].includes(kind), 'Nieznane działanie.');
   const slot = kind === 'skip' ? body.slot : 'action';
   const skipAttacks = kind === 'skip' && (slot === 'action' && actor.action === 'Atak' && actor.attacksLeft > 0 || slot === 'bonus' && actor.monkBonusAttacksLeft > 0);
-  requireValue(['action', 'bonus', 'reaction'].includes(slot) && (!actor[slot] || skipAttacks), 'Działanie zostało już wykorzystane.');
+  requireValue(['action', 'bonus'].includes(slot) && (!actor[slot] || skipAttacks), 'Działanie zostało już wykorzystane.');
   const labels = { skip: 'Pominięto', dash: 'Zryw', dodge: 'Unik', disengage: 'Wycofanie', help: 'Pomoc' };
-  if (kind === 'skip' && slot === 'reaction') actor.reactionDeferred = true;
-  else actor[slot] = labels[kind];
+  actor[slot] = labels[kind];
   if (skipAttacks && slot === 'action') actor.attacksLeft = 0;
   if (skipAttacks && slot === 'bonus') actor.monkBonusAttacksLeft = 0;
   if (kind === 'dash') { actor.extraMove += spellSpeed(actor); actor.extraFlyMove = (actor.extraFlyMove ?? 0) + spellFlySpeed(actor); actor.extraClimbMove = (actor.extraClimbMove ?? 0) + spellClimbSpeed(actor); }

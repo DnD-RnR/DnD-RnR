@@ -308,3 +308,13 @@ test('Hit Points owed to Time Dilation are also lost outside a battle, and only 
   assert.equal(hp(), 0);
   assert.equal(s.resources('hero').hpDebts, undefined);
 }));
+
+test('Mooncloak: Liberation turns a failed save against Restrained into a success and ends the spell for everybody', () => on({ hero: caster('druid', 9, ['alustriel-s-mooncloak']) }, s => {
+  cast(s, 'alustriel-s-mooncloak', 5, { targetIds: [s.ids.hero, s.ids.friend] });
+  const failed = (who, conditions) => s.play({ kind: 'event-report', event: 'result', roll: 'save', ability: 'str', dc: 15, conditions, results: [{ targetId: s.ids[who], natural: 5, total: 5, success: false }] }, { use: { [who]: { 'mooncloak-liberation': {} } } });
+  assert.ok(!failed('hero', ['prone']).options.some(option => option.id === 'mooncloak-liberation'), 'only the listed conditions');
+  assert.ok(!failed('friend', ['restrained']).options.some(option => option.id === 'mooncloak-liberation'), 'only the caster');
+  assert.ok(failed('hero', ['restrained']).options.some(option => option.id === 'mooncloak-liberation'));
+  assert.equal(s.fighter('hero').reaction, 'Mooncloak: Liberation');
+  for (const who of ['hero', 'friend']) assert.equal(effect(s, who, 'alustriel-s-mooncloak'), undefined);
+}));

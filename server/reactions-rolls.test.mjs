@@ -130,3 +130,23 @@ test('Branches of the Tree: the ally may fail on purpose, and an enemy is also s
   assert.equal(s.fighter('ogre').marks.find(mark => mark.kind === 'speed-zero').until, 'end');
   assert.equal(s.fighter('hero').reaction, 'Branches of the Tree');
 }));
+
+test('Guided Strike adds 10 to a missed attack: one’s own without a reaction, an ally’s with one', () => {
+  const cleric = { classId: 'cleric', subclass: 'War Domain', level: 6, values: { wis: 16 }, weapons: ['mace'] };
+  const swing = (s, roll, plan) => s.play({ kind: 'attack', slot: 'action', attackId: s.fighter('hero').attacks?.[0]?.id ?? s.call('', undefined, s.player).battle.fighters[0].attacks[0].id, targetId: s.ids.ogre, roll, attackRange: 'melee' }, plan, s.player);
+  on({ hero: cleric }, s => {
+    swing(s, 2, { use: { hero: { 'guided-strike': {} } } });
+    assert.equal(s.raw().pending.kind, 'damage');
+    assert.deepEqual([s.fighter('hero').reaction, s.resources('hero').clericChannelSpent], ['', 1]);
+  });
+  on({ friend: cleric }, s => {
+    const { asked } = swing(s, 2, { use: { friend: { 'guided-strike': {} } } });
+    assert.ok(asked.some(question => question.kind === 'facts' && /30/.test(question.facts.join())), 'the GM confirms the distance');
+    assert.deepEqual([s.fighter('friend').reaction, s.resources('friend').clericChannelSpent], ['Guided Strike', 1]);
+  });
+  on({ friend: cleric }, s => {
+    swing(s, 2, { use: { friend: { 'guided-strike': {} } }, facts: false });
+    assert.equal(s.raw().pending, null);
+    assert.deepEqual([s.fighter('friend').reaction, s.resources('friend').clericChannelSpent ?? 0], ['', 0], 'a refusal costs nothing');
+  });
+});

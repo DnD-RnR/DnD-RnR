@@ -14,6 +14,7 @@ export function bardResources(character, charismaModifier, state) {
     font: level >= 5, countercharm: level >= 7,
     cuttingWords: character.subclass === 'College of Lore' && level >= 3,
     ...(character.subclass === 'College of Valor' && level >= 3 && { combat: true }),
+    mantle: character.subclass === 'College of Glamour' && level >= 3,
     peerlessSkill: character.subclass === 'College of Lore' && level >= 14,
   };
 }

@@ -34,7 +34,7 @@ export const fresh = f => {
   f.surgeAttackSpellsUsed = [];
   if (f.monsterStatBlockId) { f.monsterLegendarySpent = 0; f.monsterRechargeChecked = []; }
   if (f.shieldAC) { f.ac -= f.shieldAC; f.shieldAC = 0; }
-  return Object.assign(f, { action: '', bonus: '', reaction: '', reactionDeferred: false, moved: 0, pounceMoved: 0, extraMove: 0, attacksLeft: 0, usedWeapons: [], usedLightWeapons: [], objectInteractionUsed: false, lightExtraUsed: false, dodge: false, attackRollMade: false, recklessActive: false, frenzyUsed: false, disengaged: false, psiStrikeUsed: false, psiReduction: 0, hasteActionUsed: false, extraFlyMove: 0, extraClimbMove: 0, actionSurgeUsedThisTurn: false, surgeAction: null, surgeAttacksLeft: 0, lastAbilityCheck: null, brutalStrikeUsed: false, divineFuryUsed: false, divineStrikeUsed: false, primalStrikeUsed: false, wildResurgenceUsed: false, epicProwessUsed: false });
+  return Object.assign(f, { action: '', bonus: '', reaction: '', moved: 0, pounceMoved: 0, extraMove: 0, attacksLeft: 0, usedWeapons: [], usedLightWeapons: [], objectInteractionUsed: false, lightExtraUsed: false, dodge: false, attackRollMade: false, recklessActive: false, frenzyUsed: false, disengaged: false, psiStrikeUsed: false, psiReduction: 0, hasteActionUsed: false, extraFlyMove: 0, extraClimbMove: 0, actionSurgeUsedThisTurn: false, surgeAction: null, surgeAttacksLeft: 0, lastAbilityCheck: null, brutalStrikeUsed: false, divineFuryUsed: false, divineStrikeUsed: false, primalStrikeUsed: false, wildResurgenceUsed: false, epicProwessUsed: false });
 };
 export const rogueSneakDice = character => character?.class === 'Łotrzyk (Rogue)' ? Math.ceil(character.level / 2) : 0;
 export const fastHands = character => Boolean(rogueSneakDice(character) && character.level >= 3 && character.subclass === 'Thief');
@@ -99,7 +99,7 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
   if (traits.feats.includes('Polearm Master')) for (const a of attacks) if (a.melee && polearm(equippedWeapons.find(w => String(w.itemId) === a.id))) a.poleStrike = true;
   const gear = { attacks, monkMartialArts, ac: s.ac, speed: s.speed ?? 0, wearingArmor: Boolean(armor), wearingAnyArmor: Boolean(armor),
     equipmentShieldBonus: s.untrainedShield ? 0 : Number.parseInt(shield?.armorClass ?? '0', 10) || 0,
-    equipmentAcBonus: s.equipmentAcBonus, protectionAvailable: Boolean(shield) && styles.includes('protection'),
+    equipmentAcBonus: s.equipmentAcBonus,
     climbSpeed: traits.climbSpeed == null ? 0 : s.speed, swimSpeed: traits.swimSpeed == null ? 0 : s.speed };
   return { gear, s, traits, styles };
 }

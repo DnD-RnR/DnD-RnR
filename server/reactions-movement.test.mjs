@@ -135,3 +135,10 @@ test('Wall of Stone: the GM names who is closed in; a success allows one move ou
   assert.equal(s.fighter('friend').moved, 0);
   assert.equal(s.raw().pending.kind, 'request', 'the wall itself is still settled by the GM');
 }));
+
+test('an opportunity attack is always a melee attack, whatever range the request names', () => on({ hero: { feats: ['Defensive Duelist'], weapons: ['rapier'], values: { dex: 16 } } }, s => {
+  const ranged = q => ({ action: { ...hitWith(11).attack(q).action, attackRange: 'ranged' } });
+  const { asked, options } = s.play({ kind: 'move', feet: 10, leaves: [s.ids.ogre] }, { use: { ogre: { 'opportunity-attack': {} } }, forms: { attack: ranged } }, s.player);
+  assert.equal(asked.find(question => question.kind === 'attack').melee, true, 'the form does not ask for the range');
+  assert.ok(options.some(option => option.id === 'defensive-duelist'), 'answers only a melee attack');
+}));

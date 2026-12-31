@@ -89,7 +89,7 @@ define({
     const weapons = hasFeat(f, 'Polearm Master') && canReact(f) && !cannotHarm(f, mover) ? polearms(f) : [];
     return weapons.length ? { useful: !allies(f, mover), facts: known ? [] : [other(`${mover.name} wchodzi w zasięg broni drzewcowej: ${f.name}.`)], text: `Jeden atak trzymaną bronią drzewcową: ${mover.name}. Nie jest to atak okazyjny.` } : null;
   },
-  use(f, { mover }) { const weapons = polearms(f); reactionAttack(f, mover, { title: 'Reactive Strike', reason: 'Reactive Strike', only: attack => weapons.includes(attack.id) }); },
+  use(f, { mover }) { const weapons = polearms(f); reactionAttack(f, mover, { title: 'Reactive Strike', reason: 'Reactive Strike', only: attack => weapons.includes(attack.id), melee: true }); },
 });
 onOpportunityHit((f, target) => { if (hasFeat(f, 'Sentinel')) stop(target, 'Sentinel: Halt'); });
 

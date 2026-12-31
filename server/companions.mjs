@@ -103,10 +103,12 @@ export function changeCompanion(db, characterId, companionId, change) {
 
 // Outside a battle the spell itself is cast as any other; these need no slot.
 export const companionKinds = ['companion-summon', 'companion-dismiss', 'companion-recall', 'companion-release', 'companion-edit'];
-export function useCompanion(db, characterId, body) {
+export function useCompanion(db, characterId, body, payWildCompanion) {
   if (body.kind === 'companion-summon') {
-    check(companionSources[body.via]?.action, 'To przywołanie wymaga rzucenia czaru.');
-    check(!casterData(db, characterId).blocked, 'Brak wyszkolenia w założonym pancerzu blokuje rzucanie czarów.');
+    const c = casterData(db, characterId);
+    check(companionSources[body.via]?.action || body.via === 'wild-companion', 'To przywołanie wymaga rzucenia czaru.');
+    check(!c.blocked, 'Brak wyszkolenia w założonym pancerzu blokuje rzucanie czarów.');
+    if (body.via === 'wild-companion') { payWildCompanion(c.character, c.state, body); saveResources(db, characterId, c.state); }
     const { entry } = callCompanion(db, characterId, body);
     return `${companionSources[body.via].label}: ${entry.name}.`;
   }

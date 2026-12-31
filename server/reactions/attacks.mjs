@@ -72,16 +72,17 @@ export const onOpportunityHit = follow => opportunityHits.push(follow);
 
 // One attack made as a part of a reaction, with the ordinary rules of attacks.
 // "only" limits the weapons; the player chooses among what the creature holds.
-export function reactionAttack(f, target, { title, reason, only = attack => attack.melee, opportunity = false, extra = [], advantage = false, choose = null, slot = true, maneuver = null } = {}) {
+// Without it the reaction is a melee attack, so nobody is asked about the range.
+export function reactionAttack(f, target, { title, reason, only = null, melee = !only, opportunity = false, extra = [], advantage = false, choose = null, slot = true, maneuver = null } = {}) {
   const { b, engine } = context();
   if (!b.fighters.includes(target) || target.deathFailures >= 3 || f.hp <= 0) return null;
   const kept = { pending: b.pending, lastRoll: b.lastRoll, events: b.events, cleave: b.cleave };
   Object.assign(b, { pending: null, lastRoll: null, events: [], cleave: null });
-  const weapons = engine.attacksOf(f).filter(only);
+  const weapons = engine.attacksOf(f).filter(only ?? (attack => attack.melee));
   check(weapons.length || !f.characterId, `${f.name} nie ma czym zaatakować.`);
-  const { action } = ask({ kind: 'attack', to: f.id, title, targetId: target.id, attackIds: weapons.map(attack => attack.id), advantage });
+  const { action } = ask({ kind: 'attack', to: f.id, title, targetId: target.id, attackIds: weapons.map(attack => attack.id), melee, advantage });
   check(!action.attackId || !f.characterId || weapons.some(attack => attack.id === action.attackId), 'Ta broń nie pasuje do tej reakcji.');
-  engine.attack(f, { ...action, targetId: target.id, slot: 'reaction', reactionAttack: { opportunity, reason, slot }, advantage: advantage || action.advantage === true });
+  engine.attack(f, { ...action, ...(melee && { attackRange: 'melee' }), targetId: target.id, slot: 'reaction', reactionAttack: { opportunity, reason, slot }, advantage: advantage || action.advantage === true });
   drain();
   const r = b.lastRoll, hit = Boolean(r?.hit && b.pending?.kind === 'damage');
   if (hit) {

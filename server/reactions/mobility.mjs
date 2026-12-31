@@ -76,7 +76,7 @@ define({
       struck = true;
       const targets = b.fighters.filter(t => t !== f && alive(t));
       const { values: { target } } = ask({ kind: 'form', to: f.id, about: 'agile', title: 'Agile Strikes', fields: [select('target', 'Cel ciosu', targets.map(option), event.f.id)] });
-      reactionAttack(f, byId(target), { title: 'Agile Strikes', reason: 'Inspiring Movement', only: attack => attack.id === 'unarmed', slot: false });
+      reactionAttack(f, byId(target), { title: 'Agile Strikes', reason: 'Inspiring Movement', only: attack => attack.id === 'unarmed', melee: true, slot: false });
     };
     strike('before');
     moveSpecially(f, { share: 0.5, name: 'Inspiring Movement', provokes: false, between: () => strike('during') });

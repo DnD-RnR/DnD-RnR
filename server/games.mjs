@@ -11,6 +11,9 @@ import { gameSettings, newGameSettings, saveGameSettings } from './game-settings
 import { canRest, spellRecovery } from './rest-recovery.mjs';
 import { activeBattleInGame, inActiveCombat } from './active-battle.mjs';
 import { MAX_EQUIPMENT_GRANTS, MAX_ITEM_QUANTITY, splitGold } from '../shared/equipment.mjs';
+import { poolsOf } from '../shared/class-pools.mjs';
+import { isBattleMaster } from '../shared/maneuvers.mjs';
+import { companionsOf } from './companions.mjs';
 
 const goldSourceId = 'gold-piece';
 const isNumericId = id => Number.isSafeInteger(id) && id > 0;
@@ -211,13 +214,19 @@ export function handleGames(db, user, path, method, body, send) {
         member.reductions = reductionsOf(resources); member.resourceVersion = resources.version;
         member.heroicInspiration = hasInspiration(resources, member.character); member.spareInspiration = spareInspirationView(db, member.characterId, resources);
         member.knockedOut = Boolean(storedKnockout(resources, saved && JSON.parse(saved.data).values?.hp));
+        // What the GM needs to put this character into a battle.
+        member.companions = companionsOf(resources).filter(entry => !entry.away).map(({ id, name, kind }) => ({ id, name, kind }));
+        if (isBattleMaster(member.character) && saved && JSON.parse(saved.data).traits?.maneuvers?.includes('ambush')) {
+          const dice = poolsOf({ character: member.character, modifiers: {}, feats: [] }, resources).find(pool => pool.id === 'superiority');
+          if (dice.remaining) member.ambushDie = dice.die;
+        }
         member.statistics = statisticsSummary(member.character, saved ? JSON.parse(saved.data) : null, equipment);
         member.items = db.prepare(`SELECT i.id, i.name, i.description, i.quantity, i.slot, i.equipped, i.weight, i.cost, i.armor_id AS armorId,
           COALESCE(i.source_id, c.source_id) AS sourceId FROM character_items i
           LEFT JOIN item_catalog c ON c.id = i.catalog_item_id WHERE i.character_id = ? ORDER BY i.id`).all(member.characterId)
           .map(({ sourceId, ...item }) => ({ ...item, quantityUnit: itemDefinition(sourceId)?.quantityUnit }));
       }
-      const activeBattle = activeBattleInGame(db, game.id) ? { sessionId: activeSession.id } : null;
+      const underWay = activeBattleInGame(db, game.id), activeBattle = underWay ? { sessionId: activeSession.id, ...(underWay.scene && { scene: true }) } : null;
       const settings = gameSettings(db, game.id);
       const { plan: longRest = null, rest = null } = activeSession && !activeBattle
         ? restView(db, game.id, activeSession.id, members.filter(member => member.participating).map(member => member.characterId)) : {};

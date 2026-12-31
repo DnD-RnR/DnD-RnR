@@ -48,6 +48,21 @@ test('Find Familiar stays with the character and takes part in battles with its 
   assert.deepEqual(publicCaster(s.db, 1).companions, []);
 });
 
+test('Wild Companion outside a battle costs a use of Wild Shape or a spell slot', () => {
+  const s = scene({ hero: { classId: 'druid', level: 5, values: { wis: 16 } } });
+  end(s);
+  const before = publicCaster(s.db, 1), uses = before.druid.uses, slots = before.slots[0].remaining;
+  const paid = sheet(s, { kind: 'companion-summon', via: 'wild-companion', form: 'owl', source: 'wild-shape' });
+  assert.equal(paid.status, 200, paid.error);
+  assert.deepEqual([paid.spellcasting.companions[0].form, paid.spellcasting.companions[0].spirit, paid.spellcasting.druid.uses], ['owl', 'Fey', uses - 1]);
+  const again = sheet(s, { kind: 'companion-summon', via: 'wild-companion', form: 'rat', source: 'slot', level: 1 });
+  assert.deepEqual([again.spellcasting.companions.map(own => own.form), again.spellcasting.slots[0].remaining, again.spellcasting.druid.uses], [['rat'], slots - 1, uses - 1]);
+  assert.match(sheet(s, { kind: 'companion-summon', via: 'wild-companion', form: 'rat', source: 'slot', level: 9 }).error, /Brak miejsca/);
+  // A wrong form is refused before anything is paid.
+  assert.equal(sheet(s, { kind: 'companion-summon', via: 'wild-companion', form: 'dragon', source: 'slot', level: 1 }).status, 409);
+  assert.equal(publicCaster(s.db, 1).slots[0].remaining, slots - 1);
+});
+
 test('Only one familiar exists; a new casting gives it another form', () => {
   const s = scene({ hero: warlock(['pact-of-the-chain']) });
   end(s);
@@ -192,6 +207,9 @@ test('Dominate: the caster orders a reaction, which costs both; damage brings a 
   assert.ok(s.fighter('ogre').timedEffects.some(effect => effect.modifiers.dominate));
   s.act({ kind: 'dominate-order', targetId: s.ids.ogre, order: 'Broń nas' }, s.player);
   assert.equal(s.fighter('ogre').order, 'Broń nas');
+  // The player learns whom they command, and still nothing else about the monster.
+  const seen = s.call('', {}, s.player).battle.fighters.find(own => own.id === s.ids.ogre);
+  assert.deepEqual([seen.masterId, seen.order, seen.hidden, seen.hp, seen.timedEffects], [s.ids.hero, 'Broń nas', true, undefined, undefined]);
   // The other ogre leaves the reach of the dominated one.
   const asked = [];
   const report = s.act({ kind: 'event-report', event: 'leave-reach', moverId: s.ids.ogre2, reactorIds: [s.ids.ogre] });
@@ -208,4 +226,19 @@ test('Dominate: the caster orders a reaction, which costs both; damage brings a 
   s.damage({ forms: { save: () => ({ action: { roll: 20, roll2: 20 } }) } }, () => 1, s.player);
   assert.ok(!s.fighter('ogre').timedEffects.some(effect => effect.modifiers.dominate));
   assert.equal(s.fighter('hero').concentration, null);
+});
+
+test('Call of the Void: the Voidwalker gets Resistance from a reaction of its owner', () => {
+  const s = scene({ hero: warlock(['pact-of-the-legion', 'call-of-the-void']) });
+  end(s);
+  s.db.prepare('INSERT INTO gm_monsters (gm_id, id, data) VALUES (?, ?, ?)').run(s.gm.id, 'void-1', JSON.stringify({ id: 'void-1', name: 'Voidwalker', hp: 30, ac: 12, speed: 30, notes: '', saves: { str: 2, dex: 0, con: 2, int: 0, wis: 0, cha: 0 } }));
+  const made = sheet(s, { kind: 'companion-summon', via: 'pact-of-the-legion', form: 'voidwalker' });
+  assert.equal(made.status, 200, made.error);
+  assert.equal(start(s, made.spellcasting.companions[0], { initiativeRoll: 1 }).status, 200);
+  for (const f of s.raw().fighters) s.ids[f.summon ? 'void' : f.characterId === 1 ? 'hero' : f.characterId === 2 ? 'friend' : 'ogre'] = f.id;
+  s.call('next', {}, s.player);
+  s.strike('void');
+  s.damage({ use: { hero: { 'familiar-shield': {} } } }, () => 4);
+  assert.equal(s.fighter('void').hp, 30 - 6);
+  assert.equal(s.fighter('hero').reaction, 'Shadow Shield');
 });

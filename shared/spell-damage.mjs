@@ -23,16 +23,3 @@ export function spellDamageParts(spec, rolls, reduction = 0, critical = false) {
   }
   return parts;
 }
-
-export function defendSpellDamage(parts, saved, half, defenses, reduction = 0) {
-  return parts.map(part => {
-    const defense = defenses[part.type] ?? {};
-    if (defense.immune) return { ...part, amount: 0 };
-    let amount = saved ? half ? Math.floor(part.amount / 2) : 0 : part.amount;
-    const removed = Math.min(amount, reduction);
-    amount -= removed; reduction -= removed;
-    if (defense.resistant) amount = Math.floor(amount / 2);
-    if (defense.vulnerable) amount *= 2;
-    return { ...part, amount };
-  });
-}

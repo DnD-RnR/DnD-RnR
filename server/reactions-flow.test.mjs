@@ -145,3 +145,25 @@ test('outside a battle: Arcane Ward, Living Legend, Cosmic Omen and counted poin
     assert.equal(s.resources('hero').pools.sorcery, 4);
   });
 });
+
+test('reactions already met can be switched off; others do not see that list', () => on({ hero: wizard(['shield']), first: 'ogre' }, s => {
+  const listOf = user => s.call('', {}, user).battle.fighters.find(f => f.id === s.ids.hero).reactionList;
+  assert.deepEqual(listOf(s.player), []);
+  hit(s);
+  assert.equal(reply(s, { pass: true }, s.player).status, 200);
+  assert.deepEqual(listOf(s.player), [{ id: 'shield', name: 'Shield', muted: false }]);
+  assert.deepEqual(listOf(s.gm), listOf(s.player));
+  assert.equal(listOf(s.other), undefined);
+  s.act({ kind: 'reaction-settings', actorId: s.ids.hero, always: false, muted: ['shield'] }, s.player);
+  assert.equal(listOf(s.player)[0].muted, true);
+}));
+
+test('an attack of a reaction tells how many dice to roll', () => on({ first: 'ogre' }, s => {
+  s.edit((b, who) => { who('hero').vexTargets = { [s.ids.ogre]: 99 }; });
+  s.act({ kind: 'event-report', event: 'leave-reach', source: 'own', moverId: s.ids.ogre, reactorIds: [s.ids.hero] });
+  assert.equal(reply(s, { option: 'opportunity-attack' }, s.player).status, 200);
+  const [question] = s.call('', {}, s.player).battle.flow.questions;
+  assert.equal(question.kind, 'attack');
+  assert.equal(question.hint.advantage, true, 'Vex');
+  assert.equal(question.hint.disadvantage, false);
+}));

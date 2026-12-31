@@ -76,6 +76,7 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
     judge(event, possible);
     const asked = possible.filter(({ f, by, options }) => options.some(option => option.useful || (by ?? f).askAlways));
     if (!asked.length) return used;
+    for (const { f, options } of asked) f.offered = [...new Set([...(f.offered ?? []), ...options.map(option => option.definition.id)])];
     const answers = askAll(asked.map(({ f, by, options }) => question(f, event, options, by)));
     let chosen = asked.flatMap(({ f, by }, index) => {
       if (answers[index].option) return [{ f, by, id: answers[index].option, values: answers[index].values }];
@@ -123,6 +124,11 @@ export function handleReactionSettings({ b, db, body, gm, canControl }) {
     saveResources(db, f.characterId, state);
   }
   return true;
+}
+// Reactions that this creature has already met, or has switched off.
+export function reactionList(f) {
+  const known = new Set([...(f.offered ?? []), ...(f.mutedReactions ?? [])]);
+  return definitions.filter(d => known.has(d.id)).map(({ id, name }) => ({ id, name, muted: Boolean(f.mutedReactions?.includes(id)) }));
 }
 export function useSettings(f, settings) {
   if (settings?.always) f.askAlways = true; else delete f.askAlways;
