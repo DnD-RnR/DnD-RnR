@@ -37,11 +37,11 @@ React 19, TypeScript i Vite po stronie przeglądarki. Node.js bez frameworka po 
 - Bestiariusz SRD 5.2.1 i prywatny katalog potworów.
 - Aktualizacje na żywo i wykrywanie konfliktów edycji.
 
-Ograniczenia: reakcje w walce są wyłączone, a wsparcie klas nierówne. Stan zasad opisuje [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md). Nie ma notatek kampanii, materiałów dla graczy, mapy ani rzutnika kości.
+Ograniczenia: wsparcie klas jest nierówne, a wdrożona wersja nie ma jeszcze reakcji w walce (etap 5). Stan zasad opisuje [docs/RULES_COMPLIANCE.md](docs/RULES_COMPLIANCE.md). Nie ma notatek kampanii, materiałów dla graczy, mapy ani rzutnika kości.
 
 ## Stan rozwoju
 
-Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) wdrożono 30 grudnia 2026 (commit `f739a0c`), a jego ustalenia zatwierdzili obaj współtwórcy. Etap 4 (wydajność, podział silnika walki, automatyczne kopie, inicjatywa) jest gotowy do końcowego audytu i niewdrożony. Pełne raporty nie są publiczne.
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) wdrożono 30 grudnia 2026 (commit `f739a0c`), a jego ustalenia zatwierdzili obaj współtwórcy. Etap 4 (wydajność, podział silnika walki, automatyczne kopie, inicjatywa) wdrożono 31 grudnia 2026 (commit `701251d`). Etap 5 (reakcje, ruch, przywołane istoty) jest gotowy do audytu i niewdrożony. Pełne raporty nie są publiczne.
 
 ## Roadmapa
 

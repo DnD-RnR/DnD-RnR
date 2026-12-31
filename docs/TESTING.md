@@ -34,6 +34,7 @@ Gałąź `master` jest chroniona, także dla administratorów: zmiana wchodzi do
 - Zmiany sesji, walki i usuwania sprawdzaj razem, nie tylko w jednym module.
 - E2E obejmuje kilka najważniejszych przebiegów. Warianty reguł testuj na poziomie serwera.
 - Testy używają wyłącznie danych syntetycznych.
+- Walkę z reakcjami przygotuje `server/test-fixtures/scene.mjs`: `play` wysyła działanie i odpowiada na pytania według planu.
 - Zniekształcone dane mają dać 400 lub 409 z polskim komunikatem, nigdy 500. Pilnuje tego `server/errors.test.mjs`.
 - Nowy adres API dopisz do tabeli w `server/api-access.test.mjs`. Test sprawdza, że odmawia on pozostałym kontom.
 - E2E działa na zbudowanej aplikacji z nagłówkami z `vercel.json`. Nowe zewnętrzne źródło skryptu, obrazu lub połączenia wymaga zmiany `Content-Security-Policy`.
@@ -42,7 +43,6 @@ Gałąź `master` jest chroniona, także dla administratorów: zmiana wchodzi do
 
 ## Znane luki
 
-- `battles.test.mjs` włącza reakcje, które w aplikacji są wyłączone. Konfigurację aplikacji sprawdzają testy E2E oraz `battle-lifecycle.test.mjs` i `on-behalf.test.mjs`.
 - Brak testu E2E awansu.
 
 ## Znane ostrzeżenia

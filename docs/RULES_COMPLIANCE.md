@@ -35,17 +35,17 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 
 | Klasa | Dane | Działanie | Znane braki i uwagi | Źródło |
 |---|---|---|---|---|
-| Barbarzyńca | VERIFIED | PARTIAL | rozbudowana obsługa Szału; reakcje wyłączone | [strona](https://dnd2024.wikidot.com/barbarian:main) |
-| Bard | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/bard:main) |
+| Barbarzyńca | VERIFIED | PARTIAL | obsługa Szału i reakcje działają; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/barbarian:main) |
+| Bard | VERIFIED | PARTIAL | Bardic Inspiration, Font of Bardic Inspiration i reakcje działają; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/bard:main) |
 | Kleryk | VERIFIED | PARTIAL | część czarów rozlicza MG | [strona](https://dnd2024.wikidot.com/cleric:main) |
 | Druid | VERIFIED | PARTIAL | część czarów rozlicza MG | [strona](https://dnd2024.wikidot.com/druid:main) |
-| Wojownik | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/fighter:main) |
-| Mnich | VERIFIED | PARTIAL | brak Focus Points, Stunning Strike, Deflect Attacks, Patient Defense i Step of the Wind | [strona](https://dnd2024.wikidot.com/monk:main) |
+| Wojownik | VERIFIED | PARTIAL | reakcje i wszystkie manewry Battle Mastera działają; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/fighter:main) |
+| Mnich | VERIFIED | PARTIAL | Focus Points, Grad ciosów, Deflect Attacks i Slow Fall działają; brak Stunning Strike, Patient Defense i Step of the Wind | [strona](https://dnd2024.wikidot.com/monk:main) |
 | Paladyn | VERIFIED | PARTIAL | brak efektu Divine Smite | [strona](https://dnd2024.wikidot.com/paladin:main) |
 | Łowca | VERIFIED | PARTIAL | brak efektu Hunter’s Mark | [strona](https://dnd2024.wikidot.com/ranger:main) |
-| Łotrzyk | VERIFIED | PARTIAL | Sneak Attack działa; brak Cunning Action, Steady Aim, Cunning Strike, Uncanny Dodge i Evasion | [strona](https://dnd2024.wikidot.com/rogue:main) |
-| Zaklinacz | VERIFIED | PARTIAL | brak Sorcery Points, Font of Magic i Metamagic w grze | [strona](https://dnd2024.wikidot.com/sorcerer:main) |
-| Czarnoksiężnik | VERIFIED | PARTIAL | reakcje wyłączone | [strona](https://dnd2024.wikidot.com/warlock:main) |
+| Łotrzyk | VERIFIED | PARTIAL | Sneak Attack i Uncanny Dodge działają; brak Cunning Action, Steady Aim, Cunning Strike i Evasion | [strona](https://dnd2024.wikidot.com/rogue:main) |
+| Zaklinacz | VERIFIED | PARTIAL | pula Sorcery Points służy reakcjom i można ją poprawić ręcznie; brak Font of Magic i Metamagic | [strona](https://dnd2024.wikidot.com/sorcerer:main) |
+| Czarnoksiężnik | VERIFIED | PARTIAL | reakcje i chowaniec z inwokacji działają; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/warlock:main) |
 | Czarodziej | VERIFIED | PARTIAL | Arcane Recovery działa po krótkim odpoczynku; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/wizard:main) |
 
 ### Podklasy
@@ -74,7 +74,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Mechanika | Status | Ustalenia | Źródło | Zadanie |
 |---|---|---|---|---|
 | Sztuczki, przygotowane czary, miejsca czarów | VERIFIED | dane klas czarujących porównane dla poziomów 1–20, w tym magia paktu | strony klas | — |
-| Efekty czarów | PARTIAL | 91 z 391 czarów ma automatyczny efekt; pozostałe rozlicza MG | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
+| Efekty czarów | PARTIAL | 104 z 525 czarów w katalogu ma automatyczny efekt, a 12 dalszych działa jako reakcja; pozostałe rozlicza MG i formularz o tym mówi. W podręczniku gracza jest 391 z tych 525 czarów | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
 | Fireball | NOT VERIFIED | zgodne: 8k6, rzut na Zręczność, zużycie miejsca; niesprawdzone względem źródła: połowa obrażeń i wyższy krąg | [Fireball](https://dnd2024.wikidot.com/spell:fireball) | — |
 | Jedno miejsce czarów na turę | NOT VERIFIED | obecne w kodzie | SRD 5.2.1 | — |
 | Koncentracja | NOT VERIFIED | ST 10 dla 5 obrażeń zadziałała; reszta z przeglądu kodu. MG może wykonać rzut za gracza według tych samych reguł; wyniku bez rzutu nie da się ustalić | SRD 5.2.1 | BAT-02 |
@@ -91,7 +91,9 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Atak, trafienie krytyczne, obrażenia, Extra Attack | NOT VERIFIED | działają w testach; brak zapisanego porównania ze źródłem | SRD 5.2.1 | — |
 | Akcje: Zryw, Wycofanie, Pomoc | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |
 | Unik | VERIFIED | 30.12.2026, `server/dodge.test.mjs`: utrudnienie ataków, gdy broniący się widzi atakującego; ułatwienie rzutów na Zręczność; brak korzyści przy obezwładnieniu lub szybkości 0; jedno utrudnienie znosi dowolnie wiele ułatwień | SRD 5.2.1 | RUL-04 |
-| Reakcje, w tym ataki okazyjne | PARTIAL | kod istnieje, ale reakcje są tymczasowo wyłączone | SRD 5.2.1 | RUL-03 |
+| Reakcje, w tym ataki okazyjne i Ready | PARTIAL | 31.12.2026, macierz R01–R71 w [REACTIONS.md](REACTIONS.md) z testami każdej pozycji. Porównano ze źródłami. Status PARTIAL, bo odległości i trasy potwierdza MG, a część istot nie ma karty w SRD. Przyjęte interpretacje: [HOMEBREW.md](HOMEBREW.md) (REA-01–REA-17) | [REACTIONS.md](REACTIONS.md#źródła) | RUL-03 |
+| Ruch: licznik, tryby, trudny teren, Zryw | PARTIAL | 31.12.2026, `server/reactions-movement.test.mjs`, `tests/e2e/reactions.spec.mjs`: chód, lot, wspinaczka i pływanie mają osobne szybkości; czołganie, przeciąganie i trudny teren dodają koszt; ruch z reakcji ma własny licznik. Trasę i teren ustala MG | SRD 5.2.1, „Movement” | RUL-03 |
+| Chowańce i istoty przywołane | PARTIAL | 31.12.2026, `server/companions.test.mjs`: Find Familiar, inwokacje, Wild Companion, Summon Construct. Istoty bez karty w SRD wymagają karty MG | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
 | Rzuty obronne | NOT VERIFIED | premie i biegłości działają w testach | SRD 5.2.1 | — |
 | Stany i wyczerpanie | NOT VERIFIED | zaimplementowane, zob. [conditions.md](conditions.md) | SRD 5.2.1 | — |
 | Rzuty przeciw śmierci i masywne obrażenia | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |

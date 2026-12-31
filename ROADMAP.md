@@ -56,7 +56,7 @@ Poprawić potwierdzone rozbieżności w podstawowych zasadach. Wdrożony 30 grud
 
 ## Etap 4: modernizacja silnika walki
 
-Umożliwić dalszy rozwój bez ryzyka regresji. Pomiary, plan i wyniki opisuje [docs/ETAP_4_PLAN.md](docs/ETAP_4_PLAN.md). Gotowy do końcowego audytu, niewdrożony. Obejmuje też automatyczne kopie z ORG-04.
+Umożliwić dalszy rozwój bez ryzyka regresji. Pomiary, plan i wyniki opisuje [docs/ETAP_4_PLAN.md](docs/ETAP_4_PLAN.md). Wdrożony 31 grudnia 2026. Obejmuje też automatyczne kopie z ORG-04.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
@@ -68,7 +68,7 @@ Umożliwić dalszy rozwój bez ryzyka regresji. Pomiary, plan i wyniki opisuje [
 
 ## Etap 5: reakcje, klasy, zasoby i czary
 
-Uzupełnić reakcje, brakujące klasy i czary.
+Uzupełnić reakcje, brakujące klasy i czary. Reakcje R01–R71 są gotowe do audytu, niewdrożone; zakres i luki opisuje [docs/REACTIONS.md](docs/REACTIONS.md). Zdolności własnej tury mnicha, łotrzyka, zaklinacza i łowcy oraz wieloklasowość pozostają do zrobienia.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|

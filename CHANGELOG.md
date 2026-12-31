@@ -4,6 +4,21 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- Reakcje znów działają. Aplikacja sama rozpoznaje moment, pyta właściwą osobę, liczy szanse i wskazuje najtańszą skuteczną możliwość. Pozostali widzą, na kogo czeka walka. Pełna lista: [docs/REACTIONS.md](docs/REACTIONS.md).
+- MG potwierdza tylko to, czego aplikacja nie wie, na przykład odległość. Koszt znika dopiero po potwierdzeniu. Za gracza, który odszedł, MG może zrezygnować z reakcji.
+- Ruch ma licznik z długościami +5, +10 i +15, osobne szybkości lotu, wspinaczki i pływania, trudny teren oraz ataki okazyjne. Ruch z reakcji nie zużywa zwykłego ruchu.
+- Akcja Ready: atak, ruch, czar z koncentracją albo inna akcja na wybrany moment.
+- MG zgłasza zdarzenia spoza aplikacji, na przykład pułapkę albo rzut przy stole. „Scena poza walką” daje te same reakcje bez inicjatywy i tur.
+- Battle Master wybiera manewry na karcie, a w walce używa wszystkich. Doszły atuty Sentinel, War Caster, Defensive Duelist i Polearm Master.
+- Chowańce i przywołane istoty zostają z postacią, mają własną turę i słuchają gracza. MG może przekazać graczowi dowolną istotę.
+- 13 kolejnych czarów ma automatyczny efekt, między innymi Magic Missile, Confusion i Dominate.
+- Potwory z bestiariusza SRD używają reakcji ze swoich kart.
+- Atak będący reakcją wręcz nie pyta już o „wręcz czy dystans”, także przy potworze wpisanym ręcznie.
+
+## 31 grudnia 2026 – Etap 4: modernizacja silnika walki
+
+Wdrożony na produkcję, commit `701251d`.
+
 - Automatyczna kopia nigdy nie zatrzymuje walki. Przy kilku serwerach naraz powstaje jedna kopia, a nie kilka, także gdy trwa długo. Serwer uśpiony w trakcie kopii po obudzeniu niczego nie nadpisze.
 - Automatyczne kopie działają też na podglądach Vercela. Wcześniej kopia podglądu zawsze wychodziła niekompletna, bo obok leży przestrzeń produkcyjna. Kopii produkcji to nie dotyczyło.
 - Atut Alert pozwala zamienić się inicjatywą z jednym sojusznikiem zaraz po rzutach. Gracz sojusznika musi się zgodzić, a obezwładnione postacie nie mogą się zamieniać. Remisy rozstrzyga się po zamianach.
