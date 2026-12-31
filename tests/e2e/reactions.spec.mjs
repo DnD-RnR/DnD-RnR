@@ -1,0 +1,179 @@
+import { expect, test } from '@playwright/test';
+import { act, join, login, openPages, read, send, startBattle } from './helpers.mjs';
+import { fitsPhone, withHero } from './hero.mjs';
+
+// A missing button is reported at once and by its line, not when the whole scenario runs out of time.
+test.use({ actionTimeout: 10_000 });
+const wizard = spells => ({ build: { characterClass: 'Czarodziej (Wizard)', species: 'Ork (Orc)', background: 'Żołnierz (Soldier)' }, values: { int: 16 }, traits: {}, spells });
+const card = (page, name) => page.locator('.card').filter({ has: page.getByRole('heading', { name: new RegExp(`\\d+\\. ${name}`) }) });
+const panel = page => page.getByRole('region', { name: /Twoja decyzja|Czekamy na reakcję/ });
+async function choose(select, text) { await select.selectOption(await select.locator('option', { hasText: text }).first().getAttribute('value')); }
+// The phone leaves the sheet for the session. Questions to several people take longer than an ordinary turn.
+async function enter(player, name) {
+  test.setTimeout(90_000);
+  await player.goto('/');
+  await player.locator('.card').filter({ hasText: name }).getByRole('button', { name: 'Wróć do sesji' }).click();
+}
+// Two characters of two players in one session.
+async function withFighter({ browser }, play) {
+  const [fighter] = await openPages(browser, 1);
+  await login(fighter, 'test-gracz1');
+  await join(fighter);
+  await play(fighter);
+}
+async function monsterAttack(gm, target, roll) {
+  await gm.getByRole('button', { name: /^Akcja\s*(Dostępna|Pozostałe)/ }).click();
+  await choose(gm.getByRole('combobox', { name: 'Cel', exact: true }), target);
+  await gm.getByRole('spinbutton', { name: 'Wynik k20 (bez premii)' }).fill(String(roll));
+  const range = gm.getByRole('combobox', { name: 'Typ ataku dla osłon' });
+  if (await range.count()) await range.selectOption('melee');
+  await gm.getByRole('button', { name: 'Użyj wybranej opcji' }).click();
+}
+
+test('Shield: pytanie na telefonie, odświeżenie, czekający widzą tylko kto decyduje, a MG może zrezygnować za gracza', async ({ browser }) => {
+  await withHero(browser, 'Tarczowniczka', 10, async ({ gm, player, name }) => withFighter({ browser }, async fighter => {
+    await startBattle(gm, { [name]: 10, 'Testowy Wojownik': 5, goblin: 20 });
+    await gm.goto('/?gmGame=1&battle=1');
+    await enter(player, name);
+    await expect(player.getByText('Tura: Goblin Boss')).toBeVisible();
+    await monsterAttack(gm, name, 14);
+    await expect(panel(player).getByRole('heading', { name: 'Twoja decyzja' })).toBeVisible();
+    await expect(panel(player).getByText('Shield').first()).toBeVisible();
+    await expect(panel(player)).not.toContainText('Czekamy');
+    await fitsPhone(player);
+    // Somebody else learns only whom the battle is waiting for.
+    await expect(panel(fighter)).toContainText(`Decyduje: ${name}`);
+    await expect(panel(fighter)).not.toContainText('Shield');
+    await expect(fighter.getByRole('button', { name: 'Zakończ turę' })).toHaveCount(0);
+    await player.reload();
+    await player.getByRole('button', { name: /Użyj: Shield/ }).click();
+    await expect(panel(player)).toHaveCount(0);
+    await expect(player.getByText(/pudło/i).first()).toBeVisible();
+    const { battle } = await read(gm, '/games/1/battle'), hero = battle.fighters.find(f => f.name === name);
+    expect([hero.reaction, hero.hp]).toEqual(['Czar: Shield', 10]);
+
+    // Next round: the GM gives up the reaction for the player, who is still in the session.
+    for (const expected of [name, 'Testowy Wojownik', 'Goblin Boss']) { await gm.getByRole('button', { name: 'Następna tura' }).click(); await expect(gm.getByText(`Tura: ${expected}`)).toBeVisible(); }
+    await monsterAttack(gm, name, 14);
+    await gm.getByText(`Rozstrzygnij za gracza: ${name}`).click();
+    await expect(gm.getByRole('button', { name: 'Bez reakcji' })).toHaveCount(0);
+    await gm.getByLabel(/Potwierdzam: gracz odszedł/).check();
+    await gm.getByRole('button', { name: 'Bez reakcji' }).click();
+    await expect(gm.getByRole('heading', { name: 'Trafienie — obrażenia' })).toBeVisible();
+  }), wizard({ book: ['shield', 'magic-missile'], prepared: ['shield', 'magic-missile'] }));
+});
+
+test('ruch na telefonie: licznik, szybkie długości, atak okazyjny potwora, Zryw i Ready z wyzwalaczem', async ({ browser }) => {
+  await withHero(browser, 'Biegacz', 10, async ({ gm, player, name }) => {
+    await startBattle(gm, { [name]: 20, goblin: 10 });
+    await gm.goto('/?gmGame=1&battle=1');
+    await enter(player, name);
+    await player.getByRole('button', { name: /^Ruch\s*Pozostało 30 stóp/ }).click();
+    await player.getByRole('button', { name: '+15 stóp' }).click();
+    await player.getByRole('button', { name: '+5 stóp', exact: true }).click();
+    await expect(player.getByText('Koszt 20 stóp, zostanie 10.')).toBeVisible();
+    await expect(player.getByRole('button', { name: '+15 stóp' })).toBeDisabled();
+    await player.getByText('Czyj zasięg opuszczasz').click();
+    await player.getByRole('group', { name: 'Opuszczany zasięg' }).getByLabel(/Goblin Boss/).check();
+    await fitsPhone(player);
+    await player.getByRole('button', { name: 'Wykonaj ruch' }).click();
+    // The monster may answer with an Opportunity Attack; the player only waits.
+    await expect(panel(player)).toContainText('Decyduje: MG');
+    await gm.getByRole('button', { name: /Użyj: Atak okazyjny/ }).click();
+    await gm.getByRole('spinbutton', { name: 'Wynik k20 (bez premii)' }).fill('2');
+    await gm.getByRole('button', { name: 'Użyj wybranej opcji' }).click();
+    await expect(panel(player)).toHaveCount(0);
+    await expect(player.getByText('Ruch w tej turze: wykorzystano 20 stóp')).toBeVisible();
+    await player.getByRole('button', { name: /^Zryw \(Dash\)/ }).click();
+    await expect(player.getByRole('button', { name: /^Ruch\s*Pozostało 40 stóp/ })).toBeVisible();
+
+    // The GM acts on what they see, so the last change of the player has to reach them first.
+    await expect(card(gm, name).getByText('20 / 60')).toBeVisible();
+    for (const expected of ['Goblin Boss', name]) { await gm.getByRole('button', { name: 'Następna tura' }).click(); await expect(gm.getByText(`Tura: ${expected}`)).toBeVisible(); }
+    await player.getByRole('button', { name: /^Akcja\s*Dostępna/ }).click();
+    await player.getByRole('button', { name: 'Ready', exact: true }).click();
+    await player.getByRole('combobox', { name: 'Reakcja', exact: true }).selectOption('move');
+    await player.getByRole('button', { name: 'Przygotuj działanie' }).click();
+    await player.getByRole('button', { name: 'Zakończ turę' }).click();
+    await expect(gm.getByText('Tura: Goblin Boss')).toBeVisible();
+    await expect(gm.getByText(`${name} czeka (Ready): przeciwnik wchodzi w mój zasięg`)).toBeVisible();
+    await gm.getByRole('button', { name: 'Wyzwalacz nastąpił' }).click();
+    await player.getByRole('button', { name: /Użyj: Przygotowane działanie/ }).click();
+    // The special move has a counter of its own and can be made in stretches.
+    await expect(player.getByText('Ruch specjalny: wykorzystano 0 stóp')).toBeVisible();
+    await player.getByRole('button', { name: '+10 stóp' }).click();
+    await player.getByRole('button', { name: 'Wykonaj ruch' }).click();
+    // The goblin has its reaction back, so only the GM can say whether its reach is left.
+    await expect(panel(gm).getByRole('group', { name: 'Czyj zasięg opuszcza' })).toBeVisible();
+    await panel(gm).getByRole('button', { name: 'Zatwierdź' }).click();
+    await expect(player.getByText('Ruch specjalny: wykorzystano 10 stóp')).toBeVisible();
+    await fitsPhone(player);
+    await player.getByRole('button', { name: 'Zakończ ruch' }).click();
+    await expect(panel(player)).toHaveCount(0);
+    // The action of the own turn and the reaction were both used for it.
+    await expect(card(gm, name).getByText('Ready', { exact: true })).toHaveCount(2);
+  });
+});
+
+test('scena poza walką: MG zgłasza pułapkę i upadek, gracz odpowiada Feather Fall, scena nie ma podsumowania', async ({ browser }) => {
+  await withHero(browser, 'Lotniczka', 10, async ({ gm, player, name, statisticsNow }) => {
+    await gm.goto('/?gmGame=1');
+    await gm.getByRole('link', { name: 'Scena poza walką' }).click();
+    await gm.getByRole('button', { name: 'Otwórz scenę' }).click();
+    await enter(player, name);
+    for (const page of [gm, player]) await expect(page.getByRole('heading', { name: 'Scena poza walką' })).toBeVisible();
+    await expect(player.getByText('Działania w turze')).toHaveCount(0);
+    await gm.getByText('Zgłoś zdarzenie (MG)').click();
+    await gm.getByLabel('Co się dzieje').selectOption('harm');
+    await gm.getByLabel('Co zadaje obrażenia').fill('Strzałka z pułapki');
+    await gm.getByRole('group', { name: 'Kto otrzymuje obrażenia' }).getByLabel(name).check();
+    await gm.getByRole('spinbutton', { name: 'Obrażenia' }).fill('3');
+    await gm.getByRole('button', { name: 'Zgłoś obrażenia' }).click();
+    await expect.poll(async () => (await statisticsNow()).hp).toBe(7);
+    const { battle } = await read(gm, '/games/1/battle');
+    await act(gm, { kind: 'fall-start', targetIds: [battle.fighters[0].id] });
+    await player.getByRole('button', { name: /Użyj: Feather Fall/ }).click();
+    // The caster saves only themselves, so there is nothing for the GM to confirm.
+    await expect(panel(player)).toHaveCount(0);
+    await gm.getByRole('button', { name: /Mija kilka sekund/ }).click();
+    await expect(gm.getByText(/Mija kilka sekund: reakcje wracają/)).toBeVisible();
+    await gm.getByRole('button', { name: 'Zamknij scenę' }).click();
+    await expect(player.getByRole('heading', { name: 'Scena zamknięta' })).toBeVisible();
+    await expect(player.getByText('Podsumowanie walki')).toHaveCount(0);
+  }, wizard({ book: ['feather-fall', 'shield'], prepared: ['feather-fall', 'shield'] }));
+});
+
+test('chowaniec: przywołanie na karcie, własna inicjatywa, sterowanie przez gracza i odesłanie', async ({ browser }) => {
+  await withHero(browser, 'Sowiarka', 10, async ({ gm, player, id, name }) => {
+    const { spellcasting } = await read(player, `/characters/${id}/spell-resources`);
+    await send(player, `/characters/${id}/spell-resources`, { kind: 'cast-outside-combat', version: spellcasting.resourceVersion, spellId: 'find-familiar', source: 'ritual', level: 1, confirmed: true, companion: { form: 'owl', spirit: 'Fey', name: 'Puszek' } });
+    await expect(player.getByText(/^Puszek \(Find Familiar\)/)).toHaveCount(1);
+    await gm.goto('/?gmGame=1&battle=1');
+    await gm.getByLabel('Wyszukaj przeciwnika').fill('goblin boss');
+    await gm.getByRole('option', { name: /Goblin Boss/ }).click();
+    await gm.getByRole('button', { name: 'Dalej: postacie' }).click();
+    await gm.getByRole('checkbox', { name: new RegExp(`${name}.*razem z: Puszek`) }).check();
+    await gm.getByRole('button', { name: 'Dalej: inicjatywa' }).click();
+    await gm.getByRole('group', { name: /Goblin Boss/ }).getByLabel('Wynik końcowy').fill('1');
+    await gm.getByRole('group', { name: new RegExp(`^${name}`) }).getByLabel('Wynik k20').fill('20');
+    await gm.getByRole('group', { name: /^Puszek/ }).getByLabel('Wynik k20').fill('10');
+    await gm.getByRole('button', { name: 'Rozpocznij bitwę' }).click();
+    await expect(gm.getByText(`Tura: ${name}`)).toBeVisible();
+    await enter(player, name);
+    await expect(player.getByText(`Tura: ${name}`)).toBeVisible();
+    await fitsPhone(player);
+    await player.getByRole('button', { name: 'Zakończ turę' }).click();
+    // The owner leads the creature on its own turn.
+    await expect(player.getByText('Tura: Puszek')).toBeVisible();
+    await player.getByRole('button', { name: /^Akcja\s*Dostępna/ }).click();
+    await player.getByRole('button', { name: 'Pomoc', exact: true }).click();
+    await player.getByRole('button', { name: 'Użyj wybranej opcji' }).click();
+    await player.getByRole('button', { name: 'Zakończ turę' }).click();
+    await expect(gm.getByText('Tura: Goblin Boss')).toBeVisible();
+    await gm.getByRole('button', { name: 'Następna tura' }).click();
+    await player.getByRole('button', { name: /Odeślij do kieszonkowego wymiaru/ }).click();
+    for (const page of [player, gm]) await expect(card(page, 'Puszek')).toHaveCount(0);
+    await gm.getByRole('button', { name: 'Zakończ walkę' }).click();
+    await expect(player.getByRole('heading', { name: 'Podsumowanie walki' })).toBeVisible();
+  }, wizard({ book: ['find-familiar', 'shield'], prepared: ['shield'] }));
+});

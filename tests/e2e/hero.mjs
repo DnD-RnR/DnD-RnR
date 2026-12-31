@@ -29,7 +29,7 @@ export async function longRest(gm, name) {
 }
 
 // A complete level 1 character of player 2, in the current session of game 1. Deleted at the end.
-export async function withHero(browser, name, hp, play, { build = {}, values = {}, traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] } } = {}) {
+export async function withHero(browser, name, hp, play, { build = {}, values = {}, traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] }, spells = null } = {}) {
   // Several battles or rests in one scenario; a slow CI runner needs more than 30 seconds.
   test.setTimeout(60_000);
   const [gm, player, admin] = await openPages(browser, 3);
@@ -45,6 +45,7 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
     const { statistics, revision } = await read(player, `/characters/${id}/statistics`);
     Object.assign(statistics.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1, ...values });
     statistics.traits = structuredClone(traits);
+    if (spells) statistics.spells.selections = { ...statistics.spells.selections, ...spells };
     // A choice can remove an option from another group, so fill them one at a time.
     for (let group; (group = characterTraits({ ...hero, class: hero.characterClass }, statistics).groups.find(entry => (statistics.traits[entry.id]?.length ?? 0) < entry.limit));) {
       const used = Object.values(statistics.traits).flat(), own = statistics.traits[group.id] ?? [];
