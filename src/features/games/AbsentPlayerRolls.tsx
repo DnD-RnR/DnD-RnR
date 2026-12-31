@@ -8,7 +8,6 @@ import { RelentlessForm } from './BarbarianControls';
 import { PendingBarbarianSave } from './BarbarianFeatures';
 import { SanctuaryForm } from './SanctuaryForm';
 import { DispelMagicForm } from './DispelMagicForm';
-import { CastingControls } from './CastingControls';
 import { BondSave } from './WarlockControls';
 
 type Controller = ReturnType<typeof useBattle>;
@@ -28,7 +27,7 @@ function forPlayer(controller: Controller, f: Combatant, confirmed: boolean, onD
 }
 
 // Hides optional abilities that only the player may decide to use.
-function withoutChoices(f: Combatant): Combatant {
+export function withoutChoices(f: Combatant): Combatant {
   const warlock = f.spellcasting?.warlock;
   return {
     ...f, psiUses: 0, giantAncestryUses: 0,
@@ -53,7 +52,6 @@ function outstanding(own: Controller, id: string) {
   if (p?.kind === 'damage') return p.actorId === f.id ? <DamageForm controller={own} /> : null;
   if (p?.kind === 'sanctuary') return p.actorId === f.id ? <SanctuaryForm key={p.stage} controller={own} /> : null;
   if (p?.kind === 'dispel') return p.actorId === f.id ? <DispelMagicForm key={p.effects[0]?.key} controller={own} /> : null;
-  if (p?.kind === 'casting') return p.actorId === f.id && p.stage === 'save' ? <CastingControls controller={own} /> : null;
   if (p?.kind === 'request') return p.warlockBond && p.targetId === f.id ? <BondSave controller={own} /> : null;
   if (p || b.fighters[b.turn].id !== f.id) return null;
   if (f.barbarianFears?.some(e => e.lastSave !== `${b.round}:${b.turn}`)) return <PendingBarbarianSave actor={f} controller={own} />;
@@ -64,7 +62,7 @@ function outstanding(own: Controller, id: string) {
 
 export function AbsentPlayerRolls({ controller }: { controller: Controller }) {
   const { gm, controlledIds, battle } = controller.response!;
-  if (!gm || !battle) return null;
+  if (!gm || !battle || battle.flow) return null;
   // Mounted only while a roll is waiting, so a confirmation never carries over to the next one.
   return <>{battle.fighters.filter(f => f.characterId && !controlledIds.includes(f.id) && outstanding(forPlayer(controller, f, false, () => {}), f.id))
     .map(f => <PlayerRoll key={`${f.id}-${f.concentrationChecks?.length ?? 0}`} f={f} controller={controller} />)}</>;
