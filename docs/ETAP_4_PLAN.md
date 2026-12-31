@@ -1,6 +1,6 @@
 # Plan etapu 4: silnik walki, wydajność, porządki
 
-**Status: propozycja z 30 grudnia 2026.** Czeka na akceptację. Do tego czasu kod aplikacji się nie zmienia. Zadania: [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26), [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27), [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28).
+**Status: zaakceptowany przez Michała 31 grudnia 2026.** Zgoda Radka pozostaje otwarta. Scalenie i wdrożenie każdego kroku wymaga osobnej akceptacji. Zadania: [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26), [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27), [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28).
 
 ## W skrócie
 
@@ -19,7 +19,7 @@ Kolejność: wydajność, silnik walki, porządki. Zasady D&D, wygląd aplikacji
 1. Każde żądanie, także odczyt, odtwarza całą bazę wszystkich kampanii w pamięci, a potem porównuje ją rekord po rekordzie.
 2. Każde żądanie dwa razy pyta Firestore.
 3. Jeden serwer obsługuje żądania po kolei. Po każdej zmianie wszystkie otwarte karty odświeżają się jednocześnie, po dwa żądania na kartę, więc ostatnia czeka na wszystkie poprzednie.
-4. Funkcje Vercela działają na wschodzie USA (`iad1`). Zapytanie do bazy trwa stamtąd szacunkowo ponad 100 ms: na produkcji odpowiedź bez logowania z dwoma zapytaniami do bazy jest o 230–240 ms wolniejsza od odpowiedzi bez nich. Prawdopodobnie baza leży w Europie. **Region bazy trzeba potwierdzić w konsoli Firebase.**
+4. Funkcje Vercela działają na wschodzie USA (`iad1`). Zapytanie do bazy trwa stamtąd szacunkowo ponad 100 ms: na produkcji odpowiedź bez logowania z dwoma zapytaniami do bazy jest o 230–240 ms wolniejsza od odpowiedzi bez nich. Prawdopodobnie baza leży w Europie. Region sprawdzono 31 grudnia 2026: baza jest w `eur3` (Belgia i Holandia).
 
 ### Pomiary
 
@@ -82,6 +82,23 @@ Limity: [Firestore](https://docs.cloud.google.com/firestore/quotas), [Vercel Hob
 ### Rekomendacja
 
 **Najpierw B, potem A po potwierdzeniu regionu.** B nie zależy od konfiguracji i usuwa główną przyczynę. C odłożyć: przy B i serwerze blisko bazy nawet 60 kampanii daje synchronizację poniżej 0,5 s. Wrócić do C, gdy baza przekroczy około 5000 rekordów albo uruchomienia serwera zużyją jedną czwartą dziennego limitu odczytów.
+
+### Wynik wdrożenia wariantu B
+
+Porównanie warstwy danych z produkcji (`f739a0c`) i nowej, tym samym narzędziem i na tych samych danych. Mediana w ms, 9 działań (60 kampanii przed zmianą: 6).
+
+| Opóźnienie bazy | Baza | Gracze | Serwery | Synchronizacja przed | po | Działanie przed | po | Odczyty na działanie przed | po |
+|---|---|---|---|---|---|---|---|---|---|
+| 100 ms | 1 kampania | 3 | 1 | 2418 | 666 | 289 | 264 | 10 | 5 |
+| 100 ms | 1 kampania | 6 | 1 | 4075 | 712 | 289 | 268 | 17 | 5 |
+| 100 ms | 1 kampania | 10 | 1 | 6270 | 759 | 309 | 271 | 27 | 5 |
+| 100 ms | 20 kampanii | 6 | 1 | 5302 | 777 | 384 | 320 | 18 | 5 |
+| 100 ms | 1 kampania | 6 | 3 | 2064 | 985 | 291 | 272 | 22 | 19 |
+| 10 ms | 1 kampania | 6 | 1 | 1306 | 275 | 106 | 88 | 17 | 5 |
+| 10 ms | 20 kampanii | 6 | 1 | 2523 | 332 | 191 | 131 | 17 | 5 |
+| 10 ms | 60 kampanii | 6 | 1 | 5038 | 406 | 378 | 213 | 19 | 5 |
+
+Najwolniejsze działanie przy 10 graczach skróciło się z 3,7 s do 0,28 s. Siedem bezczynnych kart zużywa około 420 zamiast 1100 odczytów na godzinę.
 
 Zabezpieczenia wariantu B:
 
@@ -216,7 +233,8 @@ Usuwany jest kod, a nie dane w Firestore. Każda grupa ma osobny Pull Request.
 
 ## Decyzje do podjęcia
 
-- [ ] #27: wariant B (rekomendowany), wymagana zgoda obu współtwórców
-- [ ] #27: region bazy i zgoda na zmianę regionu funkcji w `vercel.json`
-- [ ] #26: podział i kolejność kroków
-- [ ] #28: lista do usunięcia oraz czy zachować import z SQLite
+- [x] #27: wariant B. Michał: tak. Zgoda Radka: otwarta
+- [ ] #27: zmiana regionu funkcji. Baza jest w `eur3`, a funkcje w `iad1`. Propozycja: `cdg1` (Paryż) lub `fra1` (Frankfurt)
+- [x] #26: podział i kolejność kroków. Michał: tak. Zgoda Radka: otwarta
+- [x] #28: usuwanie tylko elementów o potwierdzonym braku użycia, bez danych i tabel produkcyjnych
+- [ ] #28: czy zachować import z dawnego pliku SQLite

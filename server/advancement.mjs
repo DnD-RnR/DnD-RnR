@@ -142,12 +142,12 @@ export function handleAdvancement(db, user, path, method, body, send) {
       const latest = history(db, character.id).find(a => a.status === 'completed' || a.status === 'pending');
       if (row.status !== 'completed' || latest?.id !== row.id || activeBattle(db, gameId)) return reply(409, { error: 'Możesz cofnąć tylko ostatni ukończony awans, poza walką i bez kolejnego oczekującego awansu.' });
       if (fingerprint(snapshot(character, stats)) !== fingerprint(row.after) || fingerprint(resourceState(db, character.id)) !== row.resourceFingerprint) return reply(409, { error: 'Po awansie zmieniono kartę lub zużyto zasoby. Cofnięcie nadpisałoby późniejsze zmiany.' });
-      db.exec('BEGIN IMMEDIATE');
+      db.exec('SAVEPOINT request_change');
       try {
         db.prepare('UPDATE characters SET level=?, subclass=? WHERE id=?').run(row.before.level, row.before.subclass, character.id);
         saveStatistics(db, character.id, row.before.stats);
-        row.status = 'reverted'; row.revertedAt = Date.now(); save(db, row); db.exec('COMMIT');
-      } catch (e) { db.exec('ROLLBACK'); throw e; }
+        row.status = 'reverted'; row.revertedAt = Date.now(); save(db, row); db.exec('RELEASE request_change');
+      } catch (e) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw e; }
       return reply(200, { ok: true });
     }
     const ids = body.characterIds;
@@ -159,14 +159,14 @@ export function handleAdvancement(db, user, path, method, body, send) {
       if (character.level >= 20 || history(db, id).some(a => a.status === 'pending')) return reply(409, { error: `${character.name}: maksymalny poziom lub już oczekujący awans.` });
       characters.push(character);
     }
-    db.exec('BEGIN IMMEDIATE');
+    db.exec('SAVEPOINT request_change');
     try {
       for (const c of characters) {
         const row = { id: randomUUID(), characterId: c.id, gameId, fromLevel: c.level, toLevel: c.level + 1, reason: body.reason.trim(), gmName: user.name, grantedAt: Date.now(), status: 'pending', version: 0, draft: {} };
         db.prepare('INSERT INTO character_advancements VALUES (?, ?, ?, ?)').run(row.id, c.id, gameId, JSON.stringify(row));
       }
-      db.exec('COMMIT');
-    } catch (e) { db.exec('ROLLBACK'); throw e; }
+      db.exec('RELEASE request_change');
+    } catch (e) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw e; }
     return reply(201, { ok: true });
   }
   const id = Number(characterRoute[1]);
@@ -192,10 +192,10 @@ export function handleAdvancement(db, user, path, method, body, send) {
     return reply(200, { pending: publicRow(pending) });
   }
   if (activeBattle(db, pending.gameId)) return reply(409, { error: 'Zakończ aktywną walkę przed zatwierdzeniem awansu.' });
-  db.exec('BEGIN IMMEDIATE');
+  db.exec('SAVEPOINT request_change');
   try {
     const result = validateAdvancement(db, character, stats, draft);
-    if (result.error) { db.exec('ROLLBACK'); return reply(400, { error: result.error }); }
+    if (result.error) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); return reply(400, { error: result.error }); }
     pending.before = snapshot(character, stats);
     pending.after = snapshot(result.character, result.statistics);
     pending.resourceFingerprint = fingerprint(resourceState(db, id));
@@ -203,7 +203,7 @@ export function handleAdvancement(db, user, path, method, body, send) {
     pending.features = result.features.map(f => f.name);
     pending.draft = draft; pending.status = 'completed'; pending.completedAt = Date.now(); pending.version++;
     db.prepare('UPDATE characters SET level=?, subclass=? WHERE id=?').run(result.character.level, result.character.subclass, id);
-    saveStatistics(db, id, result.statistics); save(db, pending); db.exec('COMMIT');
-  } catch (e) { db.exec('ROLLBACK'); throw e; }
+    saveStatistics(db, id, result.statistics); save(db, pending); db.exec('RELEASE request_change');
+  } catch (e) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw e; }
   return reply(200, { character: { ...character, level: pending.toLevel, subclass: pending.after.subclass }, advancement: publicRow(pending) });
 }

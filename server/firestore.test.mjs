@@ -195,6 +195,13 @@ function cloud() {
     });
   };
   const collection = path => ({ path, doc: id => ({ path: `${path}/${id}`, collection: name => collection(`${path}/${id}/${name}`),
+    async get() {
+      reads++;
+      if (rejectRead) { rejectRead = false; throw new Error('Cloud unavailable'); }
+      const value = structuredClone(data.get(`${path}/${id}`));
+      await readGate;
+      return { exists: value !== undefined, get: field => value?.[field] };
+    },
     onSnapshot(next, error) {
       assert.equal(`${path}/${id}`, root, 'Only metadata may be watched');
       const watcher = { next, error }; watchers.add(watcher);
@@ -202,14 +209,19 @@ function cloud() {
       return () => watchers.delete(watcher);
     },
   }) });
-  let reject = false;
+  let reject = false, rejectRead = false, loseAnswer = false, reads = 0, readGate;
   return {
     collection,
+    failNextRead() { rejectRead = true; },
+    // Firestore saves the change, but the server never learns about it.
+    loseNextAnswer() { loseAnswer = true; },
+    reads: () => reads,
+    holdReads() { let open; readGate = new Promise(resolve => { open = resolve; }); return () => { readGate = undefined; open(); }; },
     failNextCommit() { reject = true; },
     data,
     watcherCount: () => watchers.size,
     failWatch() { for (const watcher of [...watchers]) watcher.error(new Error('Watch unavailable')); },
-    async runTransaction(work, { maxAttempts = 1 } = {}) {
+    async runTransaction(work, { maxAttempts = 1, readOnly = false } = {}) {
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const snapshot = new Map([...data].map(([key, value]) => [key, structuredClone(value)]));
       const writes = [];
@@ -226,6 +238,7 @@ function cloud() {
         delete: ref => writes.push(() => data.delete(ref.path)),
         update: (ref, value) => writes.push(() => data.set(ref.path, { ...data.get(ref.path), ...value })),
       });
+      if (readOnly) { assert.equal(writes.length, 0); return output; }
       if (reject) { reject = false; throw new Error('Cloud unavailable'); }
       if (data.get(root).revision !== snapshot.get(root).revision) {
         if (attempt + 1 === maxAttempts) throw new Error('Transaction contention');
@@ -233,6 +246,7 @@ function cloud() {
       }
       for (const write of writes) write();
       if (writes.length) notify();
+      if (loseAnswer) { loseAnswer = false; throw new Error('Connection lost'); }
       return output;
       }
     },
@@ -258,12 +272,15 @@ test('SSE coalesces refreshes and never publishes a change from a failed transac
       events.subscribe(new EventEmitter(), res, client); clients.push(res);
     }
     await db.run(() => db.prepare("UPDATE games SET name = 'Changed' WHERE id = 1").run());
+    // The signal of the change itself is delivered first.
+    await new Promise(resolve => setTimeout(resolve, 20));
     const before = db.metrics();
     await Promise.all([events.publish(), events.publish()]);
-    assert.equal(db.metrics().transactions - before.transactions, 1);
+    assert.equal(db.metrics().checks - before.checks, 1);
+    assert.equal(db.metrics().transactions, before.transactions);
     for (const res of clients) assert.equal(res.messages.filter(message => message.includes('event: change')).length, 1);
     await db.run(() => db.prepare("UPDATE games SET name = 'Another' WHERE id = 1").run());
-    firestore.failNextCommit();
+    firestore.failNextRead();
     await events.publish();
     for (const res of clients) assert.equal(res.messages.filter(message => message.includes('event: change')).length, 1);
   } finally { clients.forEach(res => res.end()); db.close(); }
@@ -332,13 +349,13 @@ test('a commit arriving while notification delivery is pending gets another refr
   try {
     events.subscribe(new EventEmitter(), res, { userId: 1, token: 'pending' });
     await events.publish(); await flush();
-    const originalRun = reader.run.bind(reader);
+    const originalRead = reader.read.bind(reader);
     let block = true;
     let entered;
     const waiting = new Promise(resolve => { entered = resolve; });
     const barrier = new Promise(resolve => { release = resolve; });
-    reader.run = async work => {
-      const output = await originalRun(work);
+    reader.read = async work => {
+      const output = await originalRead(work);
       if (block) { block = false; entered(); await barrier; }
       return output;
     };
@@ -566,10 +583,15 @@ test('HTTP does not return a successful response when Firestore cannot commit', 
   const app = createApp(db);
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
   try {
+    const url = `http://127.0.0.1:${app.address().port}/api`, cookie = 'session=commit-http';
+    await db.run(() => db.prepare('INSERT INTO sessions (token, user_id, expires) VALUES (?, 1, ?)').run(createHash('sha256').update('commit-http').digest('hex'), Date.now() + 60000));
+    firestore.failNextRead();
+    assert.equal((await fetch(`${url}/me`, { headers: { cookie } })).status, 503);
     firestore.failNextCommit();
-    const response = await fetch(`http://127.0.0.1:${app.address().port}/api/me`);
+    const response = await fetch(`${url}/logout`, { method: 'POST', headers: { cookie, origin: 'http://127.0.0.1:5173', 'content-type': 'application/json' }, body: '{}' });
     assert.equal(response.status, 503);
     assert.equal(response.headers.get('set-cookie'), null);
+    assert.equal((await fetch(`${url}/me`, { headers: { cookie } })).status, 200);
     assert.equal((await fetch(`http://127.0.0.1:${app.address().port}/api/me`)).status, 401);
   } finally { await new Promise(resolve => app.close(resolve)); db.close(); }
 });
@@ -639,4 +661,125 @@ test('every table of the database is saved in Firestore', () => {
     assert.deepEqual(existing.sort(), [...tables].sort());
     assert.deepEqual(tablesAddedLater.filter(table => !tables.includes(table)), []);
   } finally { db.close(); }
+});
+
+// The state kept in memory between requests.
+const nameOf = db => db.prepare('SELECT name FROM users WHERE id = 1').get()?.name;
+const rename = (db, name) => db.run(() => { db.prepare('UPDATE users SET name = ? WHERE id = 1').run(name); });
+
+test('a server never answers from memory alone: a change made by another server is visible in the next read', async () => {
+  const firestore = cloud();
+  const first = await openFirestoreDatabase(firestore), second = await openFirestoreDatabase(firestore);
+  try {
+    for (let i = 0; i < 20; i++) {
+      const [writer, reader] = i % 2 ? [first, second] : [second, first];
+      await rename(writer, `Name ${i}`);
+      assert.equal(await reader.read(() => nameOf(reader)), `Name ${i}`);
+      assert.equal(await writer.read(() => nameOf(writer)), `Name ${i}`);
+    }
+    const before = first.metrics();
+    await first.read(() => nameOf(first));
+    assert.equal(first.metrics().documentReads - before.documentReads, 1);
+    assert.equal(first.metrics().transactions, before.transactions);
+    firestore.failNextRead();
+    await assert.rejects(first.read(() => nameOf(first)), /Cloud unavailable/);
+    assert.equal(await first.read(() => nameOf(first)), 'Name 19');
+  } finally { first.close(); second.close(); }
+});
+
+test('reads share a check only when they arrived before it started', async () => {
+  const firestore = cloud();
+  const reader = await openFirestoreDatabase(firestore), writer = await openFirestoreDatabase(firestore);
+  try {
+    const before = firestore.reads();
+    assert.deepEqual(await Promise.all(Array.from({ length: 10 }, () => reader.read(() => nameOf(reader)))), Array(10).fill('Owner'));
+    assert.equal(firestore.reads() - before, 1);
+
+    const release = firestore.holdReads();
+    const early = reader.read(() => nameOf(reader));
+    while (firestore.reads() - before < 2) await new Promise(resolve => setImmediate(resolve));
+    // The check of the early read has already seen the old revision.
+    await rename(writer, 'Newer');
+    const late = reader.read(() => nameOf(reader));
+    release();
+    assert.equal(await early, 'Owner');
+    assert.equal(await late, 'Newer');
+  } finally { reader.close(); writer.close(); }
+});
+
+test('a failed or refused change leaves no trace in memory', async () => {
+  const firestore = cloud();
+  const db = await openFirestoreDatabase(firestore);
+  try {
+    const before = db.metrics();
+    firestore.failNextCommit();
+    await assert.rejects(rename(db, 'Lost'), /Cloud unavailable/);
+    assert.equal(await db.read(() => nameOf(db)), 'Owner');
+    await assert.rejects(db.run(() => { db.prepare("UPDATE users SET name = 'Broken' WHERE id = 1").run(); throw new Error('Defect'); }), /Defect/);
+    assert.equal(await db.read(() => nameOf(db)), 'Owner');
+    // Also when the defect leaves an inner savepoint open.
+    await assert.rejects(db.run(() => { db.exec("SAVEPOINT open_work; UPDATE users SET name = 'Open' WHERE id = 1"); throw new Error('Defect'); }), /Defect/);
+    assert.equal(await db.read(() => nameOf(db)), 'Owner');
+    await rename(db, 'Saved');
+    assert.equal(await db.read(() => nameOf(db)), 'Saved');
+    assert.equal(db.metrics().fullReloads, before.fullReloads, 'The memory is reused after a failure');
+  } finally { db.close(); }
+});
+
+test('a change saved without an answer is found by the next request', async () => {
+  const firestore = cloud();
+  const db = await openFirestoreDatabase(firestore);
+  try {
+    await rename(db, 'Before');
+    firestore.loseNextAnswer();
+    await assert.rejects(rename(db, 'Unconfirmed'), /Connection lost/);
+    assert.equal(await db.read(() => nameOf(db)), 'Unconfirmed');
+    await rename(db, 'After');
+    assert.equal(firestore.data.get('dnd_rnr/main/users/1').name, 'After');
+  } finally { db.close(); }
+});
+
+test('a read that has to save something is repeated as a write', async () => {
+  const firestore = cloud();
+  const db = await openFirestoreDatabase(firestore), other = await openFirestoreDatabase(firestore);
+  try {
+    let calls = 0;
+    const answer = await db.read(() => { calls++; db.prepare("UPDATE users SET name = 'From a read' WHERE id = 1").run(); return nameOf(db); });
+    assert.deepEqual([answer, calls, db.metrics().repeatedReads], ['From a read', 2, 1]);
+    assert.equal(await other.read(() => nameOf(other)), 'From a read');
+  } finally { db.close(); other.close(); }
+});
+
+test('restoring other data under the same revision is noticed', async () => {
+  const firestore = cloud();
+  const db = await openFirestoreDatabase(firestore);
+  try {
+    await rename(db, 'Current');
+    const root = firestore.data.get('dnd_rnr/main');
+    root.syncToken = 'restored';
+    firestore.data.get('dnd_rnr/main/users/1').name = 'Restored';
+    assert.equal(await db.read(() => nameOf(db)), 'Restored');
+    // And a history that went back to an earlier revision.
+    root.revision--; root.trackedRevision--; root.syncTokenRevision--;
+    firestore.data.get('dnd_rnr/main/users/1').name = 'Older';
+    assert.equal(await db.read(() => nameOf(db)), 'Older');
+  } finally { db.close(); }
+});
+
+test('mixed reads and writes on three servers keep every change and never go back in time', async () => {
+  const firestore = cloud();
+  const servers = await Promise.all([0, 1, 2].map(() => openFirestoreDatabase(firestore)));
+  try {
+    await servers[0].run(() => servers[0].prepare("INSERT INTO games (id, gm_id, name) VALUES (1, 1, '0')").run());
+    const count = db => Number(db.prepare('SELECT name FROM games WHERE id = 1').get().name);
+    let finished = 0;
+    const increase = async db => {
+      for (;;) try { await db.run(async () => { await Promise.resolve(); db.prepare('UPDATE games SET name = ? WHERE id = 1').run(String(count(db) + 1)); }); break; }
+      catch (error) { if (!/contention/.test(error.message)) throw error; }
+      finished++;
+    };
+    const look = async db => { const atLeast = finished, seen = await db.read(() => count(db)); assert.ok(seen >= atLeast, `${seen} < ${atLeast}`); };
+    await Promise.all(Array.from({ length: 90 }, (_, i) => (i % 3 ? look : increase)(servers[(i * 7 + (i >> 2)) % 3])));
+    for (const db of servers) assert.equal(await db.read(() => count(db)), 30);
+  } finally { servers.forEach(db => db.close()); }
 });

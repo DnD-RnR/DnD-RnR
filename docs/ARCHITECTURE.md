@@ -4,11 +4,25 @@
 
 1. Przeglądarka (`src/`) wywołuje `/api/…`.
 2. Na Vercelu żądanie trafia do `api/index.mjs`, lokalnie do `server/index.mjs`. Oba używają tego samego `createApp`.
-3. `server/firestore.mjs` otwiera transakcję Firestore, odtwarza stan w SQLite w pamięci i uruchamia obsługę żądania.
-4. Różnice między stanem przed i po są zapisywane w tej samej transakcji. Odpowiedź wychodzi po zatwierdzeniu.
-5. Zmiana rewizji uruchamia powiadomienie SSE, a przeglądarki pobierają swój widok ponownie.
+3. `server/firestore.mjs` porównuje wersję bazy w Firestore z wersją, którą serwer ma w pamięci (SQLite), i wczytuje tylko zmienione tabele.
+4. Odczyt (`db.read`) działa na stanie z pamięci i niczego nie zapisuje. Odczyty, które przyszły przed sprawdzeniem wersji, korzystają z jednego sprawdzenia.
+5. Zapis (`db.run`) działa w transakcji Firestore. Trafiają do niej różnice między stanem przed i po, a odpowiedź wychodzi po zatwierdzeniu.
+6. Zmiana rewizji uruchamia powiadomienie SSE, a przeglądarki pobierają swój widok ponownie.
 
-Wszystkie kampanie dzielą jedną rewizję i jeden widok danych. To rozwiązanie dla małej drużyny. Koszt żądania rośnie z rozmiarem bazy, a jedno żądanie może zapisać około 8 MB zmian. Liczba rekordów nie ma znaczenia; zmiana zapisuje się w całości albo wcale. Zmiana tego modelu należy do Etapu 4.
+Wszystkie kampanie dzielą jedną rewizję i jeden widok danych. To rozwiązanie dla małej drużyny. Koszt zapisu i uruchomienia serwera rośnie z rozmiarem bazy, a jedno żądanie może zapisać około 8 MB zmian. Liczba rekordów nie ma znaczenia; zmiana zapisuje się w całości albo wcale. Kiedy wrócić do podziału na kampanie, określa [ETAP_4_PLAN.md](ETAP_4_PLAN.md).
+
+### Baza w pamięci serwera
+
+Firestore jest jedynym źródłem prawdy, a pamięć tylko przyspiesza. Zasady, których pilnują testy:
+
+- Serwer nigdy nie odpowiada z samej pamięci. Gdy Firestore nie odpowiada, żądanie kończy się błędem 503.
+- Stan w pamięci zmienia się dopiero po zatwierdzeniu w Firestore. Odmowa, błąd i konflikt cofają go w całości.
+- Zapis, po którym nie przyszło potwierdzenie, wykryje następne żądanie, bo wersja w Firestore będzie nowsza.
+- Wersja to numer i losowy znacznik. Serwer zauważy więc także przywrócenie innych danych z tym samym numerem.
+- Odczyt, który musi coś zapisać, np. przedłużyć logowanie, jest powtarzany jako zapis.
+- Restart serwera niczego nie gubi: nowy wczytuje całą bazę raz.
+
+Kod obsługi żądania może zostać powtórzony, więc nie wolno w nim wysyłać odpowiedzi ani zmieniać niczego poza bazą. Do częściowego cofania służy `SAVEPOINT`, bo zwykłe `BEGIN` jest już zajęte.
 
 ## Moduły
 
@@ -45,6 +59,6 @@ Uprawnienia sprawdza serwer przy każdym żądaniu.
 
 - `battles.mjs` i `LiveBattle.tsx` skupiają zbyt wiele odpowiedzialności.
 - Serwer jest w JavaScripcie bez sprawdzania typów i nie ma lintera.
-- Model danych odtwarza całą bazę w pamięci.
+- Serwer trzyma w pamięci wszystkie kampanie, a przy zapisie porównuje je w całości.
 
 Szczegóły synchronizacji i kosztów: [live-sync.md](live-sync.md), [statistics-concurrency.md](statistics-concurrency.md), [firestore-performance-audit.md](firestore-performance-audit.md).

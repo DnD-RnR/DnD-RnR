@@ -117,14 +117,14 @@ export function initializeDatabase(db) {
     joined_at INTEGER NOT NULL,
     PRIMARY KEY (session_id, member_id)
   );`);
-  db.exec(`BEGIN IMMEDIATE;
+  db.exec(`SAVEPOINT one_game;
     UPDATE game_members SET status = 'pending'
     WHERE status = 'accepted' AND id NOT IN (
       SELECT MIN(id) FROM game_members WHERE status = 'accepted' GROUP BY character_id
     );
     CREATE UNIQUE INDEX IF NOT EXISTS one_game_per_character
       ON game_members(character_id) WHERE status = 'accepted';
-    COMMIT;`);
+    RELEASE one_game;`);
   // No foreign key: an earlier version can delete an account and leave its mark.
   db.exec('CREATE TABLE IF NOT EXISTS temporary_passwords (user_id INTEGER PRIMARY KEY, password_digest TEXT NOT NULL)');
   // SQLite gives the number of a deleted game to a new one, so its settings go too.

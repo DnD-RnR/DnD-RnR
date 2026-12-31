@@ -62,22 +62,22 @@ function awardEquipment(db, gameId, gmId, characterIds, items, gold, reply) {
   const sources = items.map(awardSource);
   if (sources.includes(null)) return reply(400, { error: `Wybierz przedmioty z katalogu i podaj całkowitą ilość od 1 do ${MAX_ITEM_QUANTITY}.` });
 
-  db.exec('BEGIN IMMEDIATE');
+  db.exec('SAVEPOINT request_change');
   try {
     const members = new Set(db.prepare(`SELECT m.character_id FROM game_members m JOIN games g ON g.id = m.game_id
       WHERE m.game_id = ? AND g.gm_id = ? AND m.status = 'accepted'`).all(gameId, gmId).map(row => row.character_id));
     if (!characterIds.every(id => members.has(id))) {
-      db.exec('ROLLBACK');
+      db.exec('ROLLBACK TO request_change; RELEASE request_change');
       return reply(404, { error: 'Co najmniej jedna z wybranych postaci nie należy już do tej gry.' });
     }
 
     const awards = resolveEquipmentAwards(db, sources);
     if (!awards) {
-      db.exec('ROLLBACK');
+      db.exec('ROLLBACK TO request_change; RELEASE request_change');
       return reply(404, { error: 'Co najmniej jedna z wybranych pozycji nie jest już dostępna w katalogu.' });
     }
     if (awards.length * characterIds.length + goldRecipients > MAX_EQUIPMENT_GRANTS) {
-      db.exec('ROLLBACK');
+      db.exec('ROLLBACK TO request_change; RELEASE request_change');
       return reply(400, limitError);
     }
 
@@ -97,8 +97,8 @@ function awardEquipment(db, gameId, gmId, characterIds, items, gold, reply) {
         insert.run(characterId, 'Złoto (GP)', '', share, 'backpack', null, null, '1 GP', goldSourceId, null, null);
       }
     }
-    db.exec('COMMIT');
-  } catch (error) { db.exec('ROLLBACK'); throw error; }
+    db.exec('RELEASE request_change');
+  } catch (error) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw error; }
   return reply(201, { ok: true });
 }
 
@@ -155,17 +155,17 @@ export function handleGames(db, user, path, method, body, send) {
     if (user.role !== 'gm' || !db.prepare('SELECT id FROM games WHERE id = ? AND gm_id = ?').get(gameId, user.id)) return reply(404, { error: 'Nie znaleziono gry.' });
     const { characterId, itemId, quantity } = body;
     if (!Number.isSafeInteger(characterId) || characterId < 1 || !Number.isSafeInteger(itemId) || itemId < 1 || !Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ITEM_QUANTITY) return reply(400, { error: `Wybierz przedmiot i podaj całkowitą ilość od 1 do ${MAX_ITEM_QUANTITY}.` });
-    db.exec('BEGIN IMMEDIATE');
+    db.exec('SAVEPOINT request_change');
     try {
       const item = db.prepare(`SELECT i.id, i.quantity FROM character_items i
         JOIN game_members m ON m.character_id = i.character_id JOIN games g ON g.id = m.game_id
         WHERE i.id = ? AND i.character_id = ? AND m.game_id = ? AND m.status = 'accepted' AND g.gm_id = ?`).get(itemId, characterId, gameId, user.id);
-      if (!item) { db.exec('ROLLBACK'); return reply(404, { error: 'Nie znaleziono przedmiotu u członka tej gry.' }); }
-      if (inActiveCombat(db, characterId)) { db.exec('ROLLBACK'); return reply(409, { error: 'Rozlicz zmianę ekwipunku uczestnika w panelu walki.' }); }
-      if (quantity > item.quantity) { db.exec('ROLLBACK'); return reply(409, { error: 'W plecaku postaci jest za mało tego przedmiotu. Odśwież ekwipunek.' }); }
+      if (!item) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); return reply(404, { error: 'Nie znaleziono przedmiotu u członka tej gry.' }); }
+      if (inActiveCombat(db, characterId)) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); return reply(409, { error: 'Rozlicz zmianę ekwipunku uczestnika w panelu walki.' }); }
+      if (quantity > item.quantity) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); return reply(409, { error: 'W plecaku postaci jest za mało tego przedmiotu. Odśwież ekwipunek.' }); }
       removeItemQuantity(db, item, quantity);
-      db.exec('COMMIT');
-    } catch (error) { db.exec('ROLLBACK'); throw error; }
+      db.exec('RELEASE request_change');
+    } catch (error) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw error; }
     return reply(200, { ok: true });
   }
   if (route) {

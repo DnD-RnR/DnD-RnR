@@ -37,7 +37,7 @@ export function createGameEvents(db, { maxAgeMs = 45000, heartbeatMs = 15000 } =
         sequence++;
         const snapshot = () => [...subscribers].map(client => ({ client,
           next: authorized(client) ? fingerprint(client) : undefined, token: observedToken }));
-        const updates = db.run ? await db.run(snapshot) : snapshot();
+        const updates = db.read ? await db.read(snapshot) : snapshot();
         for (const { client, next, token } of updates) {
           if (!subscribers.has(client) || client.res.writableEnded || client.res.destroyed) continue;
           if (next === undefined) {

@@ -86,10 +86,10 @@ Każde polecenie używające prawdziwej bazy, w tym `npm run server`, wymaga arg
 
 API nie otwiera `data/dnd.sqlite` i nie przełącza się na lokalną bazę przy awarii
 Firestore. SQLite działa wyłącznie w RAM jako silnik istniejących zapytań
-i ograniczeń relacyjnych. Każde żądanie sprawdza wersję danych w transakcji
-Firestore, a odpowiedź jest wysyłana po zatwierdzeniu zapisu. Konflikt lub brak
-połączenia zwraca 503. Nowe dane z innego procesu są pobierane przy następnym
-żądaniu; strumień GM sprawdza je także co 20 sekund. Zmiany danych należy
+i ograniczeń relacyjnych. Każde żądanie sprawdza wersję danych w Firestore,
+zapis odbywa się w transakcji, a odpowiedź jest wysyłana po jego zatwierdzeniu.
+Konflikt lub brak połączenia zwraca 503. Nowe dane z innego procesu są pobierane
+przy następnym żądaniu. Zmiany danych należy
 wykonywać przez API, które aktualizuje wspólny numer wersji.
 
 To rozwiązanie dla niewielkiej aplikacji: każdy proces przechowuje w pamięci

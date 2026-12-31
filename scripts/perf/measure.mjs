@@ -4,7 +4,7 @@
 // "latency" is added to every Firestore call, because the emulator answers at once.
 import { performance } from 'node:perf_hooks';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
+import { unpackRelease } from '../../tests/emulator/old-release.mjs';
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.FIRESTORE_DATABASE_ID;
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
@@ -19,21 +19,24 @@ const args = [...process.argv, ...(process.env.PERF_ARGS ?? '').split(' ')];
 const option = (name, fallback) => args.find(argument => argument.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const list = (name, fallback) => option(name, fallback).split(',').map(Number);
 const origin = 'http://127.0.0.1:5173', turns = Number(option('turns', 2)), instances = Number(option('instances', 1)), idle = Number(option('idle', 0));
-// An alternative adapter can be compared without changing the application.
-const alternative = option('adapter') && await import(pathToFileURL(option('adapter')).href);
-const open = alternative ? alternative.openFirestoreDatabase : openFirestoreDatabase;
+// --release=<commit> measures the data layer of an earlier release with the same work.
+const release = option('release') && unpackRelease(option('release'), `perf-${process.pid}`);
+const open = release ? (await release.load('server/firestore.mjs')).openFirestoreDatabase : openFirestoreDatabase;
 const at = (values, share) => { const sorted = [...values].sort((a, b) => a - b); return Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))] ?? 0); };
 const spread = values => `${at(values, 0.5)} / ${at(values, 0.95)}`;
 
 // Delays each round trip the way a distant database does.
 function withLatency(firestore, delay) {
+  const document = Object.getPrototypeOf(firestore.doc('a/b'));
+  document.read ??= document.get;
+  document.get = delay ? async function () { await sleep(delay); return this.read(); } : document.read;
   if (!delay) return firestore;
   return new Proxy(firestore, { get(target, key) {
-    if (key === 'latency') return delay;
     if (key === 'runTransaction') return (work, settings) => target.runTransaction(async transaction => {
       const result = await work({ get: async reference => { await sleep(delay); return transaction.get(reference); },
         set: (...a) => transaction.set(...a), update: (...a) => transaction.update(...a), delete: (...a) => transaction.delete(...a) });
-      await sleep(delay);
+      // Reading alone needs no commit.
+      if (!settings?.readOnly) await sleep(delay);
       return result;
     }, settings);
     const value = target[key];
@@ -65,7 +68,7 @@ async function scenario({ campaigns, players, latency }) {
   const cold = { ms: Math.round(coldMs), reads: first.metrics().documentReads };
   const databases = [first];
   while (databases.length < instances) databases.push(await open(withLatency(firestore, latency), rootId));
-  const apps = await Promise.all(databases.map(db => new Promise(resolve => { const app = createApp(db, origin); alternative?.wrap?.(app); app.listen(0, '127.0.0.1', () => resolve(app)); })));
+  const apps = await Promise.all(databases.map(db => new Promise(resolve => { const app = createApp(db, origin); app.listen(0, '127.0.0.1', () => resolve(app)); })));
   const base = client => `http://127.0.0.1:${apps[client % apps.length].address().port}/api`;
   const timings = {};
   const request = async (client, path, body) => {
@@ -143,4 +146,5 @@ async function scenario({ campaigns, players, latency }) {
     'na działanie': { odczyty: perAction('documentReads'), zapisy: perAction('documentWrites'), usunięcia: perAction('documentDeletes'), transakcje: perAction('transactions'), próby: perAction('attempts') },...(idle && { 'odczyty na godzinę bezczynności': Math.round(idleReads * 3600 / idle) }), actions, minutes: Number(minutes.toFixed(2)) };
 }
 for (const campaigns of list('campaigns', '1')) for (const players of list('players', '6')) for (const latency of list('latency', '0,100')) console.log(JSON.stringify(await scenario({ campaigns, players, latency })));
+release?.remove();
 process.exit(0);
