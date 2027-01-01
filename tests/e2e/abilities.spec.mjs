@@ -123,6 +123,7 @@ test('Kapłanka: Divine Intervention w walce, tymczasowe PW po sztuczce i leczen
   await expect.poll(async () => (await statisticsNow()).tempHp).toBe(8);
 
   await button(player, 'Zakończ turę').click();
+  await expect(player.getByText('Tura: Goblin Boss')).toBeVisible();
   await act(gm, {}, 'next');
   await expect(player.getByText(`Tura: ${name}`)).toBeVisible();
   await panel(player).getByText('Divine Intervention', { exact: true }).click();

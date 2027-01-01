@@ -48,6 +48,7 @@ test('Polymorph: druid zmienia się w bestię, walczy jej kartą i wraca do sieb
   await expect(button(player, 'Rzuć czar')).toHaveCount(0);
   await fitsPhone(player); await shot(player, 'polymorph-karta');
   await button(player, 'Zakończ turę').click();
+  await expect(player.getByText('Tura: Goblin Boss')).toBeVisible();
   await act(gm, {}, 'next');
   await expect(player.getByText(`Tura: ${name}`)).toBeVisible();
 
@@ -84,6 +85,7 @@ test('Summon Beast: duch bestii działa na telefonie właściciela i odchodzi z 
   await expect(player.getByText('Tura: Burza')).toBeVisible();
   await fitsPhone(player); await shot(player, 'summon-beast-tura');
   await button(player, 'Zakończ turę').click();
+  await expect(player.getByText('Tura: Goblin Boss')).toBeVisible();
   await act(gm, {}, 'next');
   await expect(player.getByText(`Tura: ${name}`)).toBeVisible();
   await player.getByRole('button', { name: /koncentracj/i }).first().click();
