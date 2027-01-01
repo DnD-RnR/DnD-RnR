@@ -151,6 +151,7 @@ test('scena poza walką: MG zgłasza pułapkę i upadek, gracz odpowiada Feather
     await expect(sheet.getByText(/Aktywny efekt zastosowany do własnej postaci/)).toBeVisible();
     await expect(gm.getByText(`${name}: Longstrider (1. krąg) z karty postaci.`).first()).toBeVisible();
     await fitsPhone(player);
+    await gm.getByRole('button', { name: 'MG: spadanie zatrzymane przed lądowaniem' }).click();
     await gm.getByRole('combobox', { name: 'Upływ czasu w grze' }).selectOption('3600');
     await gm.getByRole('button', { name: /Mija ten czas/ }).click();
     await expect(gm.getByText(/Mija 1 godz\.: reakcje wracają/).first()).toBeVisible();

@@ -130,7 +130,12 @@ test('Scene: the GM tells how much time passes; effects of the sheet, monsters a
   assert.ok(remains(), 'the clock of the computer does not count');
   assert.equal(s.call('next', { seconds: 60 }).status, 200);
   assert.equal(remains(), undefined);
-  assert.match(s.call('').battle.log.at(-1), /Mija 1 min/);
+  assert.match(s.call('').battle.log.at(-1), /Mija 1 min:/);
+  s.play({ kind: 'fall-start', targetIds: [s.ids.friend] });
+  assert.match(s.call('next', { seconds: 3600 }).error, /lądowanie/, 'nobody falls for an hour');
+  s.act({ kind: 'fall-stop', targetId: s.ids.friend, actorId: s.ids.friend, confirmed: true, note: 'lina' });
+  assert.equal(s.call('next', { seconds: 5400 }).status, 200);
+  assert.match(s.call('').battle.log.at(-1), /Mija 1,5 godz\.:/);
   assert.equal(s.call('end').status, 200);
   assert.equal((s.resources('hero').activeEffects ?? []).length, 0);
 }));

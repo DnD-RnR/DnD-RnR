@@ -88,7 +88,7 @@ export function useSheet({ db, user, b, body, canControl }) {
 export function nextMoment({ db, b, gm, seconds = 6 }) {
   requireValue(gm && !b.pending, 'Upływ czasu w scenie ogłasza MG, gdy nic nie czeka na rozliczenie.');
   requireValue(Number.isInteger(seconds) && seconds >= 6 && seconds <= 86400, 'Podaj czas od 6 sekund do doby.');
-  requireSettled(b, ['concentration', 'heatSave', 'retaliation', 'zoneEffect', 'delayedRoll']);
+  requireSettled(b, ['concentration', 'heatSave', 'retaliation', 'zoneEffect', 'delayedRoll', ...(seconds > 60 ? ['falling'] : [])]);
   const moments = Math.ceil(seconds / 6);
   // No short effect lasts longer than ten moments.
   for (let i = Math.min(moments, 10); i > 0; i--) for (const f of b.fighters) { expireMarks(b, f, 'start'); expireMarks(b, f, 'end'); }
@@ -97,4 +97,4 @@ export function nextMoment({ db, b, gm, seconds = 6 }) {
   onSheets(db, b, () => { passTime(db, b.fighters.filter(f => f.characterId).map(f => f.characterId), seconds); b.round += moments; });
   log(b, `Mija ${span(seconds)}: reakcje wracają, a skutki, których czas upłynął, się kończą.`);
 }
-const span = seconds => seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds / 360) / 10} godz.`.replace('.', ',').replace(',0 ', ' ');
+const span = seconds => seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${String(Math.round(seconds / 360) / 10).replace('.', ',')} godz.`;
