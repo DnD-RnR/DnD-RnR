@@ -117,8 +117,9 @@ export const inspiringMagicView = (db, id, state) => state.inspiringMagicOpen &&
   ? { allies: groupOf(db, id, ['blinded', 'unconscious', 'petrified'], 'nie widzi rzucającego').map(({ id, name, reason, inspired }) => ({ id, name, reason, inspired })) } : null;
 
 // Arcane Undertaker, Understanding of Death: the Help action to stabilize.
-export const understandingOfDeathReady = (db, id, state = read(db, id)) => !usedSince(state, 'understandingUsed') && hasFeat(db, id, 'Arcane Undertaker');
-export const knowledgeFromTheDead = (db, id) => hasFeat(db, id, 'Arcane Undertaker');
+export const understandingOfDeathReady = (db, id, state = read(db, id), feats = null) => !usedSince(state, 'understandingUsed') && knowledgeFromTheDead(db, id, feats);
+// The feats spare another reading of the sheet where the caller knows them.
+export const knowledgeFromTheDead = (db, id, feats = null) => feats ? feats.includes('Arcane Undertaker') : hasFeat(db, id, 'Arcane Undertaker');
 export function understandingOfDeath(db, id) {
   if (!understandingOfDeathReady(db, id)) return null;
   const state = resourceState(db, id);
