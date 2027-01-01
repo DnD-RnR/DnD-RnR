@@ -111,6 +111,11 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
     modifiers.sizeDelta = options.effectChoice === 'enlarge' ? 1 : -1;
     modifiers.strAdvantage = modifiers.sizeDelta > 0; modifiers.strDisadvantage = modifiers.sizeDelta < 0;
   }
+  if (definition.choice) {
+    const choice = options.effectChoices?.[target.id] ?? options.effectChoice;
+    if (!definition.effectOptions.includes(choice)) throw new RuleError('Wybierz umiejętność albo cechę, której dotyczy czar.');
+    modifiers[definition.choice] = choice;
+  }
   if (definition.conditionOptions) modifiers.condition = options.condition;
   let seconds = timedSeconds(definition, level), endPhase = definition.endPhase;
   if (definition.hpThreshold != null && target.hp > definition.hpThreshold) {

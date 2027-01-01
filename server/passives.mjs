@@ -33,6 +33,7 @@ export function syncPassives(db, b) {
     const character = characterById(db, f.characterId);
     for (const [key, read] of Object.entries(passives)) set(f, key, character ? read(character, f) : undefined);
   }
+  for (const f of b.fighters) if (!f.characterId) set(f, 'keenSight', monsterSight(b.monsterStatBlocks?.[f.monsterStatBlockId]));
   const sources = b.fighters.filter(auraWorks);
   for (const f of b.fighters) {
     const near = sources.filter(source => inAura(b, source, f));
@@ -42,6 +43,8 @@ export function syncPassives(db, b) {
     set(f, 'auraCourage', near.some(source => source.aura.courage) || undefined);
   }
 }
+// Blindsight or Truesight of a monster, in feet, from its card.
+const monsterSight = card => Math.max(card?.senses?.blindsight ?? 0, card?.senses?.truesight ?? 0) || undefined;
 function set(f, key, value) { if (value === undefined) delete f[key]; else f[key] = value; }
 
 // The GM says who stands in the aura, once, until the choice changes.

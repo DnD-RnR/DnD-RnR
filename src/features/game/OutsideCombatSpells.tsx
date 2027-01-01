@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api';
+import { effectOptionLabel } from '../../../shared/timed-effects.mjs';
 import { interventionPayment, InterventionSpells, WishRests } from './InterventionSpells';
 import type { SpellcastingState, SpellChoice } from '../games/battle-types';
 import { featureNames } from '../games/CombatSpellForms';
@@ -60,7 +61,7 @@ function OutsideSpellForm({ characterId, state, onChange, intervention }: Props 
       <label><input required type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Potwierdzam z MG pełny czas rzucania, komponenty i warunki czaru. Efekty poza walką rozstrzyga MG.</label>
       <button disabled={pending || !selected}>Zapisz rzucenie czaru</button>
     </>}
-    {spell?.effect?.effectOptions && <label>Wariant efektu<select value={effectChoice || spell.effect.effectOptions[0]} onChange={e => setEffectChoice(e.target.value)}>{spell.effect.effectOptions.map(choice => <option key={choice} value={choice}>{choice}</option>)}</select></label>}
+    {spell?.effect?.effectOptions && <label>Wariant efektu<select value={effectChoice || spell.effect.effectOptions[0]} onChange={e => setEffectChoice(e.target.value)}>{spell.effect.effectOptions.map(choice => <option key={choice} value={choice}>{effectOptionLabel(choice)}</option>)}</select></label>}
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
   </form>;
   return intervention ? fields : <details><summary>Rzuć czar poza walką / wykonaj rytuał</summary>{fields}</details>;

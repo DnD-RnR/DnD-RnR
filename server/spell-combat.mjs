@@ -220,7 +220,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       spec.type = body.damageTypeChoice;
     }
     if (spec.components) spec.components = spec.components.map(part => ({ ...part, dice: part.dice + (body.level - c.spell.level) * (part.perLevel ?? 0), type: body.psychic ? 'Psychic' : part.type }));
-    if (spec.effectOptions) check(spec.effectOptions.includes(body.effectChoice), 'Wybierz efekt tego czaru.');
+    if (spec.effectOptions) check([...(spec.choicePerTarget ? Object.values(body.effectChoices ?? {}) : []), body.effectChoice].every(choice => spec.effectOptions.includes(choice)), 'Wybierz efekt tego czaru.');
     if (spec.optionalSave) check(typeof body.willing === 'boolean' || body.objectTarget === true, 'Potwierdź dobrowolność celu albo wybierz przedmiot.');
     if (spec.optionalSave && body.objectTarget === true) {
       check(body.confirmedUnwornUncarried === true && typeof body.objectName === 'string' && body.objectName.trim() && body.objectName.length <= 120, 'MG musi potwierdzić widoczny, nienoszony i nieprzenoszony przedmiot.');
@@ -235,6 +235,8 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       return true;
     }
     let targets = spec.self ? [caster] : Array.isArray(body.targetIds) ? body.targetIds.map(id => b.fighters.find(f => f.id === id)) : [];
+    // The aura of the caster always covers the caster.
+    if (spec.withCaster && !targets.includes(caster)) targets = [caster, ...targets];
     const projectiles = spec.cantripBeams ? c.character.level >= 17 ? 4 : c.character.level >= 11 ? 3 : c.character.level >= 5 ? 2 : 1 : spec.projectiles ? spec.projectiles + (body.level - c.spell.level) * (spec.projectilesPerLevel ?? 0) : 0;
     const words = classLevel(c.character, 'Bard') >= 20 && ['power-word-heal', 'power-word-kill'].includes(c.spell.id);
     if (words && targets.length === 2) check(body.confirmedSecondTarget === true, 'Words of Creation: potwierdź, że cele są w odległości do 10 stóp od siebie.');
@@ -275,7 +277,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (spec.ward) check(c.dc != null, 'Uzupełnij ST Sanctuary.');
     if (spec.mode === 'timed' || spec.optionalSave && body.willing) {
       const castingId = randomUUID();
-      for (const target of targets) applyTimedEffect(db, b, caster, target, c.spell, body.level, castingId, { effectChoice: body.effectChoice, dc: c.dc, attack: c.attack, ability: c.ability, castTurn: `${b.round}:${b.fighters[b.turn].id}`, withoutConcentration: c.withoutConcentration, damageType: body.psychic ? 'Psychic' : undefined });
+      for (const target of targets) applyTimedEffect(db, b, caster, target, c.spell, body.level, castingId, { effectChoice: body.effectChoice, effectChoices: body.effectChoices, dc: c.dc, attack: c.attack, ability: c.ability, castTurn: `${b.round}:${b.fighters[b.turn].id}`, withoutConcentration: c.withoutConcentration, damageType: body.psychic ? 'Psychic' : undefined });
       log(b, `${c.spell.name}: aktywny efekt na ${targets.map(t => t.name).join(', ')}.`); return true;
     }
     spec.dice += spec.cantrip ? (c.character.level >= 17 ? 3 : c.character.level >= 11 ? 2 : c.character.level >= 5 ? 1 : 0) : (body.level - c.spell.level) * (spec.perLevel ?? 0);

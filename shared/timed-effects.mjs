@@ -1,4 +1,5 @@
 import { RuleError } from './errors.mjs';
+import definitions from './statistics.json' with { type: 'json' };
 const dominate = { concentration: true, targets: 1, save: 'wis', condition: 'charmed', dominate: true, requiresSight: true, dismissible: true };
 // SRD 5.2 pp. 106, 179: different spells combine; strongest/latest same spell wins.
 export const timedSpellDefinitions = {
@@ -37,6 +38,12 @@ export const timedSpellDefinitions = {
   'holy-star-of-mystra': { seconds: 60, concentration: true, self: true, targets: 1, cover: 5, holyStar: true },
   aid: { seconds: 28800, targets: 3, hpBonus: 5, hpPerLevel: 5 },
   'tortoise-shell': { seconds: 60, concentration: true, targets: 1, willingOnly: true, shell: true },
+  // Bonuses to tests: a die, a number, Advantage or Disadvantage. Each is one field here.
+  guidance: { seconds: 60, concentration: true, targets: 1, willingOnly: true, checkDie: 4, choice: 'skill', effectOptions: definitions.skills.map(skill => skill.id) },
+  'enhance-ability': { seconds: 3600, concentration: true, targets: 1, targetsPerLevel: 1, choice: 'checkAdvantage', effectOptions: ['str', 'dex', 'int', 'wis', 'cha'], choicePerTarget: true },
+  'pass-without-trace': { seconds: 3600, concentration: true, targets: 50, withCaster: true, skillBonus: { stealth: 10 } },
+  'faerie-fire': { seconds: 60, concentration: true, targets: 50, save: 'dex', outlined: true },
+  blur: { seconds: 60, concentration: true, self: true, targets: 1, blurred: true },
   confusion: { seconds: 60, concentration: true, targets: 50, save: 'wis', repeatSave: 'wis', confusion: true },
 };
 // Effects of the same kind that are not a whole spell: an ability of a class, a
@@ -89,6 +96,13 @@ export function timedSize(fighter) {
   return index < 0 ? null : sizes[Math.max(0, Math.min(5, index + weaponSizeModifier(fighter)))];
 }
 export const timedResistance = (fighter, type) => strongestEffects(fighter.timedEffects).some(e => e.modifiers.resistances?.includes(type));
+// What a choice made with the spell means, for the list of effects.
+const labelOf = id => [...definitions.skills, ...definitions.abilities].find(entry => entry.id === id)?.label ?? id;
+export const effectOptionLabel = labelOf;
+export const effectNote = ({ modifiers }) => modifiers.skill ? labelOf(modifiers.skill) : modifiers.checkAdvantage ? labelOf(modifiers.checkAdvantage) : modifiers.energyProtection ? modifiers.resistances?.join(', ') : '';
+// Dice added to a check with the chosen skill.
+export const checkDieFor = (fighter, skill) => skill ? strongestEffects(fighter?.timedEffects).filter(e => e.modifiers.checkDie && e.modifiers.skill === skill).map(e => ({ name: e.name, die: e.modifiers.checkDie })) : [];
+export const timedSkillBonus = (fighter, skill) => strongestEffects(fighter?.timedEffects).reduce((n, e) => n + (e.modifiers.skillBonus?.[skill] ?? 0), 0);
 export function timedRollModifier(fighter, body) {
   let modifier = 0;
   const effects = strongestEffects(fighter.timedEffects);

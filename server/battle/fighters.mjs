@@ -150,12 +150,15 @@ export function characterFighter(db, sessionId, memberId, known = null) {
     ...(subclassLevel(c, 'Fey Wanderer') >= 7 && { mindWard: true }), ...(subclassLevel(c, 'Archfey Patron') >= 10 && { charmImmune: true }),
     creatureType: traits.creatureType, darkvision: traits.darkvision, size: traits.size,
     draconicFlightAvailable: speciesResources.draconicFlightAvailable,
-    proneFighting: styles.includes('prone-fighting'),
+    proneFighting: styles.includes('prone-fighting'), ...keenSight(traits, styles, stats),
     deathSuccesses: s.deathSuccesses ?? 0, deathFailures: s.deathFailures ?? 0 });
   const form = druidForms.find(form => form.id === resources.wildShape?.formId);
   if (druidProfile(c).max && form && eligibleDruidForms(c).some(f => f.id === form.id) && resources.wildShape.expiresAt > Date.now()) applyWildShape(fighter, form, c, stats, resources.wildShape);
   return { fighter, initiativeModifier: s.initiative };
 }
+
+// Blindsight or Truesight in feet: such a creature sees through Blur.
+const keenSight = (traits, styles, stats) => { const feet = Math.max(traits.feats.includes('Boon of Truesight') ? 60 : 0, stats.traits?.invocations?.includes('witch-sight') ? 30 : 0, styles.includes('blind-fighting') ? 10 : 0); return feet ? { keenSight: feet } : {}; };
 
 export function refreshCombatGear(db, actor) {
   const character = characterById(db, actor.characterId);

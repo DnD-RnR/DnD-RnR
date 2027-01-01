@@ -31,7 +31,7 @@ import { damage } from './damage.mjs';
 import { companionsOf } from '../companions.mjs';
 import { companionFighter, followsOwner, placeFollowers } from './companions.mjs';
 import { nextMoment } from './sheet.mjs';
-import { beginOrdering, isOrdering } from './initiative.mjs';
+import { beginOrdering, initiativeMode, isOrdering } from './initiative.mjs';
 import { beforeEnd, beforeNextTurn, isWaiting, requireSettled } from './waiting.mjs';
 
 export function removeDeadMonsters(b) {
@@ -189,11 +189,11 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
     if (entry.initiativeRoll == null) requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
     const { f, initiativeModifier } = arrive(entry);
     if (entry.initiativeRoll != null) {
-      const advantage = f.rageProfile?.feralInstinct || f.fighter?.athlete;
+      const mode = initiativeMode(f);
       requireValue(int(entry.initiativeRoll, 1, 20), 'Podaj wynik k20 inicjatywy od 1 do 20.');
-      requireValue(!advantage || int(entry.initiativeRoll2, 1, 20), 'Przy ułatwieniu inicjatywy podaj wyniki obu k20.');
+      requireValue(!mode || int(entry.initiativeRoll2, 1, 20), `Przy ${mode === 'advantage' ? 'ułatwieniu' : 'utrudnieniu'} inicjatywy podaj wyniki obu k20.`);
       requireValue(initiativeModifier != null, `Uzupełnij Zręczność postaci ${f.name} na karcie postaci.`);
-      const first = advantage ? Math.max(entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll;
+      const first = mode ? Math[mode === 'advantage' ? 'max' : 'min'](entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll;
       const roll = hypervigilance(f, first, opening), extra = entry.ambushRoll == null ? 0 : ambush(db, f, entry.ambushRoll, opening);
       return { ...f, initiative: roll + extra + initiativeModifier - exhaustionPenalty(f) };
     }

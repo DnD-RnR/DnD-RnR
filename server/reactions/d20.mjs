@@ -6,6 +6,7 @@ import { luckBonus } from '../warlock-features.mjs';
 import { check } from '../../shared/errors.mjs';
 import { ask, context, declaredDice, diceStay, questionsAsked } from './flow.mjs';
 import { dice } from './questions.mjs';
+import { strongestEffects, timedSkillBonus } from '../../shared/timed-effects.mjs';
 import { isParty } from '../../shared/sides.mjs';
 import { openSource } from '../battle/secrets.mjs';
 import { resultTest } from './tests.mjs';
@@ -72,6 +73,8 @@ export function rollsLater() {
   for (const target of b.fighters) if (marksOf(target, 'guarded').length) for (const roller of b.fighters) if (roller !== target) add(roller, ['attack']);
   // A save against Sanctuary comes before the attack roll too.
   for (const target of b.fighters) if (target.timedEffects?.some(effect => effect.spellId === 'sanctuary')) for (const roller of b.fighters) if (roller !== target) add(roller, ['attack']);
+  // A die that joins the test, like the one of Guidance.
+  for (const f of b.fighters) if (strongestEffects(f.timedEffects).some(effect => effect.modifiers.checkDie)) add(f, ['check']);
   return found;
 }
 export function afterDice(f, body, prepared) {
@@ -132,7 +135,7 @@ export function askCheck(f, skill, dc, { title, openDc = true, dcFrom = null, te
   const { action } = ask({ kind: 'check', to: f.id, title, skill, dc, secretDc: secret || undefined, bonus: own?.bonus ?? null, ...modes });
   check(own || Number.isInteger(action.bonus) && Math.abs(action.bonus) <= 40, 'MG podaje modyfikator testu potwora.');
   const { body: dice, prepared, natural } = rollD20(f, action, { kind: 'check', ability: own?.ability ?? null, skill, title: `${f.name}: ${title} — przed rzutem` }, modes.advantage || action.advantage === true, modes.disadvantage || action.disadvantage === true);
-  const modifier = (own?.bonus ?? action.bonus) + prepared.bonus - exhaustionPenalty(f) + (f.characterId ? luckBonus(db, f.characterId, dice.luckRoll) + knowledgeBonus(db, f, own.skill, dice.knowledgeRoll) : 0);
+  const modifier = (own?.bonus ?? action.bonus + timedSkillBonus(f, skill)) + prepared.bonus - exhaustionPenalty(f) + (f.characterId ? luckBonus(db, f.characterId, dice.luckRoll) + knowledgeBonus(db, f, own.skill, dice.knowledgeRoll) : 0);
   const result = { f, ability: own?.ability ?? null, skill, dc, natural, modifier, total: natural + modifier, success: dc == null ? null : natural + modifier >= dc, conditions: [] };
   reviewSaves([result], { title: `${f.name}: ${title}`, check: true, openDc, dcFrom });
   if (f.characterId && then) f.lastAbilityCheck = { total: result.total, dc, ...(secret && { secretDc: true }), then, attempted: false };

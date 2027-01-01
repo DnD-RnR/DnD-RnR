@@ -6,7 +6,7 @@ import { speciesSaveAdvantage } from '../shared/species.mjs';
 import { conditionCheckAdvantage, conditionCheckDisadvantage, conditionSaveAdvantage, conditionSaveDisadvantage, socialAdvantage } from '../shared/conditions.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import { hexDisadvantage } from '../shared/warlock.mjs';
-import { strongestEffects } from '../shared/timed-effects.mjs';
+import { strongestEffects, timedSkillBonus } from '../shared/timed-effects.mjs';
 import { hasSpellCondition } from './spell-conditions.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
@@ -30,6 +30,7 @@ export function testBonus(db, f, body) {
     bonus = s.abilities.str.modifier + s.proficiency * traits.effectiveSkills[skill.id] + extra;
   }
   check(bonus != null, 'Uzupełnij cechę postaci.');
+  if (skill) bonus += timedSkillBonus(f, skill.id);
   return { skill, ability, bonus };
 }
 // Arcane Undertaker, Knowledge from the Dead: an optional 1d4, thrown with the d20.

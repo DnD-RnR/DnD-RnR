@@ -655,8 +655,8 @@ function ResolveForm({ controller }: { controller: Controller }) {
 }
 function DeathForm({ controller }: { controller: Controller }) {
   const [luck, setLuck] = useState(''), [roll, setRoll] = useState('');
-  const b = controller.response!.battle!, actor = b.fighters[b.turn], later = rollsLater(b, actor, 'save');
-  return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'death', rollLater: later, ...halflingFields(e.currentTarget), ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll) }); }}>
-    <RollDice later={later}><label>Rzut przeciw śmierci (k20)<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label><LuckInput actor={actor} value={luck} onChange={setLuck} /></RollDice>
+  const b = controller.response!.battle!, actor = b.fighters[b.turn], later = rollsLater(b, actor, 'save'), [timedRolls, setTimedRolls] = useState<Record<string, number>>({});
+  return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'death', rollLater: later, ...timedRolls, ...halflingFields(e.currentTarget), ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll) }); }}>
+    <RollDice later={later}><label>Rzut przeciw śmierci (k20)<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label><TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} /><LuckInput actor={actor} value={luck} onChange={setLuck} /></RollDice>
     <button className="primary-button" disabled={controller.pending}>{later ? 'Zadeklaruj rzut' : 'Rozstrzygnij rzut'}</button></form>;
 }

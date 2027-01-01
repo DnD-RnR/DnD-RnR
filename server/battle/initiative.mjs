@@ -1,10 +1,16 @@
 import { check as requireValue } from '../../shared/errors.mjs';
-import { isIncapacitated } from '../../shared/conditions.mjs';
+import { conditionCheckAdvantage, conditionCheckDisadvantage, invisibleBenefits, isIncapacitated } from '../../shared/conditions.mjs';
 import { log } from '../battle-log.mjs';
 import { isWaiting, requireAllowed } from './waiting.mjs';
 
 // What happens between the initiative rolls and the first turn: first swaps of the
 // Alert feat, then ties, because a swap can make one or break one.
+// Initiative is a Dexterity check: one or two dice, for a fighter or for what is known from the sheet.
+export function initiativeMode(f) {
+  const advantage = Boolean(f.rageProfile?.feralInstinct || f.fighter?.athlete || conditionCheckAdvantage(f, 'dex') || invisibleBenefits(f));
+  const disadvantage = Boolean(conditionCheckDisadvantage(f, 'dex') || isIncapacitated(f));
+  return advantage === disadvantage ? null : advantage ? 'advantage' : 'disadvantage';
+}
 export const isOrdering = b => Boolean(b?.active) && (isWaiting(b, 'initiativeSwap') || isWaiting(b, 'initiative'));
 
 // SRD 5.2, Alert, "Initiative Swap": right after the roll with one willing ally,

@@ -1,3 +1,6 @@
+import { initiativeMode } from './battle/initiative.mjs';
+import { rageProfile } from '../shared/barbarian.mjs';
+import { fighterProfile } from './fighter.mjs';
 import { withClasses, characterById } from './characters.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
@@ -222,6 +225,7 @@ export function handleGames(db, user, path, method, body, send) {
           if (dice.remaining) member.ambushDie = dice.die;
         }
         member.statistics = statisticsSummary(member.character, saved ? JSON.parse(saved.data) : null, equipment);
+        member.initiativeMode = initiativeMode({ rageProfile: rageProfile(member.character), fighter: fighterProfile(member.character), hp: member.statistics.hp, untrainedArmor: member.statistics.untrainedArmor, conditionSources: resources.conditionSources, manualConditions: resources.manualConditions, timedEffects: resources.activeEffects, prone: resources.prone });
         member.items = db.prepare(`SELECT i.id, i.name, i.description, i.quantity, i.slot, i.equipped, i.weight, i.cost, i.armor_id AS armorId,
           COALESCE(i.source_id, c.source_id) AS sourceId FROM character_items i
           LEFT JOIN item_catalog c ON c.id = i.catalog_item_id WHERE i.character_id = ? ORDER BY i.id`).all(member.characterId)

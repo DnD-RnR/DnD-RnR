@@ -3,7 +3,7 @@ import { knockedOut } from '../../shared/knockout.mjs';
 import { lionDisadvantage, wolfAttackAdvantage } from '../../shared/barbarian.mjs';
 import { timedSize, timedDarkvision, timedAc } from '../../shared/timed-effects.mjs';
 import { monsterMultiattack } from '../monsters.mjs';
-import { conditionsOf } from '../../shared/conditions.mjs';
+import { blurDisadvantage, conditionsOf, invisibleBenefits, outlinedAdvantage } from '../../shared/conditions.mjs';
 import { spellSpeed, spellFlySpeed, spellClimbSpeed } from '../spell-conditions.mjs';
 import { vowAttackAdvantage } from '../paladin.mjs';
 import { studiedAdvantage, masteryEffects, openGraze, masteryAttackFlags } from '../fighter.mjs';
@@ -30,10 +30,13 @@ function attackHints(b, visible) {
 function hintFor(b, actor, target) {
   const master = masteryAttackFlags(actor, target);
   return {
-    advantage: Boolean(master.advantage || studiedAdvantage(actor, target) || actor.moonlightStepAdvantage || vowAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target)),
-    disadvantage: Boolean(master.disadvantage || lionDisadvantage(b, actor, target)),
+    advantage: Boolean(master.advantage || studiedAdvantage(actor, target) || actor.moonlightStepAdvantage || vowAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target) || outlinedAdvantage(actor, target)),
+    disadvantage: Boolean(master.disadvantage || blurDisadvantage(actor, target) || lionDisadvantage(b, actor, target)),
   };
 }
+
+// Being Invisible that does not help, like under Faerie Fire, would mislead the form of an attack.
+const shownConditions = f => [...conditionsOf(f)].filter(kind => kind !== 'invisible' || invisibleBenefits(f));
 
 // Cards of called creatures are known to the party, those of monsters only to the GM.
 function companionBlocks(blocks = {}) {
@@ -95,7 +98,7 @@ export function battleView({ db, user, gm, sessionId, battle, owns }) {
         // A dominated creature obeys openly; its master gives the orders.
         ...(masterIn(battle, f) && { masterId: masterIn(battle, f).id, ...(f.order && { order: f.order }) }),
         ...(f.seenInvisibleIds?.length ? { seenInvisibleIds: f.seenInvisibleIds } : {}),
-        ...(conditionsOf(f).size ? { visibleConditions: [...conditionsOf(f)] } : {}),
+        ...(shownConditions(f).length ? { visibleConditions: shownConditions(f) } : {}),
         ...(masteryEffects(f).length ? { masteryEffects: masteryEffects(f) } : {}),
         damageTaken: f.damageTaken ?? Math.max(0, f.maxHp - f.hp),
       } : { ...f, hidden: undefined, ...publicEffects(gm, battle, f), ...(masterIn(battle, f) && { masterId: masterIn(battle, f).id }), attacks: f.characterId ? f.attacks.map(a => ({ ...a, reach: (a.reach ?? 5) + (f.rageProfile?.worldTree && f.level >= 10 && a.roots && battle.fighters[battle.turn].id === f.id ? 10 : 0) })) : catalogAttacks(battle, f), ...(!f.characterId && { monsterMultiattack: monsterMultiattack(battle.monsterStatBlocks?.[f.monsterStatBlockId]) }), swimSpeed: f.swimSpeed ? spellSpeed({ ...f, speed: f.swimSpeed }) : 0, tremorsense: f.speciesEffects?.stonecunning ? 60 : 0, size: timedSize(f), flySpeed: spellFlySpeed(f), climbSpeed: spellClimbSpeed(f), darkvision: timedDarkvision(f), canHover: Boolean(f.divineForm) || (f.timedEffects?.some(e => e.modifiers.hover) ?? false), ac: timedAc(f), speed: spellSpeed(f), dodge: dodging(f), divineSense: f.divineSense?.expiresAt > Date.now() && f.hp > 0 && !f.incapacitated && !f.unconscious && !(f.deathFailures >= 3) ? f.divineSense : null, offered: undefined, mutedReactions: undefined, alwaysReactions: undefined, orderedBy: undefined, askAlways: undefined, ...(gm || owns(f) ? { reactionList: reactionList(f), askAlways: f.askAlways } : {}), ...(f.characterId && (gm || f.ownerId === user.id) ? { spellcasting: publicCaster(db, f.characterId), reductions: reductionsOf(resourceState(db, f.characterId, { persistDefault: false })) } : {}) }),
