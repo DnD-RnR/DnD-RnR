@@ -1,6 +1,6 @@
 import { classLevel, subclassLevel, proficiencyBonus } from '../shared/class-levels.mjs';
 import { characterById } from './characters.mjs';
-import { restPools } from '../shared/class-pools.mjs';
+import { poolMax, restPools } from '../shared/class-pools.mjs';
 import { abilityKinds, chargesWard, chargeWard, featureCast, isFeatureCast, passAbilityTime, poolsFor, restAbilities, spendFeatureCast, useAbility } from './class-abilities.mjs';
 import { RuleError, ruleMessage } from '../shared/errors.mjs';
 import { Question } from './reactions/flow.mjs';
@@ -19,7 +19,7 @@ import { spellClimbSpeed } from './spell-conditions.mjs';
 import { conditionsOf, conditionSpeedZero, isIncapacitated } from '../shared/conditions.mjs';
 import { restWarlock, useWarlockFeature } from './warlock-features.mjs';
 import { psiResources, restPsi } from './psi-warrior.mjs';
-import { paladinResources, restPaladin } from './paladin.mjs';
+import { paladinResources } from './paladin.mjs';
 import { canCastInWildShape, druidCantripRange, druidProfile, druidForms, isDruid, isLandDruid, isMoonDruid, landWard } from '../shared/druid.mjs';
 import { warlockProfile } from '../shared/warlock.mjs';
 import { rageProfile } from '../shared/barbarian.mjs';
@@ -98,10 +98,7 @@ export const speciesResourceState = (db, id, character = null) => {
     heroicInspirationAvailable: state.heroicInspirationAvailable ?? human,
   };
 };
-export const secondWindMaximum = character => {
-  const level = classLevel(character, 'Fighter');
-  return !level ? 0 : level >= 10 ? 4 : level >= 4 ? 3 : 2;
-};
+export const secondWindMaximum = character => poolMax('second-wind', character);
 export function saveResources(db, id, state) {
   state.version++;
   db.prepare(`INSERT INTO character_spell_resources (character_id, data) VALUES (?, ?)
@@ -521,34 +518,25 @@ export function finishRest(db, id, kind, recovery) {
     }
   }
   if (stats) saveStatistics(db, id, stats);
-  if (classLevel(character, 'Monk')) state.monkFocusSpent = 0;
-  if (isBard(character) && (kind === 'long' || classLevel(character, 'Bard') >= 5)) state.bardicSpent = 0;
   delete state.bardicInspiration;
   restWarlock(state, kind);
-  restPaladin(character, state, kind);
   restCleric(character, state, kind);
-  restPsi(character, state, kind);
   restPools(character, state, kind);
+  restPsi(character, state);
   restAbilities(state, kind);
   restCompanions(state, kind);
-  const maxSecondWind = secondWindMaximum(character);
-  if (maxSecondWind) state.actionSurgeUses = fighterProfile(character).surgeMax;
   restDruid(character, state, kind);
   if (recovery) {
     for (const level of recovery.levels) state.spent[level - 1]--;
     state[recovery.flag] = true;
   }
   if (isWizard(character)) state.signatureSpellUses = {};
-  const rage = rageProfile(character);
-  state.rageUses = kind === 'long' ? rage.max : Math.min(rage.max, (state.rageUses ?? rage.max) + 1);
   state.relentlessRageDC = 10; state.epicFateUsed = false;
   if (character.species === 'Ork (Orc)') state.adrenalineRushUses = proficiencyBonus(character.level);
   if (kind === 'long') state.persistentRageAvailable = true;
   if (kind === 'long') {
     state.exhaustion = Math.max(0, (state.exhaustion ?? 0) - 1);
-    if (isWizard(character)) state.arcaneRecoveryUsed = false;
-    state.fighterIndomitableSpent = 0; state.tirelessSpent = 0;
-    state.spent = Array(9).fill(0); state.arcanum = {}; state.concentration = null; state.secondWindUses = maxSecondWind;
+    state.spent = Array(9).fill(0); state.arcanum = {}; state.concentration = null;
     const maxAdrenalineRush = character.species === 'Ork (Orc)' ? proficiencyBonus(character.level) : 0;
     const dragonborn = character.species === 'Smokowiec (Dragonborn)' && dragonbornAncestryProfile(stats?.traits?.dragonbornAncestry?.[0]);
     state.adrenalineRushUses = maxAdrenalineRush;
@@ -561,10 +549,9 @@ export function finishRest(db, id, kind, recovery) {
     state.stonecunningUses = 0; state.healingHandsUsed = false; state.revelationUsed = false;
     state.speciesEffects = {};
     state.originSpellUses = {};
-    state.zealotDiceSpent = 0; state.divineFormUsed = false; state.intimidatingUsed = false; state.zealousUsed = false;
-    state.layOnHandsSpent = 0; state.paladinSmiteUsed = false;
+    state.divineFormUsed = false; state.intimidatingUsed = false; state.zealousUsed = false;
     state.draconicFlightAvailable = true;
     state.relentlessEnduranceAvailable = true; state.lastLongRest = Date.now();
-  } else if (maxSecondWind) state.secondWindUses = Math.min(maxSecondWind, (state.secondWindUses ?? maxSecondWind) + 1);
+  }
   state.pactSpent = 0; state.lastRest = Date.now(); saveResources(db, id, state);
 }

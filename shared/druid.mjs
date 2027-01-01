@@ -24,7 +24,7 @@ export const isDruid = character => classLevel(character, 'Druid') > 0;
 export const isMoonDruid = character => subclassLevel(character, 'Circle of the Moon') >= 3;
 export const moonSpells = character => isMoonDruid(character) ? subclassSpells['Circle of the Moon'].variants[0].flatMap(entry => classLevel(character, 'Druid') >= entry.level ? entry.spells : []) : [];
 export const druidProfile = character => {
-  const enabled = isDruid(character), level = classLevel(character, 'Druid');
+  const enabled = isDruid(character), level = enabled ? classLevel(character, 'Druid') : character?.level ?? 0;
   return { enabled, max: enabled && level >= 2 ? level >= 17 ? 4 : level >= 6 ? 3 : 2 : 0,
     knownForms: enabled && level >= 2 ? level >= 8 ? 8 : level >= 4 ? 6 : 4 : 0,
     maxCR: isMoonDruid(character) ? Math.floor(level / 3) : level >= 8 ? 1 : level >= 4 ? 0.5 : 0.25, flying: enabled && level >= 8, durationHours: level / 2,

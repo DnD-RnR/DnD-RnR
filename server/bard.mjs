@@ -1,3 +1,4 @@
+import { poolMax, poolLeft } from '../shared/class-pools.mjs';
 import { classLevel, subclassLevel, fighterClassLevel } from '../shared/class-levels.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
@@ -8,9 +9,9 @@ export const isBard = character => classLevel(character, 'Bard') > 0;
 export function bardResources(character, charismaModifier, state) {
   if (!isBard(character)) return null;
   const level = classLevel(character, 'Bard');
-  const max = Math.max(1, charismaModifier ?? 0);
+  const modifiers = { cha: charismaModifier };
   return {
-    max, remaining: Math.max(0, max - (state.bardicSpent ?? 0)),
+    max: poolMax('bardic-inspiration', character, modifiers), remaining: poolLeft('bardic-inspiration', character, state, modifiers),
     die: level >= 15 ? 12 : level >= 10 ? 10 : level >= 5 ? 8 : 6,
     font: level >= 5, countercharm: level >= 7,
     cuttingWords: subclassLevel(character, 'College of Lore') >= 3,

@@ -1,3 +1,5 @@
+import { characterById } from './characters.mjs';
+import { poolLeft } from '../shared/class-pools.mjs';
 import { fighterClassLevel } from '../shared/class-levels.mjs';
 import { movedAway, pushed } from './reactions/facts.mjs';
 import { dodgeSaveAdvantage } from './dodge.mjs';
@@ -193,8 +195,8 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     log(b, `${f.name}: teleportacja do ${body.extended ? 150 : 60} stóp; pasażerowie: ${passengers.length}.`);
   } else if (body.kind === 'barb-heal') {
     own(); check(profile.zealot && !healingBlocked(f), 'Warrior of the Gods niedostępne.');
-    const max = fighterClassLevel(f, 'Barbarian') >= 17 ? 7 : fighterClassLevel(f, 'Barbarian') >= 12 ? 6 : fighterClassLevel(f, 'Barbarian') >= 6 ? 5 : 4;
-    check(Array.isArray(body.rolls) && body.rolls.length > 0 && body.rolls.length <= max - (state.zealotDiceSpent ?? 0) && body.rolls.every(n => die(n, 12)), 'Podaj dostępne kości k12 leczenia.');
+    const left = poolLeft('warrior-of-the-gods', characterById(db, f.characterId), state);
+    check(Array.isArray(body.rolls) && body.rolls.length > 0 && body.rolls.length <= left && body.rolls.every(n => die(n, 12)), 'Podaj dostępne kości k12 leczenia.');
     slot('bonus'); state.zealotDiceSpent = (state.zealotDiceSpent ?? 0) + body.rolls.length; f.zealotDiceSpent = state.zealotDiceSpent;
     f.hp = Math.min(f.maxHp, f.hp + body.rolls.reduce((a, n) => a + n, 0)); persistVitals(db, f);
   } else if (['barb-intimidating', 'barb-zealous'].includes(body.kind)) {

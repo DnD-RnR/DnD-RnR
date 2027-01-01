@@ -19,6 +19,7 @@ const { resourceState, saveResources } = await import('../../server/spell-resour
 const { createSnapshots, snapshotStore } = await import('../../server/snapshots.mjs');
 const { validateBackup } = await import('../../server/backup-format.mjs');
 const { emptyStatistics } = await import('../../server/statistics.mjs');
+const { characterById, saveClasses } = await import('../../server/characters.mjs');
 
 requireEmulator();
 const firestore = connectFirestore();
@@ -496,5 +497,68 @@ test('a withdrawal during a scene outside a battle: the GM can close it, and the
     assert.deepEqual((await sheet(1)).traits.maneuvers, maneuvers);
     assert.deepEqual((await sheet(2)).levelFeats.map(feat => feat.name), ['Sentinel']);
     assert.equal(await save(request, 1, 17), 200);
+  });
+});
+
+test('the previous version neither loses nor changes the further classes of a character', async () => {
+  const rootId = `preview-rollback-classes-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  const first = { class: 'Wojownik (Fighter)', level: 3, subclass: 'Champion' };
+  const wizard = { class: 'Czarodziej (Wizard)', level: 2, subclass: '', spells: { choices: {}, selections: { book: ['shield', 'sleep'], prepared: ['shield'] } } };
+  const hero = { characterClass: first.class, level: 3, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)', subclass: 'Champion' };
+  const storedClass = db => db.run(() => JSON.parse(db.prepare('SELECT data FROM character_classes WHERE character_id = 1').get().data).classes);
+  let gm, player, admin;
+
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => {
+      for (const [name, role] of [['mg', 'gm'], ['ania', 'player'], ['szef', 'admin']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(name, name, hashed, role);
+    });
+    gm = (await login('mg', password)).cookie; player = (await login('ania', password)).cookie; admin = (await login('szef', password)).cookie;
+    assert.equal((await request('/games', gm, { name: 'Kampania' })).data.id, 1);
+    await db.run(() => {
+      for (const id of [1, 2]) {
+        db.prepare('INSERT INTO characters (id, user_id, name, class, level, species, background, subclass) VALUES (?, 2, ?, ?, 3, ?, ?, ?)').run(id, `Postać ${id}`, first.class, hero.species, hero.background, first.subclass);
+        const stats = emptyStatistics();
+        Object.assign(stats.values, { str: 16, dex: 14, con: 14, int: 14, wis: 10, cha: 10, hp: 40, maxHp: 40, tempHp: 0, speed: 30, hitDice: 5 });
+        db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(stats));
+        db.prepare("INSERT INTO game_members (id, game_id, character_id, status) VALUES (?, 1, ?, 'accepted')").run(id, id);
+        saveClasses(db, { ...characterById(db, id), classes: [first, wizard] });
+      }
+      db.exec('INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1); INSERT INTO session_participants VALUES (1, 1, 1)');
+    });
+    assert.equal(await db.run(() => characterById(db, 1).level), 5);
+  });
+
+  await run(previous, rootId, async ({ request }) => {
+    // An ordinary character of the first class, which can be used and changed.
+    const listed = (await request('/characters', player)).data.characters.find(entry => entry.id === 1);
+    assert.deepEqual([listed.class, listed.level, listed.subclass], [first.class, 3, 'Champion']);
+    const sheet = (await request('/characters/1/statistics', player)).data;
+    sheet.statistics.values.hp = 31;
+    const saved = await request('/characters/1/statistics', player, { ...sheet.statistics, expectedRevision: sheet.revision });
+    assert.equal(saved.status, 200, saved.data.error);
+    const { spellcasting } = (await request('/characters/1/spell-resources', player)).data;
+    const rush = await request('/characters/1/spell-resources', player, { kind: 'species-outside', ability: 'species-adrenaline', confirmed: true, version: spellcasting.resourceVersion });
+    assert.equal(rush.status, 200, rush.data.error);
+    const rested = await longRest(request, gm);
+    assert.equal(rested.status, 200, rested.data.error);
+    const edited = await request('/admin/characters/1/update', admin, { ...hero, userId: 2, name: 'Nowe imię', level: 4 });
+    assert.equal(edited.status, 200, edited.data.error);
+    // The number of the last character is used again after it is deleted.
+    assert.equal((await request('/admin/characters/2/delete', admin, {})).status, 200);
+    const created = await request('/characters', player, { ...hero, name: 'Następna', level: 1, subclass: '' });
+    assert.deepEqual([created.status, created.data.id], [201, 2]);
+  });
+
+  await run(current, rootId, async ({ db, request }) => {
+    const [kept, other] = await db.run(() => [characterById(db, 1), characterById(db, 2)]);
+    // The level given by the previous version belongs to the first class.
+    assert.deepEqual([kept.name, kept.level, kept.classes.map(entry => entry.level)], ['Nowe imię', 6, [4, 2]]);
+    assert.deepEqual(await storedClass(db), [wizard]);
+    assert.deepEqual([other.name, other.level, other.classes], ['Następna', 1, undefined]);
+    assert.equal((await request('/characters', player)).data.characters.find(entry => entry.id === 1).level, 6);
+    assert.equal((await request('/characters/1/statistics', player)).data.statistics.values.hp, 40);
   });
 });

@@ -9,7 +9,15 @@ const { handleBattles: earlier } = await import(pathToFileURL(join(process.env.E
 const counts = {};
 process.on('exit', () => writeFileSync(join(process.env.ENGINE_COUNTS, `${process.pid}.json`), JSON.stringify(counts)));
 let requests = 0;
-const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+// Counters that the earlier version showed elsewhere have since joined the common list.
+const { classPools } = await import(pathToFileURL(join(process.env.ENGINE_BASELINE, 'shared/class-pools.mjs')));
+const listed = new Set(classPools.map(pool => pool.id));
+const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value), (key, part) => key === 'pools' && Array.isArray(part) ? part.filter(pool => listed.has(pool.id)) : part);
+// Requests that the two versions answer differently on purpose, with the reason.
+const intended = [
+  { why: 'Pact of the Blade działa też dla pełnej nazwy klasy Czarnoksiężnik (Warlock)', when: db => db.prepare(`SELECT 1 FROM characters c JOIN character_statistics s ON s.character_id = c.id
+    WHERE c.class = 'Czarnoksiężnik (Warlock)' AND s.data LIKE '%pact-of-the-blade%'`).get() },
+];
 const catalogs = /_catalog$|^sqlite_/;
 const contentOf = db => JSON.stringify(Object.fromEntries(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(({ name }) => name).filter(name => !catalogs.test(name))
   .map(name => [name, db.prepare(`SELECT * FROM ${name}`).all()])));
@@ -37,6 +45,8 @@ function views(engine, db, path) {
 }
 
 export function handleBattles(db, user, path, method, body, send, options) {
+  const different = intended.find(entry => entry.when(db, body));
+  if (different) { counts[`zmiana: ${different.why}`] = (counts[`zmiana: ${different.why}`] ?? 0) + 1; return current(db, user, path, method, body, send, options); }
   const now = Date.now, moment = Date.now();
   requests++;
   Date.now = () => moment;

@@ -1,3 +1,4 @@
+import { poolMax, poolLeft } from '../shared/class-pools.mjs';
 import { classLevel, subclassLevel, fighterClassLevel } from '../shared/class-levels.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
@@ -12,9 +13,8 @@ const sum = rolls => rolls.reduce((total, roll) => total + roll, 0);
 export function clericResources(character, state, choices = {}) {
   if (!isCleric(character)) return null;
   const level = classLevel(character, 'Cleric'), life = subclassLevel(character, 'Life Domain');
-  const channelMax = level >= 18 ? 4 : level >= 6 ? 3 : level >= 2 ? 2 : 0;
   return {
-    channelMax, channelRemaining: Math.max(0, channelMax - (state.clericChannelSpent ?? 0)),
+    channelMax: poolMax('cleric-channel', character), channelRemaining: poolLeft('cleric-channel', character, state),
     sparkDice: level >= 18 ? 4 : level >= 13 ? 3 : level >= 7 ? 2 : level >= 2 ? 1 : 0,
     sear: level >= 5, preserveLife: life >= 3,
     supremeHealing: life >= 17,
@@ -27,7 +27,6 @@ export function clericResources(character, state, choices = {}) {
 
 export function restCleric(character, state, rest) {
   if (!isCleric(character)) return;
-  state.clericChannelSpent = rest === 'long' ? 0 : Math.max(0, (state.clericChannelSpent ?? 0) - 1);
   if (rest === 'long') state.divineInterventionRests = Math.max(0, (state.divineInterventionRests ?? 0) - 1);
 }
 

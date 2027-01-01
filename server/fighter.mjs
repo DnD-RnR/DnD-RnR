@@ -1,3 +1,4 @@
+import { poolMax, poolLeft } from '../shared/class-pools.mjs';
 import { classLevel, subclassLevel } from '../shared/class-levels.mjs';
 import { movedAway, pushed } from './reactions/facts.mjs';
 import { grantInspiration, hasInspiration } from './inspiration.mjs';
@@ -76,12 +77,10 @@ export const isFighter = character => classLevel(character, 'Fighter') > 0;
 
 export function fighterProfile(character, state = {}) {
   const level = classLevel(character, 'Fighter');
-  const surgeMax = level >= 17 ? 2 : level >= 2 ? 1 : 0;
-  const indomitableMax = level >= 17 ? 3 : level >= 13 ? 2 : level >= 9 ? 1 : 0;
   const champion = subclassLevel(character, 'Champion') >= 3;
   return {
-    level, surgeMax, surgeUses: Math.min(surgeMax, state.actionSurgeUses ?? surgeMax),
-    indomitableMax, indomitableRemaining: Math.max(0, indomitableMax - (state.fighterIndomitableSpent ?? 0)),
+    level, surgeMax: poolMax('action-surge', character), surgeUses: poolLeft('action-surge', character, state),
+    indomitableMax: poolMax('indomitable', character), indomitableRemaining: poolLeft('indomitable', character, state),
     tacticalShift: level >= 5, tacticalMaster: level >= 9, studiedAttacks: level >= 13,
     athlete: champion, criticalThreshold: champion ? level >= 15 ? 18 : 19 : 20,
     heroicWarrior: champion && level >= 10, survivor: champion && level >= 18,

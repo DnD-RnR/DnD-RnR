@@ -88,7 +88,7 @@ test('separate ties are settled separately; an uninvolved player has no say and 
   const f = fixture();
   try {
     f.db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (5,'third','Third','unused','player');
-      INSERT INTO characters (id,user_id,name,class,level) VALUES (3,5,'Third','Rogue',1);
+      INSERT INTO characters (id,user_id,name,class,level) VALUES (3,5,'Third','Łotrzyk (Rogue)',1);
       INSERT INTO game_members (id,game_id,character_id,status) VALUES (3,1,3,'accepted');
       INSERT INTO session_participants VALUES (1,3,1);
       INSERT INTO character_statistics SELECT 3, data FROM character_statistics WHERE character_id = 2;`);

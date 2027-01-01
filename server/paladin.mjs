@@ -1,3 +1,4 @@
+import { poolMax, poolLeft } from '../shared/class-pools.mjs';
 import { classLevel, subclassLevel } from '../shared/class-levels.mjs';
 import { characterById } from './characters.mjs';
 import { check } from '../shared/errors.mjs';
@@ -37,18 +38,11 @@ export function activateVow(db, battle, actor, targetId) {
   actor.vowOfEnmity = { targetId, expiresRound: battle.round + 10, radiusFeet: 30, transferAvailable: false };
 }
 export function paladinResources(character, state = {}) {
-  const level = classLevel(character, 'Paladin'), enabled = level > 0;
-  const max = level * 5;
-  const channelDivinityMax = level >= 3 ? (level >= 11 ? 3 : 2) : 0;
-  return { enabled, layOnHandsMax: max, layOnHandsRemaining: Math.max(0, max - (state.layOnHandsSpent ?? 0)), smiteAvailable: level >= 2 && !state.paladinSmiteUsed,
-    channelDivinityMax, channelDivinityRemaining: Math.max(0, channelDivinityMax - (state.channelDivinitySpent ?? 0)),
+  const channelDivinityMax = poolMax('paladin-channel', character);
+  return { enabled: classLevel(character, 'Paladin') > 0, layOnHandsMax: poolMax('lay-on-hands', character), layOnHandsRemaining: poolLeft('lay-on-hands', character, state), smiteAvailable: poolLeft('paladin-smite', character, state) > 0,
+    channelDivinityMax, channelDivinityRemaining: poolLeft('paladin-channel', character, state),
     vow: vengeanceEnabled(character),
     divineSense: channelDivinityMax && state.divineSense?.expiresAt > Date.now() ? state.divineSense : null };
-}
-
-export function restPaladin(character, state, rest) {
-  const { channelDivinityMax } = paladinResources(character, state);
-  if (channelDivinityMax) state.channelDivinitySpent = rest === 'long' ? 0 : Math.max(0, (state.channelDivinitySpent ?? 0) - 1);
 }
 
 export function syncDivineSense(db, battle) {

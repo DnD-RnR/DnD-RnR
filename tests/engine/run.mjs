@@ -21,6 +21,8 @@ try {
     { stdio: 'inherit', env: { ...process.env, ENGINE_BASELINE: fileURLToPath(new URL('../../node_modules/.cache/release-engine/', import.meta.url)), ENGINE_COUNTS: counts } });
   const total = {};
   for (const name of readdirSync(counts)) for (const [kind, count] of Object.entries(JSON.parse(readFileSync(join(counts, name), 'utf8')))) total[kind] = (total[kind] ?? 0) + count;
+  const changed = Object.entries(total).filter(([kind]) => kind.startsWith('zmiana: '));
+  for (const [kind, count] of changed) { delete total[kind]; console.log(`\nPominięto ${count} żądań, ${kind}.`); }
   const requests = Object.values(total).reduce((sum, count) => sum + count, 0), kinds = Object.keys(total).length;
   console.log(`\nPorównano z wersją ${baseline}: ${requests} żądań, ${kinds} rodzajów działań.`);
   if (process.argv.includes('--kinds')) console.log(JSON.stringify(total));

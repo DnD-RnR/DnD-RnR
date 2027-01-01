@@ -1,3 +1,4 @@
+import { poolLeft } from '../shared/class-pools.mjs';
 import { classLevel, proficiencyBonus } from '../shared/class-levels.mjs';
 import { characterById } from './characters.mjs';
 import { familiarForms } from '../shared/companions.mjs';
@@ -220,10 +221,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
 export const druidConversionKinds = ['wild-resurgence-shape', 'wild-resurgence-slot', 'nature-magician'];
 
 export function wildShapeUses(character, state) {
-  const max = druidProfile(character).max;
-  if (state.wildShapeUses == null) return max;
-  const gained = Math.max(0, max - (state.wildShapeMax ?? max));
-  return Math.max(0, Math.min(max, state.wildShapeUses + gained));
+  return poolLeft('wild-shape', character, state);
 }
 
 export function restoreEvergreen(character, state) {
@@ -243,15 +241,12 @@ export function advanceWildShape(state, seconds) {
 export function restDruid(character, state, rest) {
   const profile = druidProfile(character);
   if (!profile.max) return;
-  state.wildShapeUses = rest === 'long' ? profile.max : Math.min(profile.max, wildShapeUses(character, state) + 1);
-  state.wildShapeMax = profile.max;
   advanceWildShape(state, rest === 'long' ? 28800 : 3600);
   if (rest === 'long') {
     state.wildCompanion = null;
     state.druidCreatedSlots = {};
     state.wildResurgenceSlotUsed = false;
     state.natureMagicianUsed = false;
-    state.moonlightStepSpent = 0;
     state.naturalRecoveryCastUsed = false;
     state.naturalRecoverySlotsUsed = false;
   }

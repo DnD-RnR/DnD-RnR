@@ -16,8 +16,8 @@ export function warlockData(db, id) {
 }
 export function restWarlock(state, rest) {
   state.fiendResilienceEpoch = (state.fiendResilienceEpoch ?? 0) + 1;
-  state.clairvoyantUsed = false; state.awakenedMind = null;
-  if (rest === 'long') { state.magicalCunningUsed = false; state.contactPatronUsed = false; state.darkLuckSpent = 0; state.darkLuckRolls = []; }
+  state.awakenedMind = null;
+  if (rest === 'long') state.darkLuckRolls = [];
 }
 export function luckBonus(db, id, roll) {
   if (roll == null) return 0;
