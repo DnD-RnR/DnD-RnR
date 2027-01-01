@@ -15,8 +15,9 @@ export const baseline = '9b1708372c2a32ff04818ecfc2b291727cf826e4';
 const release = unpackRelease(baseline, 'engine'), counts = mkdtempSync(join(tmpdir(), 'dnd-engine-'));
 try {
   const files = process.argv.slice(2).filter(argument => !argument.startsWith('--'));
-  // Counts database operations, which the second engine doubles.
-  const all = readdirSync('server').filter(name => name.endsWith('.test.mjs') && name !== 'firestore.test.mjs').map(name => `server/${name}`).concat('tests/engine/every-kind.test.mjs');
+  // Later files test mechanics that the earlier version does not know. The test of Firestore counts database operations, which the second engine doubles.
+  const known = new Set(spawnSync('git', ['ls-tree', '--name-only', baseline, 'server/'], { encoding: 'utf8' }).stdout.split('\n'));
+  const all = readdirSync('server').filter(name => name.endsWith('.test.mjs') && name !== 'firestore.test.mjs' && known.has(`server/${name}`)).map(name => `server/${name}`).concat('tests/engine/every-kind.test.mjs');
   const { status } = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', `--import=${new URL('hooks.mjs', import.meta.url)}`, '--test', '--test-reporter=dot', ...files.length ? files : all],
     { stdio: 'inherit', env: { ...process.env, ENGINE_BASELINE: fileURLToPath(new URL('../../node_modules/.cache/release-engine/', import.meta.url)), ENGINE_COUNTS: counts } });
   const total = {};

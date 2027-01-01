@@ -67,6 +67,19 @@ test('Polymorph kończy się wraz z tymczasowymi PW, a nadmiar obrażeń przecho
   assert.equal(s.resources('friend').activeEffects.length, 0);
 }));
 
+test('Własna większa pula tymczasowych PW zostaje po końcu Polymorph', () => on({ hero: wizard(), friend: { classId: 'fighter', level: 5 } }, s => {
+  s.edit((b, of) => { of('friend').tempHp = 25; });
+  change(s, 'friend', 'black-bear');
+  assert.equal(s.fighter('friend').tempHp, 25, 'pule się nie sumują');
+  turnOf(s, 'ogre');
+  s.strike('friend', {}, { roll: 19 });
+  s.damage({}, sides => sides);
+  const left = s.fighter('friend').tempHp;
+  assert.ok(left > 0 && left < 19, `zostało ${left}`);
+  s.act({ kind: 'end-concentration', actorId: s.ids.hero }, s.player);
+  assert.deepEqual([s.fighter('friend').form, s.fighter('friend').tempHp], [null, left]);
+}));
+
 test('Polymorph wroga: Skala Wyzwania, rzut obronny i karta wroga ukryta przed graczem', () => on({ hero: wizard(), foe: 'srd521-ogre' }, s => {
   const cast = { kind: 'cast', slot: 'action', spellId: 'polymorph', source: 'slot', level: 4, targetIds: [s.ids.ogre], confirmed: true, willing: false };
   assert.match(s.call('act', { ...cast, effectChoice: 'giant-scorpion' }, s.player).error, /wyższą Skalę Wyzwania/);

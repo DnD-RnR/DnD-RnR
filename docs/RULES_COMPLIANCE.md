@@ -35,24 +35,24 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 
 | Klasa | Dane | Działanie | Znane braki i uwagi | Źródło |
 |---|---|---|---|---|
-| Barbarzyńca | VERIFIED | PARTIAL | obsługa Szału i reakcje działają; aura wilka (`wolf-aura`) jest tylko na serwerze, bez przycisku (#30); pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/barbarian:main) |
-| Bard | VERIFIED | PARTIAL | Bardic Inspiration, Font of Bardic Inspiration i reakcje działają; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/bard:main) |
-| Kleryk | VERIFIED | PARTIAL | część czarów rozlicza MG; Divine Spark, Turn Undead i Preserve Life są tylko na serwerze, bez przycisków (#30) | [strona](https://dnd2024.wikidot.com/cleric:main) |
-| Druid | VERIFIED | PARTIAL | część czarów rozlicza MG; Wild Shape, Wild Resurgence, Land’s Aid, Nature’s Sanctuary, Nature Magician i Moonlight Step są tylko na serwerze, bez przycisków (#30) | [strona](https://dnd2024.wikidot.com/druid:main) |
-| Wojownik | VERIFIED | PARTIAL | reakcje i wszystkie manewry Battle Mastera działają; Tactical Mind jest tylko na serwerze, bez przycisku (#30); pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/fighter:main) |
-| Mnich | VERIFIED | PARTIAL | Focus Points, Grad ciosów, Deflect Attacks i Slow Fall działają; brak Stunning Strike, Patient Defense i Step of the Wind | [strona](https://dnd2024.wikidot.com/monk:main) |
-| Paladyn | VERIFIED | PARTIAL | Vow of Enmity działa; brak efektu Divine Smite; Lay on Hands i Divine Sense są tylko na serwerze, bez przycisków (#30) | [strona](https://dnd2024.wikidot.com/paladin:main) |
-| Łowca | VERIFIED | PARTIAL | brak efektu Hunter’s Mark | [strona](https://dnd2024.wikidot.com/ranger:main) |
-| Łotrzyk | VERIFIED | PARTIAL | Sneak Attack i Uncanny Dodge działają; brak Cunning Action, Steady Aim, Cunning Strike i Evasion | [strona](https://dnd2024.wikidot.com/rogue:main) |
-| Zaklinacz | VERIFIED | PARTIAL | pula Sorcery Points służy reakcjom i można ją poprawić ręcznie; brak Font of Magic i Metamagic | [strona](https://dnd2024.wikidot.com/sorcerer:main) |
-| Czarnoksiężnik | VERIFIED | PARTIAL | reakcje i chowaniec z inwokacji działają; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/warlock:main) |
-| Czarodziej | VERIFIED | PARTIAL | Arcane Recovery działa po krótkim odpoczynku; pozostałych cech nie porównano ze źródłem | [strona](https://dnd2024.wikidot.com/wizard:main) |
+| Barbarzyńca | VERIFIED | PARTIAL | obsługa Szału i reakcje działają, aurę wilka wskazuje MG w panelu zdolności; pozostałe cechy: #115 | [strona](https://dnd2024.wikidot.com/barbarian:main) |
+| Bard | VERIFIED | PARTIAL | Bardic Inspiration, Font of Bardic Inspiration i reakcje działają; pozostałe cechy: #116 | [strona](https://dnd2024.wikidot.com/bard:main) |
+| Kleryk | VERIFIED | PARTIAL | Divine Spark, Turn Undead, Preserve Life, Divine Strike, Potent Spellcasting i Divine Intervention działają; część czarów rozlicza MG; pozostałe cechy: #120 | [strona](https://dnd2024.wikidot.com/cleric:main) |
+| Druid | VERIFIED | PARTIAL | Wild Shape, Wild Resurgence, Nature Magician, Primal Strike, Land’s Aid, Nature’s Sanctuary, Lunar Radiance i Moonlight Step działają; część czarów rozlicza MG; pozostałe cechy: #119 | [strona](https://dnd2024.wikidot.com/druid:main) |
+| Wojownik | VERIFIED | PARTIAL | Second Wind, Action Surge, Tactical Mind, reakcje i wszystkie manewry Battle Mastera działają; pozostałe cechy: #125 | [strona](https://dnd2024.wikidot.com/fighter:main) |
+| Mnich | VERIFIED | PARTIAL | Focus Points, Grad ciosów, Stunning Strike, Evasion, Deflect Attacks i Slow Fall działają; brak Patient Defense i Step of the Wind; pozostałe cechy: #123 | [strona](https://dnd2024.wikidot.com/monk:main) |
+| Paladyn | VERIFIED | PARTIAL | Lay on Hands, Divine Sense, Aura of Protection, Aura of Courage, Radiant Strikes i Vow of Enmity działają; brak efektu Divine Smite; pozostałe cechy: #124 | [strona](https://dnd2024.wikidot.com/paladin:main) |
+| Łowca | VERIFIED | PARTIAL | Tireless i reakcje działają; brak efektu Hunter’s Mark; pozostałe cechy: #122 | [strona](https://dnd2024.wikidot.com/ranger:main) |
+| Łotrzyk | VERIFIED | PARTIAL | Sneak Attack, Cunning Action, Evasion i Uncanny Dodge działają; brak Steady Aim i Cunning Strike; pozostałe cechy: #121 | [strona](https://dnd2024.wikidot.com/rogue:main) |
+| Zaklinacz | VERIFIED | PARTIAL | pula Sorcery Points służy reakcjom i można ją poprawić ręcznie; brak Font of Magic i Metamagic; pozostałe cechy: #126 | [strona](https://dnd2024.wikidot.com/sorcerer:main) |
+| Czarnoksiężnik | VERIFIED | PARTIAL | Pact of the Blade, Eldritch Smite, reakcje i chowaniec z inwokacji działają; pozostałe cechy: #117 | [strona](https://dnd2024.wikidot.com/warlock:main) |
+| Czarodziej | VERIFIED | PARTIAL | Arcane Recovery działa po krótkim odpoczynku; pozostałe cechy: #118 | [strona](https://dnd2024.wikidot.com/wizard:main) |
 
 ### Podklasy
 
 | Zakres | Status | Uwagi |
 |---|---|---|
-| Podklasy dostępne w formularzu postaci | NOT VERIFIED | część cech działa (np. Champion, Psi Warrior, Evoker, Oath of Vengeance, Fiend); każda podklasa potrzebuje osobnego porównania |
+| Podklasy dostępne w formularzu postaci | NOT VERIFIED | część cech działa (np. Champion, Battle Master, Psi Warrior, Life Domain, Circle of the Moon, Oath of Vengeance); każda podklasa potrzebuje osobnego porównania, #115–#126 |
 | Champion: trafienie krytyczne 19–20, od 15. poziomu 18–20 | VERIFIED | 30.12.2026, `server/champion.test.mjs`: zakres zgodny ze [źródłem](https://dnd2024.wikidot.com/fighter:champion). Automatyczne trafienie w tym zakresie to przyjęta interpretacja DEC-03, zob. [HOMEBREW.md](HOMEBREW.md) |
 
 ## Tworzenie i rozwój postaci
@@ -65,18 +65,20 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Atuty pochodzenia | PARTIAL | wybór i część efektów | [atuty](https://dnd2024.wikidot.com/feat:all) | — |
 | Crafter: Fast Crafting | VERIFIED | 30.12.2026, `server/crafting.test.mjs`: jeden przedmiot po długim odpoczynku, wymagana biegłość i narzędzia w ekwipunku, przedmiot znika po następnym długim odpoczynku twórcy, także przekazany innej postaci. Każdy ma własny trwały identyfikator. Rabat 20% rozlicza MG, bo aplikacja nie ma zakupów | [Crafter](https://dnd2024.wikidot.com/feat:crafter) | RUL-06 |
 | Alert | VERIFIED | 31.12.2026, `server/alert.test.mjs`, `server/battles.test.mjs` i `tests/e2e/initiative.spec.mjs`: premia z biegłości do inicjatywy oraz zamiana z jednym chętnym sojusznikiem zaraz po rzucie. Zamiana wymaga zgody gracza sojusznika i jest niemożliwa, gdy ktoś z tej dwójki jest obezwładniony. Remisy ustala się po zamianach. MG może zapisać odpowiedzi za nieobecnych. Sojusznikiem może być tylko postać gracza: walka nie zapisuje strony potworów i BN-ów, więc zamianę z takim sojusznikiem MG uwzględnia we wpisywanych wynikach | [Alert](https://dnd2024.wikidot.com/feat:alert), SRD 5.2 „Alert” | [#99](https://github.com/DnD-RnR/DnD-RnR/issues/99) |
-| Atuty ogólne | PARTIAL | brak pełnej listy | [atuty](https://dnd2024.wikidot.com/feat:all) | DEC-04 |
+| Atuty ogólne | PARTIAL | brak pełnej listy; zakres zaakceptowany 1.01.2027 | [atuty](https://dnd2024.wikidot.com/feat:all) | [#127](https://github.com/DnD-RnR/DnD-RnR/issues/127) |
 | Awans postaci | PARTIAL | poziomy 1–20 w jednej klasie; kreator nieobjęty testem w przeglądarce | strony klas | — |
-| Wieloklasowość | NOT IMPLEMENTED | — | [multiclassing](https://dnd2024.wikidot.com/class:multiclassing) | DEC-04 |
+| Wieloklasowość | NOT IMPLEMENTED | 1.01.2027: serwer czyta poziom każdej klasy osobno i bezpiecznie przechowuje dalsze klasy (`server/class-levels.test.mjs`); gracz nie może jeszcze wybrać drugiej klasy | [multiclassing](https://dnd2024.wikidot.com/class:multiclassing) | [#128](https://github.com/DnD-RnR/DnD-RnR/issues/128) |
 
 ## Czary i magia
 
 | Mechanika | Status | Ustalenia | Źródło | Zadanie |
 |---|---|---|---|---|
 | Sztuczki, przygotowane czary, miejsca czarów | VERIFIED | dane klas czarujących porównane dla poziomów 1–20, w tym magia paktu | strony klas | — |
-| Efekty czarów | PARTIAL | 104 z 525 czarów w katalogu ma automatyczny efekt, a 12 dalszych działa jako reakcja; pozostałe rozlicza MG i formularz o tym mówi. W podręczniku gracza jest 391 z tych 525 czarów | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
+| Efekty czarów | PARTIAL | Katalog ma 525 czarów: 108 jest automatycznych, 14 częściowych, a resztę rozlicza MG. Listę trzyma `shared/spell-automation.json`, test porównuje ją z kodem, a oznaczenie widać przy wyborze i rzucaniu. W podręczniku gracza jest 391 z tych czarów | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
 | Fireball | NOT VERIFIED | zgodne: 8k6, rzut na Zręczność, zużycie miejsca; niesprawdzone względem źródła: połowa obrażeń i wyższy krąg | [Fireball](https://dnd2024.wikidot.com/spell:fireball) | — |
 | Jedno miejsce czarów na turę | NOT VERIFIED | obecne w kodzie | SRD 5.2.1 | — |
+| Guidance, Enhance Ability, Pass without Trace, Faerie Fire, Blur | VERIFIED | 1.01.2027, `server/roll-effects.test.mjs`, Guidance także `tests/e2e/transformations.spec.mjs`: kość, premia albo ułatwienie pojawia się tylko przy rzucie, którego dotyczy. Zasięg i położenie potwierdza MG | [czary](https://dnd2024.wikidot.com/spell:all) | #114 |
+| Polymorph | PARTIAL | 1.01.2027, `server/transformations.test.mjs`, `tests/e2e/transformations.spec.mjs`: rzut albo zgoda celu, limit Skali Wyzwania, karta bestii, tymczasowe PW, zakaz czarów i koniec czaru. PARTIAL z dwóch powodów. Interpretacje FORM-01–FORM-05 czekają na decyzję, zob. [HOMEBREW.md](HOMEBREW.md#czeka-na-decyzję-michała). Lista obejmuje 90 bestii SRD, bez prywatnych potworów MG, żeby gracz nie poznał ich przez formularz | [Polymorph](https://dnd2024.wikidot.com/spell:polymorph) | #114 |
 | Koncentracja | NOT VERIFIED | ST 10 dla 5 obrażeń zadziałała; reszta z przeglądu kodu. MG może wykonać rzut za gracza według tych samych reguł; wyniku bez rzutu nie da się ustalić | SRD 5.2.1 | BAT-02 |
 
 ## Walka
@@ -89,11 +91,14 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Inicjatywa: rzut | NOT VERIFIED | postać: k20, modyfikator z karty i wyczerpanie; wynik potwora wpisuje MG, identycznym potworom jeden wspólny. Utrudnienie zaskoczonych MG uwzględnia, wpisując wynik wybranej kości | SRD 5.2, „Initiative” | — |
 | Inicjatywa: remisy | VERIFIED | 31.12.2026, `server/initiative.test.mjs` i `tests/e2e/initiative.spec.mjs`: remis postaci rozstrzygają gracze, a remis potworów oraz potwora z postacią MG. Pierwsza tura czeka na ustalenie kolejności. Zapisuje ją jeden z graczy albo MG w ich imieniu. Grupa identycznych potworów nie wymaga decyzji, bo każda kolejność daje to samo | SRD 5.2, s. 13, „Ties”; wiki nie ma tej strony | [#98](https://github.com/DnD-RnR/DnD-RnR/issues/98) |
 | Atak, trafienie krytyczne, obrażenia, Extra Attack | NOT VERIFIED | działają w testach; brak zapisanego porównania ze źródłem | SRD 5.2.1 | — |
+| Ukrycie i Szukanie | VERIFIED | 1.01.2027, `server/stealth.test.mjs`, `tests/e2e/abilities.spec.mjs`: Skradanie ST 15, stan Invisible, koniec po ataku, czarze z komponentem V, wykryciu albo decyzji. Warunki ukrycia potwierdza MG, a gracz nie widzi ST potwora | [słownik zasad](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary) | #114 |
+| Aura of Protection, Aura of Courage, Evasion | VERIFIED | 1.01.2027, `server/passives.test.mjs`: działają bez pytań. Kto stoi w aurze, MG wskazuje raz. Aury kilku paladynów się nie sumują, a aura gaśnie, gdy paladyn jest Incapacitated | strony klas | #114 |
+| Dodatki po trafieniu: Divine Strike, Primal Strike, Lunar Radiance, Radiant Strikes, Eldritch Smite, Stunning Strike | VERIFIED | 1.01.2027, `server/riders.test.mjs`, `tests/e2e/abilities.spec.mjs`: limit użyć, podwojenie kości przy trafieniu krytycznym, rzut obronny i stan | strony klas | #114 |
 | Akcje: Zryw, Wycofanie, Pomoc | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |
 | Unik | VERIFIED | 30.12.2026, `server/dodge.test.mjs`: utrudnienie ataków, gdy broniący się widzi atakującego; ułatwienie rzutów na Zręczność; brak korzyści przy obezwładnieniu lub szybkości 0; jedno utrudnienie znosi dowolnie wiele ułatwień | SRD 5.2.1 | RUL-04 |
 | Reakcje, w tym ataki okazyjne i Ready | PARTIAL | 1.01.2027, przegląd wszystkich R01–R71 w [REACTIONS.md](REACTIONS.md): kod, interfejs, test i ograniczenia każdej pozycji. Porównano ze źródłami. Status PARTIAL, bo odległości i trasy potwierdza MG, a część istot nie ma karty w SRD. Przyjęte interpretacje: [HOMEBREW.md](HOMEBREW.md) (REA-01–REA-20, wszystkie zaakceptowane) | [REACTIONS.md](REACTIONS.md#źródła) | RUL-03 |
 | Ruch: licznik, tryby, trudny teren, Zryw | PARTIAL | 31.12.2026, `server/reactions-movement.test.mjs`, `tests/e2e/reactions.spec.mjs`: chód, lot, wspinaczka i pływanie mają osobne szybkości; czołganie, przeciąganie i trudny teren dodają koszt; ruch z reakcji ma własny licznik. Trasę i teren ustala MG | SRD 5.2.1, „Movement” | RUL-03 |
-| Chowańce i istoty przywołane | PARTIAL | 31.12.2026, `server/companions.test.mjs`: Find Familiar, inwokacje, Wild Companion, Summon Construct. Istoty bez karty w SRD wymagają karty MG | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
+| Chowańce i istoty przywołane | PARTIAL | 31.12.2026, `server/companions.test.mjs`: Find Familiar, inwokacje, Wild Companion, Summon Construct, a od 1.01.2027 Summon Beast (`server/transformations.test.mjs`). Ekran karty każdej istoty sprawdza `server/companion-card.test.mjs`. Istoty bez karty w SRD wymagają karty MG | [czary](https://dnd2024.wikidot.com/spell:all) | RUL-08 |
 | Rzuty obronne | NOT VERIFIED | premie i biegłości działają w testach | SRD 5.2.1 | — |
 | Stany i wyczerpanie | NOT VERIFIED | zaimplementowane, zob. [conditions.md](conditions.md) | SRD 5.2.1 | — |
 | Rzuty przeciw śmierci i masywne obrażenia | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |

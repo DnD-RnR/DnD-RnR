@@ -68,14 +68,60 @@ Umożliwić dalszy rozwój bez ryzyka regresji. Pomiary, plan i wyniki opisuje [
 
 ## Etap 5: reakcje, klasy, zasoby i czary
 
-Uzupełnić reakcje, brakujące klasy i czary. Reakcje R01–R71 wdrożono 1 stycznia 2027 (commit `9b17083`), po trzech niezależnych audytach. Zakres i luki opisuje [docs/REACTIONS.md](docs/REACTIONS.md). Zdolności własnej tury mnicha, łotrzyka, zaklinacza i łowcy oraz wieloklasowość pozostają do zrobienia.
+Uzupełnić reakcje, brakujące klasy i czary. Reakcje R01–R71 wdrożono 1 stycznia 2027 (commit `9b17083`), po trzech niezależnych audytach. Zakres i luki opisuje [docs/REACTIONS.md](docs/REACTIONS.md). Pozostałe klasy, czary, atuty i wieloklasowość przeszły do [Etapu 5B](#etap-5b-klasy-czary-atuty-i-wieloklasowość).
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
 | RUL-03 | Przywrócenie reakcji w walce | P1 | BAT-02, ARC-01 | [#29](https://github.com/DnD-RnR/DnD-RnR/issues/29) |
-| RUL-07 | Zasoby i kluczowe zdolności brakujących klas | P2 | ARC-01, RUL-02 | [#30](https://github.com/DnD-RnR/DnD-RnR/issues/30) |
-| RUL-08 | Kolejne automatyczne czary i oznaczenie rozliczanych ręcznie | P2 | ARC-01 | [#31](https://github.com/DnD-RnR/DnD-RnR/issues/31) |
-| DEC-04 | Decyzja: wieloklasowość i atuty ogólne (**decyzja**) | P4 | — | [#32](https://github.com/DnD-RnR/DnD-RnR/issues/32) |
+| DEC-04 | Decyzja: wieloklasowość i atuty ogólne. Michał zaakceptował obie 1 stycznia 2027 | P4 | — | [#32](https://github.com/DnD-RnR/DnD-RnR/issues/32) |
+
+## Etap 5B: klasy, czary, atuty i wieloklasowość
+
+Plan i pięć decyzji Michał zaakceptował 1 stycznia 2027. Każda część jest osobnym wdrożeniem za osobną zgodą. Klasy i podklasy są równorzędne, a kolejność wynika tylko z zależności technicznych.
+
+- Czary opisowe: aplikacja rozlicza każdy element mechaniczny, a efekty fabularne MG.
+- Atuty: wszystkie ogólne z podręcznika, 48 z dodatków i styl walki Pack Fighting.
+- Wieloklasowość wymaga rozszerzenia danych. Istniejące postacie działają bez zmian, a wycofanie wersji nie może zniszczyć poziomów klas.
+- Niejednoznaczne zasady trafiają do Michała z przykładem i rekomendacją, zob. [docs/HOMEBREW.md](docs/HOMEBREW.md#czeka-na-decyzję-michała).
+
+### 5B.1: fundament, przyciski i wspólne mechanizmy
+
+| ID | Zadanie | Priorytet | Zależności | Issue |
+|---|---|---|---|---|
+| FND-01 | Poziom każdej klasy osobno, wspólne liczniki zasobów, oznaczenie czaru | P1 | ARC-01 | [#112](https://github.com/DnD-RnR/DnD-RnR/issues/112) |
+| UI-12 | Panel dostępnych zdolności i przyciski dla 17 zdolności z serwera | P1 | FND-01 | [#113](https://github.com/DnD-RnR/DnD-RnR/issues/113) |
+| MEC-01 | Dodatki po trafieniu, aury, ukrycie, premie do rzutów, przywołania i przemiany | P1 | FND-01 | [#114](https://github.com/DnD-RnR/DnD-RnR/issues/114) |
+
+### 5B.2: klasy i podklasy
+
+| ID | Zadanie | Priorytet | Zależności | Issue |
+|---|---|---|---|---|
+| RUL-07 | Zadanie zbiorcze: zasoby i zdolności klas | P2 | ARC-01, RUL-02 | [#30](https://github.com/DnD-RnR/DnD-RnR/issues/30) |
+| CLS-01 | Barbarzyńca: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#115](https://github.com/DnD-RnR/DnD-RnR/issues/115) |
+| CLS-02 | Bard: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#116](https://github.com/DnD-RnR/DnD-RnR/issues/116) |
+| CLS-03 | Czarnoksiężnik: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#117](https://github.com/DnD-RnR/DnD-RnR/issues/117) |
+| CLS-04 | Czarodziej: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#118](https://github.com/DnD-RnR/DnD-RnR/issues/118) |
+| CLS-05 | Druid: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#119](https://github.com/DnD-RnR/DnD-RnR/issues/119) |
+| CLS-06 | Kleryk: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#120](https://github.com/DnD-RnR/DnD-RnR/issues/120) |
+| CLS-07 | Łotrzyk: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#121](https://github.com/DnD-RnR/DnD-RnR/issues/121) |
+| CLS-08 | Łowca: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#122](https://github.com/DnD-RnR/DnD-RnR/issues/122) |
+| CLS-09 | Mnich: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#123](https://github.com/DnD-RnR/DnD-RnR/issues/123) |
+| CLS-10 | Paladyn: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#124](https://github.com/DnD-RnR/DnD-RnR/issues/124) |
+| CLS-11 | Wojownik: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#125](https://github.com/DnD-RnR/DnD-RnR/issues/125) |
+| CLS-12 | Zaklinacz: brakujące cechy klasy i podklas | P2 | FND-01, MEC-01 | [#126](https://github.com/DnD-RnR/DnD-RnR/issues/126) |
+
+### 5B.3: czary i atuty
+
+| ID | Zadanie | Priorytet | Zależności | Issue |
+|---|---|---|---|---|
+| RUL-08 | Czary mechaniczne i mechaniczne części czarów opisowych | P2 | ARC-01, FND-01 | [#31](https://github.com/DnD-RnR/DnD-RnR/issues/31) |
+| RUL-11 | Atuty ogólne, style walki i dary epickie | P2 | FND-01, MEC-01, DEC-04 | [#127](https://github.com/DnD-RnR/DnD-RnR/issues/127) |
+
+### 5B.4: wieloklasowość
+
+| ID | Zadanie | Priorytet | Zależności | Issue |
+|---|---|---|---|---|
+| RUL-12 | Wieloklasowość dla graczy | P2 | FND-01, CLS-01–CLS-12, RUL-08, RUL-11 | [#128](https://github.com/DnD-RnR/DnD-RnR/issues/128) |
 
 ## Etap 6: UX/UI i obsługa mobilna
 

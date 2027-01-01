@@ -56,7 +56,7 @@ export function wear(b, f, effect) {
     ac: card.ac, speed: movement.walk ?? 0, climbSpeed: movement.climb ?? 0, flySpeed: movement.fly ?? 0, swimSpeed: movement.swim ?? 0, size: block.size, darkvision: senses.darkvision ?? 0, saves: card.saves, notes: '', evasion: null,
     proficiency: block.profBonus, strengthScore: abilities.str, strengthModifier: mods.str, dexModifier: mods.dex, constitutionModifier: mods.con, speciesCon: mods.con, speciesCha: mods.cha, psiInt: mods.int, attackAbilityModifiers: mods, formAbilities: mods,
     formSkills: Object.fromEntries(definitions.skills.map(skill => [skill.id, block.skills?.[skill.id] ?? mods[skill.ability]])),
-  }, { effectId: effect.id, id: effect.modifiers.form, name: card.name, spell: effect.name, hp: card.hp });
+  }, { effectId: effect.id, id: effect.modifiers.form, name: card.name, spell: effect.name, tempHp: f.tempHp, ownTempHp: f.tempHp > card.hp });
 }
 
 // The spell ends on its only target, so the caster stops concentrating too.
@@ -82,11 +82,12 @@ export function syncForms(db, b, persistVitals, log) {
     let effect = formOf(f);
     // The spell ends early on a target without Temporary Hit Points.
     if (effect && !(f.tempHp > 0)) { endForm(db, b, f); effect = null; }
+    // Temporary Hit Points do not add up, so a pool that is larger or has grown comes from another source and outlives the spell.
+    if (f.form) { f.form.ownTempHp ||= f.tempHp > f.form.tempHp; f.form.tempHp = f.tempHp; }
     if (f.form && f.form.effectId !== effect?.id) {
-      const { name, spell, hp } = f.form;
+      const { name, spell, ownTempHp } = f.form;
       takeOff(f, 'form');
-      // Those of the form vanish; a larger pool has another source.
-      if (!effect && f.tempHp > 0 && f.tempHp <= hp) { f.tempHp = 0; persistVitals(db, f); }
+      if (!effect && f.tempHp > 0 && !ownTempHp) { f.tempHp = 0; persistVitals(db, f); }
       log(b, `${f.name}: koniec ${spell} — wraca do własnej postaci (${name}).`);
     }
     if (effect && !f.form) { wear(b, f, effect); log(b, `${f.name}: ${effect.name} — postać ${f.form.name}.`); }

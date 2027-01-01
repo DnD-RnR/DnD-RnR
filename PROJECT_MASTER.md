@@ -33,7 +33,8 @@ React 19, TypeScript i Vite po stronie przeglądarki. Node.js bez frameworka po 
 - Konta administratora, MG i graczy; kampanie, zaproszenia i sesje.
 - Tworzenie postaci 12 klas, karta, wybory, awans, eksport PDF.
 - Ekwipunek, łup, złoto i przekazywanie przedmiotów.
-- Wspólna walka: inicjatywa, ataki, ruch, stany, część czarów i zdolności, dziennik.
+- Wspólna walka: inicjatywa, ataki, ruch, stany, reakcje, część czarów i zdolności, dziennik.
+- Panel zdolności dostępnych w danej chwili, w walce i na karcie postaci.
 - Bestiariusz SRD 5.2.1 i prywatny katalog potworów.
 - Aktualizacje na żywo i wykrywanie konfliktów edycji.
 
@@ -41,11 +42,11 @@ Ograniczenia: wsparcie klas jest nierówne, a odległości i trasy w walce potwi
 
 ## Stan rozwoju
 
-Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) wdrożono 30 grudnia 2026 (commit `f739a0c`), a jego ustalenia zatwierdzili obaj współtwórcy. Etap 4 (wydajność, podział silnika walki, automatyczne kopie, inicjatywa) wdrożono 31 grudnia 2026 (commit `701251d`). Etap 5 (reakcje, ruch, przywołane istoty) wdrożono 1 stycznia 2027 (commit `9b17083`), po trzech niezależnych audytach. Zasoby klas, kolejne czary i wieloklasowość z tego etapu pozostają otwarte. Pełne raporty nie są publiczne.
+Audyt z 26 grudnia 2026 (commit `57af8a4`) ocenił projekt na 64/100 i zebrał 53 zgłoszenia. Etap 0 zakończono 28 grudnia 2026, a Etap 1 i Etap 2 wdrożono 29 grudnia 2026 (Etap 2: commit `cfd7e4b`). Etap 3 (podstawowe mechaniki D&D 2024) wdrożono 30 grudnia 2026 (commit `f739a0c`), a jego ustalenia zatwierdzili obaj współtwórcy. Etap 4 (wydajność, podział silnika walki, automatyczne kopie, inicjatywa) wdrożono 31 grudnia 2026 (commit `701251d`). Etap 5 (reakcje, ruch, przywołane istoty) wdrożono 1 stycznia 2027 (commit `9b17083`), po trzech niezależnych audytach. Pozostałe klasy, czary, atuty i wieloklasowość to Etap 5B, zaakceptowany przez Michała 1 stycznia 2027 i podzielony na cztery wdrożenia. Trwa część 5B.1: poziomy klas, wspólny panel zdolności i wspólne mechanizmy. Pełne raporty nie są publiczne.
 
 ## Roadmapa
 
-Etapy 0–8 i ich kolejność opisuje [ROADMAP.md](ROADMAP.md). Bieżące zadania są w [Issues](https://github.com/DnD-RnR/DnD-RnR/issues), pogrupowane w kamienie milowe odpowiadające etapom.
+Etapy 0–8, w tym 5B, i ich kolejność opisuje [ROADMAP.md](ROADMAP.md). Bieżące zadania są w [Issues](https://github.com/DnD-RnR/DnD-RnR/issues), pogrupowane w kamienie milowe odpowiadające etapom.
 
 ## Współpraca
 
