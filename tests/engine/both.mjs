@@ -30,7 +30,7 @@ function comparable(db, body) {
     .every(b => !(b.pending?.spellId && !before5[b.pending.spellId]) && !newBattle.some(key => present(b[key])) && !b.fighters?.some(f => newFighter.some(key => present(f[key]))));
 }
 // Fields that exist on one side only: new ones, and the empty ones of the removed way of asking for a reaction.
-const oneSided = new Set(['reactionList', 'reactionSettings', 'offered', 'facts', 'spellId', 'castingLevel', 'askAlways', 'mutedReactions', 'place', 'pools', 'arcaneWard', 'cosmicOmen', 'hpDebts', 'stolenSpells', 'lostSpells', 'companions', 'invocations', 'maneuvers', 'mantle', 'combat', 'featureCast', 'poleStrike',
+const oneSided = new Set(['reactionList', 'vow', 'reactionSettings', 'offered', 'facts', 'spellId', 'castingLevel', 'askAlways', 'mutedReactions', 'place', 'pools', 'arcaneWard', 'cosmicOmen', 'hpDebts', 'stolenSpells', 'lostSpells', 'companions', 'invocations', 'maneuvers', 'mantle', 'combat', 'featureCast', 'poleStrike',
   'conditionImmunities', 'hypervigilant', 'concentrationAdvantage', 'charmImmune', 'mindWard', 'castTurn', 'ability', 'attack', 'natural', 'melee', 'lastAbilityCheck', 'lastSavingThrow',
   'reactionDeferred', 'protectionAvailable', 'fallWaterTried', 'aloft', 'rerollModifier', 'rerollDisadvantage', 'rerollAdvantage', 'bardRoll', 'suspendedAction', 'speciesReduction', 'speciesDamageEvent', 'barbarianDamageEvent']);
 // Counted anew: who has moved away, and the speeds from the cards of monsters.
