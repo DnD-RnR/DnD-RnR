@@ -1,3 +1,5 @@
+import { characterClasses, classLevel } from '../shared/class-levels.mjs';
+import { withClasses, characterById, saveClasses } from './characters.mjs';
 import { activeBattleInGame } from './active-battle.mjs';
 import { maneuverCount } from '../shared/maneuvers.mjs';
 import { randomUUID, createHash } from 'node:crypto';
@@ -25,7 +27,7 @@ const saveStatistics = (db, id, stats) => db.prepare('INSERT INTO character_stat
 const save = (db, row) => db.prepare('UPDATE character_advancements SET data=? WHERE id=?').run(JSON.stringify(row), row.id);
 const history = (db, id) => db.prepare('SELECT data FROM character_advancements WHERE character_id=? ORDER BY rowid DESC').all(id).map(row => JSON.parse(row.data));
 const activeBattle = (db, gameId) => Boolean(activeBattleInGame(db, gameId));
-const snapshot = (character, stats) => ({ level: character.level, subclass: character.subclass, stats });
+const snapshot = (character, stats) => ({ level: character.level, subclass: character.subclass, ...(character.classes && { classes: character.classes }), stats });
 const publicRow = ({ before, after, resourceFingerprint, ...row }) => row;
 function draftShape(draft) {
   if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return false;
@@ -52,7 +54,7 @@ function validateAdvancement(db, character, previous, draft) {
   if (result.hpStatsError) return error(result.hpStatsError);
   const cls = options.classes.find(c => c.name === next.class);
   if (!cls || !result.hitDie) return error('Brak zasad rozwoju tej klasy.');
-  if (next.level >= 3 && !cls.subclasses.includes(next.subclass)) return error('Wybierz podklasę pasującą do klasy.');
+  if (characterClasses(next)[0].level >= 3 && !cls.subclasses.includes(next.subclass)) return error('Wybierz podklasę pasującą do klasy.');
   if (draft.hpMode === 'roll' && (!Number.isInteger(draft.hpRoll) || draft.hpRoll < 1 || draft.hpRoll > result.hitDie)) return error(`Podaj wynik k${result.hitDie} w zakresie 1–${result.hitDie}.`);
   if (stats.values.maxHp > 9999) return error('Maksymalne PW przekraczają limit karty.');
   if (hasLevelFeat(next)) {
@@ -91,16 +93,16 @@ function validateAdvancement(db, character, previous, draft) {
   const spellError = validateSpellSelection(next, stats.spells);
   if (spellError) return error(spellError);
   const spellProfile = spellcastingProfile(next, stats.spells, stats.traits);
-  if (next.class === 'Czarodziej (Wizard)') {
+  if (classLevel(next, 'Wizard')) {
     const beforeBook = previous.spells.selections.book ?? [];
     const afterBook = stats.spells.selections.book ?? [];
-    if (beforeBook.some(id => !afterBook.includes(id)) || afterBook.filter(id => !beforeBook.includes(id)).length < 2 || afterBook.length < 6 + 2 * (next.level - 1)) return error('Czarodziej: zachowaj księgę i dodaj co najmniej dwa nowe czary (uzupełnij też czary z wcześniejszych poziomów).');
+    if (beforeBook.some(id => !afterBook.includes(id)) || afterBook.filter(id => !beforeBook.includes(id)).length < 2 || afterBook.length < 6 + 2 * (classLevel(next, 'Wizard') - 1)) return error('Czarodziej: zachowaj księgę i dodaj co najmniej dwa nowe czary (uzupełnij też czary z wcześniejszych poziomów).');
   }
   for (const choice of spellProfile.choices) if (choice.id !== 'style' && !stats.spells.choices[choice.id]) return error(`Uzupełnij: ${choice.label}.`);
   if (previous.spells.choices.order && previous.spells.choices.order !== stats.spells.choices.order) return error('Porządek klasy jest stałym wyborem.');
   for (const group of spellProfile.groups) if (group.limit !== null && (stats.spells.selections[group.id]?.length ?? 0) !== group.limit) return error(`${group.label}: wybierz ${group.limit} czarów.`);
   const choices = stats.choices;
-  if (next.class === 'Paladyn (Paladin)' && stats.spells.choices.style === 'magic' && choices.fightingStyle) return error('Blessed Warrior zastępuje Fighting Style. Wybierz jedną z tych opcji.');
+  if (classLevel(next, 'Paladin') && stats.spells.choices.style === 'magic' && choices.fightingStyle) return error('Blessed Warrior zastępuje Fighting Style. Wybierz jedną z tych opcji.');
   if (!weaponMasteryChoicesValid(next, choices.weaponMastery) || choices.weaponMastery.length !== weaponMasteryCount(next) || !fightingStyleChoicesValid(next, choices.fightingStyle ?? '') || fightingStyleCount(next) && !choices.fightingStyle && stats.spells.choices.style !== 'magic') return error('Uzupełnij Weapon Mastery i Fighting Style.');
   if (weaponMasteryReplacementCount(previous.choices.weaponMastery ?? [], choices.weaponMastery)) return error('Zachowaj zapisane bronie Weapon Mastery. Wymianę wykonasz w zakładce Wybory po długim odpoczynku.');
   if (selectedFightingStyles(choices).includes('arcane-warrior') && !arcaneWarriorChoicesValid(choices.arcaneWarrior)) return error('Arcane Warrior: wybierz dwie różne sztuczki i cechę czarowania w kroku Wybory.');
@@ -108,12 +110,12 @@ function validateAdvancement(db, character, previous, draft) {
   // Establish the previous level even for characters made before progression metadata existed.
   const state = resourceState(db, character.id);
   const baseline = structuredClone(previous);
-  baseline.druidProgression ??= { level: character.level, rest: state.lastLongRest ?? 0, cantripSwaps: 0, formSwaps: 0 };
-  baseline.paladinProgression ??= { level: character.level, cantripSwaps: 0 };
-  baseline.pactMagicProgression ??= { level: character.level, selections: previous.spells.selections };
-  baseline.invocationProgression ??= { level: character.level, selections: previous.traits.invocations ?? [], remaining: 0 };
-  if (character.class.includes('Fighter') && baseline.fighterChoices?.styleLevel == null) {
-    baseline.fighterChoices = { ...baseline.fighterChoices, styleLevel: character.level };
+  baseline.druidProgression ??= { level: classLevel(character, 'Druid'), rest: state.lastLongRest ?? 0, cantripSwaps: 0, formSwaps: 0 };
+  baseline.paladinProgression ??= { level: classLevel(character, 'Paladin'), cantripSwaps: 0 };
+  baseline.pactMagicProgression ??= { level: classLevel(character, 'Warlock'), selections: previous.spells.selections };
+  baseline.invocationProgression ??= { level: classLevel(character, 'Warlock'), selections: previous.traits.invocations ?? [], remaining: 0 };
+  if (classLevel(character, 'Fighter') && baseline.fighterChoices?.styleLevel == null) {
+    baseline.fighterChoices = { ...baseline.fighterChoices, styleLevel: classLevel(character, 'Fighter') };
   }
   const updates = [
     ['druidProgression', druidChoiceUpdate(next, stats, baseline, state, true, true)],
@@ -145,14 +147,14 @@ export function handleAdvancement(db, user, path, method, body, send) {
         row.status = 'cancelled'; row.cancelledAt = Date.now(); save(db, row);
         return reply(200, { ok: true });
       }
-      const character = db.prepare('SELECT * FROM characters WHERE id=?').get(stored.character_id);
+      const character = characterById(db, stored.character_id);
       const stats = statisticsFor(db, character.id);
       const latest = history(db, character.id).find(a => a.status === 'completed' || a.status === 'pending');
       if (row.status !== 'completed' || latest?.id !== row.id || activeBattle(db, gameId)) return reply(409, { error: 'Możesz cofnąć tylko ostatni ukończony awans, poza walką i bez kolejnego oczekującego awansu.' });
       if (fingerprint(snapshot(character, stats)) !== fingerprint(row.after) || fingerprint(resourceState(db, character.id)) !== row.resourceFingerprint) return reply(409, { error: 'Po awansie zmieniono kartę lub zużyto zasoby. Cofnięcie nadpisałoby późniejsze zmiany.' });
       db.exec('SAVEPOINT request_change');
       try {
-        db.prepare('UPDATE characters SET level=?, subclass=? WHERE id=?').run(row.before.level, row.before.subclass, character.id);
+        saveClasses(db, { ...character, ...row.before, classes: row.before.classes });
         saveStatistics(db, character.id, row.before.stats);
         row.status = 'reverted'; row.revertedAt = Date.now(); save(db, row); db.exec('RELEASE request_change');
       } catch (e) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw e; }
@@ -162,7 +164,7 @@ export function handleAdvancement(db, user, path, method, body, send) {
     if (!Array.isArray(ids) || !ids.length || ids.length > 100 || new Set(ids).size !== ids.length || ids.some(id => !Number.isSafeInteger(id) || id < 1) || typeof body.reason !== 'string' || !body.reason.trim() || body.reason.length > 500) return reply(400, { error: 'Wybierz postacie i podaj powód awansu (do 500 znaków).' });
     const characters = [];
     for (const id of ids) {
-      const character = db.prepare("SELECT c.* FROM characters c JOIN game_members m ON m.character_id=c.id WHERE c.id=? AND m.game_id=? AND m.status='accepted'").get(id, gameId);
+      const character = withClasses(db, db.prepare("SELECT c.* FROM characters c JOIN game_members m ON m.character_id=c.id WHERE c.id=? AND m.game_id=? AND m.status='accepted'").get(id, gameId));
       if (!character) return reply(404, { error: 'Postać nie należy do tej gry.' });
       if (character.level >= 20 || history(db, id).some(a => a.status === 'pending')) return reply(409, { error: `${character.name}: maksymalny poziom lub już oczekujący awans.` });
       characters.push(character);
@@ -178,7 +180,7 @@ export function handleAdvancement(db, user, path, method, body, send) {
     return reply(201, { ok: true });
   }
   const id = Number(characterRoute[1]);
-  const character = db.prepare('SELECT * FROM characters WHERE id=? AND user_id=?').get(id, user.id);
+  const character = withClasses(db, db.prepare('SELECT * FROM characters WHERE id=? AND user_id=?').get(id, user.id));
   if (!character) return reply(404, { error: 'Nie znaleziono postaci.' });
   const stats = statisticsFor(db, id);
   const rows = history(db, id), pending = rows.find(a => a.status === 'pending');
@@ -210,7 +212,7 @@ export function handleAdvancement(db, user, path, method, body, send) {
     pending.hpGain = result.hpGain;
     pending.features = result.features.map(f => f.name);
     pending.draft = draft; pending.status = 'completed'; pending.completedAt = Date.now(); pending.version++;
-    db.prepare('UPDATE characters SET level=?, subclass=? WHERE id=?').run(result.character.level, result.character.subclass, id);
+    saveClasses(db, result.character);
     saveStatistics(db, id, result.statistics); save(db, pending); db.exec('RELEASE request_change');
   } catch (e) { db.exec('ROLLBACK TO request_change; RELEASE request_change'); throw e; }
   return reply(200, { character: { ...character, level: pending.toLevel, subclass: pending.after.subclass }, advancement: publicRow(pending) });

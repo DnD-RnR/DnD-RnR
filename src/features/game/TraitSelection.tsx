@@ -1,3 +1,4 @@
+import { firstClass } from '../../../shared/class-levels.mjs';
 import type { Character, CharacterStatistics } from '../../api';
 import { characterTraits, emptyTraitSelection, validateTraitSelection, type TraitSelection as Selection } from '../../../shared/character-traits.mjs';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
@@ -66,7 +67,7 @@ export function TraitSelection({ character, statistics, onChange, compact = fals
       </div>;
     })}</div>}
     {!compact && <>
-    {profile.resources.length > 0 && <details className="trait-details"><summary>Zasoby i parametry klasy na poziomie {character.level}</summary><dl className="trait-summary">{profile.resources.map(resource => <div key={resource.name}><dt>{resource.name}</dt><dd>{formatDice(resource.value)}</dd></div>)}</dl><p className="statistics-help">Wartości z tabeli klasy. Zużycie i odzyskiwanie zasobów zapisuj osobno.</p></details>}
+    {profile.resources.length > 0 && <details className="trait-details"><summary>Zasoby i parametry klasy na poziomie {firstClass(character).level}</summary><dl className="trait-summary">{profile.resources.map(resource => <div key={resource.name}><dt>{resource.name}</dt><dd>{formatDice(resource.value)}</dd></div>)}</dl><p className="statistics-help">Wartości z tabeli klasy. Zużycie i odzyskiwanie zasobów zapisuj osobno.</p></details>}
     <details className="trait-details"><summary>Zdolności klasy, podklasy i gatunku ({profile.features.length})</summary><ul className="trait-feature-list">{profile.features.map(feature => <li key={`${feature.source}-${feature.name}`}><a href={feature.url} target="_blank" rel="noreferrer">{feature.name} ↗</a>{feature.description && <p>{feature.description}</p>}<small>{feature.source} · od {feature.level}. poziomu</small></li>)}</ul></details>
     <p className="statistics-help">Wpisy z zasad przeliczają się po zmianie klasy, gatunku lub poziomu. Zachowane ręczne dopiski służą dodatkowym atutom i ustaleniom z MG. Pozostałe warianty gatunku, wybory atutów przy awansie i warunkowe efekty zdolności wymagają osobnego uzupełnienia.</p>
     </>}

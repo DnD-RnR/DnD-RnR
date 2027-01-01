@@ -1,3 +1,4 @@
+import { firstClass, classLevel, proficiencyBonus } from '../../../shared/class-levels.mjs';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, type Character, type CharacterStatistics } from '../../api';
 import { advancementPreview, advancementSource, featIncrease, hasLevelFeat, levelFeatOptions, type AdvancementDraft } from '../../../shared/advancement.mjs';
@@ -137,7 +138,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
         <p className="advancement-help">Przyrost uwzględnia Kondycję oraz premie z gatunku i atutów.</p>
       </>}
       {currentStep.id === 'choices' && <>
-        {data.character.level === 2 && <label>Wybierz podklasę<select value={draft.subclass ?? ''} onChange={e => update({ subclass: e.target.value })}><option value="">Wybierz podklasę…</option>{subclassOptions.map(name => <option key={name}>{name}</option>)}</select></label>}
+        {firstClass(data.character).level === 2 && <label>Wybierz podklasę<select value={draft.subclass ?? ''} onChange={e => update({ subclass: e.target.value })}><option value="">Wybierz podklasę…</option>{subclassOptions.map(name => <option key={name}>{name}</option>)}</select></label>}
         {hasLevelFeat(next) && <div className="advancement-choice-block">
           <label>Nagroda za poziom<select value={draft.featMode ?? 'asi'} onChange={e => update({ featMode: e.target.value as 'asi' | 'feat', feat: '', increases: {} })}><option value="asi">Zwiększenie cech (+2 lub +1/+1, maks. 20)</option><option value="feat">Atut z dostępnego katalogu</option></select></label>
           {draft.featMode === 'feat' ? <><p>Atuty pochodzenia, atuty ogólne, których wymagania postać spełnia, a od poziomu 19 także Epic Boons.</p><label>Atut<select value={draft.feat ?? ''} onChange={e => update({ feat: e.target.value, increases: {} })}><option value="">Wybierz atut…</option>{featOptions.map(feat => <option key={feat.name}>{feat.name}</option>)}</select></label><p>{featOptions.find(feat => feat.name === draft.feat)?.description}</p>{raise && <label>{raise.feat.name}: +1 do cechy (najwyżej do {raise.max})<select value={Object.keys(draft.increases ?? {}).find(id => draft.increases?.[id]) ?? ''} onChange={e => update({ increases: { [e.target.value]: 1 } })}><option value="">Wybierz...</option>{definitions.abilities.filter(a => raise.feat.abilities.includes(a.id)).map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select></label>}</> : <div className="statistics-fields">{definitions.abilities.map(ability => <label key={ability.id}>{ability.label} ({data.statistics.values[ability.id] ?? 'brak'} → {stats.values[ability.id] ?? 'brak'})<select value={draft.increases?.[ability.id] ?? 0} onChange={e => update({ increases: { ...draft.increases, [ability.id]: Number(e.target.value) } })}>{[0,1,2].map(n => <option key={n} value={n}>+{n}</option>)}</select></label>)}</div>}
@@ -156,7 +157,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
         </div>}
         {styleCount > 0 && <div className="advancement-choice-block">
           <label>Fighting Style<select value={choices.fightingStyle} onChange={e => updateChoices({ fightingStyle: e.target.value })}>
-            <option value="">{next.class.includes('Paladin') ? 'Brak / Blessed Warrior' : 'Wybierz styl…'}</option>
+            <option value="">{classLevel(next, 'Paladin') ? 'Brak / Blessed Warrior' : 'Wybierz styl…'}</option>
             {fightingStyles.map(style => <option value={style.id} key={style.id} disabled={style.id === choices.additionalFightingStyle}>{style.name}</option>)}
           </select></label>
           {styleCount > 1 && <label>Dodatkowy Fighting Style<select value={choices.additionalFightingStyle ?? ''} onChange={e => updateChoices({ additionalFightingStyle: e.target.value })}>
@@ -183,7 +184,7 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
           : <details className="advancement-disclosure"><summary>Biegłości i inne zapisane wybory</summary><TraitSelection compact character={next} statistics={stats} onChange={traits => update({ traits })} /></details>)}
       </>}
       {currentStep.id === 'spells' && <>
-        {next.class.includes('Wizard') && <p className="advancement-help">Zachowaj dotychczasowe czary w księdze i dodaj co najmniej dwa nowe za poziom.</p>}
+        {classLevel(next, 'Wizard') > 0 && <p className="advancement-help">Zachowaj dotychczasowe czary w księdze i dodaj co najmniej dwa nowe za poziom.</p>}
         <SpellSelection compact character={next} value={stats.spells} traits={stats.traits} onChange={spells => update({ spells })} />
       </>}
       {currentStep.id === 'review' && <>
@@ -191,10 +192,10 @@ export function AdvancementTab({ characterId, onChanged }: { characterId: number
           <div><dt>Poziom</dt><dd>{levelTransition}</dd></div>
           <div><dt>Maksymalne PW</dt><dd>{preview.previousMaxHp ?? '?'} → {maximumHp}</dd></div>
           <div><dt>Bieżące PW</dt><dd>{data.statistics.values.hp ?? '?'} → {currentHp}</dd></div>
-          <div><dt>Premia z biegłości</dt><dd>+{2 + Math.floor((data.character.level - 1) / 4)} → +{stats.proficiency}</dd></div>
+          <div><dt>Premia z biegłości</dt><dd>+{proficiencyBonus(data.character.level)} → +{stats.proficiency}</dd></div>
         </dl>
         <dl className="advancement-review-list">
-          {next.level >= 3 && <div><dt>Podklasa</dt><dd>{next.subclass || 'Do wyboru'}</dd></div>}
+          {firstClass(next).level >= 3 && <div><dt>Podklasa</dt><dd>{next.subclass || 'Do wyboru'}</dd></div>}
           {draft.featMode === 'feat' && <div><dt>Atut</dt><dd>{draft.feat || 'Do wyboru'}</dd></div>}
           {changedAbilities.map(ability => <div key={ability.id}><dt>{ability.label}</dt><dd>{data.statistics.values[ability.id]} → {stats.values[ability.id]}</dd></div>)}
           {!!addedMasteries.length && <div><dt>Nowe Weapon Mastery</dt><dd>{addedMasteries.map(id => weaponsSortedByName.find(weapon => weapon.id === id)?.name ?? id).join(', ')}</dd></div>}

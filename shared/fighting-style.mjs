@@ -1,3 +1,4 @@
+import { classLevel, subclassLevel } from './class-levels.mjs';
 import catalog from './spell-catalog.json' with { type: 'json' };
 
 const styles = [
@@ -16,8 +17,8 @@ const styles = [
 ];
 
 export function fightingStyleCount(character) {
-  if (character.class?.includes('Fighter')) return character.subclass === 'Champion' && character.level >= 7 ? 2 : 1;
-  return character.class === 'Paladyn (Paladin)' && character.level >= 2 ? 1 : 0;
+  const fighter = classLevel(character, 'Fighter') ? subclassLevel(character, 'Champion') >= 7 ? 2 : 1 : 0;
+  return fighter + (classLevel(character, 'Paladin') >= 2 ? 1 : 0);
 }
 
 export function fightingStyleChoicesValid(character, value) {

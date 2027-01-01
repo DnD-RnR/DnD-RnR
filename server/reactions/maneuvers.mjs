@@ -1,3 +1,4 @@
+import { classLevel } from '../../shared/class-levels.mjs';
 import { canSeeConditionTarget } from '../../shared/conditions.mjs';
 import { maneuverById } from '../../shared/maneuvers.mjs';
 import { check } from '../../shared/errors.mjs';
@@ -217,7 +218,7 @@ const turnManeuvers = {
     check(target && target !== f && alive(target), 'Wybierz sojusznika do 30 stóp.');
     heard(f, [target], 30, 'Rally');
     bonus();
-    grantTempHp(target, rollFor(f, 'Rally', 1, spend()) + Math.floor(sheet(f).level / 2), f, 'Rally');
+    grantTempHp(target, rollFor(f, 'Rally', 1, spend()) + Math.floor(classLevel(sheet(f).character, 'Fighter') / 2), f, 'Rally');
   },
   'bait-and-switch'({ f, target, body, spend }) {
     check(target && target !== f && alive(target) && ['self', 'other'].includes(body.shield), 'Wybierz istotę obok i kto dostaje premię do KP.');

@@ -1,3 +1,4 @@
+import { fighterClassLevel } from '../../../shared/class-levels.mjs';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type { useBattle } from './LiveBattle';
 import type { Combat, Combatant } from './battle-types';
@@ -17,7 +18,7 @@ function ManeuverForm({ actor, others, pending, send }: Props) {
   const c = actor.spellcasting!, known = (c.maneuvers ?? []).flatMap(id => maneuverById.get(id) ?? []);
   const usable = known.filter(entry => entry.when === 'bonus' && !actor.bonus || entry.when === 'turn' || entry.when === 'attack' && (!actor.action || actor.action === 'Atak' && actor.attacksLeft > 0));
   const [chosen, setChosen] = useState(''), [targetId, setTargetId] = useState(''), [targetIds, setTargetIds] = useState<string[]>([]), [shield, setShield] = useState('self'), [die, setDie] = useState('die');
-  const maneuver = usable.find(entry => entry.id === chosen) ?? usable[0], pool = c.pools?.find(entry => entry.id === 'superiority'), relentless = (actor.level ?? 0) >= 15;
+  const maneuver = usable.find(entry => entry.id === chosen) ?? usable[0], pool = c.pools?.find(entry => entry.id === 'superiority'), relentless = fighterClassLevel(actor, 'Fighter') >= 15;
   if (!known.length || !pool) return null;
   return <details><summary>Manewry: {pool.remaining}/{pool.max} × k{pool.die}</summary>
     <p>Manewry używane po trafieniu, pudle, w teście i jako reakcje aplikacja zaproponuje sama w odpowiednim momencie.</p>

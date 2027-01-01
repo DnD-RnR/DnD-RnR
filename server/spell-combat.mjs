@@ -1,3 +1,4 @@
+import { classLevel, subclassLevel, fighterClassLevel } from '../shared/class-levels.mjs';
 import { dodgeAttackDisadvantage, dodgeSaveAdvantage } from './dodge.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
@@ -235,7 +236,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     }
     let targets = spec.self ? [caster] : Array.isArray(body.targetIds) ? body.targetIds.map(id => b.fighters.find(f => f.id === id)) : [];
     const projectiles = spec.cantripBeams ? c.character.level >= 17 ? 4 : c.character.level >= 11 ? 3 : c.character.level >= 5 ? 2 : 1 : spec.projectiles ? spec.projectiles + (body.level - c.spell.level) * (spec.projectilesPerLevel ?? 0) : 0;
-    const words = isBard(c.character) && c.character.level >= 20 && ['power-word-heal', 'power-word-kill'].includes(c.spell.id);
+    const words = classLevel(c.character, 'Bard') >= 20 && ['power-word-heal', 'power-word-kill'].includes(c.spell.id);
     if (words && targets.length === 2) check(body.confirmedSecondTarget === true, 'Words of Creation: potwierdź, że cele są w odległości do 10 stóp od siebie.');
     const maxTargets = words ? 2 : spec.maxTargets ? spec.maxTargets + (body.level - c.spell.level) * (spec.targetsPerLevel ?? 0) : spec.extraTargets ? body.level - 1 : spec.area ? 50 : 1;
     check(projectiles ? targets.length === projectiles && targets.every(Boolean) : (targets.length > 0 || spec.zone || spec.optionalTarget) && targets.length <= maxTargets && targets.every(Boolean) && new Set(targets.map(t => t.id)).size === targets.length, 'Wybierz właściwe cele czaru i cel dla każdego promienia.');
@@ -285,7 +286,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       check(cha != null, 'Agonizing Blast: uzupełnij Charyzmę.');
       spec.bonus += Math.floor((cha - 10) / 2);
     }
-    if (c.spell.druidCantrip && c.stats.spells?.choices?.elementalFury === 'potent' && c.character.level >= 7 && ['attack', 'save'].includes(spec.mode)) {
+    if (c.spell.druidCantrip && c.stats.spells?.choices?.elementalFury === 'potent' && classLevel(c.character, 'Druid') >= 7 && ['attack', 'save'].includes(spec.mode)) {
       check(c.ability != null, 'Potent Spellcasting: uzupełnij Mądrość.');
       spec.bonus += c.ability;
     }
@@ -295,13 +296,13 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (cleric?.strikes === 'potent' && damageCantrip) {
       check(c.ability != null, 'Potent Spellcasting wymaga Mądrości.');
       spec.bonus += c.ability;
-      if (c.character.level >= 14) spec.clericVitality = Math.max(0, 2 * c.ability);
+      if (classLevel(c.character, 'Cleric') >= 14) spec.clericVitality = Math.max(0, 2 * c.ability);
     }
     if (cleric && spec.mode === 'heal') {
       spec.supremeHealing = cleric.supremeHealing;
-      if (c.character.subclass === 'Life Domain' && body.source === 'slot') {
+      if (subclassLevel(c.character, 'Life Domain') && body.source === 'slot') {
         spec.bonus += 2 + body.level;
-        if (c.character.level >= 6) spec.blessedHealer = 2 + body.level;
+        if (subclassLevel(c.character, 'Life Domain') >= 6) spec.blessedHealer = 2 + body.level;
       }
     }
     if (spec.darts) { spec.dice = targets.length; spec.bonus = targets.length; }
@@ -416,7 +417,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       consumeBrutalSave(target);
     }
     b.lastRoll = { kind: 'spell-save', actorId: target.id, targetId: target.id, total: t.total ?? -Infinity, dc: p.dc, pending: structuredClone(p) };
-    if (!t.saved && target.rageProfile?.zealot && target.level >= 6 && target.rage && !target.rage.fanaticalUsed) { p.fanaticalTargetId = target.id; return true; }
+    if (!t.saved && target.rageProfile?.zealot && fighterClassLevel(target, 'Barbarian') >= 6 && target.rage && !target.rage.fanaticalUsed) { p.fanaticalTargetId = target.id; return true; }
     log(b, `${target.name}: rzut obronny przeciw ${p.spellName} — ${t.saved ? 'sukces' : 'porażka'}.`);
     finishSpellSaves(b, p);
     return true;

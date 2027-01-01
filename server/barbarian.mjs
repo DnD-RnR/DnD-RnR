@@ -1,3 +1,4 @@
+import { fighterClassLevel } from '../shared/class-levels.mjs';
 import { isParty } from '../shared/sides.mjs';
 import { check } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
@@ -80,14 +81,14 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     const capture = {};
     let total = body.decline === true ? -Infinity : barbarianSaveTotal(db, b, f, 'con', body, 0, null, capture);
     if (total < dc && body.fanaticalRoll != null && body.decline !== true) {
-      check(p.zealot && f.level >= 6 && f.rage && !f.rage.fanaticalUsed, 'Fanatical Focus jest niedostępne.');
+      check(p.zealot && fighterClassLevel(f, 'Barbarian') >= 6 && f.rage && !f.rage.fanaticalUsed, 'Fanatical Focus jest niedostępne.');
       f.rage.fanaticalUsed = true;
       total = barbarianSaveTotal(db, b, f, 'con', { roll: body.fanaticalRoll, roll2: body.fanaticalRoll2, advantage: capture.advantage, disadvantage: capture.disadvantage }, p.damage, capture.modifier);
     }
     const success = reviewSaves([{ f, ability: 'con', dc, total, success: total >= dc, natural: capture.roll, modifier: total - capture.roll }], { title: `${f.name}: Relentless Rage`, openDc: true })[0].success;
     if (body.decline !== true) { state.relentlessRageDC = dc + 5; f.relentlessRageDC = dc + 5; }
     f.relentlessRagePending = null;
-    if (success) { f.hp = Math.min(f.maxHp, 2 * f.level); f.deathSuccesses = 0; f.deathFailures = 0; }
+    if (success) { f.hp = Math.min(f.maxHp, 2 * fighterClassLevel(f, 'Barbarian')); f.deathSuccesses = 0; f.deathFailures = 0; }
     else endRage(f);
     saveResources(db, f.characterId, state); persistVitals(db, f);
     log(b, `${f.name}: Relentless Rage, ST ${dc} — ${success ? `sukces, ${f.hp} PW` : '0 PW; Szał zakończony'}.`);

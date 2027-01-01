@@ -46,7 +46,7 @@ export type Combatant = { reactionList?: { id: string; name: string; muted: bool
   draconicDamageType?: string;
   multiattack?: { groups: AttackGroup[] | null; manual: number };
   id: string; name: string; memberId?: number; characterId?: number; ownerId?: number;
-  initiative: number; level?: number; hp: number; maxHp: number; tempHp: number; ac: number | null; speed: number;
+  initiative: number; level?: number; classLevels?: Record<string, number>; hp: number; maxHp: number; tempHp: number; ac: number | null; speed: number;
   secondWindUses?: number; secondWindMax?: number; adrenalineRushUses?: number; adrenalineRushMax?: number; relentlessEnduranceAvailable?: boolean;
   breathWeaponUses?: number; breathWeaponMax?: number; breathWeaponDamage?: number; breathWeaponType?: string | null; breathWeaponDC?: number | null;
   goliathAncestry?: { id: string; label: string } | null; giantAncestry?: { id: string; label: string } | null; giantAncestryUses?: number; giantAncestryMax?: number; largeFormAvailable?: boolean;

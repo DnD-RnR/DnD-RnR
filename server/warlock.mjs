@@ -1,3 +1,5 @@
+import { classLevel } from '../shared/class-levels.mjs';
+import { characterById } from './characters.mjs';
 import { isParty } from '../shared/sides.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
@@ -8,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 
 const blessingFor = (db, fighter) => {
   if (!fighter.characterId) return { enabled: false };
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(fighter.characterId);
+  const character = characterById(db, fighter.characterId);
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(fighter.characterId);
   return fiendProfile(character, row ? JSON.parse(row.data).values?.cha : null);
 };
@@ -61,37 +63,37 @@ export function invocationUpdate(character, stats, stored, explicit = true) {
   const selected = stats.traits?.invocations ?? [];
   const previous = stored?.invocationProgression;
   const old = previous?.selections ?? stored?.traits?.invocations ?? [];
-  const baseline = previous ?? (old.length ? { level: character.level, selections: old, remaining: 0 } : null);
+  const baseline = previous ?? (old.length ? { level: classLevel(character, 'Warlock'), selections: old, remaining: 0 } : null);
   if (!explicit) return { history: baseline };
   if (selected.length !== invocationCount(character)) return { error: `Eldritch Invocations: wybierz dokładnie ${invocationCount(character)} inwokacji.` };
   const available = new Set(invocationOptions(character, stats).map(i => i.id));
   if (new Set(selected).size !== selected.length || selected.some(id => !available.has(id))) {
     return { error: 'Eldritch Invocations: niespełnione wymagania poziomu, inwokacji lub wybranego czaru; powtórzenia muszą dotyczyć różnych czarów lub atutów.' };
   }
-  if (baseline && character.level < baseline.level) return { error: 'Eldritch Invocations: przywróć zapisany poziom postaci przed zmianą inwokacji.' };
-  const gained = baseline ? Math.max(0, character.level - baseline.level) : 0;
+  if (baseline && classLevel(character, 'Warlock') < baseline.level) return { error: 'Eldritch Invocations: przywróć zapisany poziom postaci przed zmianą inwokacji.' };
+  const gained = baseline ? Math.max(0, classLevel(character, 'Warlock') - baseline.level) : 0;
   const remaining = baseline ? gained || baseline.remaining : 0;
   const removed = old.filter(id => !selected.includes(id)).length;
   if (removed > remaining) return { error: `Eldritch Invocations: pozostało ${remaining} wymian przy awansie. Nie możesz wymieniać inwokacji bez awansu.` };
-  return { history: { level: character.level, selections: [...selected], remaining: remaining - removed } };
+  return { history: { level: classLevel(character, 'Warlock'), selections: [...selected], remaining: remaining - removed } };
 }
 
 // This state is owned by the server; never accept progression from the request.
 export function pactMagicUpdate(character, spells, stored, traits, explicit = true) {
-  if (!character.class?.includes('(Warlock)')) return {};
+  if (!classLevel(character, 'Warlock')) return {};
   const previous = stored?.pactMagicProgression;
   const old = previous?.selections ?? stored?.spells?.selections ?? {};
   const hasChoices = ['cantrips', 'prepared'].some(id => old[id]?.length);
   const baseline = previous ?? (hasChoices ? {
-    level: character.level, selections: old, cantripsRemaining: 0, preparedRemaining: 0,
+    level: classLevel(character, 'Warlock'), selections: old, cantripsRemaining: 0, preparedRemaining: 0,
   } : null);
   if (!explicit) return { history: baseline };
   const profile = spellcastingProfile(character, spells, traits);
-  const gained = baseline ? Math.max(0, character.level - baseline.level) : 0;
-  if (baseline && character.level < baseline.level) {
+  const gained = baseline ? Math.max(0, classLevel(character, 'Warlock') - baseline.level) : 0;
+  if (baseline && classLevel(character, 'Warlock') < baseline.level) {
     return { error: 'Pact Magic: poziom jest niższy od zapisanego poziomu wyboru czarów. Przywróć poziom postaci przed zmianą czarów.' };
   }
-  const history = { level: character.level, selections: {}, cantripsRemaining: 0, preparedRemaining: 0 };
+  const history = { level: classLevel(character, 'Warlock'), selections: {}, cantripsRemaining: 0, preparedRemaining: 0 };
   for (const id of ['cantrips', 'prepared']) {
     const group = profile.groups.find(group => group.id === id);
     const selected = spells.selections[id] ?? [];

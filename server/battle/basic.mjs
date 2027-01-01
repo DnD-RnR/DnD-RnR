@@ -1,3 +1,4 @@
+import { fighterClassLevel } from '../../shared/class-levels.mjs';
 import { reviewSaves, rollD20 } from '../reactions/d20.mjs';
 import { gainTempHp } from '../../shared/temp-hp.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
@@ -121,7 +122,7 @@ export function secondWind({ db, b, body, actor }) {
     requireValue(actor.fighter?.tacticalShift && body.confirmedMovement === true, 'Tactical Shift wymaga 5. poziomu wojownika i potwierdzonego ruchu.');
     fighterShift(b, actor, body.shiftFeet, log, 'Tactical Shift');
   }
-  const healed = healingBlocked(actor) ? 0 : Math.min(actor.maxHp - actor.hp, body.roll + actor.level);
+  const healed = healingBlocked(actor) ? 0 : Math.min(actor.maxHp - actor.hp, body.roll + fighterClassLevel(actor, 'Fighter'));
   actor.hp += healed;
   actor.bonus = 'Drugi oddech';
   actor.secondWindUses--;

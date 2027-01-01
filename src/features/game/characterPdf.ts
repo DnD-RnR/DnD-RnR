@@ -1,3 +1,4 @@
+import { proficiencyBonus, classesLabel } from '../../../shared/class-levels.mjs';
 import { PDFDocument, PDFTextField, layoutMultilineText } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import type { Character, CharacterStatistics, InventoryItem } from '../../api';
@@ -18,7 +19,7 @@ export async function createCharacterPdf(character: Character, stats: CharacterS
   const form = pdf.getForm();
   const traits = characterTraits(character, stats);
   const magic = spellcastingProfile(character, stats.spells, stats.traits);
-  const proficiency = 2 + Math.floor((character.level - 1) / 4);
+  const proficiency = proficiencyBonus(character.level);
   const mod = (id: string) => stats.values[id] == null ? null : Math.floor((stats.values[id]! - 10) / 2);
   const bonus = (id: string, rank: number) => mod(id) === null ? null : mod(id)! + rank * proficiency;
   const skillBonus = (id: string) => {
@@ -49,7 +50,7 @@ export async function createCharacterPdf(character: Character, stats: CharacterS
   const lines = (...values: (string | undefined)[]) => values.filter(Boolean).join('\n');
   text('Imię postaci', character.name);
   text('Imię postaci 2', character.name);
-  text('kip', `${character.class} ${character.level}`);
+  text('kip', character.classes ? classesLabel(character) : `${character.class} ${character.level}`);
   text('poch', character.background);
   text('rasa', character.species);
   text('pd', stats.values.xp);
@@ -88,7 +89,7 @@ export async function createCharacterPdf(character: Character, stats: CharacterS
   const ability = magic.ability || stats.spellAbility;
   if (ability) {
     const { attack, dc } = spellcastingStats(mod(ability), proficiency);
-    text('Imię postaci 3', character.class);
+    text('Imię postaci 3', classesLabel(character));
     text('CB', definitions.abilities.find(entry => entry.id === ability)?.label);
     text('ST', dc);
     text('PR', signed(attack));

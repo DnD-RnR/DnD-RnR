@@ -1,3 +1,4 @@
+import { classLevel, subclassLevel } from '../shared/class-levels.mjs';
 import { movedAway, pushed } from './reactions/facts.mjs';
 import { grantInspiration, hasInspiration } from './inspiration.mjs';
 import { check } from '../shared/errors.mjs';
@@ -71,13 +72,13 @@ export function handleFighter({ db, b, body, canControl, activeMember, log }) {
   return true;
 }
 
-export const isFighter = character => character?.class?.includes('Fighter') === true;
+export const isFighter = character => classLevel(character, 'Fighter') > 0;
 
 export function fighterProfile(character, state = {}) {
-  const level = isFighter(character) ? character.level : 0;
+  const level = classLevel(character, 'Fighter');
   const surgeMax = level >= 17 ? 2 : level >= 2 ? 1 : 0;
   const indomitableMax = level >= 17 ? 3 : level >= 13 ? 2 : level >= 9 ? 1 : 0;
-  const champion = level >= 3 && character.subclass === 'Champion';
+  const champion = subclassLevel(character, 'Champion') >= 3;
   return {
     level, surgeMax, surgeUses: Math.min(surgeMax, state.actionSurgeUses ?? surgeMax),
     indomitableMax, indomitableRemaining: Math.max(0, indomitableMax - (state.fighterIndomitableSpent ?? 0)),

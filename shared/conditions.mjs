@@ -1,3 +1,4 @@
+import { fighterClassLevel } from './class-levels.mjs';
 import { strongestEffects } from './timed-effects.mjs';
 import { knockedOut } from './knockout.mjs';
 
@@ -33,7 +34,7 @@ export function conditionsOf(fighter) {
   if (fighter.hp === 0 && !fighter.relentlessRagePending || knockedOut(fighter)) result.add('unconscious');
   if (result.has('unconscious')) result.add('prone');
   if (['paralyzed', 'petrified', 'stunned', 'unconscious'].some(c => result.has(c))) result.add('incapacitated');
-  if (fighter.rage && fighter.rageProfile?.berserker && fighter.level >= 6) { result.delete('charmed'); result.delete('frightened'); }
+  if (fighter.rage && fighter.rageProfile?.berserker && fighterClassLevel(fighter, 'Barbarian') >= 6) { result.delete('charmed'); result.delete('frightened'); }
   if (result.has('petrified') || fighter.poisonConditionImmune) result.delete('poisoned');
   return result;
 }
@@ -45,7 +46,7 @@ export const conditionSpeedZero = fighter => ['paralyzed', 'petrified', 'unconsc
   || !isUnhindered(fighter) && (Boolean(fighter?.marks?.some(mark => mark.kind === 'speed-zero')) || ['restrained', 'grappled'].some(c => hasCondition(fighter, c)) || strongestEffects(fighter.timedEffects).some(e => e.modifiers.speedZero));
 export const exhaustionPenalty = fighter => 2 * Math.min(6, Math.max(0, fighter?.exhaustion ?? 0));
 export function conditionSourcesOf(fighter, kind) {
-  if (fighter?.rage && fighter.rageProfile?.berserker && fighter.level >= 6 && ['charmed', 'frightened'].includes(kind)) return [];
+  if (fighter?.rage && fighter.rageProfile?.berserker && fighterClassLevel(fighter, 'Barbarian') >= 6 && ['charmed', 'frightened'].includes(kind)) return [];
   return [...(fighter?.marks ?? []).filter(mark => mark.kind === 'condition' && mark.condition === kind).map(mark => ({ kind, sourceId: mark.sourceId, visible: true })), ...(fighter?.conditionSources ?? []).filter(e => e.kind === kind), ...strongestEffects(fighter?.timedEffects).filter(e => e.modifiers.condition === kind).map(e => ({ kind, sourceId: e.sourceFighterId, visible: true }))];
 }
 export const cannotHarm = (actor, target) => conditionSourcesOf(actor, 'charmed').some(e => e.sourceId === target?.id);

@@ -1,3 +1,4 @@
+import { fighterClassLevel } from '../../shared/class-levels.mjs';
 import { savesFirst } from './damage.mjs';
 import { context } from './flow.mjs';
 import { within } from './facts.mjs';
@@ -15,7 +16,7 @@ define({
     if (!open.length) return null;
     return { useful: open.some(({ victim, saves }) => allies(f, victim.f) && !saves.length), price: 2, cost: `reakcja, 1 z ${f.rageUses} użyć Szału`,
       fields: open.length > 1 ? [select('target', 'Kogo ratujesz', open.map(({ victim }) => ({ value: victim.f.id, label: victim.f.name })))] : [],
-      facts: values => [within(f, pick(event, values).victim.f, 30)], text: `Zamiast 0 PW: ${f.level} PW.` };
+      facts: values => [within(f, pick(event, values).victim.f, 30)], text: `Zamiast 0 PW: ${fighterClassLevel(f, 'Barbarian')} PW.` };
   },
   use(f, event, values) {
     const { b, log } = context(), entry = pick(event, values);
@@ -23,8 +24,8 @@ define({
     react(f, 'Revivification');
     f.rageUses--;
     resources(f, state => { state.rageUses = f.rageUses; });
-    entry.victim.guard.revive = f.level;
-    log(b, `${f.name}: Revivification → ${entry.victim.f.name}, ${Math.min(f.level, entry.victim.f.maxHp)} PW zamiast 0.`);
+    entry.victim.guard.revive = fighterClassLevel(f, 'Barbarian');
+    log(b, `${f.name}: Revivification → ${entry.victim.f.name}, ${Math.min(entry.victim.guard.revive, entry.victim.f.maxHp)} PW zamiast 0.`);
   },
 });
 const pick = (event, values) => event.open.find(({ victim }) => victim.f.id === values.target) ?? event.open[0];

@@ -1,10 +1,12 @@
+import { firstClass, classLevel } from '../shared/class-levels.mjs';
 import { additionalFightingStyleValid } from '../shared/fighting-style.mjs';
 import { weaponMasteryCount, weaponMasteryReplacementCount, weaponMasterySwapsOne } from '../shared/weapon-mastery.mjs';
 import { resourceState } from './spell-resources.mjs';
 
-const isPaladin = character => character.class === 'Paladyn (Paladin)';
-const tracksFighterChoices = character => character.class?.includes('Fighter') || isPaladin(character) || weaponMasteryCount(character) > 0;
-const levelsStyle = character => character.class?.includes('Fighter') || isPaladin(character);
+const isPaladin = character => classLevel(character, 'Paladin') > 0;
+const tracksFighterChoices = character => classLevel(character, 'Fighter') || isPaladin(character) || weaponMasteryCount(character) > 0;
+const styleLevel = character => classLevel(character, 'Fighter') || classLevel(character, 'Paladin') || firstClass(character).level;
+const levelsStyle = character => classLevel(character, 'Fighter') || isPaladin(character);
 
 // Progression metadata is server-owned and survives full statistics updates.
 export function fighterChoiceUpdate(db, character, previous, choices) {
@@ -21,11 +23,11 @@ export function fighterChoiceUpdate(db, character, previous, choices) {
   const changed = style !== (old.fightingStyle ?? '');
   const changedAdditional = additional !== (old.additionalFightingStyle ?? '');
   const replacements = Number(Boolean(old.fightingStyle && changed)) + Number(Boolean(old.additionalFightingStyle && changedAdditional));
-  if (levelsStyle(character) && replacements && (replacements > 1 || isPaladin(character) || character.level <= (prior.styleLevel ?? character.level))) {
+  if (levelsStyle(character) && replacements && (replacements > 1 || isPaladin(character) || styleLevel(character) <= (prior.styleLevel ?? styleLevel(character)))) {
     return { error: 'Fighting Style można zmienić raz, przy zdobyciu poziomu wojownika.' };
   }
-  if (changed || changedAdditional) history.styleLevel = character.level;
-  else history.styleLevel ??= character.level;
+  if (changed || changedAdditional) history.styleLevel = styleLevel(character);
+  else history.styleLevel ??= styleLevel(character);
   const removed = weaponMasteryReplacementCount(before, after);
   if (removed) {
     const lastLongRest = resourceState(db, character.id).lastLongRest;

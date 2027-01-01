@@ -1,8 +1,10 @@
-export const psiWarrior = c => c?.class?.includes('Fighter') && c.subclass === 'Psi Warrior' && c.level >= 3;
+import { classLevel, subclassLevel } from './class-levels.mjs';
+export const psiWarrior = c => subclassLevel(c, 'Psi Warrior') >= 3;
 export function psiResources(c, state) {
   // Only the level-three feature is implemented; its resource table still scales.
-  const max = !psiWarrior(c) ? 0 : c.level >= 17 ? 12 : c.level >= 13 ? 10 : c.level >= 9 ? 8 : c.level >= 5 ? 6 : 4;
-  return { psiMax: max, psiSides: c.level >= 17 ? 12 : c.level >= 11 ? 10 : c.level >= 5 ? 8 : 6,
+  const level = classLevel(c, 'Fighter');
+  const max = !psiWarrior(c) ? 0 : level >= 17 ? 12 : level >= 13 ? 10 : level >= 9 ? 8 : level >= 5 ? 6 : 4;
+  return { psiMax: max, psiSides: level >= 17 ? 12 : level >= 11 ? 10 : level >= 5 ? 8 : 6,
     psiUses: Math.max(0, Math.min(max, state.psiUses ?? max)), telekineticMovementAvailable: max > 0 && state.telekineticMovementAvailable !== false };
 }
 export function restPsi(c, state, rest) {

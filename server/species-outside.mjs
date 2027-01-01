@@ -1,3 +1,4 @@
+import { characterById } from './characters.mjs';
 import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { understandingOfDeath } from './inspiration.mjs';
@@ -11,7 +12,7 @@ export function speciesOutside(db, id, body) {
   const c = publicCaster(db, id), state = resourceState(db, id);
   if (body.version !== state.version) throw new RuleError('Zasoby zmieniły się. Odśwież kartę.');
   if (inActiveCombat(db, id)) throw new RuleError('W trakcie walki użyj jej kontrolek gatunku.');
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+  const character = characterById(db, id);
   const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)?.data ?? '{}');
   const subject = { hp: stats.values?.hp, manualConditions: state.manualConditions, conditionSources: state.conditionSources, timedEffects: state.activeEffects };
   if (body.ability !== 'species-inspiration' && (!(subject.hp > 0) || isIncapacitated(subject))) throw new RuleError('Postać nie może teraz używać zdolności.');

@@ -1,3 +1,4 @@
+import { classLevel } from '../../../shared/class-levels.mjs';
 import type { Character, CharacterStatistics } from '../../api';
 import { characterTraits } from '../../../shared/character-traits.mjs';
 import { rageProfile, recklessAttackDescription, barbarianLevel3Features } from '../../../shared/barbarian.mjs';
@@ -13,7 +14,7 @@ const otherFeatures = new Set(['Psychic Spells', "Dark One’s Own Luck", "Dark 
 export function combatOtherAbilities(character: Character, statistics: CharacterStatistics | null) {
   const other: Entry[] = [];
   const reaction: Entry[] = [];
-  if (character.class.includes('Fighter') && character.level >= 2) other.push(['Action Surge — bez akcji', 'We własnej turze możesz wykonać jedną dodatkową akcję, z wyjątkiem akcji Magia. Po użyciu odzyskujesz tę zdolność po krótkim lub długim odpoczynku. Od 17. poziomu masz dwa użycia między odpoczynkami, ale nadal tylko jedno na turę.']);
+  if (classLevel(character, 'Fighter') >= 2) other.push(['Action Surge — bez akcji', 'We własnej turze możesz wykonać jedną dodatkową akcję, z wyjątkiem akcji Magia. Po użyciu odzyskujesz tę zdolność po krótkim lub długim odpoczynku. Od 17. poziomu masz dwa użycia między odpoczynkami, ale nadal tylko jedno na turę.']);
   const rage = rageProfile(character);
   if (rage.recklessAttack) other.push(['Reckless Attack — bez akcji', recklessAttackDescription]);
   if (rage.berserker) other.push(['Frenzy — przy trafieniu', barbarianLevel3Features.berserker.description]);

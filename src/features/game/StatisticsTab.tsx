@@ -1,3 +1,4 @@
+import { proficiencyBonus } from '../../../shared/class-levels.mjs';
 import { formatDice } from '../../lib/dice';
 import { watchData } from '../../lib/live-sync';
 import { TraitSelection } from './TraitSelection';
@@ -68,7 +69,7 @@ export function StatisticsTab({ character, active }: { character: Character; act
   const stats = draft ?? statistics;
   if (!stats) return error ? <p role="alert" className="form-error">{error}</p> : <p role="status">Wczytywanie statystyk…</p>;
   const traits = characterTraits(character, stats);
-  const proficiency = 2 + Math.floor((character.level - 1) / 4);
+  const proficiency = proficiencyBonus(character.level);
   const modifier = (id: string) => stats.values[id] == null ? null : Math.floor((stats.values[id]! - 10) / 2);
   const bonus = (ability: string, rank: number) => { const mod = modifier(ability); return mod === null ? null : mod + proficiency * rank; };
   const dex = modifier('dex');

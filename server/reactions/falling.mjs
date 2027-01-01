@@ -1,3 +1,4 @@
+import { classLevel } from '../../shared/class-levels.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { canSeeConditionTarget } from '../../shared/conditions.mjs';
 import { randomUUID } from 'node:crypto';
@@ -51,10 +52,10 @@ define({
   },
 }, {
   id: 'slow-fall', rule: 'R08', name: 'Slow Fall', on: 'fall-alone',
-  offer: f => canReact(f) && isClass(f, 'Monk', 4) ? { useful: true, chance: 1, text: `Obrażenia od upadku mniejsze o ${5 * sheet(f).level}.` } : null,
+  offer: f => canReact(f) && isClass(f, 'Monk', 4) ? { useful: true, chance: 1, text: `Obrażenia od upadku mniejsze o ${5 * classLevel(sheet(f).character, 'Monk')}.` } : null,
   use(f) {
     react(f, 'Slow Fall');
-    f.slowFall = 5 * sheet(f).level;
+    f.slowFall = 5 * classLevel(sheet(f).character, 'Monk');
     say(`${f.name}: Slow Fall — obrażenia od tego upadku mniejsze o ${f.slowFall}.`);
   },
 }, {

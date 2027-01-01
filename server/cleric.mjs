@@ -1,22 +1,23 @@
+import { classLevel, subclassLevel, fighterClassLevel } from '../shared/class-levels.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { automaticSaveFailure, canSeeConditionTarget, isIncapacitated, cannotHarm } from '../shared/conditions.mjs';
 import { healingBlocked } from './spell-conditions.mjs';
 
-export const isCleric = c => c?.class === 'Kleryk (Cleric)';
+export const isCleric = c => classLevel(c, 'Cleric') > 0;
 export const validDice = (rolls, count, sides) => Array.isArray(rolls) && rolls.length === count && rolls.every(n => Number.isInteger(n) && n >= 1 && n <= sides);
 const sum = rolls => rolls.reduce((total, roll) => total + roll, 0);
 
 export function clericResources(character, state, choices = {}) {
   if (!isCleric(character)) return null;
-  const { level, subclass } = character;
+  const level = classLevel(character, 'Cleric'), life = subclassLevel(character, 'Life Domain');
   const channelMax = level >= 18 ? 4 : level >= 6 ? 3 : level >= 2 ? 2 : 0;
   return {
     channelMax, channelRemaining: Math.max(0, channelMax - (state.clericChannelSpent ?? 0)),
     sparkDice: level >= 18 ? 4 : level >= 13 ? 3 : level >= 7 ? 2 : level >= 2 ? 1 : 0,
-    sear: level >= 5, preserveLife: level >= 3 && subclass === 'Life Domain',
-    supremeHealing: level >= 17 && subclass === 'Life Domain',
+    sear: level >= 5, preserveLife: life >= 3,
+    supremeHealing: life >= 17,
     strikes: level >= 7 ? choices.blessedStrikes ?? null : null,
     interventionAvailable: level >= 10 && !(state.divineInterventionRests > 0),
     interventionRests: state.divineInterventionRests ?? 0,
@@ -66,7 +67,7 @@ export function applyTurnUndead(b, source, target, frightenedImmune) {
   const expiresRound = b.round + 10;
   target.conditionSources ??= [];
   for (const kind of ['incapacitated', 'frightened']) {
-    if (kind === 'frightened' && (frightenedImmune || target.rageProfile?.berserker && target.level >= 6 && target.rage)) continue;
+    if (kind === 'frightened' && (frightenedImmune || target.rageProfile?.berserker && fighterClassLevel(target, 'Barbarian') >= 6 && target.rage)) continue;
     target.conditionSources.push({ id: randomUUID(), kind, sourceId: source.id, sourceName: source.name, turnUndead: true, expiresRound });
   }
 }
@@ -90,7 +91,7 @@ export function handleCleric({ db, b, body, canControl, activeMember, casterData
     check(profile.preserveLife && Array.isArray(body.amounts) && body.amounts.length === targets.length &&
       body.amounts.every((amount, i) => Number.isInteger(amount) && amount > 0 &&
         targets[i].hp + amount <= Math.floor(targets[i].maxHp / 2) && !healingBlocked(targets[i])) &&
-      sum(body.amounts) <= 5 * caster.character.level, 'Preserve Life: podziel pulę 5 × poziom bez przekraczania połowy maksymalnych PW celu.');
+      sum(body.amounts) <= 5 * classLevel(caster.character, 'Cleric'), 'Preserve Life: podziel pulę 5 × poziom bez przekraczania połowy maksymalnych PW celu.');
     targets.forEach((target, i) => healTarget(db, target, body.amounts[i], persistVitals));
     label = 'Preserve Life';
   } else if (kind === 'cleric-spark') {

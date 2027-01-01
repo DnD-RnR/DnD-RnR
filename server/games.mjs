@@ -1,3 +1,4 @@
+import { withClasses, characterById } from './characters.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
 import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './items.mjs';
@@ -207,7 +208,7 @@ export function handleGames(db, user, path, method, body, send) {
       const members = db.prepare(`SELECT m.id, m.status, c.id AS characterId, c.name, u.name AS playerName FROM game_members m JOIN characters c ON c.id = m.character_id JOIN users u ON u.id = c.user_id WHERE m.game_id = ? ORDER BY m.id`).all(game.id);
       for (const member of members) if (member.status === 'accepted') {
         member.participating = Boolean(activeSession && db.prepare('SELECT 1 FROM session_participants WHERE session_id = ? AND member_id = ?').get(activeSession.id, member.id));
-        member.character = db.prepare('SELECT id, name, class, level, species, background, subclass FROM characters WHERE id = ?').get(member.characterId);
+        member.character = withClasses(db, db.prepare('SELECT id, name, class, level, species, background, subclass FROM characters WHERE id = ?').get(member.characterId));
         const saved = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(member.characterId);
         const equipment = defensiveEquipment(db, member.characterId);
         const resources = resourceState(db, member.characterId, { persistDefault: false });
@@ -235,7 +236,7 @@ export function handleGames(db, user, path, method, body, send) {
         longRest.incomplete = members.flatMap(member => {
           if (!member.participating) return [];
           const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(member.characterId);
-          const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(member.characterId);
+          const character = characterById(db, member.characterId);
           const missing = missingVitals(character, stored && JSON.parse(stored.data));
           return missing.length ? [{ characterId: member.characterId, name: member.name, missing }] : [];
         });

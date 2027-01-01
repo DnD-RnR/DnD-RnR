@@ -1,3 +1,4 @@
+import { classKey, characterClasses, proficiencyBonus } from './class-levels.mjs';
 import { epicBoons, epicBoonForName } from './epic-boons.mjs';
 import { eligibleGeneralFeats, generalFeatForName } from './general-feats.mjs';
 import { characterTraits } from './character-traits.mjs';
@@ -7,16 +8,19 @@ export const advancementSource = 'https://www.dndbeyond.com/sources/dnd/br-2024/
 // Feats that raise one ability score by 1: general feats to 20, epic boons to 30.
 export const featIncrease = name => { const feat = epicBoonForName(name); return feat ? { feat, max: 30 } : generalFeatForName(name) ? { feat: generalFeatForName(name), max: 20 } : null; };
 export function hasLevelFeat(character) {
-  return [4, 8, 12, 16, 19].includes(character.level)
-    || character.class.includes('Fighter') && [6, 14].includes(character.level)
-    || character.class.includes('Rogue') && character.level === 10;
+  const { class: name, level } = characterClasses(character)[0];
+  return [4, 8, 12, 16, 19].includes(level)
+    || classKey(name) === 'Fighter' && [6, 14].includes(level)
+    || classKey(name) === 'Rogue' && level === 10;
 }
 export function levelFeatOptions(character, statistics) {
   const owned = new Set(characterTraits(character, statistics).feats);
-  return [...eligibleOriginFeats(character), ...eligibleGeneralFeats(character, statistics), ...(character.level >= 19 ? epicBoons : [])].filter(feat => !owned.has(feat.name) && !feat.list && !(feat.spells?.length) && !feat.cantrips?.length);
+  return [...eligibleOriginFeats(character), ...eligibleGeneralFeats(character, statistics), ...(characterClasses(character)[0].level >= 19 ? epicBoons : [])].filter(feat => !owned.has(feat.name) && !feat.list && !(feat.spells?.length) && !feat.cantrips?.length);
 }
 export function advancementPreview(character, statistics, draft) {
-  const next = { ...character, level: character.level + 1, subclass: character.level === 2 ? draft.subclass || '' : character.subclass };
+  const [first, ...others] = characterClasses(character);
+  const gained = { ...first, level: first.level + 1, subclass: first.level === 2 ? draft.subclass || '' : first.subclass };
+  const next = { ...character, level: character.level + 1, subclass: gained.subclass, ...(others.length && { classes: [gained, ...others] }) };
   const stats = structuredClone(statistics);
   const before = characterTraits(character, statistics);
   const increases = draft.increases ?? {};
@@ -28,8 +32,8 @@ export function advancementPreview(character, statistics, draft) {
   if (hasLevelFeat(next) && draft.featMode === 'feat' && draft.feat) {
     stats.levelFeats = [...(stats.levelFeats ?? []), { name: draft.feat, level: next.level, ...(featIncrease(draft.feat) ? { ability: Object.keys(increases).find(id => increases[id]) } : {}) }];
   }
-  if (next.level === 20) {
-    const ids = next.class.includes('Barbarian') ? ['str', 'con'] : next.class.includes('Monk') ? ['dex', 'wis'] : [];
+  if (gained.level === 20) {
+    const ids = { Barbarian: ['str', 'con'], Monk: ['dex', 'wis'] }[classKey(gained.class)] ?? [];
     for (const id of ids) if (Number.isInteger(stats.values[id])) stats.values[id] = Math.max(stats.values[id], Math.min(25, stats.values[id] + 4));
   }
   stats.traits = draft.traits ?? stats.traits;
@@ -54,7 +58,7 @@ export function advancementPreview(character, statistics, draft) {
   }
   // Each level grants one more, unspent Hit Die. An empty field stays empty.
   if (Number.isInteger(stats.values.hitDice)) stats.values.hitDice = Math.min(next.level, stats.values.hitDice + 1);
-  stats.proficiency = 2 + Math.floor((next.level - 1) / 4);
+  stats.proficiency = proficiencyBonus(next.level);
   const known = new Set(before.features.map(f => `${f.source}:${f.name}`));
   return { character: next, statistics: stats, previousMaxHp, hpStatsError, hpGain, hitDie: die, features: after.features.filter(f => !known.has(`${f.source}:${f.name}`)) };
 }

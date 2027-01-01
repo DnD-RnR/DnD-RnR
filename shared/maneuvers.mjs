@@ -1,3 +1,4 @@
+import { subclassLevel } from './class-levels.mjs';
 // Maneuvers of the Battle Master. Descriptions are our own; the rules are on
 // https://dnd2024.wikidot.com/fighter:battle-master
 export const maneuvers = [
@@ -28,5 +29,8 @@ export const maneuvers = [
   { id: 'warding-maneuver', name: 'Warding Maneuver (WoW)', when: 'reaction', text: 'Reakcja z bronią białą albo tarczą: kość do KP trafionej istoty obok; jeśli atak nadal trafia, odporność na jego obrażenia.' },
 ];
 export const maneuverById = new Map(maneuvers.map(entry => [entry.id, entry]));
-export const isBattleMaster = character => character?.class === 'Wojownik (Fighter)' && character.subclass === 'Battle Master' && character.level >= 3;
-export const maneuverCount = character => !isBattleMaster(character) ? 0 : character.level >= 15 ? 9 : character.level >= 10 ? 7 : character.level >= 7 ? 5 : 3;
+export const isBattleMaster = character => subclassLevel(character, 'Battle Master') >= 3;
+export function maneuverCount(character) {
+  const level = subclassLevel(character, 'Battle Master');
+  return !level ? 0 : level >= 15 ? 9 : level >= 10 ? 7 : level >= 7 ? 5 : 3;
+}

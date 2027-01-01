@@ -1,17 +1,18 @@
+import { classLevel, subclassLevel, proficiencyBonus } from './class-levels.mjs';
 // Uses of abilities that have a maximum and come back after a rest. Each entry
 // says who has it, how much and when it returns. The number already spent is kept
 // in the resources of the character, under "pools".
-const classKey = character => character?.class?.match(/\((\w+)\)/)?.[1] ?? character?.class;
-const is = (name, level, subclass) => ({ character }) => classKey(character) === name && character.level >= level && (!subclass || character.subclass === subclass);
+const is = (name, level, subclass) => ({ character }) => (subclass ? subclassLevel(character, subclass) : classLevel(character, name)) >= level;
 const feat = name => ({ feats }) => feats.includes(name);
 const atLeastOne = ability => ({ modifiers }) => Math.max(1, modifiers[ability] ?? 0);
-const proficiency = ({ character }) => 2 + Math.floor((character.level - 1) / 4);
+const proficiency = ({ character }) => proficiencyBonus(character.level);
 
 export const classPools = [
   { id: 'superiority', label: 'Kości przewagi (Superiority Dice)', owner: is('Fighter', 3, 'Battle Master'), short: () => true,
-    max: ({ character: { level } }) => level >= 15 ? 6 : level >= 7 ? 5 : 4, die: ({ character: { level } }) => level >= 18 ? 12 : level >= 10 ? 10 : 8 },
-  { id: 'sorcery', label: 'Punkty czarnoksięstwa (Sorcery Points)', owner: is('Sorcerer', 2), max: ({ character }) => character.level, manual: true },
-  { id: 'warding-flare', label: 'Warding Flare', owner: is('Cleric', 3, 'Light Domain'), max: atLeastOne('wis'), short: ({ character }) => character.level >= 6 },
+    max: ({ character }) => { const level = classLevel(character, 'Fighter'); return level >= 15 ? 6 : level >= 7 ? 5 : 4; },
+    die: ({ character }) => { const level = classLevel(character, 'Fighter'); return level >= 18 ? 12 : level >= 10 ? 10 : 8; } },
+  { id: 'sorcery', label: 'Punkty czarnoksięstwa (Sorcery Points)', owner: is('Sorcerer', 2), max: ({ character }) => classLevel(character, 'Sorcerer'), manual: true },
+  { id: 'warding-flare', label: 'Warding Flare', owner: is('Cleric', 3, 'Light Domain'), max: atLeastOne('wis'), short: ({ character }) => classLevel(character, 'Cleric') >= 6 },
   { id: 'cosmic-omen', label: 'Cosmic Omen', owner: is('Druid', 6, 'Circle of the Stars'), max: atLeastOne('wis') },
   { id: 'restore-balance', label: 'Restore Balance', owner: is('Sorcerer', 3, 'Clockwork Sorcery'), max: atLeastOne('cha') },
   { id: 'glorious-defense', label: 'Glorious Defense', owner: is('Paladin', 15, 'Oath of Glory'), max: atLeastOne('cha') },

@@ -1,3 +1,4 @@
+import { fighterClassLevel } from '../../../shared/class-levels.mjs';
 import { RollDice, rollsLater } from './DeclaredRoll';
 import { KnowledgeDie } from './InspirationPanels';
 import { brutalSaveDisadvantage } from '../../../shared/barbarian.mjs';
@@ -27,7 +28,7 @@ export function RelentlessForm({ f, controller, canDecline = true }: { f: Combat
   const [advantage, setAdvantage] = useState(false), [disadvantage, setDisadvantage] = useState(false);
   const later = rollsLater(controller.response!.battle, f, 'save');
   return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'relentless-rage', rollLater: later, ...(fanaticalRoll ? { fanaticalRoll: Number(fanaticalRoll), fanaticalRoll2: Number(fanaticalRoll2) } : {}), ...timed, ...halflingFields(e.currentTarget), actorId: f.id, roll: Number(roll), roll2: Number(roll2), advantage, disadvantage }); }}>
-    <p>{f.name}: Relentless Rage — rzut obronny na Kondycję, ST {f.relentlessRagePending!.dc}. Sukces: {2 * (f.level ?? 0)} PW.</p>
+    <p>{f.name}: Relentless Rage — rzut obronny na Kondycję, ST {f.relentlessRagePending!.dc}. Sukces: {2 * fighterClassLevel(f, 'Barbarian')} PW.</p>
     <RollDice later={later}><TimedRollInputs actor={f} values={timed} onChange={setTimed} />{f.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver k4<input required type="number" min={1} max={4} value={timed.mindSliverRoll ?? ''} onChange={e => setTimed({ ...timed, mindSliverRoll: Number(e.target.value) })} /></label>}{canFocus(f) && <FanaticalReroll roll={fanaticalRoll} roll2={fanaticalRoll2} onRoll={setFanaticalRoll} onRoll2={setFanaticalRoll2} />}<HalflingLuck species={f.species} />
       <label>k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></RollDice>
     <label><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label>
@@ -88,7 +89,7 @@ export function BarbarianControls({ controller }: { controller: Controller }) {
     const disabled = controller.pending || Boolean(b.pending) || b.fighters.some(a => a.relentlessRagePending || a.concentrationDC);
     return <section className="card" key={f.id} aria-label={`Szał: ${f.name}`}>
       <h3>{f.name}: Szał {f.rageUses}/{f.rageProfile!.max} · {f.rage ? 'aktywny' : 'nieaktywny'}</h3>
-      <details><summary>Zasady Szału</summary><p>{rageDescription({ class: 'Barbarian', level: f.level ?? 1 })}</p></details>
+      <details><summary>Zasady Szału</summary><p>{rageDescription({ class: 'Barbarian', level: fighterClassLevel(f, 'Barbarian') || 1 })}</p></details>
       {f.rageProfile!.dangerSense && <details><summary>Danger Sense i Reckless Attack</summary><p>{dangerSenseDescription}</p><p>{recklessAttackDescription}</p></details>}
       {f.recklessActive && <p role="status">Reckless Attack aktywny: ataki z Siły i wszystkie ataki przeciwko tej postaci mają ułatwienie do początku jej następnej tury.</p>}
       {f.rage && <p>Odporność: obuchowe, kłute, cięte. +{f.rageProfile!.damage} obrażeń z Siły. Ułatwienie testów i rzutów obronnych na Siłę. Bez czarów i koncentracji. {f.rageProfile!.persistent ? 'Persistent Rage nie wymaga podtrzymywania.' : `Do końca własnej tury w rundzie ${f.rage.expiresRound}, chyba że przedłużysz Szał.`}</p>}
@@ -96,8 +97,8 @@ export function BarbarianControls({ controller }: { controller: Controller }) {
       {controlled && f.relentlessRagePending && <RelentlessForm f={f} controller={controller} />}
       {controlled && !f.relentlessRagePending && <>
         {ownTurn && !f.bonus && !f.rage && f.rageProfile!.instinctivePounce && <label>Instinctive Pounce: ruch przy aktywacji<input type="number" min={0} max={Math.floor(f.speed / 2)} value={feet} onChange={e => setFeet(e.target.value)} /></label>}
-        {ownTurn && !f.bonus && !f.rage && f.rageProfile?.wildHeart && <><label>Rage of the Wilds<select value={animal} onChange={e => setAnimal(e.target.value)}>{['bear', 'eagle', 'wolf'].map(id => <option key={id}>{id}</option>)}</select></label>{(f.level ?? 0) >= 14 && <label>Power of the Wilds<select value={power} onChange={e => setPower(e.target.value)}>{['falcon', 'lion', 'ram'].map(id => <option key={id}>{id}</option>)}</select></label>}</>}
-        {ownTurn && !f.bonus && !f.rage && f.rageProfile?.zealot && (f.level ?? 0) >= 14 && <label><input type="checkbox" checked={divineForm} onChange={e => setDivineForm(e.target.checked)} />Rage of the Gods przy aktywacji (raz na długi odpoczynek)</label>}
+        {ownTurn && !f.bonus && !f.rage && f.rageProfile?.wildHeart && <><label>Rage of the Wilds<select value={animal} onChange={e => setAnimal(e.target.value)}>{['bear', 'eagle', 'wolf'].map(id => <option key={id}>{id}</option>)}</select></label>{fighterClassLevel(f, 'Barbarian') >= 14 && <label>Power of the Wilds<select value={power} onChange={e => setPower(e.target.value)}>{['falcon', 'lion', 'ram'].map(id => <option key={id}>{id}</option>)}</select></label>}</>}
+        {ownTurn && !f.bonus && !f.rage && f.rageProfile?.zealot && fighterClassLevel(f, 'Barbarian') >= 14 && <label><input type="checkbox" checked={divineForm} onChange={e => setDivineForm(e.target.checked)} />Rage of the Gods przy aktywacji (raz na długi odpoczynek)</label>}
         {ownTurn && !f.bonus && !(f.rage && f.rageProfile!.persistent) && <button disabled={disabled || f.hp <= 0 || f.incapacitated || f.unconscious || !f.rage && !f.rageUses} onClick={() => void controller.mutate('act', { kind: f.rage ? 'rage-extend' : 'rage', feet: Number(feet), ...(f.rageProfile?.wildHeart ? { animal, power } : {}), divineForm })}>{f.rage ? 'Przedłuż Szał (akcja dodatkowa)' : 'Włącz Szał (akcja dodatkowa)'}</button>}
         {f.rage && <button disabled={disabled} onClick={() => void controller.mutate('act', { kind: 'rage-end', actorId: f.id })}>Zakończ Szał</button>}
         {f.rageRecoveryOffered && <button disabled={disabled} onClick={() => void controller.mutate('act', { kind: 'rage-recover', actorId: f.id })}>Persistent Rage: odzyskaj użycia po inicjatywie</button>}

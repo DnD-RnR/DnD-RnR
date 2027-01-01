@@ -1,0 +1,12 @@
+export type ClassEntry = { class: string; level: number; subclass: string };
+type Leveled = { class?: string; level?: number; subclass?: string; classes?: ClassEntry[] };
+export const classKey: (name?: string) => string;
+export const characterClasses: (character?: Leveled | null) => ClassEntry[];
+export const firstClass: (character?: Leveled | null) => ClassEntry;
+export const classLevel: (character: Leveled | null | undefined, name: string) => number;
+export const subclassLevel: (character: Leveled | null | undefined, subclass: string) => number;
+export const asClass: <T extends Leveled>(character: T, name: string) => T | undefined;
+export const fighterClassLevel: (fighter: { level?: number; classLevels?: Record<string, number> } | null | undefined, name: string) => number;
+export const battleClassLevels: (character?: Leveled | null) => Record<string, number> | undefined;
+export const proficiencyBonus: (level: number) => number;
+export const classesLabel: (character?: Leveled | null) => string;

@@ -1,3 +1,4 @@
+import { classLevel, proficiencyBonus } from '../shared/class-levels.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
 import { characterTraits } from '../shared/character-traits.mjs';
 import { spellcastingProfile, spellcastingStats } from '../shared/spellcasting.mjs';
@@ -12,7 +13,7 @@ export function statisticsSummary(character, stored, equipment = []) {
   const traits = characterTraits(character, stats);
   const trainingEquipment = equipment.map(item => ({ ...item, trained: hasArmorTraining(traits, item.armorCategory) }));
   const trainingEffects = armorTrainingEffects(traits, equipment);
-  const proficiency = 2 + Math.floor((character.level - 1) / 4);
+  const proficiency = proficiencyBonus(character.level);
   const modifier = id => stats.values[id] == null ? null : Math.floor((stats.values[id] - 10) / 2);
   const skills = Object.fromEntries(definitions.skills.map(skill => {
     const mod = modifier(skill.ability);
@@ -26,7 +27,7 @@ export function statisticsSummary(character, stored, equipment = []) {
     hp: stats.values.hp, maxHp: stats.values.maxHp ?? traits.firstLevelMaxHp, tempHp: stats.values.tempHp,
     ac: armorClassFromEquipment(stats, trainingEquipment, character), equipmentAcBonus: equipmentAcBonus(equipment),
     speed: speedFromEquipment(stats, equipment, stats.values.speed ?? traits.baseSpeed, character), stealthDisadvantage: hasStealthDisadvantage(equipment), ...trainingEffects, proficiency,
-    initiativeAdvantage: character.class?.includes('Barbarian') && character.level >= 7,
+    initiativeAdvantage: classLevel(character, 'Barbarian') >= 7,
     initiative: dex === null ? null : dex + traits.initiativeBonus,
     passivePerception: skills.perception === null ? null : 10 + skills.perception,
     deathSuccesses: stats.values.deathSuccesses, deathFailures: stats.values.deathFailures,

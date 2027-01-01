@@ -1,3 +1,5 @@
+import { classLevel, subclassLevel, proficiencyBonus } from '../shared/class-levels.mjs';
+import { characterById } from './characters.mjs';
 import { restPools } from '../shared/class-pools.mjs';
 import { abilityKinds, chargesWard, chargeWard, featureCast, isFeatureCast, passAbilityTime, poolsFor, restAbilities, spendFeatureCast, useAbility } from './class-abilities.mjs';
 import { RuleError, ruleMessage } from '../shared/errors.mjs';
@@ -52,9 +54,9 @@ export const resourceState = (db, id, { persistDefault = true } = {}) => {
   if (persistDefault) db.prepare('INSERT INTO character_spell_resources (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(initial));
   return initial;
 };
-export const proficiencyBonus = level => 2 + Math.floor((level - 1) / 4);
+export { proficiencyBonus };
 export const speciesResourceState = (db, id, character = null) => {
-  const c = character ?? db.prepare('SELECT class, subclass, level, species FROM characters WHERE id = ?').get(id);
+  const c = character ?? characterById(db, id);
   const state = resourceState(db, id, { persistDefault: false });
   const maxAdrenalineRush = c?.species === 'Ork (Orc)' ? proficiencyBonus(c.level) : 0;
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
@@ -96,9 +98,10 @@ export const speciesResourceState = (db, id, character = null) => {
     heroicInspirationAvailable: state.heroicInspirationAvailable ?? human,
   };
 };
-export const secondWindMaximum = character => character.class?.includes('Fighter')
-  ? character.level >= 10 ? 4 : character.level >= 4 ? 3 : 2
-  : 0;
+export const secondWindMaximum = character => {
+  const level = classLevel(character, 'Fighter');
+  return !level ? 0 : level >= 10 ? 4 : level >= 4 ? 3 : 2;
+};
 export function saveResources(db, id, state) {
   state.version++;
   db.prepare(`INSERT INTO character_spell_resources (character_id, data) VALUES (?, ?)
@@ -106,7 +109,7 @@ export function saveResources(db, id, state) {
 }
 export function casterData(db, id) {
   characterTimedEffects(db, id);
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+  const character = characterById(db, id);
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
   const stats = row ? JSON.parse(row.data) : emptyStatistics();
   const profile = spellcastingProfile(character, stats.spells, stats.traits);
@@ -153,9 +156,9 @@ export function casterData(db, id) {
       ritualOnly: automatic?.ritualOnly === true || bookRituals.has(spell.id),
       originAbility: origin?.ability,
       originFreeCast: originGrants.some(g => g.id === spell.id && g.freeCast && !state.originSpellUses?.[g.reason]),
-      signatureFreeCast: isWizard(character) && character.level >= 20 && spell.level === 3 &&
+      signatureFreeCast: classLevel(character, 'Wizard') >= 20 && spell.level === 3 &&
         stats.spells.selections.signature?.includes(spell.id) && !state.signatureSpellUses?.[spell.id],
-      naturalRecoveryFreeCast: isLandDruid(character) && character.level >= 6 && spell.level > 0 &&
+      naturalRecoveryFreeCast: subclassLevel(character, 'Circle of the Land') >= 6 && spell.level > 0 &&
         profile.automatic.some(g => g.id === spell.id && g.reason === 'Circle of the Land') && !state.naturalRecoveryCastUsed,
       action: spellAction(spell),
       effect: spellEffects[spell.id] ?? null,
@@ -502,7 +505,7 @@ function loseOwed(db, id, state, lost) {
 
 // The benefits of a rest of the given kind for one character.
 export function finishRest(db, id, kind, recovery) {
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+  const character = characterById(db, id);
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
   const stats = row ? JSON.parse(row.data) : null, state = resourceState(db, id);
   delete state.knockedOut; closeOffers(state);
@@ -518,8 +521,8 @@ export function finishRest(db, id, kind, recovery) {
     }
   }
   if (stats) saveStatistics(db, id, stats);
-  if (character.class?.includes('Monk')) state.monkFocusSpent = 0;
-  if (isBard(character) && (kind === 'long' || character.level >= 5)) state.bardicSpent = 0;
+  if (classLevel(character, 'Monk')) state.monkFocusSpent = 0;
+  if (isBard(character) && (kind === 'long' || classLevel(character, 'Bard') >= 5)) state.bardicSpent = 0;
   delete state.bardicInspiration;
   restWarlock(state, kind);
   restPaladin(character, state, kind);

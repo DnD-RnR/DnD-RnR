@@ -1,3 +1,4 @@
+import { characterById } from './characters.mjs';
 import { randomUUID } from 'node:crypto';
 import { RuleError } from '../shared/errors.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
@@ -46,7 +47,7 @@ function restInProgress(db, characterIds) {
 }
 
 const stored = (db, id) => {
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+  const character = characterById(db, id);
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
   const stats = row && JSON.parse(row.data);
   return { character, stats, eligible: canRest(stats?.values) };

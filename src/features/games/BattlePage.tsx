@@ -1,3 +1,4 @@
+import { classLevel, subclassLevel } from '../../../shared/class-levels.mjs';
 import { useDismissOutside } from '../../lib/useDismissOutside';
 import { randomId } from '../../lib/id';
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
@@ -160,8 +161,8 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
         const player = f.memberId !== undefined || f.companionOf !== undefined;
         if (f.follows) return <p key={f.id}>{f.name}: działa zaraz po turze właściciela.</p>;
         const modifier = member?.statistics?.initiative;
-        const advantage = (character?.class.includes('Barbarian') && character.level >= 7)
-          || (character?.class.includes('Fighter') && character.level >= 3 && character.subclass === 'Champion');
+        const advantage = classLevel(character, 'Barbarian') >= 7
+          || subclassLevel(character, 'Champion') >= 3;
         const statBlock = f.enemy?.statBlock;
         return <fieldset key={f.id}><legend>{f.name} · #{i + 1}</legend>
           <label>{player ? advantage ? 'Pierwsza k20' : 'Wynik k20' : 'Wynik końcowy'}

@@ -1,3 +1,4 @@
+import { characterById } from './characters.mjs';
 import { check } from '../shared/errors.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import { conditionsOf } from '../shared/conditions.mjs';
@@ -12,7 +13,7 @@ import { resourceState, saveResources } from './spell-resources.mjs';
 // be kept as a second inspiration for someone who spends theirs later.
 export const hasInspiration = (state, character) => Boolean(state.heroicInspirationAvailable ?? character.species === 'Człowiek (Human)');
 const read = (db, id) => resourceState(db, id, { persistDefault: false });
-const characterOf = (db, id) => db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+const characterOf = characterById;
 const statsOf = (db, id) => { const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id); return row && JSON.parse(row.data); };
 const hasFeat = (db, id, feat) => { const stats = statsOf(db, id); return Boolean(stats) && characterTraits(characterOf(db, id), stats).feats.includes(feat); };
 

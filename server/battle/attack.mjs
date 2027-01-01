@@ -1,3 +1,5 @@
+import { fighterClassLevel } from '../../shared/class-levels.mjs';
+import { characterById } from '../characters.mjs';
 import { dodgeAttackDisadvantage } from '../dodge.mjs';
 import { canKnockOut } from '../../shared/knockout.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
@@ -245,17 +247,18 @@ export function rollDamage({ db, b, body, current, actor }) {
   if (body.divineStrikeRolls != null) {
     const caster = actor.characterId && casterData(db, actor.characterId);
     const profile = caster && clericResources(caster.character, caster.state, caster.stats.spells.choices);
-    const dice = (actor.level >= 14 ? 2 : 1) * (p.critical ? 2 : 1);
+    const dice = (fighterClassLevel(actor, 'Cleric') >= 14 ? 2 : 1) * (p.critical ? 2 : 1);
     requireValue(profile?.strikes === 'strike' && actor.id === current.id && !actor.divineStrikeUsed &&
       p.attack.id !== 'unarmed' && !p.attack.id.startsWith('beast:') && ['Necrotic', 'Radiant'].includes(body.divineStrikeType) &&
       validDice(body.divineStrikeRolls, dice, 8), 'Divine Strike wymaga trafienia bronią we własnej turze, właściwych kości i typu obrażeń.');
     actor.divineStrikeUsed = true;
     extraDamage.push({ amount: body.divineStrikeRolls.reduce((sum, roll) => sum + roll, 0), type: body.divineStrikeType });
   }
+  const druidLevel = fighterClassLevel(actor, 'Druid');
   if (body.primalStrikeRolls != null) {
     const caster = actor.characterId && casterData(db, actor.characterId);
-    const dice = (actor.level >= 15 ? 2 : 1) * (p.critical ? 2 : 1);
-    requireValue(isDruid(caster?.character) && actor.level >= 7 && caster.stats.spells.choices.elementalFury === 'strike' &&
+    const dice = (druidLevel >= 15 ? 2 : 1) * (p.critical ? 2 : 1);
+    requireValue(isDruid(caster?.character) && druidLevel >= 7 && caster.stats.spells.choices.elementalFury === 'strike' &&
       actor.id === current.id && !actor.primalStrikeUsed && p.attack.id !== 'unarmed' &&
       (!p.attack.id.startsWith('beast:') || actor.wildShape) && ['Cold', 'Fire', 'Lightning', 'Thunder'].includes(body.primalStrikeType) &&
       validDice(body.primalStrikeRolls, dice, 8), 'Primal Strike wymaga trafienia bronią lub w Wild Shape w swojej turze oraz poprawnych kości.');
@@ -264,13 +267,13 @@ export function rollDamage({ db, b, body, current, actor }) {
   }
   let attackType = p.attack.type;
   if (body.lunarRadiance === true || body.improvedLunarRolls != null) {
-    const character = actor.characterId && db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(actor.characterId);
-    requireValue(isMoonDruid(character) && actor.level >= 6 && actor.wildShape && p.attack.id.startsWith('beast:'),
+    const character = actor.characterId && characterById(db, actor.characterId);
+    requireValue(isMoonDruid(character) && druidLevel >= 6 && actor.wildShape && p.attack.id.startsWith('beast:'),
       'Lunar Radiance wymaga druida Circle of the Moon w Wild Shape.');
     if (body.lunarRadiance === true) attackType = 'Radiant';
     if (body.improvedLunarRolls != null) {
       const turn = `${b.round}:${current.id}`;
-      requireValue(actor.level >= 14 && actor.improvedLunarTurn !== turn && validDice(body.improvedLunarRolls, p.critical ? 4 : 2, 10),
+      requireValue(druidLevel >= 14 && actor.improvedLunarTurn !== turn && validDice(body.improvedLunarRolls, p.critical ? 4 : 2, 10),
         'Improved Lunar Radiance wymaga 14. poziomu i działa raz na turę.');
       actor.improvedLunarTurn = turn;
       extraDamage.push({ amount: body.improvedLunarRolls.reduce((sum, roll) => sum + roll, 0), type: 'Radiant' });

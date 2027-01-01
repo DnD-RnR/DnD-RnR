@@ -1,3 +1,5 @@
+import { classLevel, proficiencyBonus } from '../shared/class-levels.mjs';
+import { withClasses } from './characters.mjs';
 import { inActiveCombat } from './active-battle.mjs';
 import { characterZoneConditions } from './spell-zones.mjs';
 import { timedSpeedMultiplier } from '../shared/timed-effects.mjs';
@@ -23,7 +25,7 @@ import { timedAc, timedHpBonus, timedSpeedBonus } from '../shared/timed-effects.
 
 function effectiveSnapshot(character, stats, equipment, timedEffects, conditionState, viewer) {
   const traits = characterTraits(character, stats);
-  const fast = character.class?.includes('Barbarian') && character.level >= 5 && !equipment.some(i => i.equipped && i.armorCategory === 'heavy') ? 10 : 0;
+  const fast = classLevel(character, 'Barbarian') >= 5 && !equipment.some(i => i.equipped && i.armorCategory === 'heavy') ? 10 : 0;
   const speed = (stats.values.speed ?? traits.baseSpeed) == null ? null : (stats.values.speed ?? traits.baseSpeed) + fast, maxHp = stats.values.maxHp ?? traits.firstLevelMaxHp;
   const ac = timedAc({
     ac: stats.values.ac, timedEffects, equipmentAcBonus: equipmentAcBonus(equipment),
@@ -79,7 +81,7 @@ export function handleStatistics(db, user, path, method, body, send) {
   const match = path.match(/^\/api\/characters\/([1-9]\d*)\/(statistics|choices)$/);
   if (!match) return false;
   const characterId = Number(match[1]);
-  const character = Number.isSafeInteger(characterId) && db.prepare('SELECT id, class, level, subclass, species, background FROM characters WHERE id = ? AND user_id = ?').get(characterId, user.id);
+  const character = Number.isSafeInteger(characterId) && withClasses(db, db.prepare('SELECT id, class, level, subclass, species, background FROM characters WHERE id = ? AND user_id = ?').get(characterId, user.id));
   if (!character) {
     send(404, { error: 'Nie znaleziono postaci.' }); return true;
   }
@@ -134,7 +136,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     statistics.choices.arcaneWarrior ??= emptyArcaneWarrior();
     statistics.choices.fastCrafting ??= '';
     statistics.spellAbility = spellcastingProfile(character, statistics.spells, statistics.traits).ability || statistics.spellAbility;
-    statistics.proficiency = 2 + Math.floor((character.level - 1) / 4);
+    statistics.proficiency = proficiencyBonus(character.level);
     const equipment = defensiveEquipment(db, characterId);
     const trainingEffects = armorTrainingEffects(characterTraits(character, statistics), equipment);
     statistics.values.ac = armorClassFromEquipment(statistics, equipment.map(item => ({ ...item, trained: hasArmorTraining(characterTraits(character, statistics), item.armorCategory) })), character);
@@ -172,9 +174,9 @@ export function handleStatistics(db, user, path, method, body, send) {
     if (traitError) { send(400, { error: traitError }); return true; }
     const knownManeuvers = stored ? JSON.parse(stored.data).traits?.maneuvers ?? [] : [];
     if (knownManeuvers.some(id => !(traits.maneuvers ?? []).includes(id)) && inActiveCombat(db, characterId)) { send(409, { error: 'W trakcie walki nie można wymienić znanych manewrów.' }); return true; }
-    const druid = druidChoiceUpdate(character, { spells, traits }, stored ? JSON.parse(stored.data) : null, character.class === 'Druid' ? resourceState(db, characterId) : {}, Object.hasOwn(body, 'spells'), Object.hasOwn(body, 'traits'));
+    const druid = druidChoiceUpdate(character, { spells, traits }, stored ? JSON.parse(stored.data) : null, classLevel(character, 'Druid') ? resourceState(db, characterId) : {}, Object.hasOwn(body, 'spells'), Object.hasOwn(body, 'traits'));
     if (druid.error) { send(400, { error: druid.error }); return true; }
-    const paladin = paladinChoiceUpdate(character, spells, stored ? JSON.parse(stored.data) : null, character.class === 'Paladyn (Paladin)' ? resourceState(db, characterId) : {});
+    const paladin = paladinChoiceUpdate(character, spells, stored ? JSON.parse(stored.data) : null, classLevel(character, 'Paladin') ? resourceState(db, characterId) : {});
     if (paladin.error) { send(400, { error: paladin.error }); return true; }
     const pactMagic = pactMagicUpdate(character, spells, stored ? JSON.parse(stored.data) : null, traits, Object.hasOwn(body, 'spells'));
     if (pactMagic.error) { send(400, { error: pactMagic.error }); return true; }
@@ -186,7 +188,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     } : previousChoices ?? { weaponMastery: [], fightingStyle: '', arcaneWarrior: emptyArcaneWarrior() };
     if (!choices || !weaponMasteryChoicesValid(character, choices.weaponMastery ?? []) || !fightingStyleChoicesValid(character, choices.fightingStyle ?? '')
       || ([choices.fightingStyle, choices.additionalFightingStyle].includes('arcane-warrior') && !validArcaneWarrior(choices.arcaneWarrior))) { send(400, { error: 'Wybierz poprawne wybory Weapon Mastery i Fighting Style.' }); return true; }
-    if (character.class === 'Paladyn (Paladin)' && spells.choices.style === 'magic' && choices.fightingStyle) { send(400, { error: 'Blessed Warrior zastępuje Fighting Style.' }); return true; }
+    if (classLevel(character, 'Paladin') && spells.choices.style === 'magic' && choices.fightingStyle) { send(400, { error: 'Blessed Warrior zastępuje Fighting Style.' }); return true; }
     const fighterUpdate = fighterChoiceUpdate(db, character, stored ? JSON.parse(stored.data) : null, choices);
     if (fighterUpdate.error) { send(400, { error: fighterUpdate.error }); return true; }
     // Store only supported fields, never arbitrary properties from the request.
@@ -212,7 +214,7 @@ export function handleStatistics(db, user, path, method, body, send) {
       fastCrafting: choices.fastCrafting ?? '',
     };
     stats.spellAbility = spellcastingProfile(character, spells, traits).ability || body.spellAbility;
-    stats.proficiency = 2 + Math.floor((character.level - 1) / 4);
+    stats.proficiency = proficiencyBonus(character.level);
     const equipment = defensiveEquipment(db, characterId);
     if (stats.values.speed !== null) stats.values.speed += armorSpeedPenalty(stats, equipment);
     db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?) ON CONFLICT(character_id) DO UPDATE SET data = excluded.data').run(characterId, JSON.stringify(stats));

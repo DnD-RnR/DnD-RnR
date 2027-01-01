@@ -1,3 +1,4 @@
+import { characterById } from '../characters.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
 import { restoreInitiativeInspiration } from '../bard.mjs';
 import { endSpeciesTurn, bindSpecies } from '../species.mjs';
@@ -172,7 +173,7 @@ export function openScene({ db, user, gm, gameId, sessionId, body, previous, rea
   for (const f of b.fighters.filter(f => f.characterId)) {
     const state = resourceState(db, f.characterId);
     useSettings(f, state.reactionSettings);
-    f.wildShapeUses = wildShapeUses(db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId), state);
+    f.wildShapeUses = wildShapeUses(characterById(db, f.characterId), state);
   }
   openBattle(db, b, { firstTurn: false });
   return b;
@@ -202,7 +203,7 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
   if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
   for (const entry of creatures) bringCompanion(db, battle, entry);
   for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; delete state.fastCraftOpen; closeOffers(state); restoreInitiativeInspiration(f, state); useSettings(f, state.reactionSettings);
-    const character = db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId);
+    const character = characterById(db, f.characterId);
     restoreEvergreen(character, state);
     f.wildShapeUses = wildShapeUses(character, state);
     saveResources(db, f.characterId, state); }

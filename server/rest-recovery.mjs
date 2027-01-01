@@ -1,15 +1,16 @@
+import { classLevel, subclassLevel } from '../shared/class-levels.mjs';
 import { isLandDruid } from '../shared/druid.mjs';
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
 
-export const isWizard = character => character.class === 'Czarodziej (Wizard)';
+export const isWizard = character => classLevel(character, 'Wizard') > 0;
 
 export function spellRecovery(character, state, kind) {
   const arcane = kind === 'arcaneRecovery';
   const flag = arcane ? 'arcaneRecoveryUsed' : 'naturalRecoverySlotsUsed';
-  const eligible = arcane ? isWizard(character) : isLandDruid(character) && character.level >= 6;
+  const eligible = arcane ? isWizard(character) : subclassLevel(character, 'Circle of the Land') >= 6;
   if (!eligible || state[flag]) return null;
 
-  const limit = Math.ceil(character.level / 2);
+  const limit = Math.ceil(classLevel(character, arcane ? 'Wizard' : 'Druid') / 2);
   const slots = spellcastingProfile(character).slots.slice(0, Math.min(5, limit)).flatMap((total, index) => {
     const level = index + 1;
     const spent = Math.min(state.spent?.[index] ?? 0, total + (arcane ? 0 : state.druidCreatedSlots?.[level] ?? 0));

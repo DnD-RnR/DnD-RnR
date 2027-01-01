@@ -1,3 +1,4 @@
+import { classLevel, subclassLevel } from '../shared/class-levels.mjs';
 import { check } from '../shared/errors.mjs';
 import { changePool, poolsOf } from '../shared/class-pools.mjs';
 import { randomUUID } from 'node:crypto';
@@ -6,7 +7,7 @@ import { characterTraits } from '../shared/character-traits.mjs';
 
 // Abilities of classes that keep a state of their own between battles. The same
 // rules serve the sheet and the battle; "c" is what casterData returns.
-const is = (c, name, subclass, level) => c.character.class?.includes(name) && c.character.subclass === subclass && c.character.level >= level;
+const is = (c, subclass, level) => subclassLevel(c.character, subclass) >= level;
 const modifiers = c => abilityModifiers(statisticsSummary(c.character, c.stats, c.equipment ?? []));
 const abilityModifiers = summary => Object.fromEntries(Object.entries(summary.abilities).map(([id, ability]) => [id, ability.modifier ?? 0]));
 export const poolsFor = (c, summary = null) => poolsOf({ character: c.character, modifiers: summary ? abilityModifiers(summary) : modifiers(c), feats: characterTraits(c.character, c.stats).feats }, c.state);
@@ -16,7 +17,7 @@ export const poolsFor = (c, summary = null) => poolsOf({ character: c.character,
 const freeCasts = {
   'steps-of-the-fey': { spells: ['misty-step'], available: ({ pools }) => pools.find(pool => pool.id === 'steps-of-the-fey')?.remaining > 0, spend: state => changePool(state, 'steps-of-the-fey', 1) },
   // War God's Blessing: a minute without concentration.
-  'war-god': { spells: ['shield-of-faith', 'spiritual-weapon'], available: ({ character, channel }) => character.class?.includes('(Cleric)') && character.subclass === 'War Domain' && character.level >= 6 && channel > 0,
+  'war-god': { spells: ['shield-of-faith', 'spiritual-weapon'], available: ({ character, channel }) => subclassLevel(character, 'War Domain') >= 6 && channel > 0,
     spend: state => { state.clericChannelSpent = (state.clericChannelSpent ?? 0) + 1; }, withoutConcentration: true },
 };
 export const featureCast = (c, spellId) => Object.entries(freeCasts).find(([, cast]) => cast.spells.includes(spellId) && cast.available(c))?.[0];
@@ -26,11 +27,11 @@ export function spendFeatureCast(c, spell, source) {
 }
 export const isFeatureCast = source => Object.hasOwn(freeCasts, source);
 
-const isAbjurer = c => is(c, '(Wizard)', 'Abjurer', 3);
+const isAbjurer = c => is(c, 'Abjurer', 3);
 // Arcane Ward: appears with the first Abjuration spell cast with a slot, and the
 // next ones restore it. An empty ward stays until a Long Rest.
 export function chargeWard(c, level, int = modifiers(c).int) {
-  const max = 2 * c.character.level + int, before = c.state.arcaneWard;
+  const max = 2 * classLevel(c.character, 'Wizard') + int, before = c.state.arcaneWard;
   c.state.arcaneWard = { max, hp: before ? Math.min(max, before.hp + 2 * level) : max };
   return before ? `Arcane Ward odzyskuje ${c.state.arcaneWard.hp - before.hp} PW (${c.state.arcaneWard.hp}/${max}).` : `Arcane Ward powstaje z ${max} PW.`;
 }
@@ -52,7 +53,7 @@ const abilities = {
     return chargeWard(c, body.level);
   } },
   'living-legend': { bonus: true, run(c, body, start) {
-    check(is(c, '(Paladin)', 'Oath of Glory', 20), 'Living Legend wymaga paladyna Oath of Glory na 20. poziomie.');
+    check(is(c, 'Oath of Glory', 20), 'Living Legend wymaga paladyna Oath of Glory na 20. poziomie.');
     const used = poolsFor(c).find(pool => pool.id === 'living-legend').remaining === 0;
     if (used) { check(body.renew === true, 'Living Legend jest wykorzystane. Możesz odnowić je miejscem 5. kręgu.'); spendSlot(c, 5, 'Odnowienie wymaga miejsca 5. kręgu.'); }
     else changePool(c.state, 'living-legend', 1);
@@ -61,7 +62,7 @@ const abilities = {
   } },
   // An even die is Weal, an odd one is Woe. It stays until the next Long Rest.
   'cosmic-omen': { outside: true, run(c, body) {
-    check(is(c, 'Druid', 'Circle of the Stars', 6), 'Cosmic Omen wymaga druida Circle of the Stars na 6. poziomie.');
+    check(is(c, 'Circle of the Stars', 6), 'Cosmic Omen wymaga druida Circle of the Stars na 6. poziomie.');
     check(!c.state.cosmicOmen, 'Omen obowiązuje do końca następnego długiego odpoczynku.');
     check(Number.isInteger(body.roll) && body.roll >= 1 && body.roll <= 20, 'Podaj wynik kości.');
     c.state.cosmicOmen = body.roll % 2 ? 'woe' : 'weal';

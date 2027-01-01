@@ -1,3 +1,4 @@
+import { firstClass, proficiencyBonus } from './class-levels.mjs';
 import { barbarianFeatureDescriptions } from './barbarian.mjs';
 import { epicBoons } from './epic-boons.mjs';
 import { generalFeats } from './general-feats.mjs';
@@ -61,8 +62,9 @@ const abilityMod = (stats, id) => stats.values?.[id] == null ? null : Math.floor
 
 export function characterTraits(character, stats) {
   const chosen = stats.traits ?? {};
-  const level = character.level;
-  const classEntry = Object.entries(data.classes).find(([, entry]) => entry.name === character.class);
+  // Features of the first class follow its own level; species, feats and Hit Points the total.
+  const { class: className, level, subclass } = firstClass(character), total = character.level;
+  const classEntry = Object.entries(data.classes).find(([, entry]) => entry.name === className);
   const classId = classEntry?.[0] ?? '';
   const cls = classEntry?.[1];
   const bg = Object.values(data.backgrounds).find(entry => entry.name === character.background);
@@ -73,7 +75,7 @@ export function characterTraits(character, stats) {
   const languages = new Set(['common']);
   const tools = new Set();
   const feats = new Set(bg ? [bg.Feat] : []);
-  for (const feat of stats.levelFeats ?? []) if (feat.level <= level) feats.add(feat.name);
+  for (const feat of stats.levelFeats ?? []) if (feat.level <= total) feats.add(feat.name);
   const invocationEntries = invocationSheet(character, stats);
   const invocationIds = new Set(invocationEntries.map(i => i.id));
   const invocationFeats = invocationEntries.filter(i => i.id.startsWith('lessons-of-the-first-ones:')).map(i => i.id.split(':')[1]);
@@ -111,7 +113,7 @@ export function characterTraits(character, stats) {
     group('tomeRituals', 'Pact of the Tome — rytuały 1. kręgu', 2, spells.filter(s => s.level === 1).map(s => ({ id: s.id, label: s.name })), 'spell');
   }
   const toolGroup = (id, label, limit, names) => group(id, label, limit, namedOptions(names.filter(name => !tools.has(name))), 'tool');
-  if (classId === 'barbarian' && character.subclass === 'Path of the Wild Heart' && level >= 6) group('wildAspect', 'Aspect of the Wilds (zmiana po długim odpoczynku)', 1, [{ id: 'owl', label: 'Owl — Darkvision +60' }, { id: 'panther', label: 'Panther — Climb Speed' }, { id: 'salmon', label: 'Salmon — Swim Speed' }], 'lineage');
+  if (classId === 'barbarian' && subclass === 'Path of the Wild Heart' && level >= 6) group('wildAspect', 'Aspect of the Wilds (zmiana po długim odpoczynku)', 1, [{ id: 'owl', label: 'Owl — Darkvision +60' }, { id: 'panther', label: 'Panther — Climb Speed' }, { id: 'salmon', label: 'Salmon — Swim Speed' }], 'lineage');
   group('languages', 'Dwa języki początkowe', 2, options.languages.filter(language => language.standard && !languages.has(language.id)), 'language');
   if (species === 'Człowiek (Human)') {
     skillGroup('humanSkill', 'Human — Skillful', 1);
@@ -159,9 +161,9 @@ export function characterTraits(character, stats) {
     toolGroup('backgroundTool', `Narzędzie pochodzenia: ${bg.name}`, 1, names);
   }
   if (classId === 'rogue' || classId === 'ranger' && level >= 2) group('classLanguages', classId === 'rogue' ? 'Thieves’ Cant — dodatkowy język' : 'Deft Explorer — dwa języki', classId === 'rogue' ? 1 : 2, options.languages.filter(language => !languages.has(language.id)), 'language');
-  if (character.subclass === 'College of Lore' && level >= 3) skillGroup('loreSkills', 'College of Lore — Bonus Proficiencies', 3);
-  if (character.subclass === 'Fey Wanderer' && level >= 3) skillGroup('feySkill', 'Fey Wanderer — Otherworldly Glamour', 1, ['deception', 'performance', 'persuasion']);
-  if (character.subclass === 'Assassin' && level >= 3) { tools.add('Disguise Kit'); tools.add("Poisoner's Kit"); }
+  if (subclass === 'College of Lore' && level >= 3) skillGroup('loreSkills', 'College of Lore — Bonus Proficiencies', 3);
+  if (subclass === 'Fey Wanderer' && level >= 3) skillGroup('feySkill', 'Fey Wanderer — Otherworldly Glamour', 1, ['deception', 'performance', 'persuasion']);
+  if (subclass === 'Assassin' && level >= 3) { tools.add('Disguise Kit'); tools.add("Poisoner's Kit"); }
   const skilledCount = (bg?.Feat === 'Skilled' ? 1 : 0) + ((chosen.humanFeat ?? []).includes('Skilled') && species === 'Człowiek (Human)' ? 1 : 0) + (invocationFeats.includes('Skilled') ? 1 : 0);
   if (skilledCount) group('skilled', 'Skilled — umiejętności lub narzędzia', 3 * skilledCount, [
     ...skillOptions.filter(skill => !skills[skill.id]).map(skill => ({ ...skill, id: `skill:${skill.id}` })),
@@ -193,19 +195,19 @@ export function characterTraits(character, stats) {
     group('expertise', classId === 'wizard' ? 'Scholar — ekspertyza' : 'Ekspertyza klasy', expertise, skillOptions.filter(skill => (skills[skill.id] || stats.skills?.[skill.id]) && (classId !== 'wizard' || scholar.includes(skill.id))), 'expertise');
   }
   const allSkills = Object.fromEntries(definitions.skills.map(skill => [skill.id, Math.max(skills[skill.id], stats.skills?.[skill.id] ?? 0)]));
-  const proficiency = 2 + Math.floor((level - 1) / 4);
+  const proficiency = proficiencyBonus(total);
   const skillBonuses = Object.fromEntries(definitions.skills.map(skill => [skill.id, classId === 'bard' && level >= 2 && !allSkills[skill.id] ? Math.floor(proficiency / 2) : 0]));
   const wisdom = abilityMod(stats, 'wis');
   if (stats.spells?.choices?.order === 'magic' && ['cleric', 'druid'].includes(classId)) for (const skill of classId === 'cleric' ? ['arcana', 'religion'] : ['arcana', 'nature']) skillBonuses[skill] = wisdom === null ? null : skillBonuses[skill] + Math.max(1, wisdom);
-  if (character.subclass === 'Fey Wanderer' && level >= 3) for (const skill of definitions.skills.filter(skill => skill.ability === 'cha')) skillBonuses[skill.id] = wisdom === null ? null : skillBonuses[skill.id] + Math.max(1, wisdom);
+  if (subclass === 'Fey Wanderer' && level >= 3) for (const skill of definitions.skills.filter(skill => skill.ability === 'cha')) skillBonuses[skill.id] = wisdom === null ? null : skillBonuses[skill.id] + Math.max(1, wisdom);
   const armor = [cls?.core['Armor Training'] ?? ''];
   const weapons = [cls?.core['Weapon Proficiencies'] ?? ''];
   if (stats.spells?.choices?.order === 'martial' && ['cleric', 'druid'].includes(classId)) {
     armor.push(classId === 'cleric' ? 'Heavy armor (Protector)' : 'Medium armor (Warden)');
     weapons.push('Martial weapons');
   }
-  const classFeatures = (cls?.features ?? []).filter(feature => feature.level <= level).map(feature => ({ ...feature, source: character.class }));
-  const subclassFeatures = (data.subclasses[character.subclass]?.features ?? []).filter(feature => feature.level <= level).map(feature => ({ ...feature, source: character.subclass }));
+  const classFeatures = (cls?.features ?? []).filter(feature => feature.level <= level).map(feature => ({ ...feature, source: className }));
+  const subclassFeatures = (data.subclasses[subclass]?.features ?? []).filter(feature => feature.level <= level).map(feature => ({ ...feature, source: subclass }));
   const lineage = chosen.gnomeLineage?.[0];
   const spellAbility = chosen.gnomeSpellAbility?.[0];
   const ancestry = dragonbornAncestryProfile(chosen.dragonbornAncestry?.[0]);
@@ -238,7 +240,7 @@ export function characterTraits(character, stats) {
     lineageFeatures.push(
       { level: 1, name: `Draconic Ancestry — ${ancestry.label}`, url: 'https://dnd2024.wikidot.com/species:dragonborn#Draconic-Ancestry', source: 'Smokowiec (Dragonborn)' },
       { level: 1, name: 'Breath Weapon — Broń Oddechowa', url: 'https://dnd2024.wikidot.com/species:dragonborn#Breath-Weapon', source: 'Smokowiec (Dragonborn)' },
-      ...(level >= 5 ? [{ level: 5, name: 'Draconic Flight — Lot Smoka', url: 'https://dnd2024.wikidot.com/species:dragonborn#Draconic-Flight', source: 'Smokowiec (Dragonborn)' }] : []),
+      ...(total >= 5 ? [{ level: 5, name: 'Draconic Flight — Lot Smoka', url: 'https://dnd2024.wikidot.com/species:dragonborn#Draconic-Flight', source: 'Smokowiec (Dragonborn)' }] : []),
     );
   }
   if (species === 'Diabelstwo (Tiefling)' && fiendishLegacy) {
@@ -261,10 +263,10 @@ export function characterTraits(character, stats) {
     lineageFeatures.push(
       ...(goliathAncestry ? [{ level: 1, name: `Giant Ancestry — ${goliathAncestry.label}`, url: 'https://dnd2024.wikidot.com/species:goliath#Giant-Ancestry', source: 'Goliat (Goliath)' }] : []),
       { level: 1, name: 'Powerful Build — ułatwienie zakończenia stanu Grappled; udźwig jak dla większej kategorii rozmiaru', url: 'https://dnd2024.wikidot.com/species:goliath#Powerful-Build', source: 'Goliat (Goliath)' },
-      ...(level >= 5 ? [{ level: 5, name: 'Large Form — rozmiar Large, ułatwienie testów Siły i +10 stóp szybkości', url: 'https://dnd2024.wikidot.com/species:goliath#Large-Form', source: 'Goliat (Goliath)' }] : []),
+      ...(total >= 5 ? [{ level: 5, name: 'Large Form — rozmiar Large, ułatwienie testów Siły i +10 stóp szybkości', url: 'https://dnd2024.wikidot.com/species:goliath#Large-Form', source: 'Goliat (Goliath)' }] : []),
     );
   }
-  for (const [name, description] of speciesNotes[species] ?? []) if (name !== 'Celestial Revelation' || level >= 3) lineageFeatures.push({ level: name === 'Celestial Revelation' ? 3 : 1, name, description, source: species, url: 'https://dnd2024.wikidot.com/species:all' });
+  for (const [name, description] of speciesNotes[species] ?? []) if (name !== 'Celestial Revelation' || total >= 3) lineageFeatures.push({ level: name === 'Celestial Revelation' ? 3 : 1, name, description, source: species, url: 'https://dnd2024.wikidot.com/species:all' });
   if (classId === 'barbarian') for (const feature of [...classFeatures, ...subclassFeatures]) feature.description ??= barbarianFeatureDescriptions[feature.name];
   for (const id of chosen.maneuvers ?? []) if (maneuverCount(character) && maneuverById.has(id)) lineageFeatures.push({ level: 3, name: maneuverById.get(id).name, description: maneuverById.get(id).text, source: 'Battle Master', url: 'https://dnd2024.wikidot.com/fighter:battle-master' });
   const features = [...new Map([...classFeatures, ...subclassFeatures, ...lineageFeatures].map(feature => [`${feature.source}:${feature.name}`, feature])).values()];
@@ -286,7 +288,7 @@ export function characterTraits(character, stats) {
     'Healing Rerolls (Przerzuty leczenia)': 'Za każdym razem, gdy wykonujesz rzut kością, aby określić liczbę Punktów Wytrzymałości odzyskanych dzięki czarowi lub atutowi Healer — Medycyna bitewna, możesz przerzucić kość, jeśli wypadnie na niej 1. Musisz użyć nowego wyniku.',
   });
   const baseDarkvision = species === 'Krasnolud (Dwarf)' || species === 'Ork (Orc)' || species === 'Elf' && chosen.elfLineage?.[0] === 'drow' ? 120 : ['Aasimar', 'Smokowiec (Dragonborn)', 'Elf', 'Gnom (Gnome)', 'Diabelstwo (Tiefling)'].includes(species) ? 60 : 0;
-  const wildAspect = classId === 'barbarian' && character.subclass === 'Path of the Wild Heart' && level >= 6 ? chosen.wildAspect?.[0] : null;
+  const wildAspect = classId === 'barbarian' && subclass === 'Path of the Wild Heart' && level >= 6 ? chosen.wildAspect?.[0] : null;
   const darkvision = baseDarkvision + (wildAspect === 'owl' ? 60 : 0);
   const senses = darkvision ? [`Widzenie w ciemności: ${darkvision} stóp (gatunek)`] : [];
   if (invocationIds.has('devils-sight')) senses.push('Devil’s Sight: normalne widzenie w słabym świetle i ciemności (także magicznej), 120 stóp');
@@ -307,7 +309,7 @@ export function characterTraits(character, stats) {
   if (species === 'Smokowiec (Dragonborn)' && ancestry) defenses.push(`Odporność na obrażenia: ${ancestry.damageType}.`);
   if (species === 'Diabelstwo (Tiefling)' && fiendishLegacy) defenses.push(`Odporność na obrażenia: ${fiendishLegacy.damageType}.`);
   const die = Number(cls?.core['Hit Point Die']?.match(/D(\d+)/i)?.[1]) || null;
-  const hpBonus = (species === 'Krasnolud (Dwarf)' ? level : 0) + (feats.has('Tough') ? 2 * level : 0);
+  const hpBonus = (species === 'Krasnolud (Dwarf)' ? total : 0) + (feats.has('Tough') ? 2 * total : 0);
   const con = abilityMod(stats, 'con');
   const resources = (cls?.resources ?? []).map(resource => ({ name: resource.name, value: resource.levels.find(entry => entry.level === level)?.value ?? '—' }));
   if (classId === 'paladin') resources.push({ name: 'Lay On Hands — pula leczenia', value: String(5 * level) });
@@ -323,7 +325,7 @@ export function characterTraits(character, stats) {
     savingThrows: [...new Set(savingThrows)], effectiveSavingThrows: [...new Set([...savingThrows, ...(stats.savingThrows ?? [])])],
     skillSources: sourceLabels, skillBonuses, languages: options.languages.filter(language => languages.has(language.id)),
     tools: [...tools], armor: armor.filter(Boolean), weapons: weapons.filter(Boolean), feats: [...feats], originFeatDescriptions, features,
-    hitDie: die, hitDiceTotal: level,
+    hitDie: die, hitDiceTotal: total,
     damageResistances: [...speciesResistances(species), ...(natureWardResistance ? [natureWardResistance] : []), ...(ancestry && species === 'Smokowiec (Dragonborn)' ? [ancestry.damageType] : []), ...(fiendishLegacy && species === 'Diabelstwo (Tiefling)' ? [fiendishLegacy.damageType] : [])],
     creatureType: species ? 'Humanoid' : null,
     sleepImmune: species === 'Elf',

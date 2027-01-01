@@ -1,3 +1,4 @@
+import { fighterClassLevel } from '../shared/class-levels.mjs';
 import { movedAway, pushed } from './reactions/facts.mjs';
 import { dodgeSaveAdvantage } from './dodge.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
@@ -38,16 +39,16 @@ export function barbarianSaveTotal(db, b, f, ability, body, extra = 0, fixedModi
   return intervention ? fighterIndomitable(db, f, body, original, intervention.dc, modifier, adv, dis, message => intervention.log(b, message)) : original;
 }
 export function barbarianRageStarted(db, b, f, body, persistVitals) {
-  if (f.rageProfile.berserker && f.level >= 6) {
+  if (f.rageProfile.berserker && fighterClassLevel(f, 'Barbarian') >= 6) {
     endCondition(db, f, 'charmed'); endCondition(db, f, 'frightened');
   }
-  if (f.rageProfile.worldTree) { gainTempHp(f, f.level); persistVitals(db, f); }
-  if (f.rageProfile.wildHeart && f.level >= 14) {
+  if (f.rageProfile.worldTree) { gainTempHp(f, fighterClassLevel(f, 'Barbarian')); persistVitals(db, f); }
+  if (f.rageProfile.wildHeart && fighterClassLevel(f, 'Barbarian') >= 14) {
     check(['falcon', 'lion', 'ram'].includes(body.power), 'Wybierz Falcon, Lion lub Ram przy aktywacji Szału.'); f.rage.power = body.power;
   }
   if (body.divineForm) {
     const state = resourceState(db, f.characterId);
-    check(f.rageProfile.zealot && f.level >= 14 && !state.divineFormUsed, 'Rage of the Gods niedostępne.');
+    check(f.rageProfile.zealot && fighterClassLevel(f, 'Barbarian') >= 14 && !state.divineFormUsed, 'Rage of the Gods niedostępne.');
     state.divineFormUsed = true; f.divineForm = { endRound: b.round + 10, expiresAt: Date.now() + 60000 }; saveResources(db, f.characterId, state);
   }
   f.rage.id = randomUUID(); f.rage.fanaticalUsed = false;
@@ -64,7 +65,7 @@ export function syncBarbarianFeatures(db, b, persistVitals) {
     }
     if (f.divineForm && (f.hp === 0 && !f.relentlessRagePending || Date.now() >= f.divineForm.expiresAt || (b.round > f.divineForm.endRound || b.round === f.divineForm.endRound && b.turn >= b.fighters.indexOf(f)))) f.divineForm = null;
     if (f.characterId && f.rageProfile?.max) f.wearingAnyArmor = Boolean(db.prepare("SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id WHERE i.character_id = ? AND i.equipped = 1 AND a.category != 'shield'").get(f.characterId));
-    if (f.rage && f.rageProfile?.berserker && f.level >= 6) for (const kind of ['charmed', 'frightened']) {
+    if (f.rage && f.rageProfile?.berserker && fighterClassLevel(f, 'Barbarian') >= 6) for (const kind of ['charmed', 'frightened']) {
       if ((f.conditionSources ?? []).some(e => e.kind === kind) || (f.manualConditions ?? []).includes(kind) || (f.timedEffects ?? []).some(e => e.modifiers.condition === kind) || (f.spellConditions ?? []).some(e => e.kind === kind)) endCondition(db, f, kind);
     }
     const offered = f.tempHpChoice?.treeGift;
@@ -89,7 +90,7 @@ export function barbarianDamageParts(actor, p, body, attackType) {
   }
   if (p.divineFury) {
     check(['nekrotyczne', 'promieniste'].includes(body.divineType), 'Wybierz Necrotic albo Radiant dla Divine Fury.');
-    const amount = extraDice(p.critical ? 2 : 1, 6, body.divineRolls, 'Podaj k6 Divine Fury.') + Math.floor(actor.level / 2);
+    const amount = extraDice(p.critical ? 2 : 1, 6, body.divineRolls, 'Podaj k6 Divine Fury.') + Math.floor(fighterClassLevel(actor, 'Barbarian') / 2);
     parts.push({ amount, type: body.divineType });
   }
   return parts;
@@ -98,7 +99,7 @@ export function barbarianDamageParts(actor, p, body, attackType) {
 export function barbarianHit({ db, b, actor, target, p, body, log }) {
   if (p.brutal) {
     const choices = body.brutalEffects ?? [];
-    const allowed = ['forceful', 'hamstring', ...(actor.level >= 13 ? ['staggering', 'sundering'] : [])];
+    const allowed = ['forceful', 'hamstring', ...(fighterClassLevel(actor, 'Barbarian') >= 13 ? ['staggering', 'sundering'] : [])];
     check(Array.isArray(choices) && choices.length <= actor.rageProfile.brutalEffects && new Set(choices).size === choices.length && choices.every(e => allowed.includes(e)), 'Wybierz dostępne, różne efekty Brutal Strike.');
     for (const choice of choices) {
       const add = kind => { target.brutalEffects ??= []; target.brutalEffects = target.brutalEffects.filter(e => e.kind !== kind); target.brutalEffects.push({ kind, sourceId: actor.id, endRound: untilNext(b, actor) }); };
@@ -116,7 +117,7 @@ export function barbarianHit({ db, b, actor, target, p, body, log }) {
   if (actor.rage?.power === 'ram' && p.attack.melee && body.ram) {
     check(['Tiny', 'Small', 'Medium', 'Large'].includes(timedSize(target)), 'Ram wymaga celu Large lub mniejszego.'); target.prone = true; persistConditionState(db, target);
   }
-  if (actor.rageProfile?.worldTree && actor.level >= 10 && p.attack.roots && body.roots) {
+  if (actor.rageProfile?.worldTree && fighterClassLevel(actor, 'Barbarian') >= 10 && p.attack.roots && body.roots) {
     check(b.fighters[b.turn].id === actor.id && ['push', 'topple'].includes(body.roots) && body.confirmed === true, 'Battering Roots wymaga trafienia odpowiednią bronią we własnej turze i potwierdzenia MG.');
     if (body.roots === 'topple') {
       check(target.saves.con != null, 'Uzupełnij CON celu.');
@@ -163,7 +164,7 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
   }
   if (body.kind === 'barb-fanatical-check') {
     const last = f.lastSavingThrow;
-    check(f.rageProfile?.zealot && f.level >= 6 && f.rage && !f.rage.fanaticalUsed && last && last.round === b.round && last.turn === b.turn && body.confirmed === true && Number.isInteger(body.dc) && body.dc >= 1 && body.dc <= 100 && last.total < body.dc, 'Fanatical Focus wymaga potwierdzonego nieudanego rzutu obronnego.');
+    check(f.rageProfile?.zealot && fighterClassLevel(f, 'Barbarian') >= 6 && f.rage && !f.rage.fanaticalUsed && last && last.round === b.round && last.turn === b.turn && body.confirmed === true && Number.isInteger(body.dc) && body.dc >= 1 && body.dc <= 100 && last.total < body.dc, 'Fanatical Focus wymaga potwierdzonego nieudanego rzutu obronnego.');
     f.rage.fanaticalUsed = true;
     const total = barbarianSaveTotal(db, b, f, last.ability, { ...body, advantage: last.advantage, disadvantage: last.disadvantage }, f.rageProfile.damage, last.modifier);
     f.lastSavingThrow = { ...last, total }; b.lastRoll = { kind: 'saving-throw', actorId: f.id, total, dc: body.dc };
@@ -182,7 +183,7 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     const amount = body.rolls.reduce((a, n) => a + n, 0); f.lifeGiftTurn = turnKey(b);
     if (gainTempHp(target, amount, { sourceId: f.id, rageId: f.rage.id, maximum: amount })) persistVitals(db, target);
   } else if (body.kind === 'barb-travel') {
-    own(); confirm(); check(profile.worldTree && f.level >= 14 && f.rage, 'Travel along the Tree niedostępne.');
+    own(); confirm(); check(profile.worldTree && fighterClassLevel(f, 'Barbarian') >= 14 && f.rage, 'Travel along the Tree niedostępne.');
     check(!body.extended || !f.rage.travelUsed, 'Teleportacja 150 stóp jest dostępna raz na Szał.');
     const passengers = targets(body.extended ? 6 : 0); check(passengers.every(t => t.id !== f.id), 'Pasażerowie muszą być inni niż barbarzyńca.');
     const activation = f.rage.activationTurn === turnKey(b) && !f.rage.activationTravelUsed && !f.action && !f.moved;
@@ -192,13 +193,13 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     log(b, `${f.name}: teleportacja do ${body.extended ? 150 : 60} stóp; pasażerowie: ${passengers.length}.`);
   } else if (body.kind === 'barb-heal') {
     own(); check(profile.zealot && !healingBlocked(f), 'Warrior of the Gods niedostępne.');
-    const max = f.level >= 17 ? 7 : f.level >= 12 ? 6 : f.level >= 6 ? 5 : 4;
+    const max = fighterClassLevel(f, 'Barbarian') >= 17 ? 7 : fighterClassLevel(f, 'Barbarian') >= 12 ? 6 : fighterClassLevel(f, 'Barbarian') >= 6 ? 5 : 4;
     check(Array.isArray(body.rolls) && body.rolls.length > 0 && body.rolls.length <= max - (state.zealotDiceSpent ?? 0) && body.rolls.every(n => die(n, 12)), 'Podaj dostępne kości k12 leczenia.');
     slot('bonus'); state.zealotDiceSpent = (state.zealotDiceSpent ?? 0) + body.rolls.length; f.zealotDiceSpent = state.zealotDiceSpent;
     f.hp = Math.min(f.maxHp, f.hp + body.rolls.reduce((a, n) => a + n, 0)); persistVitals(db, f);
   } else if (['barb-intimidating', 'barb-zealous'].includes(body.kind)) {
     own(); confirm(); const presence = body.kind === 'barb-intimidating';
-    check(presence ? profile.berserker && f.level >= 14 : profile.zealot && f.level >= 10, 'Ta zdolność nie jest dostępna.');
+    check(presence ? profile.berserker && fighterClassLevel(f, 'Barbarian') >= 14 : profile.zealot && fighterClassLevel(f, 'Barbarian') >= 10, 'Ta zdolność nie jest dostępna.');
     const key = presence ? 'intimidatingUsed' : 'zealousUsed';
     if (state[key]) { check(body.restore === true, 'Zdolność jest zużyta; wydaj użycie Szału, aby ją odnowić.'); spendRage(); }
     slot('bonus'); state[key] = true;

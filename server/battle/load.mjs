@@ -1,3 +1,4 @@
+import { characterById } from '../characters.mjs';
 import { bardResources } from '../bard.mjs';
 import { defensiveEquipment, equipmentAcBonus } from '../armor-class.mjs';
 import { landWard } from '../../shared/druid.mjs';
@@ -37,12 +38,12 @@ function removeDeletedCharacters(db, b) {
 // Fields added later, for a battle that started before they existed.
 function completeActive(db, f) {
   if (f.sneakAttackDice == null || f.fastHands == null) {
-    const character = db.prepare('SELECT class, subclass, level FROM characters WHERE id = ?').get(f.characterId);
+    const character = characterById(db, f.characterId);
     f.sneakAttackDice ??= rogueSneakDice(character);
     f.fastHands ??= fastHands(character);
   }
   if (!Object.hasOwn(f, 'attackSpellLevel')) {
-    const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId);
+    const character = characterById(db, f.characterId);
     const stats = statsFor(db, f.characterId);
     const sequence = attackSequenceProfile(character, stats, resourceState(db, f.characterId));
     const previousMax = f.maxAttacks;
@@ -60,7 +61,7 @@ function completeActive(db, f) {
 }
 function completeOlder(db, f) {
   if (f.rageProfile?.worldTree !== undefined && Object.hasOwn(f, 'species') && Object.hasOwn(f, 'bard') && f.fighter) return;
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId);
+  const character = characterById(db, f.characterId);
   if (!character) return;
   const stats = statsFor(db, f.characterId);
   if (f.rageProfile?.worldTree === undefined) {

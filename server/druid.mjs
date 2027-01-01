@@ -1,3 +1,5 @@
+import { classLevel, proficiencyBonus } from '../shared/class-levels.mjs';
+import { characterById } from './characters.mjs';
 import { familiarForms } from '../shared/companions.mjs';
 import { callCompanion } from './companions.mjs';
 import { joinBattle } from './battle/companions.mjs';
@@ -15,10 +17,10 @@ import { resourceState, saveResources, casterData } from './spell-resources.mjs'
 
 export function druidChoiceUpdate(character, stats, stored, resources, explicitSpells, explicitTraits) {
   if (!isDruid(character)) return {};
-  const old = stored?.druidProgression;
-  const history = structuredClone(old ?? { level: character.level, rest: resources.lastLongRest ?? 0, cantripSwaps: 0, formSwaps: 0 });
-  if (old && character.level < old.level) return { error: 'Druid: przywróć zapisany poziom przed zmianą wyborów.' };
-  if (old && character.level > old.level) history.cantripSwaps += character.level - old.level;
+  const old = stored?.druidProgression, level = classLevel(character, 'Druid');
+  const history = structuredClone(old ?? { level, rest: resources.lastLongRest ?? 0, cantripSwaps: 0, formSwaps: 0 });
+  if (old && level < old.level) return { error: 'Druid: przywróć zapisany poziom przed zmianą wyborów.' };
+  if (old && level > old.level) history.cantripSwaps += level - old.level;
   if (history.rest !== (resources.lastLongRest ?? 0)) { history.formSwaps = 1; history.rest = resources.lastLongRest ?? 0; }
   const previousSpells = old?.spells ?? stored?.spells;
   if (explicitSpells) {
@@ -26,7 +28,7 @@ export function druidChoiceUpdate(character, stats, stored, resources, explicitS
     if (previousSpells?.choices?.order && previousSpells.choices.order !== stats.spells.choices.order) return { error: 'Primal Order jest stałym wyborem.' };
     if (previousSpells?.choices?.elementalFury && previousSpells.choices.elementalFury !== stats.spells.choices.elementalFury)
       return { error: 'Wyboru Elemental Fury nie można zmienić.' };
-    if (isLandDruid(character) && character.level >= 3) {
+    if (isLandDruid(character)) {
       const previousLand = previousSpells?.choices?.land;
       const currentLand = stats.spells.choices.land;
       if (previousLand && previousLand !== currentLand && (old?.landRest ?? old?.rest ?? resources.lastLongRest ?? 0) === (resources.lastLongRest ?? 0))
@@ -46,7 +48,7 @@ export function druidChoiceUpdate(character, stats, stored, resources, explicitS
     }
     history.spells = structuredClone(stats.spells);
   }
-  if (explicitTraits && character.level >= 2) {
+  if (explicitTraits && level >= 2) {
     const forms = stats.traits.druidForms ?? [];
     const limit = druidProfile(character).knownForms;
     if (forms.length !== limit || new Set(forms).size !== limit || forms.some(id => !eligibleDruidForms(character).some(f => f.id === id))) return { error: `Wild Shape: wybierz różne dozwolone formy bestii. Liczba form: ${limit}.` };
@@ -56,7 +58,7 @@ export function druidChoiceUpdate(character, stats, stored, resources, explicitS
     history.formSwaps -= removed;
     history.forms = [...forms];
   }
-  history.level = character.level;
+  history.level = level;
   return { history };
 }
 
@@ -68,11 +70,11 @@ export function endWildShape(f) {
 export function applyWildShape(f, form, character, stats, shape) {
   endWildShape(f);
   const original = Object.fromEntries(['ac', 'speed', 'saves', 'attacks', 'maxAttacks', 'notes', 'formSkills', 'formAbilities', 'size', 'climbSpeed', 'flySpeed', 'swimSpeed', 'darkvision', 'wearingArmor', 'wearingAnyArmor', 'equipmentShieldBonus', 'equipmentAcBonus', 'dexModifier'].map(k => [k, f[k] ?? null]));
-  const traits = characterTraits(character, stats), pb = 2 + Math.floor((character.level - 1) / 4);
+  const traits = characterTraits(character, stats), pb = proficiencyBonus(character.level);
   const mod = ability => Math.floor(((form[ability] ?? stats.values[ability]) - 10) / 2);
   const formAbilities = Object.fromEntries(definitions.abilities.map(a => [a.id, mod(a.id)]));
   f.saves = Object.fromEntries(definitions.abilities.map(a => [a.id, Math.max(mod(a.id) + (traits.effectiveSavingThrows.includes(a.id) || form.saves?.includes(a.id) ? pb : 0), mod(a.id) + (form.saves?.includes(a.id) ? 2 : 0))]));
-  if (isMoonDruid(character) && character.level >= 6) f.saves.con += mod('wis');
+  if (isMoonDruid(character) && classLevel(character, 'Druid') >= 6) f.saves.con += mod('wis');
   f.formSkills = Object.fromEntries(definitions.skills.map(s => [s.id, mod(s.ability) + Math.max(pb * Math.max(traits.effectiveSkills[s.id], form.skills?.[s.id] ? 1 : 0), 2 * (form.skills?.[s.id] ?? 0)) + (traits.skillBonuses[s.id] ?? 0)]));
   Object.assign(f, { ac: isMoonDruid(character) ? Math.max(form.ac, 13 + mod('wis')) : form.ac, speed: form.speed, maxAttacks: 1, size: form.size, climbSpeed: form.climb ?? 0, flySpeed: form.fly ?? 0, swimSpeed: form.swim ?? 0,
     wearingArmor: false, wearingAnyArmor: false, equipmentShieldBonus: 0, equipmentAcBonus: 0, dexModifier: formAbilities.dex, darkvision: form.darkvision ?? 0, formAbilities,
@@ -98,7 +100,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   check(f?.characterId && activeMember(db, b.sessionId, f) && canControl(f), 'Nie możesz sterować tą postacią.');
   check(f.id === b.fighters[b.turn].id && !b.pending && !b.fighters.some(a => a.concentrationDC || a.relentlessRagePending), 'Wymagana własna tura bez oczekujących działań.');
   check(f.hp > 0 && !f.incapacitated && !f.unconscious, 'Postać nie może teraz działać.');
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId);
+  const character = characterById(db, f.characterId);
   const profile = druidProfile(character);
   check(profile.max, 'Ta zdolność wymaga 2. poziomu druida.');
   const state = resourceState(db, f.characterId);
@@ -115,7 +117,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   state.wildShapeUses = uses;
   if (body.kind === 'moonlight-step' || body.kind === 'moonlight-step-recover') {
     const caster = casterData(db, f.characterId);
-    check(isMoonDruid(character) && character.level >= 10 && caster.ability != null, 'Moonlight Step wymaga 10. poziomu druida Circle of the Moon.');
+    check(isMoonDruid(character) && classLevel(character, 'Druid') >= 10 && caster.ability != null, 'Moonlight Step wymaga 10. poziomu druida Circle of the Moon.');
     const max = Math.max(1, caster.ability);
     const spent = Math.min(max, state.moonlightStepSpent ?? 0);
     if (body.kind === 'moonlight-step-recover') {
@@ -126,7 +128,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
     } else {
       check(spent < max && !f.bonus && body.confirmed === true, 'Moonlight Step wymaga wolnej akcji dodatkowej i potwierdzonego miejsca w 30 stopach.');
       const companion = body.targetId == null ? null : b.fighters.find(target => target.id === body.targetId);
-      check(body.targetId == null || character.level >= 14 && companion && companion.id !== f.id && companion.deathFailures < 3 && body.confirmedCompanion === true,
+      check(body.targetId == null || classLevel(character, 'Druid') >= 14 && companion && companion.id !== f.id && companion.deathFailures < 3 && body.confirmedCompanion === true,
         'Shared Moonlight wymaga chętnego towarzysza i potwierdzonego miejsca.');
       state.moonlightStepSpent = spent + 1;
       f.moonlightStepAdvantage = true;
@@ -140,7 +142,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
     const ward = landWard(character, casterData(db, f.characterId).stats.spells.choices);
     const move = body.kind === 'nature-sanctuary-move';
     const previous = b.natureSanctuaries?.find(zone => zone.sourceId === f.id);
-    check(ward && character.level >= 14 && body.confirmed === true && (move ? previous && !f.bonus : uses > 0 && !f.action),
+    check(ward && classLevel(character, 'Druid') >= 14 && body.confirmed === true && (move ? previous && !f.bonus : uses > 0 && !f.action),
       'Nature’s Sanctuary wymaga wolnej akcji i potwierdzonego miejsca w zasięgu.');
     const members = sanctuaryMembers(b, body.targetIds);
     if (move) {
@@ -160,11 +162,11 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   }
   if (body.kind === 'lands-aid') {
     const caster = casterData(db, f.characterId);
-    check(isLandDruid(character) && character.level >= 3 && uses > 0 && !f.action && body.confirmed === true,
+    check(isLandDruid(character) && classLevel(character, 'Druid') >= 3 && uses > 0 && !f.action && body.confirmed === true,
       'Land’s Aid wymaga wolnej akcji Magic, użycia Wild Shape i potwierdzonego obszaru.');
     const targets = Array.isArray(body.targetIds) ? body.targetIds.map(id => b.fighters.find(target => target.id === id)) : null;
     const heal = body.healTargetId == null ? null : b.fighters.find(target => target.id === body.healTargetId);
-    const dice = character.level >= 14 ? 4 : character.level >= 10 ? 3 : 2;
+    const dice = classLevel(character, 'Druid') >= 14 ? 4 : classLevel(character, 'Druid') >= 10 ? 3 : 2;
     check(targets && (targets.length || heal) && new Set(body.targetIds).size === targets.length &&
       targets.every(target => target && target.deathFailures < 3 && !cannotHarm(f, target) &&
         (automaticSaveFailure(target, 'con') || target.saves?.con != null)) && (!targets.length || caster.dc != null) &&
@@ -258,7 +260,7 @@ export function restDruid(character, state, rest) {
 // Wild Companion costs a use of Wild Shape or a spell slot, in a battle or outside it.
 export function payWildCompanion(character, state, body) {
   const uses = wildShapeUses(character, state);
-  check(isDruid(character) && character.level >= 2, 'Wild Companion wymaga 2. poziomu druida.');
+  check(isDruid(character) && classLevel(character, 'Druid') >= 2, 'Wild Companion wymaga 2. poziomu druida.');
   if (body.source === 'wild-shape') { check(uses > 0, 'Brak użyć Wild Shape.'); state.wildShapeUses = uses - 1; state.wildShapeMax = druidProfile(character).max; }
   else {
     check(body.source === 'slot' && Number.isInteger(body.level) && body.level >= 1 && body.level <= 9, 'Wybierz dostępne miejsce na czar.');
@@ -271,7 +273,7 @@ export function payWildCompanion(character, state, body) {
 
 export function convertDruidResources(db, caster, body) {
   const { character, state } = caster;
-  check(isDruid(character) && character.level >= 5, 'Wild Resurgence wymaga 5. poziomu druida.');
+  check(isDruid(character) && classLevel(character, 'Druid') >= 5, 'Wild Resurgence wymaga 5. poziomu druida.');
   const uses = wildShapeUses(character, state);
   let remaining;
   if (body.kind === 'wild-resurgence-shape') {
@@ -284,7 +286,7 @@ export function convertDruidResources(db, caster, body) {
     const count = nature ? body.uses : 1;
     const level = nature ? 2 * count : 1;
     const flag = nature ? 'natureMagicianUsed' : 'wildResurgenceSlotUsed';
-    check((!nature || character.level >= 20) && !state[flag] && Number.isInteger(count) && count >= 1 && count <= uses && level <= 9,
+    check((!nature || classLevel(character, 'Druid') >= 20) && !state[flag] && Number.isInteger(count) && count >= 1 && count <= uses && level <= 9,
       'Zamiana Wild Shape wymaga wystarczającej liczby użyć i dostępnej zdolności.');
     state.druidCreatedSlots ??= {};
     state.druidCreatedSlots[level] = (state.druidCreatedSlots[level] ?? 0) + 1;
