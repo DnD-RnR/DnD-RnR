@@ -6,6 +6,7 @@ import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { timedSize } from '../shared/timed-effects.mjs';
 import { automaticSaveFailure, isIncapacitated } from '../shared/conditions.mjs';
+import { settleCheck } from './stealth.mjs';
 import { healingBlocked, spellSpeed } from './spell-conditions.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 
@@ -16,7 +17,7 @@ export function prepareSurgeAction(b, body, canControl) {
   const f = b.fighters[b.turn];
   check(canControl(f) && !b.pending && f.surgeAction !== null && f.surgeAction !== undefined,
     'Najpierw aktywuj Action Surge w swojej turze.');
-  check(['attack', 'breath-weapon', 'dash', 'dodge', 'disengage', 'help', 'skip'].includes(body.kind)
+  check(['attack', 'breath-weapon', 'dash', 'dodge', 'disengage', 'help', 'hide', 'search', 'skip'].includes(body.kind)
     && (!['attack', 'breath-weapon', 'skip'].includes(body.kind) || body.slot === 'action')
     || body.kind === 'equipment' && body.mode === 'utilize' && body.slot === 'action'
     || body.kind === 'cast' && body.replaceAttack === true && body.slot === 'action',
@@ -66,10 +67,12 @@ export function handleFighter({ db, b, body, canControl, activeMember, log }) {
     if (test.success) {
       f.secondWindUses--;
       state.secondWindUses = f.secondWindUses;
+      saveResources(db, f.characterId, state);
     }
     log(b, `${f.name}: Tactical Mind, wynik ${test.total}${test.secretDc ? '' : `, ST ${test.dc}`} — ${test.success ? 'sukces; zużyto Second Wind' : 'porażka; zachowano Second Wind'}.`);
   }
-  saveResources(db, f.characterId, state);
+  if (body.kind === 'action-surge') saveResources(db, f.characterId, state);
+  else if (f.lastAbilityCheck.success) settleCheck({ db, b, log }, f, f.lastAbilityCheck);
   return true;
 }
 

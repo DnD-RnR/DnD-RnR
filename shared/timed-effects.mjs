@@ -77,7 +77,9 @@ export const coverBonus = fighter => Math.max(fighter.natureSanctuaryCover ? 2 :
 export const timedSpeedBonus = fighter => (fighter.speciesEffects?.large ? 10 : 0) - (fighter.brutalEffects?.some(e => e.kind === 'hamstring') ? 15 : 0) - (fighter.speciesFrost ? 10 : 0) + strongestEffects(fighter.timedEffects).reduce((n, e) => n + (e.modifiers.speedBonus ?? 0), 0);
 export const timedSpeedMultiplier = fighter => strongestEffects(fighter.timedEffects).reduce((n, e) => n * (e.modifiers.speedMultiplier ?? 1), 1);
 export const hasTimedModifier = (fighter, key) => strongestEffects(fighter?.timedEffects).some(e => e.modifiers[key]);
-export const timedSaveModifier = (fighter, ability) => ability === 'dex' ? coverBonus(fighter) - (hasTimedModifier(fighter, 'slow') ? 2 : 0) : 0;
+export const timedSaveModifier = (fighter, ability) => auraSaveBonus(fighter) + (ability === 'dex' ? coverBonus(fighter) - (hasTimedModifier(fighter, 'slow') ? 2 : 0) : 0);
+// Aura of Protection; see server/passives.mjs.
+export const auraSaveBonus = fighter => fighter?.auraSave?.bonus ?? 0;
 export const timedFlySpeed = fighter => Math.max(fighter.divineForm || fighter.rage?.power === 'falcon' && !fighter.wearingAnyArmor ? fighter.speed ?? 0 : 0, fighter.speciesEffects?.flight || fighter.speciesEffects?.revelation?.form === 'wings' ? fighter.speed ?? 0 : 0, fighter.flySpeed ?? 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.flySpeed ?? 0));
 export const timedDarkvision = fighter => Math.max(fighter.darkvision ?? 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.darkvision ?? 0));
 export const weaponSizeModifier = fighter => strongestEffects(fighter?.timedEffects).find(e => e.modifiers.sizeDelta)?.modifiers.sizeDelta ?? 0;

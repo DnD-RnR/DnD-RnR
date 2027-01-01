@@ -35,10 +35,13 @@ export function conditionsOf(fighter) {
   if (result.has('unconscious')) result.add('prone');
   if (['paralyzed', 'petrified', 'stunned', 'unconscious'].some(c => result.has(c))) result.add('incapacitated');
   if (fighter.rage && fighter.rageProfile?.berserker && fighterClassLevel(fighter, 'Barbarian') >= 6) { result.delete('charmed'); result.delete('frightened'); }
+  if (fighter.auraCourage) result.delete('frightened');
   if (result.has('petrified') || fighter.poisonConditionImmune) result.delete('poisoned');
   return result;
 }
 export const hasCondition = (fighter, kind) => conditionsOf(fighter).has(kind);
+// Hidden with the Hide action, unlike somebody invisible thanks to magic.
+export const isHiding = fighter => Boolean(fighter?.conditionSources?.some(e => e.speciesHide));
 export const isIncapacitated = fighter => hasCondition(fighter, 'incapacitated');
 // Divine Shield: nothing lowers the Speed or moves the creature. The conditions stay.
 export const isUnhindered = fighter => Boolean(fighter?.marks?.some(mark => mark.kind === 'unhindered'));
@@ -46,7 +49,7 @@ export const conditionSpeedZero = fighter => ['paralyzed', 'petrified', 'unconsc
   || !isUnhindered(fighter) && (Boolean(fighter?.marks?.some(mark => mark.kind === 'speed-zero')) || ['restrained', 'grappled'].some(c => hasCondition(fighter, c)) || strongestEffects(fighter.timedEffects).some(e => e.modifiers.speedZero));
 export const exhaustionPenalty = fighter => 2 * Math.min(6, Math.max(0, fighter?.exhaustion ?? 0));
 export function conditionSourcesOf(fighter, kind) {
-  if (fighter?.rage && fighter.rageProfile?.berserker && fighterClassLevel(fighter, 'Barbarian') >= 6 && ['charmed', 'frightened'].includes(kind)) return [];
+  if (fighter?.rage && fighter.rageProfile?.berserker && fighterClassLevel(fighter, 'Barbarian') >= 6 && ['charmed', 'frightened'].includes(kind) || kind === 'frightened' && fighter?.auraCourage) return [];
   return [...(fighter?.marks ?? []).filter(mark => mark.kind === 'condition' && mark.condition === kind).map(mark => ({ kind, sourceId: mark.sourceId, visible: true })), ...(fighter?.conditionSources ?? []).filter(e => e.kind === kind), ...strongestEffects(fighter?.timedEffects).filter(e => e.modifiers.condition === kind).map(e => ({ kind, sourceId: e.sourceFighterId, visible: true }))];
 }
 export const cannotHarm = (actor, target) => conditionSourcesOf(actor, 'charmed').some(e => e.sourceId === target?.id);
@@ -54,11 +57,13 @@ export const socialAdvantage = (actor, target) => conditionSourcesOf(target, 'ch
 export const invisibleBenefits = fighter => hasCondition(fighter, 'invisible') && !fighter?.spellConditions?.some(e => e.kind === 'starry-wisp');
 export const canSeeConditionTarget = (viewer, target) => viewer?.seenInvisibleIds?.includes(target?.id) || !hasCondition(viewer, 'blinded') && !invisibleBenefits(target);
 export const automaticSaveFailure = (fighter, ability) => ['str', 'dex'].includes(ability) && ['paralyzed', 'petrified', 'stunned', 'unconscious'].some(c => hasCondition(fighter, c));
-export const conditionSaveDisadvantage = (fighter, ability) => ability === 'dex' && hasCondition(fighter, 'restrained') || ability === 'str' && strongestEffects(fighter?.timedEffects).some(e => e.modifiers.strDisadvantage);
+// Armor worn without training hinders every test of STR and DEX.
+const hindered = (fighter, ability) => Boolean(fighter?.untrainedArmor && ['str', 'dex'].includes(ability));
+export const conditionSaveDisadvantage = (fighter, ability) => hindered(fighter, ability) || ability === 'dex' && hasCondition(fighter, 'restrained') || ability === 'str' && strongestEffects(fighter?.timedEffects).some(e => e.modifiers.strDisadvantage);
 export const conditionSaveAdvantage = (fighter, ability) => ability === 'dex' && strongestEffects(fighter?.timedEffects).some(e => e.modifiers.dexAdvantage) || ability === 'str' && strongestEffects(fighter?.timedEffects).some(e => e.modifiers.strAdvantage);
 export const conditionCheckAdvantage = (fighter, ability) => ability === 'str' && strongestEffects(fighter?.timedEffects).some(e => e.modifiers.strAdvantage);
 export const automaticCheckFailure = (fighter, context = {}) => Boolean(context.requiresSight && hasCondition(fighter, 'blinded') || context.requiresHearing && hasCondition(fighter, 'deafened'));
-export const conditionCheckDisadvantage = (fighter, ability) => Boolean(hasCondition(fighter, 'poisoned') || ability === 'str' && strongestEffects(fighter?.timedEffects).some(e => e.modifiers.strDisadvantage) || conditionSourcesOf(fighter, 'frightened').some(e => e.visible !== false) || fighter?.spellConditions?.some(e => e.kind === 'heated-metal'));
+export const conditionCheckDisadvantage = (fighter, ability, skill = '') => Boolean(hindered(fighter, ability) || skill === 'stealth' && fighter?.stealthDisadvantage || hasCondition(fighter, 'poisoned') || ability === 'str' && strongestEffects(fighter?.timedEffects).some(e => e.modifiers.strDisadvantage) || conditionSourcesOf(fighter, 'frightened').some(e => e.visible !== false) || fighter?.spellConditions?.some(e => e.kind === 'heated-metal'));
 export function conditionAttackModifiers(attacker, target, context = {}) {
   const attacking = conditionsOf(attacker), defending = conditionsOf(target);
   return {

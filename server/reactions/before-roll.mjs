@@ -27,6 +27,7 @@ beforeEveryRoll(event => {
     worse(event);
   }
   if (hasMark(event.f, 'next-attack')) { event.advantage = true; dropMarks(event.f, mark => mark.kind === 'next-attack'); }
+  if (hasMark(event.target, 'open-to-attack')) { event.advantage = true; dropMarks(event.target, mark => mark.kind === 'open-to-attack'); }
   for (const mark of marksOf(event.f, 'taunted')) if (mark.ownerId !== event.target.id) worse(event);
   for (const mark of marksOf(event.target, 'exposed')) if (mark.sourceId !== event.f.id) { event.advantage = true; dropMarks(event.target, other => other === mark); }
 });

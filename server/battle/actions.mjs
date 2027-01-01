@@ -37,6 +37,8 @@ import { handleSpellZone } from '../spell-zones.mjs';
 import { handleRepeatSpell } from '../repeat-spells.mjs';
 import { log } from '../battle-log.mjs';
 import { persistVitals, takesPart } from './fighters.mjs';
+import { setAuraMembers } from '../passives.mjs';
+import { endHide, hide, search } from '../stealth.mjs';
 import { damage, spare } from './damage.mjs';
 import { rollDamage, monsterMultiattackAction, monsterMultiattackStep, attack, graze } from './attack.mjs';
 import { deathSave, monkBonusAttacks, pactWeapon, standUp, move, equipment, secondWind, adrenalineRush, breathWeapon, draconicFlight, request, simpleAction } from './basic.mjs';
@@ -51,7 +53,7 @@ const withoutActing = new Set([
   'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn',
   'delayed-spell', 'condition-save', 'spell-save', 'dispel-check', 'concentration',
   'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-font', 'end-concentration',
-  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change',
+  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change', 'aura-members', 'hide-end',
 ]);
 
 // Asked in this order. Each one recognises its own actions and returns true once
@@ -63,11 +65,11 @@ const features = [
   handleReactionSettings, handleReport, handleReady, handleManeuver, handleCompanion, handleMantle, handleLasting, turn => handleClassAbility(turn, { saveResources, applyTimedEffect }), handleFalling, handleSourceConditions, handleFirstAid, handleRepeatSpell, handleSpellZone, handleWarlock, handleFiend, handlePsi, handleSpecies, handleFighter,
   handlePaladin, handleDruid, handleCleric, handleBard, handleEpicBoons, handleBarbarianFeatures, handleBarbarian, handleCombatSpell,
 ];
-const rulings = { 'monster-damage-origin': monsterDamageOrigin, 'reduced-values': reducedValues, 'award-inspiration': grantInspiration, 'temp-hp-choice': tempHpChoice,
+const rulings = { 'aura-members': setAuraMembers, 'hide-end': endHide, 'monster-damage-origin': monsterDamageOrigin, 'reduced-values': reducedValues, 'award-inspiration': grantInspiration, 'temp-hp-choice': tempHpChoice,
   ...Object.fromEntries(inspirationKinds.map(kind => [kind, inspirationChoice])) };
 // What a creature does on its turn, once nothing else is waiting for a decision.
 const ownTurn = {
-  attack, graze, move, equipment, request, 'stand-up': standUp, 'second-wind': secondWind, 'adrenaline-rush': adrenalineRush, 'breath-weapon': breathWeapon,
+  attack, graze, move, hide, search, equipment, request, 'stand-up': standUp, 'second-wind': secondWind, 'adrenaline-rush': adrenalineRush, 'breath-weapon': breathWeapon,
   'draconic-flight': draconicFlight, 'monk-bonus-attacks': monkBonusAttacks, 'pact-weapon': pactWeapon,
   'monster-multiattack': monsterMultiattackAction, 'monster-multiattack-step': monsterMultiattackStep,
 };

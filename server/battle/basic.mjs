@@ -2,7 +2,8 @@ import { fighterClassLevel } from '../../shared/class-levels.mjs';
 import { reviewSaves, rollD20 } from '../reactions/d20.mjs';
 import { gainTempHp } from '../../shared/temp-hp.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
-import { hasTimedModifier } from '../../shared/timed-effects.mjs';
+import { auraSaveBonus, hasTimedModifier } from '../../shared/timed-effects.mjs';
+import { actionSlot } from '../stealth.mjs';
 import { exhaustionPenalty, conditionSpeedZero, hasCondition } from '../../shared/conditions.mjs';
 import { endCondition } from '../conditions.mjs';
 import { spellSpeed, spellFlySpeed, spellClimbSpeed, healingBlocked } from '../spell-conditions.mjs';
@@ -24,7 +25,7 @@ export function deathSave({ db, b, body, actor }) {
   const survivor = actor.fighter?.survivor;
   const thrown = rollD20(actor, body, { kind: 'save', ability: null, death: true, title: `${actor.name}: rzut przeciw śmierci — przed rzutem` }, Boolean(survivor), false), { prepared } = thrown;
   body = { ...thrown.body, roll: thrown.natural };
-  const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor) + prepared.bonus;
+  const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor) + prepared.bonus + auraSaveBonus(actor);
   const revivalRoll = survivor ? 18 : 20;
   const captured = {};
   const original = body.roll >= revivalRoll ? Math.max(10, body.roll + modifier) : body.roll === 1 ? Math.min(9, body.roll + modifier) : body.roll + modifier;
@@ -193,7 +194,7 @@ export function request({ b, body, actor, gm }) {
 export function simpleAction({ b, body, actor }) {
   const { kind } = body;
   requireValue(['skip', 'dash', 'dodge', 'disengage', 'help'].includes(kind), 'Nieznane działanie.');
-  const slot = kind === 'skip' ? body.slot : 'action';
+  const slot = kind === 'skip' ? body.slot : ['dash', 'disengage'].includes(kind) ? actionSlot(actor, body) : 'action';
   const skipAttacks = kind === 'skip' && (slot === 'action' && actor.action === 'Atak' && actor.attacksLeft > 0 || slot === 'bonus' && actor.monkBonusAttacksLeft > 0);
   requireValue(['action', 'bonus'].includes(slot) && (!actor[slot] || skipAttacks), 'Działanie zostało już wykorzystane.');
   const labels = { skip: 'Pominięto', dash: 'Zryw', dodge: 'Unik', disengage: 'Wycofanie', help: 'Pomoc' };

@@ -81,6 +81,8 @@ export function handleCleric({ db, b, body, canControl, activeMember, casterData
   const caster = casterData(db, actor.characterId);
   const profile = clericResources(caster.character, caster.state);
   check(profile?.channelRemaining > 0, 'Brak użyć Channel Divinity.');
+  // The panel sends the shares of Preserve Life as { target: amount }.
+  if (kind === 'cleric-preserve-life' && body.amounts && !Array.isArray(body.amounts)) body = { ...body, targetIds: Object.keys(body.amounts), amounts: Object.values(body.amounts) };
   const ids = body.targetIds;
   check(Array.isArray(ids) && ids.length > 0 && new Set(ids).size === ids.length, 'Wskaż różne cele zdolności.');
   const targets = ids.map(id => b.fighters.find(f => f.id === id));

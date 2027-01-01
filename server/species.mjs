@@ -17,7 +17,7 @@ function persist(db, f) {
 export function endSpeciesHide(db, f) {
   const sources = f.conditionSources ?? [];
   if (!sources.some(e => e.speciesHide)) return;
-  f.conditionSources = sources.filter(e => !e.speciesHide); f.hidden = false; persistConditionState(db, f);
+  f.conditionSources = sources.filter(e => !e.speciesHide); persistConditionState(db, f);
 }
 export function applySpeciesFear(db, b, source, target) {
   const id = `revelation:${source.id}`;
@@ -196,10 +196,9 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
   } else if (body.kind === 'species-hide') {
     ownTurn(); confirm(); check(f.species === 'Niziołek (Halfling)', 'Naturally Stealthy wymaga Niziołka.');
     check(Number.isInteger(body.total) && body.total >= -20 && body.total <= 100, 'Podaj rozstrzygnięty wynik testu Stealth.');
-    slot('action', 'Hide'); f.hidden = body.total >= 15; f.hideDC = body.total;
+    slot('action', 'Hide'); f.hideDC = body.total;
     endSpeciesHide(db, f);
     if (body.total >= 15) {
-      f.hidden = true;
       f.conditionSources ??= []; f.conditionSources.push({ id: `species-hide:${f.characterId}`, kind: 'invisible', sourceId: f.id, sourceCharacterId: f.characterId, sourceName: 'Hide', speciesHide: true, dc: body.total }); persistConditionState(db, f);
     }
   } else throw new RuleError('Nieznana zdolność gatunku.');

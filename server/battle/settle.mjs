@@ -12,6 +12,7 @@ import { isIncapacitated } from '../../shared/conditions.mjs';
 import { syncConditionConsequences } from '../conditions.mjs';
 import { releaseTimedEffects, syncTimedEffects } from '../timed-effects.mjs';
 import { syncSpellConditions } from '../spell-conditions.mjs';
+import { syncPassives } from '../passives.mjs';
 import { syncHex } from '../warlock-features.mjs';
 import { syncDivineSense, syncVows } from '../paladin.mjs';
 import { syncWildShapes, syncNatureSanctuary } from '../druid.mjs';
@@ -37,7 +38,7 @@ import { removeDeadMonsters } from './turns.mjs';
 export function beginAction(db, b, action, body) {
   if (b) syncSpecies(db, b);
   // An event continues the action that has caused it, so it clears nothing.
-  const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change'].includes(body.kind);
+  const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change', 'aura-members', 'hide-end'].includes(body.kind);
   if (acts && !['graze', 'species-inspiration', 'award-inspiration', ...inspirationKinds].includes(body.kind)) b.lastRoll = null;
   if (acts && b.cleave && !(action === 'act' && (body.kind === 'attack' && body.cleave === true
     || ['concentration', 'spell-defense', 'spell-save', 'spell-effect'].includes(body.kind)))) b.cleave = null;
@@ -53,6 +54,7 @@ export function beginAction(db, b, action, body) {
 export function synchronize({ db, b, action, body }) {
   syncTurnUndead(b);
   syncNatureSanctuary(b);
+  syncPassives(db, b);
   syncSourceConditions(db, b);
   syncRage(db, b); syncBarbarianFeatures(db, b, persistVitals);
   syncSpellConditions(b, db);
@@ -92,6 +94,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   if (!b.active) { b.legendaryWindow = null; for (const f of b.fighters) { f.rage = null; f.divineForm = null; } syncBarbarianFeatures(db, b, persistVitals); releaseTimedEffects(db, b); releaseRepeatSpells(db, b); releaseSpecies(db, b); }
   syncTurnUndead(b);
   syncNatureSanctuary(b);
+  syncPassives(db, b);
   advanceRetaliations(b);
   if (!b.pending && b.weaponAfterAttack && !b.events?.length) {
     const { actorId, plan } = b.weaponAfterAttack;

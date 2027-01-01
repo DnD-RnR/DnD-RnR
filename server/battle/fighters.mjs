@@ -86,6 +86,7 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
       sides: martialDie, damageBonus: weaponDamageBonus(mod), lightDamageBonus: lightDamageBonus(mod), type: item.damage_type,
       ...(pactEligible && { pactEligible, pact }),
       ...(extraDamage && { extraDamage }),
+      ...(isMonk(c) && item.type !== 'dystansowa' && (item.category === 'simple' || properties.includes('lekka')) && { monk: true }),
       light: properties.includes('lekka'), offHand, mastery: (stats.choices?.weaponMastery ?? []).includes(item.id) ? item.mastery : null, nick: item.mastery === 'Nick' && (stats.choices?.weaponMastery ?? []).includes(item.id), disadvantage: Boolean(s.d20StrengthDexDisadvantage || (properties.includes('ciężka') && (stats.values[item.type === 'dystansowa' ? 'dex' : 'str'] ?? 0) < 13)) });
   }
   const strength = s.abilities.str.modifier, dex = s.abilities.dex.modifier;
@@ -101,7 +102,7 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
   if (traits.feats.includes('Polearm Master')) for (const a of attacks) if (a.melee && polearm(equippedWeapons.find(w => String(w.itemId) === a.id))) a.poleStrike = true;
   const gear = { attacks, monkMartialArts, ac: s.ac, speed: s.speed ?? 0, wearingArmor: Boolean(armor), wearingAnyArmor: Boolean(armor),
     equipmentShieldBonus: s.untrainedShield ? 0 : Number.parseInt(shield?.armorClass ?? '0', 10) || 0,
-    equipmentAcBonus: s.equipmentAcBonus,
+    equipmentAcBonus: s.equipmentAcBonus, stealthDisadvantage: Boolean(s.stealthDisadvantage), untrainedArmor: Boolean(s.untrainedArmor),
     climbSpeed: traits.climbSpeed == null ? 0 : s.speed, swimSpeed: traits.swimSpeed == null ? 0 : s.speed };
   return { gear, s, traits, styles };
 }

@@ -9,7 +9,8 @@ export function conditionSpeedZero(fighter: ConditionSubject): boolean;
 export function automaticSaveFailure(fighter: ConditionSubject, ability: string): boolean;
 export function conditionSaveDisadvantage(fighter: ConditionSubject, ability: string): boolean;
 export function automaticCheckFailure(fighter: ConditionSubject, context?: { requiresSight?: boolean; requiresHearing?: boolean }): boolean;
-export function conditionCheckDisadvantage(fighter: ConditionSubject, ability?: string): boolean;
+export function conditionCheckDisadvantage(fighter: ConditionSubject, ability?: string, skill?: string): boolean;
+export function isHiding(fighter: ConditionSubject): boolean;
 export function conditionAttackModifiers(attacker?: ConditionSubject, target?: ConditionSubject, context?: { within5Feet?: boolean }): { advantage: boolean; disadvantage: boolean; criticalOnHit: boolean };
 
 export function exhaustionPenalty(fighter?: ConditionSubject): number;

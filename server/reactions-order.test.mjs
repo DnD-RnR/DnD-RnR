@@ -226,10 +226,10 @@ test('the GM says once that everybody is close and visible; only what is still u
   assert.ok(kinds(s.play(claw(s, 'hero', { rollLater: true }), use)).includes('facts'), '60 feet say nothing about 30');
   again(); s.act({ kind: 'close-together', feet: 30 });
   assert.deepEqual(kinds(s.play(claw(s, 'hero', { rollLater: true }), use)), ['choice', 'roll']);
-  // One that hides is not seen by everybody, so the GM is asked again.
-  again(); clawed(s, 'ogre', { hidden: true });
-  assert.ok(kinds(s.play(claw(s, 'hero', { rollLater: true }), use)).includes('facts'));
-  again(); clawed(s, 'ogre', { hidden: false });
+  // One that hides is not seen by everybody, so a reaction that needs the sight is not offered.
+  again(); clawed(s, 'ogre', { conditionSources: [{ id: 'hide', kind: 'invisible', sourceId: s.ids.ogre, sourceName: 'Hide', speciesHide: true, dc: 15 }] });
+  assert.ok(!kinds(s.play(claw(s, 'hero', { rollLater: true, roll2: 5 }), use)).some(kind => ['choice', 'facts'].includes(kind)));
+  again(); clawed(s, 'ogre', { conditionSources: [] });
   s.act({ kind: 'close-together', feet: null });
   assert.ok(kinds(s.play(claw(s, 'hero', { rollLater: true }), use)).includes('facts'));
 }));

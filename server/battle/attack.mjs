@@ -1,9 +1,8 @@
-import { fighterClassLevel } from '../../shared/class-levels.mjs';
-import { characterById } from '../characters.mjs';
 import { dodgeAttackDisadvantage } from '../dodge.mjs';
 import { canKnockOut } from '../../shared/knockout.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
-import { clericResources, validDice } from '../cleric.mjs';
+import { validDice } from '../cleric.mjs';
+import { applyRiders, offerRiders, passiveDice, ridersFrom } from '../riders.mjs';
 import { barbarianDamageParts, barbarianHit } from '../barbarian-features.mjs';
 import { lionDisadvantage, barbarianAttackAdvantage, wolfAttackAdvantage, frenzyDice } from '../../shared/barbarian.mjs';
 import { speciesHit, endSpeciesHide } from '../species.mjs';
@@ -17,12 +16,10 @@ import { reflectThoughtShield } from '../warlock-features.mjs';
 import { bondAdvantage, hexActive } from '../../shared/warlock.mjs';
 import { psionicStrike } from '../psi-warrior.mjs';
 import { activateVow, vowAttackAdvantage } from '../paladin.mjs';
-import { isDruid, isMoonDruid } from '../../shared/druid.mjs';
 import { fighterShift, studiedAdvantage, studiedResult, selectMastery, grazeOffer, openGraze, masteryAttackFlags, consumeMasteryAttack, applyWeaponMastery } from '../fighter.mjs';
 import { rageAttackDamage, recordAttackRoll } from '../barbarian.mjs';
 import { canMakeLightAttack } from '../../shared/light-attack.mjs';
 import { planEquipmentChange } from '../inventory-equipment.mjs';
-import { casterData } from '../spell-resources.mjs';
 import { log } from '../battle-log.mjs';
 import { weaponDamageContext } from '../damage-defenses.mjs';
 import { afterDice, beforeD20, throwDice } from '../reactions/d20.mjs';
@@ -196,7 +193,9 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   const divineFury = hit && actor.rageProfile?.zealot && actor.rage && !actor.divineFuryUsed && actor.id === current.id;
   if (divineFury) actor.divineFuryUsed = true;
   const attackPending = { epicOverwhelming: actor.epicOffense && roll === 20, brutal: body.brutal === true, divineFury: Boolean(divineFury), hit: { melee, within5Feet: body.within5Feet === true }, sizeModifier: weaponSizeModifier(actor) && (attack.id === 'unarmed' || actor.characterId && !attack.id.startsWith('beast:') || body.sizeWeaponConfirmed === true) ? weaponSizeModifier(actor) : 0, kind: 'damage', actorId: actor.id, targetId: target.id, attack, frenzyDice: frenzy, critical: naturalCritical || conditionModifiers.criticalOnHit, attackTotal: roll + attack.bonus + attackModifier - exhaustionPenalty(actor) };
-  const sneakTurn = `${b.round}:${current.id}`;
+  const sneakTurn = `${b.round}:${current.id}`, passive = passiveDice(actor, attackPending), offers = offerRiders(db, b, attackPending);
+  if (passive.length) attackPending.bonusDice = passive;
+  if (offers.length) attackPending.riders = offers;
   if (actor.sneakAttackDice && actor.sneakAttackTurn !== sneakTurn && (attack.finesse || attack.melee === false)) {
     const withAdvantage = advantage && !disadvantage;
     const allyIds = advantage === disadvantage ? b.fighters.filter(ally => ally.id !== actor.id && ally.id !== target.id &&
@@ -244,41 +243,8 @@ export function rollDamage({ db, b, body, current, actor }) {
     const itemDamageAmount = Math.max(0, body.extraDamageRolls.reduce((sum, roll) => sum + roll, itemDamage.modifier ?? 0));
     extraDamage.push({ amount: itemDamageAmount, type: itemDamage.type });
   }
-  if (body.divineStrikeRolls != null) {
-    const caster = actor.characterId && casterData(db, actor.characterId);
-    const profile = caster && clericResources(caster.character, caster.state, caster.stats.spells.choices);
-    const dice = (fighterClassLevel(actor, 'Cleric') >= 14 ? 2 : 1) * (p.critical ? 2 : 1);
-    requireValue(profile?.strikes === 'strike' && actor.id === current.id && !actor.divineStrikeUsed &&
-      p.attack.id !== 'unarmed' && !p.attack.id.startsWith('beast:') && ['Necrotic', 'Radiant'].includes(body.divineStrikeType) &&
-      validDice(body.divineStrikeRolls, dice, 8), 'Divine Strike wymaga trafienia bronią we własnej turze, właściwych kości i typu obrażeń.');
-    actor.divineStrikeUsed = true;
-    extraDamage.push({ amount: body.divineStrikeRolls.reduce((sum, roll) => sum + roll, 0), type: body.divineStrikeType });
-  }
-  const druidLevel = fighterClassLevel(actor, 'Druid');
-  if (body.primalStrikeRolls != null) {
-    const caster = actor.characterId && casterData(db, actor.characterId);
-    const dice = (druidLevel >= 15 ? 2 : 1) * (p.critical ? 2 : 1);
-    requireValue(isDruid(caster?.character) && druidLevel >= 7 && caster.stats.spells.choices.elementalFury === 'strike' &&
-      actor.id === current.id && !actor.primalStrikeUsed && p.attack.id !== 'unarmed' &&
-      (!p.attack.id.startsWith('beast:') || actor.wildShape) && ['Cold', 'Fire', 'Lightning', 'Thunder'].includes(body.primalStrikeType) &&
-      validDice(body.primalStrikeRolls, dice, 8), 'Primal Strike wymaga trafienia bronią lub w Wild Shape w swojej turze oraz poprawnych kości.');
-    actor.primalStrikeUsed = true;
-    extraDamage.push({ amount: body.primalStrikeRolls.reduce((sum, roll) => sum + roll, 0), type: body.primalStrikeType });
-  }
-  let attackType = p.attack.type;
-  if (body.lunarRadiance === true || body.improvedLunarRolls != null) {
-    const character = actor.characterId && characterById(db, actor.characterId);
-    requireValue(isMoonDruid(character) && druidLevel >= 6 && actor.wildShape && p.attack.id.startsWith('beast:'),
-      'Lunar Radiance wymaga druida Circle of the Moon w Wild Shape.');
-    if (body.lunarRadiance === true) attackType = 'Radiant';
-    if (body.improvedLunarRolls != null) {
-      const turn = `${b.round}:${current.id}`;
-      requireValue(druidLevel >= 14 && actor.improvedLunarTurn !== turn && validDice(body.improvedLunarRolls, p.critical ? 4 : 2, 10),
-        'Improved Lunar Radiance wymaga 14. poziomu i działa raz na turę.');
-      actor.improvedLunarTurn = turn;
-      extraDamage.push({ amount: body.improvedLunarRolls.reduce((sum, roll) => sum + roll, 0), type: 'Radiant' });
-    }
-  }
+  const riders = applyRiders(db, b, p, ridersFrom(body)), { attackType } = riders;
+  extraDamage.push(...riders.parts);
   // Dice added by reactions and maneuvers; a critical hit doubles them.
   for (const bonus of p.bonusDice ?? []) {
     const values = body.bonusDice?.[bonus.id], number = bonus.count * (p.critical ? 2 : 1);
@@ -303,6 +269,7 @@ export function rollDamage({ db, b, body, current, actor }) {
   const result = p.critical ? 'trafienie krytyczne' : 'trafienie';
   const attackRoll = p.attackTotal == null ? '' : ` · wynik ataku ${p.attackTotal}`;
   log(b, `${actor.name} → ${target.name}: ${result}, ${dealt} obrażeń${types ? ` (${types})` : ''}${attackRoll}.`);
+  riders.finish(log);
   const psychicDamage = damageParts.find(part => part.type === 'psychiczne')?.amount;
   if (psychicDamage) reflectThoughtShield(db, b, target, actor, 'psychiczne', psychicDamage, damage, log);
   barbarianHit({ db, b, actor, target, p, body, log });

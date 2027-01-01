@@ -49,7 +49,7 @@ export function testModes(b, f, ability, skill, body) {
   return {
     advantage: Boolean((f.rage || f.speciesEffects?.large) && ability === 'str' || f.species === 'Goliat (Goliath)' && body.escapeGrapple === true || conditionCheckAdvantage(f, ability)
       || f.fighter?.athlete && skill?.id === 'athletics' && ability === 'str' || socialAdvantage(f, b.fighters.find(t => t.id === body.socialTargetId)) || ability === 'cha' && strongestEffects(f.timedEffects).some(e => e.spellId === 'living-legend')),
-    disadvantage: Boolean(hexDisadvantage(b, f, ability, false) || hasSpellCondition(f, 'enfeebled') && ability === 'str' || conditionCheckDisadvantage(f, ability)
+    disadvantage: Boolean(hexDisadvantage(b, f, ability, false) || hasSpellCondition(f, 'enfeebled') && ability === 'str' || conditionCheckDisadvantage(f, ability, skill?.id)
       || body.skill === 'perception' && body.requiresSight && body.lightlyObscured === true),
   };
 }
