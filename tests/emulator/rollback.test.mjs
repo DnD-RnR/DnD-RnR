@@ -6,7 +6,7 @@ import { longRest } from './two-servers.mjs';
 // Withdrawing a deployment runs the previous code on data written by the new
 // one. This uses the real code of the previous release: the last commit deployed
 // to production. Change it after each production deployment.
-const previousRelease = '701251da82c01443ae7e9d7da3a17c5d31ee4aec';
+const previousRelease = '9b1708372c2a32ff04818ecfc2b291727cf826e4';
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -429,20 +429,23 @@ test('a withdrawal in the middle of a question about a reaction: the battle and 
     const asked = await act(request, 'act', { kind: 'attack', slot: 'action', targetId: hero.id, roll: 10, attackRange: 'melee', attack: { id: 'monster', name: 'Cios', bonus: hero.ac - 10, dice: 1, sides: 6, damageBonus: 2, type: 'obuchowe' } });
     assert.equal(asked.flow.questions.length, 1);
   });
-  // The previous release knows nothing about the question: the GM settles the hit by hand or goes on.
+  // Since stage 5 the previous release asks the same question, and the GM can close it.
   await run(previous, rootId, async ({ request }) => {
     await sheets(request);
-    assert.equal((await look(request, player)).fighters.find(f => f.characterId).hp, 30);
+    const waiting = await look(request);
+    assert.equal(waiting.fighters.find(f => f.characterId).hp, 30);
+    assert.equal(waiting.flow.questions.length, 1);
+    await act(request, 'act', { kind: 'flow-skip', flowId: waiting.flow.id });
     const moved = await act(request, 'next');
     assert.equal(moved.turn, 1);
     await act(request, 'act', { kind: 'dodge' }, player);
   });
-  // After a new deployment the GM closes the question that is out of date, and the familiar is still there.
+  // After a new deployment the question stays closed, and the familiar is still there.
   await run(current, rootId, async ({ request }) => {
     await sheets(request);
     const battle = await look(request);
-    if (battle.flow) await act(request, 'act', { kind: 'flow-skip', flowId: battle.flow.id });
-    assert.equal((await look(request)).fighters.find(f => f.characterId).action, 'Unik', 'what was done meanwhile stays');
+    assert.equal(battle.flow, undefined);
+    assert.equal(battle.fighters.find(f => f.characterId).action, 'Unik', 'what was done meanwhile stays');
     await act(request, 'next');
     await act(request, 'end', { discardUnresolved: true });
     assert.equal((await request('/characters/1/spell-resources', player)).data.spellcasting.companions.length, 1);
@@ -481,8 +484,8 @@ test('a withdrawal during a scene outside a battle: the GM can close it, and the
     assert.equal((await look(request)).scene, true);
   });
   await run(previous, rootId, async ({ request }) => {
-    // It does not know the maneuvers, so it refuses to save the sheet of a Battle Master, without losing anything.
-    assert.equal(await save(request, 1, 17), 400);
+    // Since stage 5 the previous release knows the maneuvers and saves the sheet of a Battle Master.
+    assert.equal(await save(request, 1, 17), 200);
     assert.equal(await save(request, 2, 17), 200);
     const battle = await look(request);
     await ok(request, '/games/1/battle/end', gm, { sessionId: 1, version: battle.version });

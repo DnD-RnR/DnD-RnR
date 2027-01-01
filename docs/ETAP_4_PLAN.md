@@ -1,6 +1,6 @@
 # Plan etapu 4: silnik walki, wydajność, porządki
 
-**Status: gotowy do końcowego audytu, niewdrożony.** Kierunek i zakres zaakceptował Michał 31 grudnia 2026. Etap trafi na produkcję jednym wdrożeniem, po osobnej akceptacji. Zadania: [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26), [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27), [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28).
+**Status: wdrożony 31 grudnia 2026, commit `701251d`.** Kierunek i zakres zaakceptował Michał tego samego dnia. Plan zostaje jako zapis pomiarów i decyzji. Zadania: [#26](https://github.com/DnD-RnR/DnD-RnR/issues/26), [#27](https://github.com/DnD-RnR/DnD-RnR/issues/27), [#28](https://github.com/DnD-RnR/DnD-RnR/issues/28).
 
 ## W skrócie
 

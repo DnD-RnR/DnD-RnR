@@ -4,7 +4,7 @@ Zakres etapu 5 w zadaniu [#29](https://github.com/DnD-RnR/DnD-RnR/issues/29). Us
 
 ## Pokrycie R01–R71
 
-Ostatni pełny przegląd: 1 stycznia 2027, po niezależnym audycie. Po drugim audycie tego samego dnia poprawiono Ready, odległości, ukrywanie ST i nieaktualne odpowiedzi. Trzeci audyt, na commicie `2212184`, nie znalazł problemów blokujących wdrożenie. Każda z 70 pozycji (R13 jest wyłączona) ma regułę na serwerze, obsługę u gracza i MG oraz test, który tę zdolność naprawdę wybiera i sprawdza skutek oraz koszt. `server/reactions-register.test.mjs` pilnuje, żeby każdy wiersz wskazywał istniejący kod i istniejące testy.
+Ostatni pełny przegląd: 1 stycznia 2027, po niezależnym audycie. Po drugim audycie tego samego dnia poprawiono Ready, odległości, ukrywanie ST i nieaktualne odpowiedzi. Trzeci audyt, na commicie `2212184`, nie znalazł problemów blokujących. Całość wdrożono 1 stycznia 2027 (commit `9b17083`). Każda z 70 pozycji (R13 jest wyłączona) ma regułę na serwerze, obsługę u gracza i MG oraz test, który tę zdolność naprawdę wybiera i sprawdza skutek oraz koszt. `server/reactions-register.test.mjs` pilnuje, żeby każdy wiersz wskazywał istniejący kod i istniejące testy.
 
 Jak czytać tabelę:
 
@@ -154,7 +154,7 @@ Kod: `server/reactions`. Krok walki jest przeliczany od początku po każdej odp
 | Potwory i scena | [#108](https://github.com/DnD-RnR/DnD-RnR/pull/108) | reakcje z kart potworów, zdarzenia spoza aplikacji |
 | Interfejs | [#109](https://github.com/DnD-RnR/DnD-RnR/pull/109) | widoki gracza i MG |
 
-Całość łączy gałąź `integracja/etap-5`.
+Całość wdrożono w [#110](https://github.com/DnD-RnR/DnD-RnR/pull/110).
 
 ## Wydajność
 
