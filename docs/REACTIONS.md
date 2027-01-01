@@ -158,16 +158,18 @@ Całość łączy gałąź `integracja/etap-5`.
 
 ## Wydajność
 
-Pomiar z 1 stycznia 2027: cały kod Etapu 4 (`701251d`) i Etapu 5, ten sam skrypt i te same dane syntetyczne na emulatorze. 6 graczy, 3 serwery, opóźnienie bazy 100 ms, po 22 działania. Dwie liczby to dwa przebiegi.
+Pomiar z 1 stycznia 2027: cały kod Etapu 4 (`701251d`) i Etapu 5, ten sam skrypt i te same dane syntetyczne na emulatorze. 6 graczy, 3 serwery, opóźnienie bazy 100 ms, po 22 działania, po dwa przebiegi na wersję, na kodzie po wszystkich poprawkach (`2212184`). „Typowo” to mediana, „wolniej” to 95. percentyl; zakres obejmuje oba przebiegi.
 
 | Pomiar | Etap 4 | Etap 5 |
 |---|---|---|
-| Działanie w walce | 265 i 280 ms | 267 i 279 ms |
-| Wszyscy widzą zmianę | 972 i 1000 ms | 970 i 1010 ms |
+| Działanie w walce, typowo | 267–268 ms | 265–267 ms |
+| Działanie w walce, wolniej | 273–274 ms | 281–286 ms |
+| Wszyscy widzą zmianę, typowo | 948–960 ms | 963–965 ms |
+| Wszyscy widzą zmianę, wolniej | 974–976 ms | 979–999 ms |
 | Odczyty / zapisy / transakcje na działanie | 19 / 3 / 1 | 19 / 3 / 1 |
-| Zimny start serwera | 440 ms | 455 ms |
-| Obliczenie ataku w pamięci | 3,1 ms | 5,6 ms |
-| Obliczenie następnej tury w pamięci | 3,1 ms | 4,2 ms |
+| Zimny start serwera | 465–468 ms | 452–453 ms |
+| Obliczenie ataku w pamięci | 3,1–3,2 ms | 5,8–6,0 ms |
+| Obliczenie następnej tury w pamięci | 3,0–3,1 ms | 4,2–4,3 ms |
 | Obliczenie odpowiedzi na pytanie | – | 3,9 ms |
 
 Aplikacja nie odpytuje serwera w pętli. Pytanie dociera tym samym kanałem co inne zmiany walki, a odpowiedź jest osobnym działaniem.
