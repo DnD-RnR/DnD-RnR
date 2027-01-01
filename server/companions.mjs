@@ -15,7 +15,7 @@ export const companionsOf = state => [...state.companions ?? [], ...state.spirit
 // have their own list, which that version neither reads nor changes when it comes back.
 function storeCompanions(state, list) {
   for (const [key, own] of [['companions', list.filter(entry => entry.kind !== 'spirit')], ['spirits', list.filter(entry => entry.kind === 'spirit')]])
-    if (own.length) state[key] = own; else delete state[key];
+    if (own.length || state[key]) state[key] = own;
 }
 const invocations = c => c.stats.traits?.invocations ?? [];
 const damagePart = (dice, sides, modifier, type) => ({ dice_count: dice, dice_type: sides, modifier, damage_type: type });
@@ -155,6 +155,7 @@ export function restCompanions(state, kind) {
   const kept = companionsOf(state).filter(entry => kind !== 'long' || entry.via !== 'wild-companion' && !entry.concentrationKey);
   if (kind === 'long') for (const entry of kept) Object.assign(entry, { hp: entry.maxHp, tempHp: 0 });
   storeCompanions(state, kept);
+  for (const key of ['companions', 'spirits']) if (!state[key]?.length) delete state[key];
 }
 // What the player and the GM see on the sheet.
 export const publicCompanions = c => companionsOf(c.state).map(({ card, ...entry }) => { const { hp, ac, speed, statBlock } = companionCard(c, { ...entry, card }); return { ...entry, maxHp: hp, ac, speed, movement: statBlock?.movement ?? { walk: speed }, statBlock: statBlock ?? null }; });
