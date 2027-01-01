@@ -2,91 +2,96 @@
 
 Zakres etapu 5 w zadaniu [#29](https://github.com/DnD-RnR/DnD-RnR/issues/29). Ustalenia R01–R71 zatwierdził Michał 31 grudnia 2026. Powiązania: zasoby klas [#30](https://github.com/DnD-RnR/DnD-RnR/issues/30), czary [#31](https://github.com/DnD-RnR/DnD-RnR/issues/31), atuty ogólne [#32](https://github.com/DnD-RnR/DnD-RnR/issues/32).
 
-Rejestr odróżnia trzy zakresy:
-
-- **automat**: serwer sam rozpoznaje wyzwalacz, liczy koszt i skutek,
-- **MG**: serwer pilnuje kosztu i warunków, a skutek w świecie gry (miejsce, trasa, kształt) potwierdza MG,
-- **ręcznie**: aplikacja przyjmuje zgłoszenie i pilnuje reakcji, a skutek opisuje MG.
-
 ## Pokrycie R01–R71
 
-Wszystkie reakcje działają na serwerze i w interfejsie gracza oraz MG. Wyzwalacz, koszt, rzuty i skutek liczy serwer. Aplikacja nie ma mapy, więc po decyzji gracza MG potwierdza to, czego serwer nie wie (kolumna „Kto rozstrzyga”); odmowa nie zużywa niczego. Stan sprzed etapu opisuje historia tego pliku.
+Ostatni pełny przegląd: 1 stycznia 2027, po niezależnym audycie. Każda z 70 pozycji (R13 jest wyłączona) ma regułę na serwerze, obsługę u gracza i MG oraz test, który tę zdolność naprawdę wybiera i sprawdza skutek oraz koszt. `server/reactions-register.test.mjs` pilnuje, żeby każdy wiersz wskazywał istniejący kod i istniejące testy.
 
-Kolumna „Testy” podaje pliki `server/reactions-….test.mjs` (bez wspólnego początku), a także `server/companions.test.mjs`, `server/battle-scene.test.mjs` i `tests/e2e/reactions.spec.mjs` (e2e). Źródła wymienia ostatnia sekcja.
+Jak czytać tabelę:
 
-| ID | Zdolność | Moment | Koszt | Kto rozstrzyga | Testy | Zadanie |
-|---|---|---|---|---|---|---|
-| R01 | Counterspell | rzucanie czaru | reakcja, miejsce 3+ | automat; MG: zasięg 60 stóp, widoczność | attack, ready | #29 |
-| R02 | Shield | trafienie, Magic Missile | reakcja, miejsce 1+ | automat | attack, battle-scene, damage, flow, lasting, ready, e2e | #29 |
-| R03 | Opportunity Attack | ruch z zasięgu | reakcja | automat; MG: zasięg, gdy ruch zgłasza gracz | companions, flow, movement, e2e | #29 |
-| R04 | Sentinel | trafienie innego celu, Disengage | reakcja | automat; MG: odległość 5 stóp, widoczność | movement | #29, #32 |
-| R05 | War Caster | ruch z zasięgu | reakcja, czar | automat; MG: zasięg, gdy ruch zgłasza gracz | movement | #29, #32 |
-| R06 | Uncanny Dodge | trafienie | reakcja | automat; MG: widoczność atakującego | attack | #29, #30 |
-| R07 | Deflect Attacks, Deflect Energy | trafienie | reakcja, opcjonalnie 1 Focus | automat; MG: cel odbicia w zasięgu | attack | #29, #30 |
-| R08 | Slow Fall | spadanie | reakcja | automat | damage | #29, #30 |
-| R09 | Feather Fall | spadanie | reakcja, miejsce 1+ | automat; MG: zasięg 60 stóp | battle-scene, damage, e2e | #29 |
-| R10 | Protection | przed rzutem ataku | reakcja | automat; MG: odległość 5 stóp, widoczność | flow, monsters, rolls | #29 |
-| R11 | Interception | trafienie | reakcja | automat; MG: odległość 5 stóp, widoczność | attack | #29 |
-| R12 | Hellish Rebuke | po obrażeniach | reakcja, miejsce 1+ | automat; MG: zasięg 60 stóp, widoczność | damage, flow | #29 |
-| R13 | Absorb Elements | — | — | **wyłączony z zakresu**: czaru nie ma w katalogu i nie zostanie dodany | — | — |
-| R14 | Backlash | znane obrażenia | reakcja, miejsce 4+ | automat; MG: zasięg 60 stóp przy kontrataku | damage | #29, #31 |
-| R15 | Cutting Words | trafienie, test, obrażenia | reakcja, Bardic Inspiration | automat; MG: zasięg 60 stóp, widoczność i słyszenie | attack, battle-scene, damage, ready, rolls | #29 |
-| R16 | Countercharm | nieudany rzut obronny | reakcja | automat; MG: zasięg 30 stóp | rolls | #29 |
-| R17 | Riposte | pudło | reakcja, kość przewagi | automat; MG: odległość 5 stóp | maneuvers | #29, #30 |
-| R18 | Parry | znane obrażenia wręcz | reakcja, kość przewagi | automat | lasting, maneuvers | #29, #30 |
-| R19 | Maneuvering Attack | własne trafienie | kość przewagi; reakcja sojusznika | automat; MG: sojusznik widzi albo słyszy | maneuvers | #29, #30 |
-| R20 | Commander's Strike | własna akcja Atak | kość przewagi; reakcja sojusznika | automat; MG: sojusznik widzi albo słyszy | maneuvers | #29, #30 |
-| R21 | Ready | akcja we własnej turze | akcja, potem reakcja | automat; MG: że wyzwalacz nastąpił; skutek „innej akcji” | ready, e2e | #29 |
-| R22 | Warding Flare, Improved Warding Flare | przed rzutem ataku | reakcja, użycie | automat; MG: zasięg 30 stóp, widoczność | flow, ready, rolls | #29, #30 |
-| R23 | Guided Strike, War God's Blessing | pudło | Channel Divinity; reakcja przy cudzym ataku | automat; MG: zasięg 30 stóp przy cudzym ataku | lasting, rolls | #29, #30 |
-| R24 | Retaliation | po obrażeniach | reakcja | automat; MG: odległość 5 stóp | damage, flow | #29 |
-| R25 | Branches of the Tree | początek tury | reakcja | automat; MG: zasięg 30 stóp, widoczność, miejsce | rolls | #29 |
-| R26 | Defensive Duelist | trafienie wręcz | reakcja | automat | attack, movement | #29, #32 |
-| R27 | Reactive Strike (Polearm Master) | wejście w zasięg | reakcja | automat; MG: zasięg, gdy ruch zgłasza gracz | movement | #29, #32 |
-| R28 | Stone's Endurance | znane obrażenia | reakcja, użycie | automat | damage | #29 |
-| R29 | Storm's Thunder | po obrażeniach | reakcja, użycie | automat; MG: zasięg 60 stóp | damage | #29 |
-| R30 | Protective Field | znane obrażenia | reakcja, kość psi | automat; MG: zasięg 30 stóp, widoczność | damage | #29 |
-| R31 | Spell Thief | czar obejmujący postać | reakcja | automat | lasting | #29, #30 |
-| R32 | Superior Hunter's Defense | znane obrażenia | reakcja | automat | damage, lasting, maneuvers | #29, #30 |
-| R33 | Beguiling Twist | udany rzut obronny | reakcja | automat; MG: zasięg 120 stóp, widoczność | rolls | #29, #30 |
-| R34 | Mantle of Inspiration | akcja dodatkowa barda | Bardic Inspiration; reakcje sojuszników | automat; MG: zasięg 60 stóp | movement | #29, #30 |
-| R35 | Projected Ward | znane obrażenia | reakcja, Arcane Ward | automat; MG: zasięg 30 stóp, widoczność | damage | #29, #30 |
-| R36 | Illusory Self | trafienie | reakcja, użycie | automat | attack | #29, #30 |
-| R37 | Bend Luck | wynik k20 | reakcja, 1 Sorcery Point | automat; MG: widoczność | rolls | #29, #30 |
-| R38 | Restore Balance | przed rzutem k20 | reakcja, użycie | automat; MG: zasięg 60 stóp, widoczność | rolls | #29, #30 |
-| R39 | Misty Escape | po obrażeniach | reakcja, użycie albo miejsce | automat; MG: miejsce teleportacji | damage | #29, #30 |
-| R40 | Beguiling Defenses | trafienie | reakcja, użycie | automat; MG: widoczność atakującego | attack | #29, #30 |
-| R41 | Glorious Defense | trafienie | reakcja, użycie | automat; MG: zasięg 10 stóp, widoczność | attack | #29, #30 |
-| R42 | Living Legend | nieudany rzut obronny | reakcja | automat | flow, lasting | #29, #30 |
-| R43 | Soul of Vengeance | atak istoty pod przysięgą (Vow of Enmity składa się przy ataku, a po śmierci celu przenosi bez akcji) | reakcja | automat; MG: odległość 5 stóp | lasting, e2e | #29, #30 |
-| R44 | Relentless Avenger | trafiony atak okazyjny | — | automat | movement | #29, #30 |
-| R45 | Cosmic Omen | przed rzutem k20 | reakcja, użycie | automat; MG: zasięg 30 stóp, widoczność | flow, rolls | #29, #30 |
-| R46 | Entropic Embrace | dwie jednakowe kości | reakcja, miejsce 1+ | automat; MG: cel dodatkowych obrażeń albo leczenia | lasting, rolls | #29, #31 |
-| R47 | Guided Prayer | Bloodied po obrażeniach | reakcja, miejsce 3+ | automat; MG: zasięg aury | damage | #29, #31 |
-| R48 | Divine Shield | znane obrażenia | reakcja, miejsce 4+ | automat | damage | #29, #31 |
-| R49 | Time Dilation | znane obrażenia | reakcja, miejsce 4+ | automat; MG: zasięg 60 stóp, widoczność | damage | #29, #31 |
-| R50 | Reweave Fate | nieudany test k20 | reakcja, miejsce 7+ | automat; MG: zasięg 60 stóp, widoczność | rolls | #29, #31 |
-| R51 | Moment of Prescience | nieudany własny test, trafienie | reakcja, miejsce 8+ | automat | rolls | #29, #31 |
-| R52 | Dissonant Whispers | nieudany rzut obronny | reakcja celu | automat; MG: trasa ucieczki | movement | #29 |
-| R53 | Find Familiar | czar Touch | reakcja chowańca | automat; MG: zasięg 100 stóp, dotyk | companions, e2e | #29, #31 |
-| R54 | Pact of the Chain, Investment, Pact of the Legion | akcja Atak, obrażenia chowańca | reakcja chowańca albo właściciela | automat | companions | #29, #31 |
-| R55 | Dominate Beast, Person, Monster | reakcje kontrolowanego | dwie reakcje | automat | companions | #29, #31 |
-| R56 | Fount of Moonlight | po obrażeniach | reakcja | automat; MG: zasięg 60 stóp, widoczność | lasting | #29, #31 |
-| R57 | Alustriel's Mooncloak | nieudany rzut obronny | reakcja, koniec czaru | automat | lasting | #29, #31 |
-| R58 | Wall of Stone | udany rzut DEX | reakcja celu | automat; MG: czy istota wyszła poza ścianę | movement | #29, #31 |
-| R59 | Elminster's Effulgent Spheres | znane obrażenia | reakcja, kula | automat | lasting | #29, #31 |
-| R60 | Holy Star of Mystra | udany rzut obronny na czar | reakcja | automat; MG: zasięg nowego celu | lasting | #29, #31 |
-| R61 | Power Word Heal | leczenie leżącego | reakcja celu | automat | movement | #29 |
-| R62 | Homunculus Servant, Summon Construct | dostarczenie czaru, Berserk Lashing | reakcja istoty | automat; MG: zasięg i dotyk; odległość od ducha | companions | #29, #31 |
-| R63 | Arcane Omens | nieudany rzut obronny | reakcja, użycie | automat; MG: zasięg 30 stóp, widoczność | rolls | #29 |
-| R64 | Transmuted Anatomy | nieudany CON | reakcja, użycie | automat | rolls | #29 |
-| R65 | Survivor (atut) | inicjatywa, nieudany rzut obronny | reakcja, użycie | automat | rolls | #29 |
-| R66 | Call of the Void | obrażenia Voidwalkera | reakcja właściciela | automat | companions | #29, #31 |
-| R67 | Falling into Water | spadanie do cieczy | reakcja | automat; MG: że poniżej jest ciecz | damage | #29 |
-| R68 | Revivification | spadek do 0 PW | reakcja, użycie Szału | automat; MG: zasięg 30 stóp | damage | #29 |
-| R69 | Inspiring Movement, Agile Strikes | koniec tury wroga | reakcja, Bardic Inspiration | automat; MG: odległość 5 stóp, widoczność, trasa | movement | #29, #30 |
-| R70 | Combat Inspiration | trafienie | kość barda; reakcja przy obronie | automat | attack, rolls | #29, #30 |
-| R71 | Shadowy Dodge | przed rzutem ataku | reakcja | automat | rolls | #29, #30 |
+- **Kod**: identyfikator reakcji albo funkcji i plik w `server/reactions`.
+- **Interfejs**: „okno” to wspólne okno decyzji ([ReactionPanel.tsx](../src/features/games/ReactionPanel.tsx)). Działa tak samo na komputerze i telefonie, a MG może w nim zrezygnować za nieobecnego gracza.
+- **Potwierdza MG**: pytanie pada dopiero wtedy, gdy gracz chce użyć reakcji, a serwer nie zna faktu. Odmowa nic nie kosztuje. Kreska oznacza, że serwer wie wszystko sam.
+- **Testy**: plik i początek nazwy testu. `attack` oznacza `server/reactions-attack.test.mjs`, a `battle-scene` i `companions` pliki o tych nazwach w `server`. `e2e` to scenariusz w przeglądarce z `tests/e2e/reactions.spec.mjs`. Pozostałe zdolności używają w przeglądarce tego samego okna, ale nie mają własnego scenariusza.
+
+Ograniczenia wspólne dla wszystkich pozycji:
+
+- Aplikacja nie ma mapy. Odległości, trasy i kształty potwierdza MG.
+- Rzut, atak albo obrażenia rozliczone przy stole zgłasza MG. Dalej działa to samo okno.
+- Oświetlenie i zasłony uwzględnia MG.
+
+| ID | Zdolność | Moment | Koszt | Kod | Interfejs | Potwierdza MG | Testy | Własne ograniczenia |
+|---|---|---|---|---|---|---|---|---|
+| R01 | Counterspell | rzucanie czaru | reakcja, miejsce 3+ | `counterspell` (casting) | okno | zasięg 60 stóp, widoczność | `ready: Ready: Counterspell answers`<br>`replay: Counterspell against Counterspell`<br>`battle-scene: Scene: Counterspell answers` | Czar rzucony całkowicie poza aplikacją MG rozlicza przy stole |
+| R02 | Shield | trafienie, Magic Missile | reakcja, miejsce 1+ | `shield` (defense), `shield-missiles` (reach) | okno, wynik ataku i szansa | — | `attack: Shield is offered only`<br>`attack: Shield passed changes nothing`<br>`lasting: Magic Missile: darts`<br>`e2e: Shield: pytanie na telefonie` | Gdy nie zatrzyma trafienia, pojawia się tylko po włączeniu „Zawsze” |
+| R03 | Opportunity Attack | ruch z zasięgu | reakcja | `opportunity-attack` (movement) | formularz ruchu, „Zgłoś zdarzenie”, okno | że ruch opuszcza zasięg | `movement: an opportunity attack comes before`<br>`movement: without a report of leaving`<br>`movement: a player can claim`<br>`e2e: ruch na telefonie` | Bez wskazania zasięgu przy ruchu aplikacja nie pyta |
+| R04 | Sentinel | trafienie innego celu, Disengage | reakcja | `sentinel-guardian` (movement), Halt w tym samym pliku | okno, „Zgłoś zdarzenie” | odległość 5 stóp, widoczność | `movement: without a report of leaving`<br>`movement: Relentless Avenger` | — |
+| R05 | War Caster | ruch z zasięgu | reakcja i koszt czaru | `war-caster` (movement) | okno, potem formularz czaru | że ruch opuszcza zasięg | `movement: War Caster`<br>`maneuvers: War Caster` | Czar bez automatycznego efektu rozlicza MG |
+| R06 | Uncanny Dodge | trafienie | reakcja | `uncanny-dodge` (reduce) | okno | widoczność atakującego | `attack: Uncanny Dodge and Interception` | — |
+| R07 | Deflect Attacks, Deflect Energy | trafienie | reakcja; 1 Focus za przekierowanie | `deflect-attacks` (reduce) | okno, potem wybór celu | cel w zasięgu i bez całkowitej osłony | `attack: Deflect Attacks` | — |
+| R08 | Slow Fall | spadanie | reakcja | `slow-fall` (falling) | MG: „Ogłoś spadanie”; okno | — | `damage: falling: Feather Fall` | Wysokość i obrażenia MG podaje przy lądowaniu |
+| R09 | Feather Fall | spadanie | reakcja, miejsce 1+ | `feather-fall` (falling) | MG: „Ogłoś spadanie”; okno z listą celów | kto jest do 60 stóp | `damage: falling: Feather Fall`<br>`battle-scene: Scene: Feather Fall`<br>`e2e: scena poza walką`<br>`e2e: dwoje graczy` | — |
+| R10 | Protection | przed rzutem ataku | reakcja | `protection` (before-roll) | okno przed kośćmi | odległość 5 stóp, widoczność | `rolls: before the roll: Protection` | Po ruchu którejkolwiek z dwóch istot MG potwierdza odległość ponownie |
+| R11 | Interception | trafienie | reakcja | `interception` (reduce) | okno | odległość 5 stóp, widoczność | `order: Interception: whoever proves needless`<br>`order: Interception: everybody is needed` | Kość redukcji pada po obrażeniach; niepotrzebna reakcja wraca |
+| R12 | Hellish Rebuke | po obrażeniach | reakcja, miejsce 1+ | `hellish-rebuke` (retaliate) | okno | zasięg 60 stóp, widoczność | `damage: Hellish Rebuke, Retaliation` | — |
+| R13 | Absorb Elements | — | — | **wyłączony z zakresu** | — | — | — | Czaru nie ma w katalogu i nie zostanie dodany |
+| R14 | Backlash | znane obrażenia | reakcja, miejsce 4+ | `backlash` (reduce) | okno, kontratak do odznaczenia | zasięg 60 stóp przy kontrataku | `damage: Backlash: a reduction`<br>`damage: Backlash against a trap` | — |
+| R15 | Cutting Words, Peerless Skill | trafienie, test, obrażenia | reakcja, Bardic Inspiration | `cutting-words` (defense), `cutting-words-damage` (reduce), `cutting-words-check`, `peerless-skill` (rolls) | okno | zasięg 60 stóp, widoczność | `attack: Cutting Words: a real chance`<br>`damage: Cutting Words lowers one roll`<br>`order: Cutting Words: first only`<br>`battle-scene: Scene: a check outside` | — |
+| R16 | Countercharm | nieudany rzut obronny | reakcja | `countercharm` (rolls) | okno z wyborem postaci | zasięg 30 stóp | `rolls: after the roll: Countercharm` | — |
+| R17 | Riposte, Precision Attack | pudło | reakcja (Riposte), kość przewagi | `riposte` (retaliate), `precision-attack` (rolls) | okno, potem formularz ataku | odległość 5 stóp | `maneuvers: Riposte and Precision Attack`<br>`replay: a counterattack answered` | — |
+| R18 | Parry | znane obrażenia wręcz | reakcja, kość przewagi | `parry` (reduce) | okno | — | `maneuvers: Parry and Warding Maneuver`<br>`lasting: damage written down` | — |
+| R19 | Maneuvering Attack | własne trafienie | kość przewagi; reakcja sojusznika | `maneuvering-attack` (maneuvers) | okno obu graczy, licznik ruchu | sojusznik widzi albo słyszy | `maneuvers: Maneuvering Attack` | — |
+| R20 | Commander's Strike | własna akcja Atak | kość przewagi; reakcja sojusznika | `handleManeuver` (maneuvers) | „Manewry” w turze, okno sojusznika | sojusznik widzi albo słyszy | `maneuvers: Commander’s Strike` | — |
+| R21 | Ready | akcja we własnej turze | akcja, potem reakcja | `ready` (ready), rozpoznawane wyzwalacze (ready-triggers) | „Ready” w akcjach, lista czekających u MG, okno | wyzwalacze opisane słowami i „ktoś otwiera” | `ready: Ready: one attack after`<br>`ready: a known trigger is kept`<br>`ready: Ready recognises an attack`<br>`ready: Ready recognises a spell`<br>`ready: Ready: a spell pays`<br>`e2e: ruch na telefonie` | „Inną akcję” rozlicza MG. Pojawienie się wroga aplikacja rozpoznaje tylko przy istocie dodanej w trakcie walki |
+| R22 | Warding Flare, Improved Warding Flare | przed rzutem ataku | reakcja, użycie | `warding-flare` (before-roll) | okno przed kośćmi, tymczasowe PW do odznaczenia | zasięg 30 stóp, widoczność | `rolls: before the roll: Warding Flare`<br>`order: dice sent with the declaration`<br>`e2e: deklaracja przed kośćmi` | — |
+| R23 | Guided Strike, War God's Blessing | pudło | Channel Divinity; reakcja przy cudzym ataku | `guided-strike` (rolls) | okno; błogosławieństwo w formularzu czaru | zasięg 30 stóp przy cudzym ataku | `rolls: Guided Strike adds 10`<br>`lasting: War God’s Blessing` | — |
+| R24 | Retaliation | po obrażeniach | reakcja | `retaliation` (retaliate) | okno, potem formularz ataku | odległość 5 stóp | `damage: Hellish Rebuke, Retaliation` | — |
+| R25 | Branches of the Tree | początek tury | reakcja | `branches-of-the-tree` (mobility) | okno, szybkość 0 do odznaczenia | zasięg 30 stóp, widoczność, miejsce | `rolls: Branches of the Tree` | — |
+| R26 | Defensive Duelist | trafienie wręcz | reakcja | `defensive-duelist` (defense) | okno, szansa i porównanie z Shield | — | `attack: Defensive Duelist` | — |
+| R27 | Reactive Strike (Polearm Master) | wejście w zasięg | reakcja | `reactive-strike` (movement) | formularz ruchu, „Zgłoś zdarzenie”, okno | że ruch kończy się w zasięgu | `movement: forced movement and teleportation` | — |
+| R28 | Stone's Endurance | znane obrażenia | reakcja, użycie | `stones-endurance` (reduce) | okno | — | `damage: Stone’s Endurance` | — |
+| R29 | Storm's Thunder | po obrażeniach | reakcja, użycie | `storms-thunder` (retaliate) | okno | zasięg 60 stóp | `damage: Hellish Rebuke, Retaliation` | — |
+| R30 | Protective Field | znane obrażenia | reakcja, kość psi | `protective-field` (reduce) | okno z listą poszkodowanych | zasięg 30 stóp, widoczność | `damage: Protective Field` | — |
+| R31 | Spell Thief | czar obejmujący postać | reakcja | `spell-thief` (reach) | okno, skradziony czar na karcie | — | `lasting: Spell Thief`<br>`lasting: a spell of a monster reaches` | Przy czarze potwora cele podaje MG |
+| R32 | Superior Hunter's Defense | znane obrażenia | reakcja | `superior-hunters-defense` (reduce) | okno | — | `damage: Superior Hunter’s Defense` | — |
+| R33 | Beguiling Twist | udany rzut obronny | reakcja | `beguiling-twist` (rolls) | okno z wyborem celu i stanu | zasięg 120 stóp, widoczność | `rolls: after the roll: Countercharm`<br>`monsters: Protections that need no reaction` | — |
+| R34 | Mantle of Inspiration | akcja dodatkowa barda | Bardic Inspiration; reakcje sojuszników | `mantle-move`, `handleMantle` (mobility) | przycisk w turze barda, okno sojuszników, licznik ruchu | zasięg 60 stóp | `movement: Mantle of Inspiration` | — |
+| R35 | Projected Ward | znane obrażenia | reakcja, Arcane Ward | `projected-ward` (reduce), Arcane Ward (damage) | okno z listą poszkodowanych; osłona na karcie | zasięg 30 stóp, widoczność | `damage: Projected Ward`<br>`lasting: Arcane Ward` | — |
+| R36 | Illusory Self | trafienie | reakcja, użycie albo miejsce 2+ | `illusory-self` (defense) | okno, odnowienie najniższym miejscem | — | `attack: Illusory Self` | — |
+| R37 | Bend Luck | wynik k20 | reakcja, 1 Sorcery Point | `bend-luck` (rolls) | okno | widoczność | `rolls: after the roll: a die that cannot`<br>`rolls: after the roll: a hidden DC` | — |
+| R38 | Restore Balance | przed rzutem k20 | reakcja, użycie | `restore-balance` (before-roll) | okno przed kośćmi | zasięg 60 stóp, widoczność | `rolls: before the roll: Warding Flare` | — |
+| R39 | Misty Escape | po obrażeniach | reakcja, użycie albo miejsce | `misty-escape` (retaliate) | okno z wyborem efektu, bez domyślnego | miejsce teleportacji, kto stoi do 5 stóp | `damage: Misty Escape`<br>`lasting: Misty Step of an Archfey`<br>`e2e: Misty Escape na telefonie` | — |
+| R40 | Beguiling Defenses | trafienie | reakcja, użycie albo miejsce Pact Magic | `beguiling-defenses` (reduce) | okno, odbicie do odznaczenia | widoczność atakującego | `attack: Beguiling Defenses`<br>`monsters: Protections that need no reaction` | — |
+| R41 | Glorious Defense | trafienie | reakcja, użycie | `glorious-defense` (defense) | okno, potem formularz kontrataku | zasięg 10 stóp, widoczność | `attack: two defenders who can stop`<br>`effects: Glorious Defense` | — |
+| R42 | Living Legend | nieudany rzut obronny; pudło bronią | reakcja; pudło bez reakcji | `living-legend-save`, `unerring-strike` (rolls) | włączenie w turze i na karcie, okno | — | `effects: Living Legend`<br>`lasting: Living Legend` | — |
+| R43 | Soul of Vengeance | atak istoty pod przysięgą | reakcja | `soul-of-vengeance` (retaliate) | okno, przysięga w formularzu ataku | odległość 5 stóp | `lasting: Vow of Enmity`<br>`e2e: Vow of Enmity` | — |
+| R44 | Relentless Avenger | trafiony atak okazyjny | — | `onOpportunityHit` (mobility) | osobne okno po trafieniu, licznik ruchu | — | `movement: Relentless Avenger` | — |
+| R45 | Cosmic Omen | przed rzutem k20 | reakcja, użycie | `cosmic-omen` (before-roll) | omen na karcie, okno przed kośćmi | zasięg 30 stóp, widoczność | `rolls: before the roll: Warding Flare`<br>`flow: outside a battle: Arcane Ward` | — |
+| R46 | Entropic Embrace | dwie jednakowe kości | reakcja, miejsce 1+ | `entropic-embrace` (rolls), `entropic-touch` (lasting) | okno, dodatkowa kość przy obrażeniach i leczeniu | — | `rolls: two equal dice`<br>`lasting: Entropic Embrace` | Lekką zasłonę uwzględnia MG |
+| R47 | Guided Prayer | Bloodied po obrażeniach | reakcja, miejsce 3+ | `guided-prayer` (retaliate) | okno, zakres i średnia leczenia | — | `damage: Guided Prayer` | — |
+| R48 | Divine Shield | znane obrażenia | reakcja, miejsce 4+ | `divine-shield` (reduce) | okno | — | `damage: Divine Shield` | — |
+| R49 | Time Dilation | znane obrażenia | reakcja, miejsce 4+ | `time-dilation` (reduce), dług PW (effects) | okno, harmonogram w dzienniku | zasięg 60 stóp, widoczność | `damage: Time Dilation`<br>`lasting: Hit Points owed` | — |
+| R50 | Reweave Fate | nieudany test k20 | reakcja, miejsce 7+ | `reweave-fate` (rolls) | okno z wyborem postaci, zgoda rzucającego | zasięg 60 stóp, widoczność | `rolls: after the roll: Countercharm` | — |
+| R51 | Moment of Prescience | nieudany własny test, trafienie | reakcja, miejsce 8+ | `moment-of-prescience` (rolls), `moment-of-prescience-hit` (defense) | okno | — | `effects: Moment of Prescience` | — |
+| R52 | Dissonant Whispers | nieudany rzut obronny | reakcja celu | `flee` (movement) | licznik obowiązkowego ruchu | trasa, zamknięta droga | `movement: Dissonant Whispers` | — |
+| R53 | Find Familiar | czar Touch | reakcja chowańca | `courierFor` (companions), karta postaci | karta postaci, własna tura, pole w formularzu czaru | zasięg 100 stóp, dotyk | `companions: Find Familiar stays`<br>`companions: A familiar delivers`<br>`companions: Wild Companion`<br>`e2e: chowaniec` | Formę spoza SRD MG wpisuje do bestiariusza |
+| R54 | Pact of the Chain, Investment of the Chain Master, Pact of the Legion | akcja Atak, obrażenia chowańca | reakcja chowańca albo właściciela | `companion-attack` (companions), `familiar-shield` (reduce) | panel chowańca, okno | — | `companions: Pact of the Chain`<br>`companions: Investment of the Chain Master` | Karty Fel Impa i Slaad Tadpole wpisuje MG, bo nie ma ich w SRD |
+| R55 | Dominate Beast, Person, Monster | reakcje kontrolowanego | dwie reakcje | `masterIn`, `order` (window), `dominate-order` (companions) | okno kontrolującego, pole rozkazu, rozkaz na karcie istoty | fakty nieznane kontrolującemu | `companions: Dominate: the caster orders`<br>`order: Dominate: the order of a player`<br>`order: Dominate: two people` | Karta potwora pozostaje u MG, więc gracz widzi nazwę reakcji bez liczb |
+| R56 | Fount of Moonlight | po obrażeniach | reakcja | `fount-of-moonlight` (retaliate, lasting) | okno; +2k6 dolicza się samo | zasięg 60 stóp, widoczność | `effects: Fount of Moonlight`<br>`lasting: Fount of Moonlight` | Światło uwzględnia MG |
+| R57 | Alustriel's Mooncloak | nieudany rzut obronny | reakcja, koniec czaru | `mooncloak-liberation` (rolls), `respite` (lasting) | okno, „Respite” w turze | cel Respite w aurze | `lasting: Mooncloak: Liberation`<br>`lasting: Fount of Moonlight` | Objętych aurą wybiera rzucający; wyjście z aury kończy efekt MG |
+| R58 | Wall of Stone | udany rzut DEX | reakcja celu | `escape-wall` (mobility) | formularz MG, okno, licznik ruchu | kogo ściana otacza i czy istota wyszła | `movement: Wall of Stone` | — |
+| R59 | Elminster's Effulgent Spheres | znane obrażenia | reakcja, kula | `absorb-energy` (reduce), `energy-blast` (lasting) | okno, „Energy Blast” w turze, licznik kul | — | `effects: Absorb Energy`<br>`lasting: Holy Star: cover` | — |
+| R60 | Holy Star of Mystra | udany rzut obronny na czar | reakcja | `holy-star` (reach, lasting) | okno, pocisk w turze | parametry czaru zgłoszonego ręcznie | `lasting: Holy Star of Mystra turns`<br>`lasting: Holy Star: cover` | — |
+| R61 | Power Word Heal | leczenie leżącego | reakcja celu | `stand-up` (mobility) | okno celu | — | `movement: Power Word Heal` | — |
+| R62 | Homunculus Servant, Summon Construct | dostarczenie czaru, Berserk Lashing | reakcja istoty | `berserk-lashing`, `stony-lethargy`, `courierFor` (companions) | karta istoty, okno, pole w formularzu czaru | zasięg i dotyk; odległość od ducha | `companions: Summon Construct`<br>`companions: Clay`<br>`companions: Metal burns`<br>`companions: Homunculus Servant` | Klasy Artificer nie ma w aplikacji, więc homunkulusa przywołuje MG |
+| R63 | Arcane Omens | nieudany rzut obronny | reakcja, użycie | `arcane-omens` (rolls) | okno z wyborem postaci | zasięg 30 stóp, widoczność | `rolls: after the roll: a hidden DC` | — |
+| R64 | Transmuted Anatomy | nieudany CON | reakcja, użycie | `transmuted-anatomy` (rolls) | okno | — | `rolls: after the roll: feats` | Ułatwienie przeciw wymuszonej przemianie jest opisane na karcie i zaznacza je gracz |
+| R65 | Survivor (atut) | inicjatywa, nieudany rzut obronny | reakcja, użycie | `steel-yourself` (rolls), inicjatywa (battle/turns) | okno; przerzut inicjatywy sam, z wpisem obu wyników | — | `effects: Steel Yourself`<br>`lasting: initiative: Survivor` | — |
+| R66 | Call of the Void | obrażenia Voidwalkera | reakcja właściciela | `familiar-shield` (reduce), `companion-attack` (companions) | panel chowańca, okno | — | `companions: Call of the Void` | Kartę Voidwalkera wpisuje MG, bo nie ma jej w SRD |
+| R67 | Falling into Water | spadanie do cieczy | reakcja | `fall-water` (falling) | MG: „Ogłoś spadanie” z cieczą; okno z lepszym testem | że poniżej jest ciecz | `damage: falling: Feather Fall` | — |
+| R68 | Revivification | spadek do 0 PW | reakcja, użycie Szału | `revivification` (rescue) | okno, kolejność z Relentless Endurance | zasięg 30 stóp | `damage: Revivification` | — |
+| R69 | Inspiring Movement, Agile Strikes | koniec tury wroga | reakcja, Bardic Inspiration | `inspiring-movement` (mobility) | okno, licznik ruchu, wybór chwili ciosu | odległość 5 stóp, widoczność, trasa | `movement: Inspiring Movement` | — |
+| R70 | Combat Inspiration | trafienie | kość barda; reakcja przy obronie | `combat-inspiration-defense`, `combat-inspiration-offense` (defense), `bardic-inspiration` (rolls) | okno odbiorcy, szansa | — | `attack: Combat Inspiration`<br>`rolls: after the roll: feats` | — |
+| R71 | Shadowy Dodge | przed rzutem ataku | reakcja | `shadowy-dodge` (before-roll), teleportacja (mobility) | okno przed kośćmi, pytanie o teleportację po ataku | miejsce teleportacji | `rolls: before the roll: Warding Flare` | — |
 
 ## Dodatkowo znalezione
 
@@ -112,7 +117,7 @@ Przejrzano 525 czarów, 12 klas, 48 podklas, 24 atuty Origin, 12 atutów epickic
 
 Nie ma limitu czasu na odpowiedź. Gracz może wyciszyć wybrane reakcje albo prosić o pytanie także wtedy, gdy reakcja teraz nic nie zmieni.
 
-**Scena poza walką** otwiera te same okna bez inicjatywy i tur, na przykład dla upadku albo pułapki. Na czas sceny czary i zdolności z karty postaci są zablokowane, żeby dwa miejsca nie zmieniały tych samych PW.
+**Scena poza walką** otwiera te same okna bez inicjatywy i tur, na przykład dla upadku albo pułapki. Czary i zdolności z karty działają w niej normalnie i przechodzą przez te same okna: można na nie odpowiedzieć Counterspellem, a czar będący reakcją zużywa reakcję. Ile czasu mija, mówi MG. Zegar komputera nie ma znaczenia.
 
 Kod: `server/reactions`. Krok walki jest przeliczany od początku po każdej odpowiedzi, a zapisana zostaje walka sprzed kroku i lista odpowiedzi (`battle.flow`).
 
