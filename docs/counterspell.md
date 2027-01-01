@@ -26,4 +26,4 @@ MG może zadeklarować czar potwora przed efektami. Wybiera czar, krąg, czas rz
 
 Poza rozpoczętym działaniem MG może włączyć/wyłączyć dostępność Counterspell danego potwora i ustawić jego ST. Użycie nadal wymaga potwierdzenia zasobu i wyzwalacza. Automat prowadzi reakcję oraz limit miejsca na turę, natomiast pulę miejsc lub dziennych użyć potwora prowadzi MG. Zwykłe zgłoszenie opisowej reakcji nie jest automatycznie analizowane jako rzucanie czaru: do Counterspell należy użyć deklaracji czaru.
 
-Pozostałe niezakodowane wyjątki komponentów, metamagia, zdolności przedmiotów oraz rzucanie poza walką wymagają rozstrzygnięcia MG. System Ready pozostaje oddzielnym zadaniem. Reakcję Feather Fall opisano w [mechanice spadania](falling.md).
+Pozostałe niezakodowane wyjątki komponentów, metamagia i zdolności przedmiotów wymagają rozstrzygnięcia MG. W otwartej scenie poza walką Counterspell odpowiada także na czar rzucony z karty postaci. Czar przygotowany akcją Ready można skontrować w chwili rzucenia, a nie uwolnienia ([REACTIONS.md](REACTIONS.md)). Reakcję Feather Fall opisano w [mechanice spadania](falling.md).

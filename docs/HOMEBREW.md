@@ -24,7 +24,7 @@ Tu trafiają miejsca, w których tekst zasad da się czytać na dwa sposoby.
 
 ### Reakcje, etap 5
 
-Zatwierdził je Michał 31 grudnia 2026 razem ze specyfikacją etapu 5 ([#29](https://github.com/DnD-RnR/DnD-RnR/issues/29)), poza pozycjami oznaczonymi „do potwierdzenia”, które rozstrzygnęła dopiero implementacja. Rodzaj odróżnia interpretację niejasnego tekstu od automatyzacji, która zasady nie zmienia.
+Zatwierdził je Michał 31 grudnia 2026 razem ze specyfikacją etapu 5 ([#29](https://github.com/DnD-RnR/DnD-RnR/issues/29)). REA-11, REA-12 i REA-16 mają brzmienie, które zarekomendował niezależny audyt, a Michał zlecił je wdrożyć 1 stycznia 2027. REA-18 i REA-19 doszły w tych samych poprawkach i czekają na jego potwierdzenie. Rodzaj odróżnia interpretację niejasnego tekstu od automatyzacji, która zasady nie zmienia.
 
 | ID | Ustalenie | Rodzaj | Uzasadnienie |
 |---|---|---|---|
@@ -38,13 +38,15 @@ Zatwierdził je Michał 31 grudnia 2026 razem ze specyfikacją etapu 5 ([#29](ht
 | REA-08 | Holy Star of Mystra: odbicie kieruje cały czar w rzucającego, który rzuca obronnie przeciw własnemu ST. Odbijający nie otrzymuje nawet połowy obrażeń | interpretacja | Zasada nie opisuje skutku dla odbijającego |
 | REA-09 | Revivification można użyć na sobie | interpretacja | Barbarzyńca jest istotą w zasięgu 30 stóp |
 | REA-10 | Agile Strikes przy Inspiring Movement: bard wybiera cios przed ruchem, w jego trakcie albo po nim | interpretacja | Źródło nie ustala kolejności |
-| REA-11 | Magic Missile: kilka pocisków w jedną istotę to jedno zdarzenie obrażeń i jeden rzut na koncentrację | interpretacja, do potwierdzenia | Pociski uderzają jednocześnie |
-| REA-12 | Tortoise Shell: własna teleportacja liczy się jako ruch i zmniejsza premię do KP | interpretacja, do potwierdzenia | Istota sama opuszcza miejsce |
+| REA-11 | Magic Missile: wszystkie pociski w jedną istotę to jedno zdarzenie obrażeń i jeden rzut na koncentrację, liczony od sumy obrażeń tej istoty | interpretacja | Pociski uderzają jednocześnie. Formularz czaru mówi o tym wprost |
+| REA-12 | Tortoise Shell: własna teleportacja akcją, akcją dodatkową albo reakcją zmniejsza premię do KP. Przemieszczenie wbrew woli jej nie zmniejsza | treść czaru po aktualizacji | [Aktualizacja D&D Beyond](https://www.dndbeyond.com/sources/dnd/sae/ddb-drops) wymienia akcję, akcję dodatkową, reakcję i ruch. Strona ma datę 21.12.2026; daty samego wpisu nie podaje |
 | REA-17 | Stone's Endurance i inne redukcje dzielą się między typy obrażeń tak, żeby cel stracił najmniej PW | automatyzacja | Zasada nie ustala podziału, a gracz wybrałby to samo |
 | REA-13 | Survivor sam przerzuca jeden raz kość 9 lub niższą, a nowy wynik losuje serwer | automatyzacja | Zasada pozwala przerzucić, ale nie nakazuje. Michał wybrał przerzut bez pytania |
 | REA-14 | Najtańsza skuteczna możliwość jest zaznaczona, a nieskuteczne reakcje nie są proponowane | automatyzacja | Nadal można ich użyć ręcznie |
 | REA-15 | Losowy cel przy Confusion wskazuje MG | automatyzacja | Aplikacja nie zna położenia istot |
-| REA-16 | W scenie poza walką jedna chwila trwa 6 sekund, a czary z karty są zablokowane | automatyzacja, do potwierdzenia | Reakcje wracają jak na początku tury |
+| REA-16 | Scena poza walką: ile czasu mija, mówi MG (od 6 sekund do 24 godzin), a reakcje wtedy wracają. Czary i zdolności z karty działają normalnie i można na nie reagować | automatyzacja | Poza walką nie ma tur, a zegar komputera nie jest czasem gry |
+| REA-18 | Ready odpowiada po całkowitym rozliczeniu wyzwalacza, na przykład po obrażeniach ataku na sojusznika | interpretacja, do potwierdzenia | SRD: reakcja następuje zaraz po wyzwalaczu |
+| REA-19 | MG może raz podać, że wszyscy się widzą i stoją w określonej odległości; serwer nie pyta wtedy o każdy zasięg osobno | automatyzacja, do potwierdzenia | Mniej pytań w małym pomieszczeniu. Ukrytych, niewidzialnych i oślepionych nadal potwierdza osobno |
 
 DEC-02 (ogłuszanie atakiem wręcz) wdrożono zgodnie ze SRD 5.2.1, więc nie jest zasadą domową.
 

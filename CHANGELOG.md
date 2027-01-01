@@ -6,6 +6,17 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 - Reakcje znów działają. Aplikacja sama rozpoznaje moment, pyta właściwą osobę, liczy szanse i wskazuje najtańszą skuteczną możliwość. Pozostali widzą, na kogo czeka walka. Pełna lista: [docs/REACTIONS.md](docs/REACTIONS.md).
 - MG potwierdza tylko to, czego aplikacja nie wie, na przykład odległość. Koszt znika dopiero po potwierdzeniu. Za gracza, który odszedł, MG może zrezygnować z reakcji.
+- Gdy ktoś może zareagować przed rzutem, atak, rzut obronny, test i czar najpierw się deklaruje. Kości padają po decyzjach, także przy atakach będących reakcją.
+- Reakcja, która nic nie zmieni, nie pojawia się sama. Przy każdej reakcji gracz wybiera: pytaj, gdy pomoże, zawsze albo nigdy.
+- Interception nie przepada, gdy obrażenia spadły do zera dzięki komuś innemu.
+- Dominate: rozkazy wydaje gracz, który kontroluje istotę, a MG potwierdza to, czego gracz nie wie. Obie reakcje znikają razem albo wcale.
+- Ready sam rozpoznaje wejście w zasięg, atak na sojusznika, rzucanie czaru i pojawienie się wroga. Pozostałe wyzwalacze ogłasza MG.
+- Gracz nie zobaczy ukrytych ST, KP, kości ani premii potworów, także pośrednio przez szansę albo listę możliwości.
+- Powtórzone albo spóźnione odpowiedzi niczego nie zapisują drugi raz, także przez dwa serwery. Po rzucie nie można wycofać działania.
+- W scenie poza walką działają czary i zdolności z karty, a inni mogą na nie zareagować. Ile czasu mija, mówi MG.
+- MG może raz podać odległości i widoczność całej sceny zamiast potwierdzać każdy zasięg.
+- Magic Missile wywołuje jeden rzut na koncentrację od sumy obrażeń. Tortoise Shell słabnie po własnej teleportacji.
+- Misty Escape: efekt wybiera się w tym samym oknie. Reweave Fate działa też na własny nieudany test, a Fount of Moonlight może przedłużyć krótkie oślepienie.
 - Ruch ma licznik z długościami +5, +10 i +15, osobne szybkości lotu, wspinaczki i pływania, trudny teren oraz ataki okazyjne. Ruch z reakcji nie zużywa zwykłego ruchu.
 - Akcja Ready: atak, ruch, czar z koncentracją albo inna akcja na wybrany moment.
 - MG zgłasza zdarzenia spoza aplikacji, na przykład pułapkę albo rzut przy stole. „Scena poza walką” daje te same reakcje bez inicjatywy i tur.

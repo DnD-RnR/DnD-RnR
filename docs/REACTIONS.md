@@ -115,11 +115,13 @@ Przejrzano 525 czarów, 12 klas, 48 podklas, 24 atuty Origin, 12 atutów epickic
 4. Reakcja może wywołać następne okno. Rzuty już wykonane i zapłacone koszty nie powtarzają się.
 5. Za gracza, który odszedł, MG może zrezygnować z reakcji albo wpisać wynik kości. Nie wydaje jego zasobów.
 
-Nie ma limitu czasu na odpowiedź. Gracz może wyciszyć wybrane reakcje albo prosić o pytanie także wtedy, gdy reakcja teraz nic nie zmieni.
+Nie ma limitu czasu na odpowiedź. Przy każdej poznanej reakcji gracz wybiera: pytaj, gdy pomoże (domyślnie), zawsze albo nigdy. „Zawsze” pokazuje także legalne użycie, które teraz nic nie zmieni.
+
+Gdy ktoś może zareagować przed rzutem, atak najpierw się deklaruje, a kości padają dopiero po decyzjach. Gracz nie zobaczy ukrytego ST, KP ani kości potwora. Przy takim rzucie okno nie podaje szansy ani nie oznacza żadnej możliwości jako skutecznej.
 
 **Scena poza walką** otwiera te same okna bez inicjatywy i tur, na przykład dla upadku albo pułapki. Czary i zdolności z karty działają w niej normalnie i przechodzą przez te same okna: można na nie odpowiedzieć Counterspellem, a czar będący reakcją zużywa reakcję. Ile czasu mija, mówi MG. Zegar komputera nie ma znaczenia.
 
-Kod: `server/reactions`. Krok walki jest przeliczany od początku po każdej odpowiedzi, a zapisana zostaje walka sprzed kroku i lista odpowiedzi (`battle.flow`).
+Kod: `server/reactions`. Krok walki jest przeliczany od początku po każdej odpowiedzi, a zapisana zostaje walka sprzed kroku i lista odpowiedzi (`battle.flow`). Każda odpowiedź pamięta treść swojego pytania. Gdy pytanie się zmieni, na przykład po zmianie na karcie, pada od nowa. Po rzucie kośćmi działania nie można wycofać.
 
 ## Pull Requesty
 
@@ -137,17 +139,31 @@ Całość łączy gałąź `integracja/etap-5`.
 
 ## Wydajność
 
-Pomiar z 1 stycznia 2027, 6 graczy, 3 serwery, opóźnienie bazy 100 ms, mediana. Dane syntetyczne na emulatorze.
+Pomiar z 1 stycznia 2027: cały kod Etapu 4 (`701251d`) i Etapu 5, ten sam skrypt i te same dane syntetyczne na emulatorze. 6 graczy, 3 serwery, opóźnienie bazy 100 ms, po 22 działania. Dwie liczby to dwa przebiegi.
 
 | Pomiar | Etap 4 | Etap 5 |
 |---|---|---|
-| Działanie w walce | 267 ms | 271 ms |
-| Wszyscy widzą zmianę | 1009 ms | 1011 ms |
-| Odczyty / zapisy na działanie | 19 / 3 | 19 / 3 |
-| Obliczenie ataku, 12 uczestników | 3,1 ms | 5,4 ms |
-| Obliczenie odpowiedzi na pytanie o reakcję | – | 3,4 ms |
+| Działanie w walce | 265 i 280 ms | 267 i 279 ms |
+| Wszyscy widzą zmianę | 972 i 1000 ms | 970 i 1010 ms |
+| Odczyty / zapisy / transakcje na działanie | 19 / 3 / 1 | 19 / 3 / 1 |
+| Zimny start serwera | 440 ms | 455 ms |
+| Obliczenie ataku w pamięci | 3,1 ms | 5,6 ms |
+| Obliczenie następnej tury w pamięci | 3,1 ms | 4,2 ms |
+| Obliczenie odpowiedzi na pytanie | – | 3,9 ms |
 
-Trzy pierwsze wiersze porównują zapis i odczyt danych przy tym samym silniku walki, dwa ostatnie sam silnik w pamięci serwera. Odpowiedź na pytanie jest osobnym działaniem. Aplikacja nie odpytuje serwera w pętli, a pytanie dociera tym samym kanałem co inne zmiany walki.
+Aplikacja nie odpytuje serwera w pętli. Pytanie dociera tym samym kanałem co inne zmiany walki, a odpowiedź jest osobnym działaniem.
+
+### Ile pytań pada w walce
+
+`node scripts/perf/reaction-questions.mjs` rozgrywa 20 walk po 5 rund. Ośmiu uczestników, a w drużynie czarodziejka, bard, Battle Master i kapłan światła, czyli postacie o wyjątkowo wielu reakcjach. Zwykła drużyna zobaczy mniej pytań.
+
+| Na rundę | Domyślnie | MG podał odległości | Gracze wybrali „Pytaj zawsze” |
+|---|---|---|---|
+| Decyzje o reakcji | 6,8 | 6,8 | 8,3 |
+| Potwierdzenia MG | 2,0 | 0 | 2,1 |
+| Kości po deklaracji | 1,3 | 1,3 | 2,9 |
+
+MG może raz podać, że wszyscy się widzą i stoją w odległości do 30, 60 albo 120 stóp („Odległości i widoczność” w widoku walki). Potem potwierdza tylko to, czego ta informacja nie rozstrzyga, na przykład zasięg 5 stóp albo widoczność ukrytej istoty.
 
 ## Znane luki
 
