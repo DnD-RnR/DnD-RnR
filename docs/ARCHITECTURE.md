@@ -70,7 +70,8 @@ Nowa cecha zwykle wymaga wpisu w jednym z tych miejsc, a nie osobnego kodu.
 | Cechy bierne i aury | `server/passives.mjs` | liczone z karty przy każdym działaniu, bez pytań |
 | Ukrycie i Szukanie | `server/stealth.mjs` | jeden stan Invisible ze źródłem i ST |
 | Premie i kości do rzutów | `shared/timed-effects.mjs`, `server/reactions/roll-effects.mjs` | pola efektu czasowego |
-| Przemiany | `server/transformations.mjs`, `server/shapes.mjs` | efekt z polem `form`; statystyki wracają z końcem efektu, niezależnie od powodu |
+| Przemiany | `server/transformations.mjs`, `server/shapes.mjs` | efekt z polem `form`; statystyki wracają z końcem efektu, niezależnie od powodu. Własne cechy postaci są pod `form.original`. Kod, który liczy czas albo kończy Szał, Wild Shape lub efekty gatunku, czyta je przez `own(f)`, więc pod postacią bestii nic nie zamarza. To, czego bestia nie może, odrzuca serwer: `possibleInForm` w walce i `refusedInForm` na karcie |
+| Tymczasowe PW | `shared/temp-hp.mjs` | jedna pula z polem `tempHpSource` (nazwa i identyfikator efektu). Efekt zabiera z końcem tylko własną pulę; nie rozpoznawaj jej po wartości |
 | Duchy z czarów Summon | `server/companions.mjs` | wiersz tabeli `spirits` |
 | Oznaczenie czaru | `shared/spell-automation.json` | czar spoza listy jest opisowy; test porównuje listę z kodem |
 

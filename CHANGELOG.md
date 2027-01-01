@@ -11,10 +11,12 @@ Nowe w grze:
 - Panel „Zdolności postaci” pokazuje tylko to, czego można użyć w tej chwili, z kosztem i pozostałymi użyciami. Działa w walce, w scenie bez tur i na karcie poza walką.
 - Przyciski mają wszystkie zdolności, które wcześniej znał tylko serwer, między innymi Lay on Hands, Divine Sense, Turn Undead, Divine Spark, Preserve Life, Wild Shape, Land's Aid, Moonlight Step, Tactical Mind i Divine Intervention.
 - Dodatek do trafienia wybiera się przy obrażeniach: Divine Strike, Primal Strike, Eldritch Smite, Stunning Strike. Radiant Strikes i Lunar Radiance doliczają się według zasad same.
-- Aury paladyna i Evasion działają bez pytań. MG raz wskazuje, kto stoi w aurze.
-- Ukrycie i Szukanie są ogólnymi akcjami z rzutem. Łotrzyk ma Cunning Action.
+- Aury paladyna i Evasion działają bez pytań. MG wskazuje, kto stoi w aurze, a po zmianie miejsca potwierdza to tylko dla tych, których dotyczy ruch.
+- Ukrycie i Szukanie są ogólnymi akcjami z rzutem. Czy jest gdzie się ukryć, rozstrzyga MG, a jego odmowa nic nie kosztuje. Łotrzyk ma Cunning Action.
 - Guidance, Enhance Ability, Pass without Trace, Faerie Fire i Blur same zmieniają rzuty. Bless i Bane liczą się także w rzucie przeciw śmierci, a inicjatywa uwzględnia ułatwienia i utrudnienia.
-- Polymorph: cel dostaje kartę bestii SRD, jej ataki, ruch i tymczasowe PW, a po czarze wraca do siebie.
+- Polymorph: cel dostaje kartę bestii SRD, jej ataki, ruch i tymczasowe PW, a po czarze wraca do siebie. Zdolności klas, gatunku, atuty i ekwipunek są wtedy zawieszone, ale czas Szału i Wild Shape płynie dalej. Wcześniej rzucone czary działają, jeśli nie wymagają mowy ani czynności niemożliwych dla bestii.
+- Przy tymczasowych PW widać, skąd pochodzą. Większa pula zostaje, a z końcem czaru znika tylko jego własna.
+- MG może zgłosić, że ktoś zmienił miejsce, bez pytania o reakcje.
 - Summon Beast: duch z własną turą, po turze właściciela.
 - Przy każdym czarze widać, czy aplikacja rozlicza go automatycznie, częściowo, czy jest opisowy.
 
@@ -26,13 +28,15 @@ Poprawki:
 - Ataki potworów opisane tylko tekstem, na przykład ugryzienie wilka, są na liście ataków. Ataki silniejsze pod warunkiem mają osobną pozycję.
 - Ukrycie kończy się po rzucie na atak, a nie przed nim. Niziołek z Naturally Stealthy pojawia się na karcie poprawnie.
 - Divine Intervention pomija komponenty materialne.
+- Po końcu Polymorph nie wraca Wild Shape ani Szał, które w tym czasie się skończyły.
+- Moonlight Step liczy się jako zmiana miejsca. Repelling Blast i Thorn Whip przesuwają cel tylko wtedy, gdy gracz to wybierze.
 
 Pod spodem:
 
 - Poziom w klasie jest oddzielony od poziomu postaci. Dalsze klasy mają osobną tabelę, więc istniejące postacie się nie zmieniają, a starsza wersja aplikacji nie nadpisze poziomów klas.
 - Liczniki zdolności klas mają jeden rejestr zużycia i odnawiania.
 - Test wycofania wdrożenia porównuje się z wersją z 1 stycznia 2027 (etap 5). Obejmuje postacie z kilkoma klasami, trwający Polymorph i przywołanego ducha.
-- `npm run test:engine` porównuje silnik walki z etapem 5, obejmuje wszystkie żądania i wymienia świadome zmiany.
+- `npm run test:engine` porównuje silnik walki z etapem 5, porównuje każde żądanie i dopuszcza tylko wymienione, dokładnie opisane różnice.
 
 ## 1 stycznia 2027 – Etap 5: reakcje, ruch i przywołane istoty
 

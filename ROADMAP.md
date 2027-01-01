@@ -82,7 +82,7 @@ Plan i pięć decyzji Michał zaakceptował 1 stycznia 2027. Każda część jes
 - Czary opisowe: aplikacja rozlicza każdy element mechaniczny, a efekty fabularne MG.
 - Atuty: wszystkie ogólne z podręcznika, 48 z dodatków i styl walki Pack Fighting.
 - Wieloklasowość wymaga rozszerzenia danych. Istniejące postacie działają bez zmian, a wycofanie wersji nie może zniszczyć poziomów klas.
-- Niejednoznaczne zasady trafiają do Michała z przykładem i rekomendacją, zob. [docs/HOMEBREW.md](docs/HOMEBREW.md#czeka-na-decyzję-michała).
+- Niejednoznaczne zasady trafiają do Michała z przykładem i rekomendacją, zob. [docs/HOMEBREW.md](docs/HOMEBREW.md). FORM-01–FORM-05 o Polymorph przyjął 1 stycznia 2027.
 
 ### 5B.1: fundament, przyciski i wspólne mechanizmy
 

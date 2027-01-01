@@ -16,7 +16,7 @@ const fight = async ({ gm, player, name }, others = {}) => {
   await expect(player.getByText(`Tura: ${name}`)).toBeVisible();
 };
 
-test('Paladyn leczy z panelu, a aura wskazana raz przez MG działa bez pytań', ({ browser }) => withHero(browser, 'Testowa Paladynka', 20, async context => {
+test('Paladyn leczy z panelu, a aura działa bez pytań, dopóki nikt nie zmieni miejsca', ({ browser }) => withHero(browser, 'Testowa Paladynka', 20, async context => {
   const { gm, player, name } = context;
   await withAlly({ browser, ...context }, 'Testowy Ranny', async () => {
     await fight(context, { 'Testowy Ranny': 10 });
@@ -35,6 +35,19 @@ test('Paladyn leczy z panelu, a aura wskazana raz przez MG działa bez pytań', 
     await shot(gm, 'aura-mg');
     await aura.getByRole('button', { name: 'Zapisz' }).click();
     await expect(player.getByText(`Aura of Protection (${name}): +3 do rzutów obronnych`).first()).toBeVisible();
+    await expect(player.getByText(`Aura of Protection (${name}): +3 do rzutów obronnych`)).toHaveCount(2);
+
+    // Somebody in the aura is pushed away: the bonus waits until the GM says where they stand now.
+    await gm.getByText('Zgłoś zdarzenie (MG)').click();
+    const report = gm.locator('.event-reports');
+    await report.getByLabel('Co się dzieje').selectOption('moved');
+    await report.getByRole('group', { name: 'Kto zmienił miejsce' }).getByLabel('Testowy Ranny').check();
+    await report.getByRole('button', { name: 'Zapisz zmianę miejsca' }).click();
+    await expect(gm.getByText('Po zmianie miejsca potwierdź, czy stoi w aurze: Testowy Ranny.')).toBeVisible();
+    await expect(player.getByText(`Aura of Protection (${name}): +3 do rzutów obronnych`)).toHaveCount(1);
+    await shot(gm, 'aura-po-ruchu');
+    await aura.getByLabel('Testowy Ranny').check();
+    await aura.getByRole('button', { name: 'Zapisz' }).click();
     await expect(player.getByText(`Aura of Protection (${name}): +3 do rzutów obronnych`)).toHaveCount(2);
     await act(gm, {}, 'end');
   }, { hp: 5, username: 'test-gracz1' });
@@ -79,11 +92,21 @@ test('Mnich: seria ciosów z panelu otwiera atak, a Stunning Strike jest przy ob
   await act(gm, {}, 'end');
 }, { build: { characterClass: 'Mnich (Monk)', subclass: 'Warrior of Mercy', level: 5 }, values: { dex: 16, wis: 14, hp: 30, maxHp: 30, hitDice: 5 } }));
 
-test('Łotrzyk chowa się akcją dodatkową, a MG może zakończyć ukrycie', ({ browser }) => withHero(browser, 'Testowy Cień', 12, async context => {
+test('Łotrzyk chowa się akcją dodatkową za zgodą MG, a MG może zakończyć ukrycie', ({ browser }) => withHero(browser, 'Testowy Cień', 12, async context => {
   const { gm, player } = context;
   await fight(context);
   const hide = await open(player, 'Cunning Action: Ukrycie');
   await hide.getByRole('button', { name: 'Ukryj się' }).click();
+  // Only the GM knows whether there is a place to hide. A refusal costs nothing.
+  await expect(gm.getByText(/miejsce jest mocno przesłonięte/)).toBeVisible();
+  await expect(player.getByText(/Skradanie się, ST 15/)).toHaveCount(0);
+  await fitsPhone(player); await shot(player, 'ukrycie-czeka-na-mg'); await shot(gm, 'ukrycie-pytanie-mg');
+  await button(gm, 'Nie').click();
+  await expect(player.getByText(/w tym miejscu nie można się teraz ukryć/).first()).toBeVisible();
+  const second = panel(player).getByRole('listitem').filter({ hasText: 'Cunning Action: Ukrycie' }), retry = second.getByRole('button', { name: 'Ukryj się' });
+  if (!await retry.isVisible()) await second.locator('summary').click();
+  await retry.click();
+  await button(gm, 'Tak').click();
   await expect(player.getByText(/Skradanie się, ST 15/)).toBeVisible();
   await player.getByLabel(/^Wynik k20|^k20/).first().fill('18');
   await fitsPhone(player); await shot(player, 'ukrycie');

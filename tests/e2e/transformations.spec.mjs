@@ -46,6 +46,7 @@ test('Polymorph: druid zmienia się w bestię, walczy jej kartą i wraca do sieb
   await cast(form);
   await expect(player.getByText('Polymorph: Giant Ape.')).toBeVisible();
   await expect(button(player, 'Rzuć czar')).toHaveCount(0);
+  await expect(player.getByText('168 (Polymorph)').first()).toBeVisible();
   await fitsPhone(player); await shot(player, 'polymorph-karta');
   await button(player, 'Zakończ turę').click();
   await expect(player.getByText('Tura: Goblin Boss')).toBeVisible();
@@ -70,6 +71,24 @@ test('Polymorph: druid zmienia się w bestię, walczy jej kartą i wraca do sieb
   expect([back.hp, back.tempHp, back.form ?? null]).toEqual([40, 0, null]);
   await act(gm, {}, 'end');
 }, druid));
+
+test('Polymorph w Wild Shape: poprzednia forma czeka i wraca po czarze', ({ browser }) => withHero(browser, 'Testowa Druidka', 100, async context => {
+  const { gm, player, name } = context;
+  await fight(context);
+  await act(player, { kind: 'wild-shape', formId: 'wolf', equipment: 'merge' });
+  await expect(player.getByText(/Wild Shape \d\/\d/).filter({ visible: true }).first()).toBeVisible();
+  const form = await choose(player, 'polymorph');
+  await form.getByRole('radio', { name }).check();
+  await form.getByLabel('Postać bestii').selectOption('giant-ape');
+  await cast(form);
+  await expect(player.getByText('Zawieszone, ale ich czas płynie: Wild Shape: Wolf.')).toBeVisible();
+  await fitsPhone(player); await shot(player, 'polymorph-zawieszony-wild-shape');
+  await player.getByRole('button', { name: /koncentracj/i }).first().click();
+  await expect(player.getByText('Polymorph: Giant Ape.')).toHaveCount(0);
+  const back = await heroNow(player, name);
+  expect([back.wildShape?.formId, back.form ?? null]).toEqual(['wolf', null]);
+  await act(gm, {}, 'end');
+}, { ...druid, build: { ...druid.build, level: 18 }, values: { ...druid.values, hp: 100, maxHp: 120, hitDice: 18 }, spells: { cantrips: [...druid.spells.cantrips, 'shillelagh'], prepared: [...prepared, 'animal-friendship', 'charm-person', 'create-or-destroy-water', 'detect-magic', 'detect-poison-and-disease', 'fog-cloud', 'purify-food-and-drink', 'heat-metal', 'hold-person'] } }));
 
 test('Summon Beast: duch bestii działa na telefonie właściciela i odchodzi z koncentracją', ({ browser }) => withHero(browser, 'Testowa Druidka', 40, async context => {
   const { gm, player, name } = context;

@@ -51,17 +51,17 @@ Zatwierdził je Michał 31 grudnia 2026 razem ze specyfikacją etapu 5 ([#29](ht
 
 DEC-02 (ogłuszanie atakiem wręcz) wdrożono zgodnie ze SRD 5.2.1, więc nie jest zasadą domową.
 
-## Czeka na decyzję Michała
+## Przemiany: Polymorph
 
-Etap 5B.1 ([#114](https://github.com/DnD-RnR/DnD-RnR/issues/114)). Aplikacja działa dziś według kolumny „Rekomendacja”, ale żadna z tych pozycji nie jest jeszcze zatwierdzona.
+Zatwierdził: Michał, 1.01.2027, z doprecyzowaniami. Etap 5B.1 ([#114](https://github.com/DnD-RnR/DnD-RnR/issues/114)).
 
-| ID | Pytanie | Przykład | Rekomendacja | Druga możliwość |
-|---|---|---|---|---|
-| FORM-01 | Czy pod Polymorph działają cechy klasy, gatunku i atuty? | Wojownik z Extra Attack jako niedźwiedź | Nie. Czar zastępuje statystyki kartą bestii, a wymienia tylko to, co zostaje: PW, typ istoty, charakter i osobowość | Tak, jeśli ciało bestii na to pozwala, jak przy Wild Shape |
-| FORM-02 | Co z trwającym Szałem barbarzyńcy? | Barbarzyńca w Szale zostaje krokodylem na 3 rundy | Szał jest zawieszony: nie daje premii, jego czas płynie dalej i wraca, jeśli jeszcze się nie skończył | Szał kończy się od razu |
-| FORM-03 | Co po Polymorph z druidem, który był w Wild Shape? | Druid-wilk zostaje żabą, a czar się kończy | Wraca do postaci wilka, bo Wild Shape trwa dalej | Wraca do własnej postaci |
-| FORM-04 | Co, gdy cel ma już większą pulę tymczasowych PW? | Cel ma 25, a niedźwiedź daje 19 | Pule się nie sumują i zostaje 25. Czar kończy się, gdy tymczasowych PW zabraknie, a własna pula zostaje po czarze | Pula bestii zawsze zastępuje własną |
-| FORM-05 | Czy bestia może używać ataku z czaru rzuconego przed przemianą? | Zaklinacz z trwającym Energy Blast zostaje wilkiem | Tak. Czar już trwa, a nowego nie trzeba rzucać | Nie, bo bestia nie ma cech postaci |
+| ID | Zasada | Rodzaj | Uzasadnienie |
+|---|---|---|---|
+| FORM-01 | Pod Polymorph nie działają zdolności klasy i gatunku, atuty ani korzyści z ekwipunku. Zostają PW, Kości Wytrzymałości, typ istoty, charakter i Heroiczna Inspiracja | interpretacja | Czar zastępuje statystyki kartą bestii i wymienia tylko to, co zostaje |
+| FORM-02 | Premie Szału są zawieszone, ale jego czas płynie. Podtrzymuje go atak bestii na wroga albo wymuszony na wrogu rzut obronny. Akcja dodatkowa, która przedłuża Szał, należy do klasy, więc w przemianie jej nie ma. Obezwładnienie i 0 PW kończą Szał także wtedy. Tak samo płynie czas innych zdolności, na przykład skrzydeł gatunku | interpretacja | Czar nie kończy trwających efektów, a tylko odbiera korzyści |
+| FORM-03 | Po Polymorph druid wraca do Wild Shape, jeśli ta przemiana nadal trwa. Wild Shape, które w tym czasie się skończyło, nie wraca | interpretacja | Wild Shape ma własny czas trwania |
+| FORM-04 | Zostaje większa pula tymczasowych PW, a aplikacja zapisuje jej źródło. Pule nigdy się nie sumują. Razem z czarem znika tylko pula, którą dał ten czar | interpretacja | Tymczasowe PW się nie sumują, a o końcu puli decyduje jej źródło, nie liczba |
+| FORM-05 | Czar rzucony przed przemianą działa dalej, jeśli nie trzeba go rzucać ponownie, mówić ani robić czegoś, na co nie pozwala ciało bestii. MG potwierdza to raz dla czaru i postaci. Bez pytania działają Hex, rozkazy Dominate i więź z chowańcem, bo nie wymagają głosu ani rąk | interpretacja | Czar już trwa, a bestia nie może tylko mówić i rzucać czarów |
 
 ## Obecne zachowania wymagające decyzji
 
