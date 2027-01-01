@@ -123,7 +123,7 @@ test('ruch na telefonie: licznik, szybkie długości, atak okazyjny potwora, Zry
 });
 
 test('scena poza walką: MG zgłasza pułapkę i upadek, gracz odpowiada Feather Fall, scena nie ma podsumowania', async ({ browser }) => {
-  await withHero(browser, 'Lotniczka', 10, async ({ gm, player, name, statisticsNow }) => {
+  await withHero(browser, 'Lotniczka', 10, async ({ gm, player, id, name, statisticsNow }) => {
     await gm.goto('/?gmGame=1');
     await gm.getByRole('link', { name: 'Scena poza walką' }).click();
     await gm.getByRole('button', { name: 'Otwórz scenę' }).click();
@@ -142,12 +142,23 @@ test('scena poza walką: MG zgłasza pułapkę i upadek, gracz odpowiada Feather
     await player.getByRole('button', { name: /Użyj: Feather Fall/ }).click();
     // The caster saves only themselves, so there is nothing for the GM to confirm.
     await expect(panel(player)).toHaveCount(0);
-    await gm.getByRole('button', { name: /Mija kilka sekund/ }).click();
-    await expect(gm.getByText(/Mija kilka sekund: reakcje wracają/)).toBeVisible();
+    // The sheet is not blocked: a spell for oneself works in the open scene.
+    const sheet = player.locator('.card').filter({ hasText: `Czary i zdolności: ${name}` });
+    await sheet.getByText('Rzuć czar poza walką / wykonaj rytuał').click();
+    await choose(sheet.getByRole('combobox', { name: 'Czar', exact: true }), 'Longstrider');
+    await sheet.getByLabel(/Potwierdzam z MG pełny czas/).check();
+    await sheet.getByRole('button', { name: 'Zapisz rzucenie czaru' }).click();
+    await expect(sheet.getByText(/Aktywny efekt zastosowany do własnej postaci/)).toBeVisible();
+    await expect(gm.getByText(`${name}: Longstrider (1. krąg) z karty postaci.`).first()).toBeVisible();
+    await fitsPhone(player);
+    await gm.getByRole('combobox', { name: 'Upływ czasu w grze' }).selectOption('3600');
+    await gm.getByRole('button', { name: /Mija ten czas/ }).click();
+    await expect(gm.getByText(/Mija 1 godz\.: reakcje wracają/).first()).toBeVisible();
+    await expect.poll(async () => (await read(player, `/characters/${id}/spell-resources`)).spellcasting.activeEffects?.length ?? 0).toBe(0);
     await gm.getByRole('button', { name: 'Zamknij scenę' }).click();
     await expect(player.getByRole('heading', { name: 'Scena zamknięta' })).toBeVisible();
     await expect(player.getByText('Podsumowanie walki')).toHaveCount(0);
-  }, wizard({ book: ['feather-fall', 'shield'], prepared: ['feather-fall', 'shield'] }));
+  }, wizard({ book: ['feather-fall', 'longstrider'], prepared: ['feather-fall', 'longstrider'] }));
 });
 
 test('chowaniec: przywołanie na karcie, własna inicjatywa, sterowanie przez gracza i odesłanie', async ({ browser }) => {

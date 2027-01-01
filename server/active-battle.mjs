@@ -8,7 +8,13 @@ export function activeBattleForCharacter(db, characterId) {
     WHERE s.ended_at IS NULL AND json_extract(b.data, '$.active') = 1
       AND EXISTS (SELECT 1 FROM json_each(b.data, '$.fighters') f WHERE json_extract(f.value, '$.characterId') = ?) LIMIT 1`).get(characterId));
 }
-export const inActiveCombat = (db, characterId) => Boolean(activeBattleForCharacter(db, characterId));
+// A scene without turns lets its own work use the sheets, see server/battle/sheet.mjs.
+let sheetsOpen = false;
+export function whileSheetsAreOpen(work) {
+  sheetsOpen = true;
+  try { return work(); } finally { sheetsOpen = false; }
+}
+export const inActiveCombat = (db, characterId) => !sheetsOpen && Boolean(activeBattleForCharacter(db, characterId));
 
 export function activeBattleInGame(db, gameId) {
   return parse(db.prepare(`SELECT b.data FROM session_battles b JOIN game_sessions s ON s.id = b.session_id

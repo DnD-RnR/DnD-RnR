@@ -31,6 +31,25 @@ test('Magic Missile: darts are shared out, one creature is hurt once, and Shield
   });
 });
 
+test('REA-11: all darts that hit one creature call for one concentration save, against half of their sum', () => on({ hero: caster('wizard', 17, ['magic-missile']), foes: 2, friend: caster('wizard', 9, ['bless']) }, s => {
+  s.edit((b, f) => { for (const [who, key] of [['friend', 'a']]) Object.assign(f(who), { concentration: 'Bless', concentrationKey: key }); f('friend').hp = f('friend').maxHp = 90; });
+  s.set('friend', state => Object.assign(state, { concentration: 'Bless', concentrationKey: 'a' }));
+  const mine = s.ids.friend, darts = [...Array(9).fill(mine), s.ids.ogre, s.ids.ogre2];
+  cast(s, 'magic-missile', 9, { targetIds: darts });
+  for (const id of [s.ids.ogre, s.ids.ogre2]) s.act({ kind: 'spell-defense', targetId: id, multiplier: 1 });
+  settle(s, mine, Array(11).fill(4), {});
+  assert.equal(s.fighter('friend').hp, 90 - 9 * 5);
+  assert.deepEqual([s.fighter('friend').concentrationChecks, s.fighter('friend').concentrationDC], [[22], 22], 'not nine saves of 10');
+  assert.equal(taken(s, 'ogre'), 5);
+}));
+
+test('REA-11: several parts of one reported event are also one save', () => on({ hero: caster('wizard', 9, ['bless']) }, s => {
+  s.edit((b, f) => Object.assign(f('hero'), { concentration: 'Bless', concentrationKey: 'a' }));
+  s.set('hero', state => Object.assign(state, { concentration: 'Bless', concentrationKey: 'a' }));
+  s.play({ kind: 'event-report', event: 'harm', title: 'Magic Missile', sourceId: s.ids.ogre, hits: [{ targetId: s.ids.hero, parts: [{ amount: 13, type: 'moc' }, { amount: 13, type: 'moc' }] }] });
+  assert.deepEqual(s.fighter('hero').concentrationChecks, [13]);
+}));
+
 test('Spell Thief: a failed save takes the spell away for eight hours at its real level', () => {
   const thief = { classId: 'rogue', level: 17, subclass: 'Arcane Trickster', values: { int: 18, dex: 18 } };
   const setup = { hero: caster('wizard', 9, ['fireball', 'charm-person']), friend: thief };
@@ -184,6 +203,37 @@ test('Tortoise Shell gives 3, and 1 after an own move until the next turn', () =
   for (let i = 0; i < 3; i++) assert.equal(s.call('next').status, 200);
   assert.equal(s.call().battle.fighters[0].ac, 18);
 }));
+
+test('REA-12: Tortoise Shell drops after an own teleport with an action, a Bonus Action or a reaction, not after a push', () => {
+  const shell = (options, work) => on(options, s => {
+    cast(s, 'tortoise-shell', 2, { targetIds: [s.ids.hero], willing: true });
+    for (let i = 0; i < 3; i++) s.call('next');
+    const ac = () => s.call('').battle.fighters.find(f => f.id === s.ids.hero).ac;
+    assert.equal(ac(), 18);
+    work(s, ac);
+  });
+  const druid = extra => ({ hero: caster('druid', 9, ['tortoise-shell', ...extra]) });
+  shell({ hero: { ...caster('druid', 9, ['tortoise-shell']), species: 'Goliat (Goliath)', traits: { giantAncestry: ['cloud'] } } }, (s, ac) => {
+    s.act({ kind: 'species-cloud', confirmed: true }, s.player);
+    assert.equal(ac(), 16, 'a Bonus Action');
+    for (let i = 0; i < 3; i++) s.call('next');
+    assert.equal(ac(), 18, 'until the start of the next own turn');
+  });
+  // The druid protects somebody else, who then moves by magic.
+  const shelled = (hero, work) => on({ hero, friend: caster('druid', 9, ['tortoise-shell']), first: 'friend' }, s => {
+    cast(s, 'tortoise-shell', 2, { targetIds: [s.ids.hero], willing: true }, {}, s.other);
+    const ac = () => s.call('').battle.fighters.find(f => f.id === s.ids.hero).ac;
+    assert.equal(ac(), 18);
+    work(s, ac);
+  });
+  shelled(caster('wizard', 9, ['dimension-door']), (s, ac) => { s.call('next'); cast(s, 'dimension-door', 4); assert.equal(ac(), 16, 'an action'); });
+  shelled(caster('warlock', 6, ['hex'], { subclass: 'Archfey Patron' }), (s, ac) => {
+    s.play({ kind: 'event-report', event: 'harm', sourceId: s.ids.ogre, hits: [{ targetId: s.ids.hero, parts: [{ amount: 5, type: 'ogień' }] }] }, { use: { hero: { 'misty-escape': {} } } });
+    assert.ok(s.fighter('hero').reaction);
+    assert.equal(ac(), 16, 'a reaction');
+  });
+  shell(druid([]), (s, ac) => { s.act({ kind: 'event-report', event: 'enter-reach', moverId: s.ids.hero, source: 'forced', reactorIds: [s.ids.ogre] }); assert.equal(ac(), 18, 'a push'); });
+});
 
 test('Power Word Pain: up to 100 Hit Points it also slows, disturbs rolls and spoils spells without the slot', () => {
   on({ hero: caster('bard', 13, ['fireball', 'power-word-pain']), friend: caster('wizard', 13, ['fireball', 'power-word-pain']), first: 'friend' }, s => {

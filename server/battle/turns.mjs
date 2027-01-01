@@ -29,6 +29,7 @@ import { int, fresh, characterFighter, persistVitals } from './fighters.mjs';
 import { damage } from './damage.mjs';
 import { companionsOf } from '../companions.mjs';
 import { companionFighter, followsOwner, placeFollowers } from './companions.mjs';
+import { nextMoment } from './sheet.mjs';
 import { beginOrdering, isOrdering } from './initiative.mjs';
 import { beforeEnd, beforeNextTurn, isWaiting, requireSettled } from './waiting.mjs';
 
@@ -176,16 +177,6 @@ export function openScene({ db, user, gm, gameId, sessionId, body, previous, rea
   openBattle(db, b, { firstTurn: false });
   return b;
 }
-// Six seconds later: everybody has a reaction again and short effects are over.
-function nextMoment(b, gm) {
-  requireValue(gm && !b.pending, 'Kolejną chwilę sceny ogłasza MG, gdy nic nie czeka na rozliczenie.');
-  requireSettled(b, ['concentration', 'heatSave', 'retaliation', 'zoneEffect', 'delayedRoll']);
-  for (const f of b.fighters) { expireMarks(b, f, 'start'); expireMarks(b, f, 'end'); }
-  for (const f of b.fighters) fresh(f);
-  b.slotCasters = [];
-  b.round++;
-  log(b, 'Mija kilka sekund: reakcje wracają, a krótkie skutki się kończą.');
-}
 export function startBattle({ db, user, gm, gameId, sessionId, body, previous, reactionsEnabled }) {
   requireValue(gm && !previous?.active, 'Tylko GM może rozpocząć nową walkę, gdy inna nie trwa.');
   requireValue(Array.isArray(body.fighters) && body.fighters.length >= 2 && body.fighters.length <= 50 && body.fighters.filter(entry => entry?.companionOf == null).length >= 2, 'Wybierz od 2 do 50 uczestników.');
@@ -243,8 +234,8 @@ export function endBattle(b, gm) {
   log(b, b.scene ? 'MG zamyka scenę.' : 'GM zakończył walkę.');
 }
 
-export function nextTurn({ db, b, gm, user, activeMember }) {
-  if (b.scene) { nextMoment(b, gm); return; }
+export function nextTurn({ db, b, gm, user, activeMember, seconds }) {
+  if (b.scene) { nextMoment({ db, b, gm, seconds }); return; }
   const current = b.fighters[b.turn];
   const mayEnd = gm || current.ownerId === user.id && activeMember(db, b.sessionId, current);
   if (isWaiting(b, 'legendary')) {

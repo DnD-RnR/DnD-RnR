@@ -19,11 +19,14 @@ import { damage, loseHitPoints, spare } from './damage.mjs';
 import { handleCombatSpell } from '../spell-combat.mjs';
 import { byId } from '../reactions/world.mjs';
 import { performAction } from './actions.mjs';
+import { useSheet } from './sheet.mjs';
 
 // One request can take several steps: the action itself, then every event it has
 // caused. A step that needs a decision leaves no trace except its question, see
 // server/reactions/flow.mjs.
 export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
+  // What the character sheet is told about its own action in a scene.
+  let answerOfSheet = null;
   const store = battle => {
     const state = { ...battle, log: undefined, reactionsEnabled: undefined };
     db.prepare('INSERT INTO session_battles (session_id, data) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET data = excluded.data').run(sessionId, JSON.stringify(state));
@@ -86,7 +89,8 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
       // The synchronisation may bring some of them back.
       if (discard) discardUnresolved(battle);
       if (action === 'end') endBattle(battle, gm);
-      else if (action === 'next') nextTurn({ db, b: battle, gm, user, activeMember: takesPart });
+      else if (action === 'next') nextTurn({ db, b: battle, gm, user, activeMember: takesPart, seconds: body.seconds });
+      else if (body.kind === 'sheet') { const data = useSheet({ db, user, b: battle, body, canControl: f => owns(f) && takesPart(db, sessionId, f) }); if (answerOfSheet) answerOfSheet.data = data; }
       else done = performAction({ db, user, gm, b: battle, body, before, owns, reactionsEnabled });
     }
     if (!isOrdering(battle)) settle({ db, b: battle, action: step, before, ...done });
@@ -175,7 +179,22 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
     value.of = signature(question);
     flow.answers[question.key] = value;
     flow.questions = flow.questions.filter(q => q !== question);
-    return flow.questions.length ? battle : resume(battle);
+    if (flow.questions.length) return battle;
+    try { return resume(battle); } catch (error) {
+      const message = error instanceof RuleError && hindrance({ ...flow, answers: Object.fromEntries(Object.entries(flow.answers).filter(([key]) => key !== question.key)) });
+      if (!message) throw error;
+      const same = readBattle(db, sessionId, reactionsEnabled);
+      delete same.flow;
+      log(same, `Rozpoczętego działania nie da się dokończyć: ${message} Nic nie zostało zużyte.`);
+      return same;
+    }
+  }
+  // Something changed while the question waited, for example the sheet, and the
+  // action is not possible any more whatever the answer. Nobody may be stuck then.
+  function hindrance({ unit, answers, skip, rolled }) {
+    const same = readBattle(db, sessionId, reactionsEnabled);
+    delete same.flow;
+    try { step(same, unit, { answers, skip, rolled }); return null; } catch (error) { if (error instanceof RuleError) return error.message; throw error; }
   }
   function resume(battle, change = {}) {
     const { unit, answers, skip, rolled } = { ...battle.flow, ...change };
@@ -191,7 +210,8 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
     if (Object.keys(later).length) battle.rollsLater = later;
   }
 
-  return function handle(battle, { action, body, user, gm }) {
+  return function handle(battle, { action, body, user, gm, result = null }) {
+    answerOfSheet = result;
     if (battle?.flow && !(action === 'end' && gm && body.discardUnresolved === true)) {
       const decision = action === 'act' ? body.kind : null;
       if (decision === 'flow-answer') battle = answer(battle, { body, user, gm });

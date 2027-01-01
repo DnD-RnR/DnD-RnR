@@ -121,6 +121,21 @@ test('the sheet changes before the answers are used: the question is put again a
   assert.deepEqual(s.resources('hero').spent.slice(2, 4), [3, 1]);
 }));
 
+test('an action that stopped being possible while a question waited ends without any cost', () => on({ hero: wizard(['fireball']), foes: 1 }, s => {
+  s.act({ kind: 'monster-counterspell-config', actorId: s.ids.ogre, dc: 15 });
+  s.act({ kind: 'cast', slot: 'action', spellId: 'fireball', source: 'slot', level: 3, targetIds: [s.ids.ogre] }, s.player);
+  const reply = (body, user) => { const { id, questions: [question] } = s.raw().flow; return s.call('act', { kind: 'flow-answer', flowId: id, key: question.key, ...body }, user); };
+  assert.equal(reply({ option: 'counterspell' }).status, 200);
+  assert.equal(reply({ action: { roll: 99 } }, s.player).status, 409, 'a wrong die is only refused');
+  assert.equal(s.raw().flow.questions[0].kind, 'save');
+  s.set('hero', state => { state.spent[2] = 3; });
+  const answered = reply({ action: { roll: 1 } }, s.player);
+  assert.equal(answered.status, 200, answered.error);
+  assert.match(answered.battle.log.at(-1), /nie da się dokończyć.*Nic nie zostało zużyte/);
+  assert.equal(s.raw().flow, undefined);
+  assert.deepEqual([s.fighter('hero').action, s.fighter('ogre').reaction, s.resources('hero').spent[2]], ['', '', 3]);
+}));
+
 test('an action cannot be withdrawn after dice, also when the question that follows was put again', () => on({ hero: wizard(['shield']), friend: { classId: 'cleric', subclass: 'Light Domain', level: 5, values: { wis: 16 } }, first: 'ogre' }, s => {
   const undo = () => s.call('act', { kind: 'flow-undo', flowId: s.raw().flow.id }), reply = (body, user) => { const { id, questions: [question] } = s.raw().flow, sent = s.call('act', { kind: 'flow-answer', flowId: id, key: question.key, ...body }, user); assert.equal(sent.status, 200, sent.error); };
   s.act({ kind: 'attack', slot: 'action', targetId: s.ids.hero, rollLater: true, attackRange: 'melee', attack: { id: 'club', name: 'Maczuga', bonus: 6, dice: 2, sides: 8, damageBonus: 4, type: 'obuchowe' } });

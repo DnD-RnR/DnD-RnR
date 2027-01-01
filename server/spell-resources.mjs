@@ -1,6 +1,7 @@
 import { restPools } from '../shared/class-pools.mjs';
 import { abilityKinds, chargesWard, chargeWard, featureCast, isFeatureCast, passAbilityTime, poolsFor, restAbilities, spendFeatureCast, useAbility } from './class-abilities.mjs';
 import { RuleError, ruleMessage } from '../shared/errors.mjs';
+import { Question } from './reactions/flow.mjs';
 import { inActiveCombat } from './active-battle.mjs';
 import { selectedFightingStyles, wizardCantrips } from '../shared/fighting-style.mjs';
 import { fighterProfile } from './fighter.mjs';
@@ -266,7 +267,7 @@ function spendCasting(db, id, spellId, level, source, options = {}) {
   }
   return { ...c, ability: spell.ability, attack: spell.attack, dc: spell.dc, spell, castingLevel: level };
 }
-export function handleSpellResources(db, user, path, method, body, send) {
+export function handleSpellResources(db, user, path, method, body, send, { casting = null } = {}) {
   const own = path.match(/^\/api\/characters\/([1-9]\d*)\/spell-resources$/);
   const rest = path.match(/^\/api\/games\/([1-9]\d*)\/spell-rest$/);
   if (!own && !rest) return false;
@@ -393,6 +394,15 @@ export function handleSpellResources(db, user, path, method, body, send) {
         const source = { id: `character:${id}`, characterId: id, initiative: 0 };
         if (/Koncentracja|Concentration/i.test(cast.spell.duration)) startConcentration(db, source, { ...cast.spell, castingLevel: cast.castingLevel });
         else if (!cast.spell.action || body.source === 'ritual') endConcentration(db, source);
+        // In a scene others may react before the spell works.
+        if (casting && !casting(cast, source.concentrationKey ?? null)) {
+          const stopped = resourceState(db, id);
+          const record = { spellId: cast.spell.id, name: cast.spell.name, level: cast.castingLevel, source: body.source, castAt: Date.now(), ritual: body.source === 'ritual', resolution: 'Czar został przerwany.' };
+          stopped.castHistory = [...(stopped.castHistory ?? []), record].slice(-50);
+          saveResources(db, id, stopped);
+          db.exec('RELEASE outside_spell');
+          return reply(200, { spellcasting: publicCaster(db, id), cast: record });
+        }
         const latest = resourceState(db, id);
         const ward = chargesWard(cast, cast.spell, body.source) ? chargeWard({ ...cast, state: latest }, cast.castingLevel) : null;
         const record = { spellId: cast.spell.id, name: cast.spell.name, level: cast.castingLevel, source: body.source, castAt: Date.now(), ritual: body.source === 'ritual', resolution: `${ward ? `${ward} ` : ''}Efekty poza walką rozstrzyga MG na podstawie opisu czaru.` };
@@ -413,6 +423,7 @@ export function handleSpellResources(db, user, path, method, body, send) {
         return reply(200, { spellcasting: publicCaster(db, id), cast: record });
       } catch (error) {
         db.exec('ROLLBACK TO outside_spell; RELEASE outside_spell');
+        if (error instanceof Question) throw error;
         return reply(409, { error: ruleMessage(error) });
       }
     }

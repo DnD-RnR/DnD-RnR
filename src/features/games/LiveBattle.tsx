@@ -7,6 +7,7 @@ import { MonsterCastingControls } from './CastingControls';
 import { MoveForm, movementBudgets } from './MovementForms';
 import { ReactionPanel } from './ReactionPanel';
 import { DiceInputs } from './QuestionFields';
+import { SpellResources } from '../game/SpellResources';
 import { EventReports, ReactionNotes, ReactionSettings } from './EventReports';
 import { ReadyForm, ReadyTriggers } from './ReadyControls';
 import { AbilityControls, VowControls } from './AbilityControls';
@@ -113,7 +114,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     {!flow && battle.fighters.filter(f => f.concentrationDC && response.controlledIds.includes(f.id)).map(f => <Card key={`${f.id}-${f.concentrationChecks?.length}`} title="Sprawdzenie koncentracji"><ConcentrationForm actor={f} controller={controller} /></Card>)}
     {response.gm && !scene && !flow && !battle.delayedSpellDamage?.length && !battle.fighters.some(f => !f.characterId && !f.knockedOut) && <EndBattlePrompt key={`${battle.sessionId}-${battle.startedAt ?? 0}`} controller={controller} />}
     <div className="battle-toolbar">
-      {scene && response.gm && <button className="primary-button" disabled={busy || Boolean(battle.pending)} onClick={() => void mutate('next')}>Mija kilka sekund (reakcje wracają)</button>}
+      {scene && response.gm && <SceneTime disabled={busy || Boolean(battle.pending)} onPass={seconds => void mutate('next', { seconds })} />}
       {!scene && !flow && (response.gm || controls && !battle.legendaryWindow) && <button className="primary-button" disabled={pending || Boolean(battle.pending && (battle.legendaryWindow || !response.gm || battle.pending.kind === 'spell' && (battle.pending.delayedDamageId || battle.pending.zoneId)))} onClick={() => { if (!battle.pending || window.confirm('Pominąć nierozstrzygnięte działanie i przejść dalej?')) void mutate('next'); }}>{battle.legendaryWindow ? 'Zamknij akcje legendarne i przejdź dalej' : response.gm ? 'Następna tura' : 'Zakończ turę'}</button>}
       {response.gm && <button className="text-button danger-button" disabled={pending} onClick={() => { if (window.confirm(`${scene ? 'Zamknąć scenę' : 'Zakończyć walkę'}? Zapisane obrażenia pozostaną na kartach postaci.`)) void mutate('end'); }}>{scene ? 'Zamknij scenę' : 'Zakończ walkę'}</button>}
     </div>
@@ -150,6 +151,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     {canShowTurn && !turnBlocked && actor.hp > 0 && <AbilityControls key={actor.id} controller={controller} actor={actor} />}
     <CompanionControls controller={controller} />
     {response.gm && !battle.pending && <details><summary>Rozstrzygnięcie GM: obrażenia lub leczenie</summary><ResolveForm controller={controller} /></details>}
+    {scene && battle.fighters.filter(f => f.characterId && response.controlledIds.includes(f.id)).map(f => <Card key={`sheet-${f.characterId}`} title={`Czary i zdolności: ${f.name}`}><p>Działają jak na karcie postaci. Gdy ktoś w scenie może zareagować na czar, aplikacja najpierw go zapyta.</p><SpellResources characterId={f.characterId!} /></Card>)}
     <EventReports controller={controller} />
     </>}
     <div className="session-characters gm-character-row">{battle.fighters.map((f, index) => {
@@ -212,6 +214,13 @@ function BattleLog({ entries }: { entries: string[] }) {
   </details>;
 }
 
+// The time of the world, never the time on the clock.
+const sceneTimes = [[6, 'kilka sekund'], [60, '1 minuta'], [600, '10 minut'], [3600, '1 godzina'], [28800, '8 godzin']] as const;
+function SceneTime({ disabled, onPass }: { disabled: boolean; onPass: (seconds: number) => void }) {
+  const [seconds, setSeconds] = useState(6);
+  return <><label>Upływ czasu w grze<select value={seconds} onChange={e => setSeconds(Number(e.target.value))}>{sceneTimes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+    <button className="primary-button" disabled={disabled} onClick={() => onPass(seconds)}>Mija ten czas (reakcje wracają)</button></>;
+}
 function ClosedScene({ controller, onReturnToExploration }: { controller: Controller; onReturnToExploration?: () => void }) {
   const b = controller.response!.battle!;
   return <section aria-labelledby="scene-closed-title"><header className="page-heading"><h1 id="scene-closed-title">Scena zamknięta</h1><p>Zmiany PW, stanów i zasobów są na kartach postaci.</p></header>

@@ -107,7 +107,7 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
   if (!controller.response) return <><a className="text-button" href={`?gmGame=${gameId}`}>← Wróć do sesji</a>{controller.error ? <><p role="alert" className="form-error">{controller.error}</p><button className="primary-button" onClick={() => void controller.retry()}>Ponów wczytanie walki</button></> : <p role="status">Wczytywanie zapisanej walki…</p>}</>;
   return <>
     <header className="page-heading"><a className="text-button" href={`?gmGame=${gameId}`}>← Wróć do sesji</a><p className="eyebrow">{sceneOnly ? 'PANEL GM / SCENA' : 'PANEL GM / WALKA'}</p><h1>{sceneOnly ? 'Scena poza walką' : battle.stage === 'battle' ? `Bitwa · Runda ${battle.round}` : 'Przygotowanie walki'}</h1>
-      <p>{sceneOnly ? 'Dla upadku, pułapki albo innego zdarzenia, na które postacie mogą zareagować bez inicjatywy i tur. Na czas sceny czarów i zdolności z karty postaci nie można użyć, dlatego zamknij ją po rozstrzygnięciu.' : 'Walka jest zapisywana w Firebase. Możesz wrócić do niej po odświeżeniu lub opuszczeniu strony.'}</p>
+      <p>{sceneOnly ? 'Dla upadku, pułapki albo innego zdarzenia, na które postacie mogą zareagować bez inicjatywy i tur. Gracze nadal rzucają czary i używają zdolności z kart postaci, a inni mogą na nie zareagować. Upływ czasu w grze ogłaszasz ty.' : 'Walka jest zapisywana w Firebase. Możesz wrócić do niej po odświeżeniu lub opuszczeniu strony.'}</p>
     </header>
     {(error || catalogError || controller.error) && <p role="alert" className="form-error">{error || catalogError || controller.error}</p>}
     {missing && <p role="alert" className="form-error">Jedna z wybranych postaci opuściła sesję. Wróć do wyboru postaci i usuń ją z walki.</p>}

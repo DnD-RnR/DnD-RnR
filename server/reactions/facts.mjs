@@ -33,7 +33,9 @@ export function remember(fact) {
   b.facts = { ...b.facts, [key(fact)]: { state: now, ...(feet != null && { feet }) } };
 }
 // After a move, a teleport or a push nothing is known about this creature.
-// "willing" is false when somebody else has moved it; Tortoise Shell cares.
+// "willing" is false when somebody else has moved it. Tortoise Shell cares: its
+// bonus drops after a move made with the creature's own action, Bonus Action,
+// reaction or movement, so its own teleport counts and a push does not.
 // "reported" says that whose reach it has entered is told separately.
 export function movedAway(b, f, { willing = true, reported = false } = {}) {
   f.place = (f.place ?? 0) + 1;

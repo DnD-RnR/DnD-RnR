@@ -4,6 +4,7 @@ import { handleAdvancement } from './advancement.mjs';
 import { handleSpellResources } from './spell-resources.mjs';
 import { handleGmVitals } from './gm-vitals.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
+import { handleSceneSheet } from './scene-sheet.mjs';
 import { handleBattles } from './battles.mjs';
 import { handleMonsters } from './monsters.mjs';
 import { createGameEvents } from './game-events.mjs';
@@ -180,6 +181,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
       if (handleGameSessions(db, user, path, req.method, body, send)) return;
       if (handleMonsters(db, user, path, req.method, body, send)) return;
       if (handleBattles(db, user, path, req.method, body, send)) return;
+      if (handleSceneSheet(db, user, path, req.method, body, send)) return;
       if (handleSpellResources(db, user, path, req.method, body, send)) return;
       if (handleGmVitals(db, user, path, req.method, body, send)) return;
       if (handleGames(db, user, path, req.method, body, send)) return;

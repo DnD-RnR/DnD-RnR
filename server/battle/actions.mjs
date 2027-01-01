@@ -102,7 +102,7 @@ export function performAction({ db, user, gm, b, body, before, owns, reactionsEn
     activeMember = (db, sessionId, f) => f.id === behalf.id || takesPart(db, sessionId, f);
     log(b, behalf.note);
   }
-  requireValue(!b.scene || inScene.has(body.kind), 'W scenie poza walką nie ma tur. MG zgłasza zdarzenia, a czary i zdolności z karty postaci wracają po zamknięciu sceny.');
+  requireValue(!b.scene || inScene.has(body.kind), 'W scenie poza walką nie ma tur. MG zgłasza zdarzenia, a czarów i zdolności używaj z karty postaci.');
   requireAllowed(b, ['legendary'], body);
   const ward = interceptSanctuary({ db, b, body, canControl, activeMember, log });
   if (ward.waiting) return { body, activeMember, damageSourceId: before.damageSourceId };

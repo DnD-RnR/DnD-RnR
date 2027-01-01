@@ -34,9 +34,10 @@ export function OutsideCombatSpells({ characterId, state, onChange }: { characte
     e.preventDefault(); if (pending || !spell || !selected) return;
     setPending(true); setError(''); setMessage('');
     try {
-      const data = await api<{ spellcasting: SpellcastingState; cast: { level: number; resolution: string } }>(`/characters/${characterId}/spell-resources`, { kind: 'cast-outside-combat', version: state.resourceVersion, spellId: id, source, level: source === 'pact' ? undefined : Number(level), confirmed, ...(calls && { companion: { form: chosenForm, name: companionName, ...(calls.kind === 'familiar' && { spirit }), ...(travels && { travel }) } }), effectChoice: effectChoice || spell.effect?.effectOptions?.[0] });
+      const data = await api<{ spellcasting: SpellcastingState; cast?: { level: number; resolution: string }; waiting?: boolean }>(`/characters/${characterId}/spell-resources`, { kind: 'cast-outside-combat', version: state.resourceVersion, spellId: id, source, level: source === 'pact' ? undefined : Number(level), confirmed, ...(calls && { companion: { form: chosenForm, name: companionName, ...(calls.kind === 'familiar' && { spirit }), ...(travels && { travel }) } }), effectChoice: effectChoice || spell.effect?.effectOptions?.[0] });
       onChange(data.spellcasting);
-      setMessage(`Zapisano rzucenie ${spell.name}${data.cast.level ? ` z ${data.cast.level}. kręgu` : ''}. ${data.cast.resolution}`);
+      if (data.waiting || !data.cast) setMessage(`${spell.name}: ktoś w scenie może zareagować. Czar zadziała po jego decyzji, a do tego czasu nic nie jest zużyte.`);
+      else setMessage(`Zapisano rzucenie ${spell.name}${data.cast.level ? ` z ${data.cast.level}. kręgu` : ''}. ${data.cast.resolution}`);
       setConfirmed(false);
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się rzucić czaru.'); }
     finally { setPending(false); }

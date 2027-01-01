@@ -1,3 +1,4 @@
+import { whenCast } from './casting.mjs';
 import { addMark } from './marks.mjs';
 import { ask, context } from './flow.mjs';
 import { gmDecides, movedAway } from './facts.mjs';
@@ -21,3 +22,10 @@ export function stop(target, name) {
   addMark(b, target, { kind: 'speed-zero', ownerId: b.fighters[b.turn].id, until: 'end', name });
   say(`${target.name}: szybkość 0 do końca tej tury (${name}).`);
 }
+// Spells that always take the caster to another place. Misty Step cast in a battle
+// asks about the place first, see server/reactions/retaliate.mjs.
+const carriesCaster = new Set(['dimension-door', 'rescue', 'steel-wind-strike', 'lay-waste', 'word-of-recall', 'teleport', 'plane-shift']);
+export function casterTeleports(f, spell, { asked = true } = {}) {
+  if (carriesCaster.has(spell.id) || !asked && spell.id === 'misty-step') movedAway(context().b, f);
+}
+whenCast((f, spell) => casterTeleports(f, spell));
