@@ -4,7 +4,7 @@ import { spareInspirationView } from '../inspiration.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
 import { log, saveBattleLog } from '../battle-log.mjs';
 import { usesPlayerChoice } from '../on-behalf.mjs';
-import { emit, Question, Refusal, run, takeDamageNotes } from '../reactions/flow.mjs';
+import { canWithdraw, emit, Question, Refusal, run, signature, takeDamageNotes } from '../reactions/flow.mjs';
 import { handleEvent } from '../reactions/events.mjs';
 import { readAnswer } from '../reactions/questions.mjs';
 import { rollsLater } from '../reactions/d20.mjs';
@@ -109,13 +109,13 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
     }
   }
 
-  function step(battle, unit, { answers = {}, skip = false } = {}) {
+  function step(battle, unit, { answers = {}, skip = false, rolled = false } = {}) {
     const lines = battle ? (battle.logOffset ?? 0) + battle.log.length : 0;
     const context = contextFor(battle, unit);
     const work = () => unit.type === 'request' ? request(context, unit) : event(context);
     db.exec('SAVEPOINT battle_step');
     try {
-      if (reactionsEnabled) run({ answers, skip, context }, work); else work();
+      if (reactionsEnabled) run({ answers, skip, rolled, context }, work); else work();
       db.exec('RELEASE battle_step');
       return context.b;
     } catch (error) {
@@ -129,7 +129,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
       if (!(error instanceof Question) || !context.b) throw error;
       const progress = context.b.log.slice(Math.max(0, lines - (context.b.logOffset ?? 0)));
       const untouched = readBattle(db, sessionId, reactionsEnabled);
-      untouched.flow = { id: randomUUID(), unit, answers, skip, questions: error.questions, log: progress };
+      untouched.flow = { id: randomUUID(), unit, answers, skip, questions: error.questions, log: progress, ...(error.rolled && { rolled: true }) };
       return untouched;
     }
   }
@@ -172,14 +172,15 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
       requireValue(!usesPlayerChoice(value.action), 'O użyciu dodatkowej zdolności decyduje tylko gracz. Rozstrzygnij rzut bez niej.');
       value.note = `MG rozstrzyga za gracza${present ? ' obecnego w sesji' : ''}: ${f.name} — ${value.pass ? 'bez reakcji' : question.title}.`;
     }
+    value.of = signature(question);
     flow.answers[question.key] = value;
     flow.questions = flow.questions.filter(q => q !== question);
     return flow.questions.length ? battle : resume(battle);
   }
   function resume(battle, change = {}) {
-    const { unit, answers, skip } = { ...battle.flow, ...change };
+    const { unit, answers, skip, rolled } = { ...battle.flow, ...change };
     delete battle.flow;
-    return step(battle, unit, { answers, skip });
+    return step(battle, unit, { answers, skip, rolled });
   }
 
   // The forms of these creatures ask for the dice of a d20 only after the declaration.
@@ -200,7 +201,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
         store(battle);
         battle = resume(battle, { skip: true });
       } else if (decision === 'flow-undo') {
-        requireValue(gm && body.flowId === battle.flow.id && battle.flow.unit.type === 'request', 'Rozpoczęte działanie może wycofać tylko MG.');
+        requireValue(gm && body.flowId === battle.flow.id && canWithdraw(battle.flow), 'Rozpoczęte działanie może wycofać tylko MG, zanim ktokolwiek rzuci kośćmi.');
         delete battle.flow;
         log(battle, 'MG wycofuje rozpoczęte działanie. Żaden koszt nie został zużyty.');
       } else requireValue(false, 'Najpierw rozstrzygnijcie oczekującą reakcję.');

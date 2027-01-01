@@ -14,6 +14,7 @@ import { catalogAttacks } from './attack.mjs';
 import { isCompanionBlock } from './companions.mjs';
 import { isParty } from '../../shared/sides.mjs';
 import { visibleFighters, visibleTies } from './initiative.mjs';
+import { canWithdraw } from '../reactions/flow.mjs';
 import { reactionList } from '../reactions/window.mjs';
 
 // Lasting effects that change attack rolls of the current creature. They depend on
@@ -65,9 +66,9 @@ export function battleView({ db, user, gm, sessionId, battle, owns }) {
   // A question goes to the one who answers it and to the GM, who may finish it for
   // an absent player. Everybody else learns only whom the battle is waiting for.
   const asked = question => question.to ? battle.fighters.find(f => f.id === question.to) : null;
-  const flowView = ({ id, unit, questions, log }) => {
+  const flowView = ({ id, unit, questions, log, rolled }) => {
     const mine = question => { const f = asked(question); return f ? owns(f) && takesPart(db, sessionId, f) : Boolean(gm); };
-    return { id, canUndo: Boolean(gm) && unit.type === 'request', log: publicLog(log),
+    return { id, canUndo: Boolean(gm) && canWithdraw({ unit, rolled }), log: publicLog(log),
       waitingFor: [...new Set(questions.map(question => isParty(asked(question)) ? asked(question).name : 'MG'))],
       questions: questions.filter(question => gm || mine(question)).map(({ secretDc, ...question }) => ({ ...question, ...(secretDc && !gm && { dc: null }), ...hinted(question), mine: mine(question), ...(gm && asked(question) && !mine(question) && { absent: !takesPart(db, sessionId, asked(question)) }) })) };
   };

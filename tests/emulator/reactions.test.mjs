@@ -74,4 +74,50 @@ test('reactions decided through two servers at once cost once and act once', asy
     // The interrupted Counterspell gives its slot back, and the answer to it was paid once.
     assert.deepEqual([await spent(1, 3), await spent(2, 3)], [before[0] + 1, before[1]]);
   });
+
+  await t.test('the dice after a declaration: two different throws on two servers, one is used', async () => {
+    const battle = await begin([10, 5, 20]), goblin = battle.fighters.find(f => f.name.startsWith('Goblin')), target = battle.fighters.find(f => f.name === 'Ania');
+    const before = await spent(1, 1);
+    const asked = await ok(act(0, gm, { kind: 'attack', slot: 'action', actorId: goblin.id, targetId: target.id, rollLater: true, attackRange: 'melee', attack: { id: 'monster', name: 'Cios', bonus: target.ac - 10, dice: 1, sides: 6, damageBonus: 2, type: 'obuchowe' } }));
+    // Nobody reacts before the roll here, so the GM is asked for the dice at once.
+    assert.equal(asked.flow.questions[0].kind, 'roll');
+    const dice = roll => ({ sessionId: 1, version: asked.version, kind: 'flow-answer', flowId: asked.flow.id, key: asked.flow.questions[0].key, action: { roll, roll2: roll } });
+    const thrown = await Promise.all([request(0, '/games/1/battle/act', gm, dice(11)), request(1, '/games/1/battle/act', gm, dice(2))]);
+    assert.deepEqual(thrown.map(result => result.status).sort(), [200, 409]);
+    const now = await look(1);
+    if (now.flow) {
+      assert.equal(now.flow.canUndo, false, 'the dice have fallen');
+      const undo = { sessionId: 1, version: now.version, kind: 'flow-undo', flowId: now.flow.id };
+      assert.deepEqual((await Promise.all([0, 1].map(server => request(server, '/games/1/battle/act', gm, undo)))).map(result => result.status), [409, 409]);
+      await ok(request(1, '/games/1/battle/act', ania, { sessionId: 1, ...answer(now, 'Ania', { pass: true }) }));
+    }
+    assert.equal(await spent(1, 1), before);
+    const [first, second] = [await look(0), await look(1)];
+    assert.deepEqual(first, second);
+    assert.equal(Boolean(first.pending), thrown[0].status === 200, 'the accepted throw decides');
+  });
+
+  await t.test('Ready: the trigger seen by one server is answered on both at once', async () => {
+    const battle = await begin([20, 5, 10]), goblin = battle.fighters.find(f => f.name.startsWith('Goblin')), me = battle.fighters.find(f => f.name === 'Ania');
+    await ok(act(0, ania, { kind: 'ready', trigger: 'enter-reach', response: 'attack' }));
+    await ok(act(1, gm, {}, 'next'));
+    const asked = await ok(act(1, gm, { kind: 'move', feet: 10, enters: [me.id] }));
+    const question = asked.flow.questions.find(one => one.to === me.id);
+    assert.equal(question.kind, 'choice');
+    const use = { sessionId: 1, ...answer(await look(0, ania), 'Ania', { option: question.options[0].id, values: { target: goblin.id } }) };
+    const both = await Promise.all([0, 1].map(server => request(server, '/games/1/battle/act', ania, use)));
+    assert.deepEqual(both.map(result => result.status).sort(), [200, 409], both.map(result => result.data.error).join());
+    let steps = 0;
+    for (let now = await look(0); now.flow; now = await look(steps % 2)) {
+      assert.ok(steps++ < 10);
+      const one = now.flow.questions[0], cookie = one.to === me.id ? ania : one.to && one.to !== goblin.id ? olek : gm;
+      const reply = one.kind === 'facts' ? { yes: true } : one.kind === 'attack' ? { action: { attackId: one.attackIds[0], roll: 2, roll2: 2 } } : one.kind === 'roll' ? { action: { roll: 2, roll2: 2 } } : { pass: true };
+      const body = { sessionId: 1, version: now.version, kind: 'flow-answer', flowId: now.flow.id, key: one.key, ...reply };
+      assert.deepEqual((await Promise.all([0, 1].map(server => request(server, '/games/1/battle/act', cookie, body)))).map(result => result.status).sort(), [200, 409]);
+    }
+    const settled = await look(1), log = settled.log.filter(line => /Ready \(reakcja\)/.test(line));
+    assert.equal(log.length, 1, 'one attack, one line');
+    assert.ok(settled.fighters.find(f => f.id === me.id).reaction);
+    assert.equal(settled.fighters.find(f => f.id === me.id).ready ?? null, null);
+  });
 });

@@ -85,6 +85,7 @@ export function reactionAttack(f, target, { title, reason, only = null, melee = 
   check(weapons.length || !f.characterId, `${f.name} nie ma czym zaatakować.`);
   const { action } = ask({ kind: 'attack', to: f.id, title, targetId: target.id, attackIds: weapons.map(attack => attack.id), melee, advantage });
   check(!action.attackId || !f.characterId || weapons.some(attack => attack.id === action.attackId), 'Ta broń nie pasuje do tej reakcji.');
+  context().log(b, `${f.name} → ${target.name}: ${reason}${slot ? ' (reakcja)' : ''}.`);
   engine.attack(f, { ...action, ...(melee && { attackRange: 'melee' }), targetId: target.id, slot: 'reaction', reactionAttack: { opportunity, reason, slot }, advantage: advantage || action.advantage === true });
   drain();
   const r = b.lastRoll, hit = Boolean(r?.hit && b.pending?.kind === 'damage');

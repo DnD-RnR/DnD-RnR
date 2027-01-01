@@ -4,7 +4,7 @@ import { speciesD20 } from '../../shared/species.mjs';
 import { testBonus, testModes } from '../ability-tests.mjs';
 import { luckBonus } from '../warlock-features.mjs';
 import { check } from '../../shared/errors.mjs';
-import { ask, context, questionsAsked } from './flow.mjs';
+import { ask, context, diceFell, questionsAsked } from './flow.mjs';
 import { dice } from './questions.mjs';
 import { isParty } from '../../shared/sides.mjs';
 import { resultTest } from './tests.mjs';
@@ -34,7 +34,7 @@ const diceKeys = ['roll', 'roll2', 'halflingRoll', 'halflingRoll2', 'blessRoll',
 export const withoutDice = body => context() ? { ...Object.fromEntries(Object.entries(body).filter(([key]) => !diceKeys.includes(key))), rollLater: true } : body;
 export function throwDice(f, body, prepared) {
   if (!context()) return body;
-  if (!prepared.asked && body.rollLater !== true) return otherDie(f, body, prepared);
+  if (!prepared.asked && body.rollLater !== true) { if (body.roll != null) diceFell(); return otherDie(f, body, prepared); }
   const { roll, advantage, disadvantage, bonus } = prepared;
   const { action } = ask({ kind: 'roll', to: f.id, title: roll.title.replace(/ — przed rzutem$/, ''), roll: roll.kind, ability: roll.ability ?? null, skill: roll.skill, death: roll.death || undefined, advantage, disadvantage, bonus, dice: advantage === disadvantage ? 1 : 2 });
   return { ...withoutDice(body), ...Object.fromEntries(diceKeys.filter(key => action[key] != null).map(key => [key, action[key]])) };
