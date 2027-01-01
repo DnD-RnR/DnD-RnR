@@ -11,7 +11,7 @@ export function resultTest(result, kind = 'save') {
   const change = total => { result.total = total; result.success = result.dc == null ? null : total >= result.dc; };
   return rolledTest({ id: result.f.id, f: result.f, kind, ability: result.ability, skill: result.skill ?? null, conditions: result.conditions ?? [], state: () => result.success ?? null,
     need: () => result.settled || !Number.isFinite(result.total) ? Infinity : result.dc == null ? 1 : result.success ? result.total - result.dc + 1 : result.dc - result.total,
-    hidden: viewer => result.dc == null || Boolean(viewer.characterId) && !isParty(result.f),
+    hidden: viewer => result.dc == null || isParty(viewer) && (result.secretDc === true || !isParty(result.f)),
     die: () => result.natural ?? null,
     raise: n => change(result.total + n),
     setDie: natural => { change(result.total - result.natural + natural); result.natural = natural; } });

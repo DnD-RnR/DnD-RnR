@@ -9,11 +9,12 @@ import { ask, context } from './flow.mjs';
 import { confirmed, other } from './facts.mjs';
 import { disengages, moveSpecially } from './movement.mjs';
 import { select } from './questions.mjs';
+import { readyTriggers } from './ready-triggers.mjs';
 import { alive, allies, byId, canReact, react } from './world.mjs';
 import { define, openWindow } from './window.mjs';
 
-// The Ready action. The trigger is a text for people; the GM says when it happens.
-export const readyTriggers = { 'enter-reach': 'przeciwnik wchodzi w mój zasięg', 'attack-ally': 'przeciwnik atakuje sojusznika', casting: 'przeciwnik zaczyna rzucać czar', appears: 'pojawia się przeciwnik', opens: 'otwierają się drzwi' };
+// The Ready action. A trigger that the application knows opens the decision by
+// itself, see ready-triggers.mjs; the GM announces every other one.
 const actions = { dodge: 'Unik', disengage: 'Wycofanie', help: 'Pomoc', other: 'działanie rozstrzygane przez MG' };
 const line = (f, text) => { const { b, log } = context(); log(b, `${f.name}: ${text}`); };
 
@@ -22,10 +23,11 @@ export function handleReady({ b, db, body, gm, canControl, activeMember }) {
     const f = b.fighters[b.turn];
     check(context() && canControl(f) && activeMember(db, b.sessionId, f) && alive(f), 'Nie możesz sterować tym uczestnikiem.');
     check(!b.pending && !f.action, 'Ready wymaga wolnej akcji.');
-    const trigger = readyTriggers[body.trigger] ?? (typeof body.trigger === 'string' ? body.trigger.trim() : '');
+    const triggerId = Object.hasOwn(readyTriggers, body.trigger) ? body.trigger : null;
+    const trigger = triggerId ? readyTriggers[triggerId].text : (typeof body.trigger === 'string' ? body.trigger.trim() : '');
     check(trigger && trigger.length <= 200, 'Opisz dostrzegalny wyzwalacz (do 200 znaków).');
     check(['attack', 'move', 'spell', 'action'].includes(body.response), 'Wybierz przygotowaną reakcję.');
-    const ready = { trigger, response: body.response };
+    const ready = { triggerId, trigger, response: body.response };
     if (body.response === 'action') {
       check(Object.hasOwn(actions, body.readyAction), 'Wybierz przygotowane działanie.');
       const description = typeof body.description === 'string' ? body.description.trim() : '';
@@ -50,7 +52,7 @@ export function handleReady({ b, db, body, gm, canControl, activeMember }) {
   check(context() && f?.ready && (gm || canControl(f) && activeMember(db, b.sessionId, f)), 'Ta postać nie ma przygotowanego działania.');
   check(!b.pending, 'Najpierw rozstrzygnij rozpoczęte działanie.');
   if (!confirmed(f, [other(`Wyzwalacz nastąpił: ${f.ready.trigger}.`)], 'Ready', { byGm: gm })) { line(f, 'Ready — MG: wyzwalacz nie nastąpił, przygotowanie trwa.'); return true; }
-  (b.events ??= []).push({ type: 'ready', actorId: f.id });
+  (b.events ??= []).push({ type: 'ready', ids: [f.id] });
   return true;
 }
 export const describeReady = ready => ready.response === 'attack' ? 'jeden atak' : ready.response === 'move' ? 'ruch do szybkości' : ready.response === 'spell' ? `czar ${ready.spell.name}` : ready.description ?? actions[ready.action];
@@ -65,18 +67,20 @@ export function syncReady(b, log) {
   for (const f of b.fighters) if (f.ready?.concentrationKey && f.ready.concentrationKey !== f.concentrationKey) { delete f.ready; log(b, `${f.name}: przygotowany czar przepada razem z koncentracją.`); }
 }
 
-onEvent('ready', ({ actorId }) => {
-  const f = byId(actorId);
-  if (f?.ready) openWindow('ready', { type: 'ready', f, title: `Ready: ${f.ready.trigger}`, detail: () => '' }, { only: other => other === f });
+// "causeId" and "triggerId" are missing when a person has announced the trigger.
+onEvent('ready', ({ ids, triggerId = null, causeId = null, ...details }) => {
+  const cause = byId(causeId), waiting = ids.map(byId).filter(f => f?.ready && (!triggerId || f.ready.triggerId === triggerId));
+  if (!waiting.length || triggerId && !cause) return;
+  openWindow('ready', { type: 'ready', waiting, cause, facts: f => triggerId ? readyTriggers[triggerId].facts(f, cause, details) : [], title: `Ready: ${triggerId ? readyTriggers[triggerId].title(cause, details) : waiting[0].ready.trigger}`, detail: () => '' }, { only: f => waiting.includes(f) });
 });
 define({
   id: 'ready', rule: 'R21', name: 'Przygotowane działanie (Ready)', on: 'ready',
   offer(f, event) {
-    if (event.f !== f || !f.ready || !canReact(f)) return null;
+    if (!event.waiting.includes(f) || !f.ready || !canReact(f)) return null;
     const { b } = context(), { ready } = f, targets = b.fighters.filter(t => t !== f && alive(t));
     if (ready.response === 'move' && conditionSpeedZero(f)) return null;
-    return { useful: true, text: `${describeReady(ready)}. Możesz też nie reagować; przygotowanie trwa do początku twojej następnej tury.`,
-      fields: ready.response === 'attack' ? [select('target', 'Cel', targets.map(t => ({ value: t.id, label: t.name })), (targets.find(t => !allies(f, t)) ?? targets[0])?.id)] : [] };
+    return { useful: true, facts: event.facts(f), text: `${describeReady(ready)}. Możesz też nie reagować; przygotowanie trwa do początku twojej następnej tury.`,
+      fields: ready.response === 'attack' ? [select('target', 'Cel', targets.map(t => ({ value: t.id, label: t.name })), (targets.find(t => t === event.cause) ?? targets.find(t => !allies(f, t)) ?? targets[0])?.id)] : [] };
   },
   use(f, event, values) {
     const { b, db, engine } = context(), { ready } = f;

@@ -16,6 +16,7 @@ export function ReadyForm({ controller, actor }: { controller: Controller; actor
     ...(response === 'action' && { readyAction, description }), ...(response === 'spell' && { spellId: spell?.id, source, level: Number(level) }) }); }}>
     <p>Przygotowujesz działanie na wybrany moment. Wykonasz je reakcją, najpóźniej przed początkiem swojej następnej tury. Wyzwalacz musi być czymś, co postać może zauważyć.</p>
     <label>Wyzwalacz<select value={trigger} onChange={e => setTrigger(e.target.value)}>{triggers.map(([id, name]) => <option key={id} value={id}>{name}</option>)}<option value="own">Inny, opiszę go</option></select></label>
+    <p>{trigger === 'own' || trigger === 'opens' ? 'O tym wyzwalaczu powie aplikacji MG.' : 'Ten wyzwalacz aplikacja rozpozna sama. MG potwierdzi tylko to, czego nie wie.'}</p>
     {trigger === 'own' && <label>Kiedy zareagujesz<input required maxLength={200} value={own} onChange={e => setOwn(e.target.value)} /></label>}
     <label>Reakcja<select value={response} onChange={e => setResponse(e.target.value)}><option value="attack">Jeden atak</option><option value="move">Ruch do pełnej szybkości</option>{spells.length > 0 && <option value="spell">Czar (koncentracja do uwolnienia)</option>}<option value="action">Inna akcja</option></select></label>
     {response === 'spell' && <><p>Czar rzucasz teraz i płacisz za niego od razu. Przepada razem z koncentracją albo gdy nie zareagujesz.</p>
@@ -27,12 +28,16 @@ export function ReadyForm({ controller, actor }: { controller: Controller; actor
   </form>;
 }
 
-// Shown only while somebody has a prepared action.
+// Shown only while somebody has a prepared action. What the application notices by
+// itself needs no report; the button is for what has happened at the table.
 export function ReadyTriggers({ controller }: { controller: Controller }) {
   const { battle: b, gm, controlledIds } = controller.response!;
   if (b!.pending) return null;
-  return <>{b!.fighters.filter(f => f.ready && !f.reaction && (gm || controlledIds.includes(f.id))).map(f => <div className="battle-toolbar" key={f.id}>
-    <p><strong>{f.name}</strong> czeka (Ready): {f.ready!.trigger}</p>
-    <button type="button" className="text-button" disabled={controller.pending} onClick={() => void controller.mutate('act', { kind: 'ready-trigger', actorId: f.id })}>{gm ? 'Wyzwalacz nastąpił' : 'Zgłoś MG, że nastąpił'}</button>
-  </div>)}</>;
+  return <>{b!.fighters.filter(f => f.ready && !f.reaction && (gm || controlledIds.includes(f.id))).map(f => {
+    const noticed = ['enter-reach', 'attack-ally', 'casting', 'appears'].includes(f.ready!.triggerId ?? '');
+    return <div className="battle-toolbar" key={f.id}>
+      <p><strong>{f.name}</strong> czeka (Ready): {f.ready!.trigger}{noticed && <small> Aplikacja sama rozpozna to w walce.</small>}</p>
+      <button type="button" className="text-button" disabled={controller.pending} onClick={() => void controller.mutate('act', { kind: 'ready-trigger', actorId: f.id })}>{noticed ? gm ? 'Nastąpił poza aplikacją' : 'Zgłoś MG, że nastąpił poza aplikacją' : gm ? 'Wyzwalacz nastąpił' : 'Zgłoś MG, że nastąpił'}</button>
+    </div>;
+  })}</>;
 }

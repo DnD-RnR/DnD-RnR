@@ -9,6 +9,7 @@ import { confirmed, movedAway, other, sees, within } from './facts.mjs';
 import { ask, context, emit } from './flow.mjs';
 import { hasMark } from './marks.mjs';
 import { stop } from './place.mjs';
+import { askWhoseReach, triggerReady } from './ready-triggers.mjs';
 import { several, text, tick } from './questions.mjs';
 import { alive, allies, byId, canReact, hasFeat, polearms, react } from './world.mjs';
 import { define, openWindow } from './window.mjs';
@@ -30,7 +31,8 @@ function named(ids, mover) {
 export function leaveReach(mover, ids, { known = true } = {}) {
   const reactors = named(ids, mover);
   if (!context() || !reactors.size) return true;
-  const waiting = context().b.postponed?.length ?? 0, interrupted = () => (context().b.postponed?.length ?? 0) > waiting;
+  // A prepared action does not hold the move; it waits for its end.
+  const held = () => (context().b.postponed ?? []).filter(next => !['ready', 'new-place'].includes(next.type)).length, waiting = held(), interrupted = () => held() > waiting;
   openWindow('leave-reach', { type: 'leave-reach', mover, known, title: `${mover.name} opuszcza zasięg`, detail: () => 'Atak następuje, zanim cel opuści zasięg.' }, { only: f => reactors.has(f.id), over: () => !moving(mover) || interrupted() });
   if (!moving(mover)) say(`${mover.name}: ruch przerwany, zanim opuszcza zasięg.`);
   else if (interrupted()) say(`${mover.name}: ruch czeka na rozliczenie reakcji.`);
@@ -41,11 +43,18 @@ export function enterReach(mover, ids, { known = true } = {}) {
   const reactors = named(ids, mover);
   if (!context() || !reactors.size) return;
   openWindow('enter-reach', { type: 'enter-reach', mover, known, title: `${mover.name} wchodzi w zasięg`, detail: () => '' }, { only: f => reactors.has(f.id), over: () => !alive(mover) });
+  if (alive(mover)) triggerReady('enter-reach', mover, { among: reactors, known });
 }
 // The ordinary move of a turn, see server/battle/basic.mjs.
 const flyby = f => context()?.b.monsterStatBlocks?.[f.monsterStatBlockId]?.traits?.some(trait => trait.name === 'Flyby');
 export const passReach = (mover, { leaves, movementMode }, options) => mover.disengaged || movementMode === 'fly' && flyby(mover) || leaveReach(mover, leaves, options);
-export const arrive = (mover, { enters }, options) => enterReach(mover, enters, options);
+// The GM is asked about a prepared action only when the one who moves has not
+// named its owner, because a player does not know what the others wait for.
+export function arrive(mover, { enters }, { known }) {
+  enterReach(mover, enters, { known });
+  if (known || !context() || !alive(mover)) return;
+  askWhoseReach(mover, list(enters));
+}
 export const disengages = (b, mover) => emit(b, { type: 'disengage', moverId: mover.id });
 onEvent('disengage', ({ moverId }) => { if (alive(byId(moverId))) passGuard(byId(moverId)); });
 export function passGuard(mover, ids = null, { known = true } = {}) {
@@ -132,7 +141,7 @@ export function moveSpecially(f, { share = 1, name, provokes = true, except = nu
     }
     used += cost;
     if (mode === 'fly') f.aloft = true; else if (f.aloft) f.aloft = false;
-    movedAway(b, f);
+    movedAway(b, f, { reported: true });
     say(`${f.name}: ${name}, ruch ${action.feet} stóp (${used} z ${limits[mode]}, bez zwykłego ruchu).`);
     enterReach(f, enters);
     if (stretch === 0) between?.();
@@ -145,7 +154,7 @@ onEvent('special-move', ({ actorId, move: { exceptId, ...move } }) => { const f 
 function whoseReach(f, name, { provokes, except, required, feet }) {
   const { b } = context(), option = t => ({ value: t.id, label: t.name }), foes = b.fighters.filter(t => t !== f && alive(t) && !allies(t, f));
   const threats = provokes ? foes.filter(t => t !== except && mayOpportunity(t, f) && (armed(t) || hasFeat(t, 'War Caster'))) : [];
-  const polearm = foes.filter(t => canReact(t) && hasFeat(t, 'Polearm Master') && polearms(t).length);
+  const polearm = foes.filter(t => canReact(t) && (hasFeat(t, 'Polearm Master') && polearms(t).length || t.ready?.triggerId === 'enter-reach'));
   const fields = [...(threats.length ? [several('leaves', 'Czyj zasięg opuszcza', threats.map(option), { min: 0 })] : []), ...(polearm.length ? [several('enters', 'W czyj zasięg wchodzi', polearm.map(option), { min: 0 })] : []),
     ...(required ? [tick('closed', 'Dalsza droga jest zamknięta (ściana, przepaść, zagrożenie)'), text('reason', 'Powód')] : [])];
   if (!fields.length) return {};

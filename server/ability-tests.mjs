@@ -29,10 +29,15 @@ export function testBonus(db, f, body) {
     bonus = s.abilities.str.modifier + s.proficiency * traits.effectiveSkills[skill.id] + extra;
   }
   check(bonus != null, 'Uzupełnij cechę postaci.');
-  // Arcane Undertaker, Knowledge from the Dead: an optional 1d4.
-  check(body.knowledgeRoll == null || Number.isInteger(body.knowledgeRoll) && body.knowledgeRoll >= 1 && body.knowledgeRoll <= 4
-    && knowledgeSkills.includes(skill?.id) && characterTraits(c, stored).feats.includes('Arcane Undertaker'), 'Knowledge from the Dead dodaje 1k4 do testu Historii lub Medycyny.');
-  return { skill, ability, bonus: bonus + (body.knowledgeRoll ?? 0) };
+  return { skill, ability, bonus };
+}
+// Arcane Undertaker, Knowledge from the Dead: an optional 1d4, thrown with the d20.
+export function knowledgeBonus(db, f, skill, rolled) {
+  if (rolled == null) return 0;
+  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId);
+  const stored = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(f.characterId).data);
+  check(Number.isInteger(rolled) && rolled >= 1 && rolled <= 4 && knowledgeSkills.includes(skill?.id) && characterTraits(character, stored).feats.includes('Arcane Undertaker'), 'Knowledge from the Dead dodaje 1k4 do testu Historii lub Medycyny.');
+  return rolled;
 }
 // Advantage and Disadvantage that follow from the state of the battle.
 export function testModes(b, f, ability, skill, body) {

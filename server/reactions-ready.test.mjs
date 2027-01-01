@@ -134,3 +134,87 @@ test('settings of reactions: ask about every legal one, or never about some', ()
   s.answer(s.call('next')); s.answer(s.call('next')); s.answer(s.call('next'));
   assert.deepEqual(s.strike('hero', {}, { roll: 10 }).options, []);
 }));
+
+// The application notices by itself what passes through it, and only that.
+const swing = q => ({ action: { attackId: q.attackIds[0], roll: 18, attackRange: 'melee' } });
+const windows = played => played.asked.filter(q => q.title.startsWith('Ready'));
+const club = (s, target, extra = {}) => ({ kind: 'attack', slot: 'action', targetId: s.ids[target], attackRange: 'melee', roll: 15, attack: { id: 'club', name: 'Maczuga', bonus: 6, dice: 1, sides: 4, damageBonus: 0, type: 'obuchowe' }, ...extra });
+
+test('a known trigger is kept under its identifier; own words stay for the GM', () => on({}, s => {
+  ready(s, { trigger: 'attack-ally', response: 'attack' });
+  assert.deepEqual([s.fighter('hero').ready.triggerId, s.fighter('hero').ready.trigger], ['attack-ally', 'przeciwnik atakuje sojusznika']);
+  on({}, other => {
+    ready(other, { trigger: 'przeciwnik atakuje sojusznika', response: 'attack' });
+    assert.equal(other.fighter('hero').ready.triggerId, null, 'the same words are not recognised');
+    other.answer(other.call('next', {}, other.player));
+    assert.deepEqual(windows(other.play(club(other, 'friend'))), []);
+  });
+}));
+
+test('Ready recognises an attack on an ally, after the whole attack, and asks the GM only what is not known', () => on({ foes: 2 }, s => {
+  ready(s, { trigger: 'attack-ally', response: 'attack' });
+  s.answer(s.call('next', {}, s.player));
+  s.act(club(s, 'hero')); s.damage(); // an attack on oneself is not an attack on an ally
+  assert.ok(s.fighter('hero').ready);
+  s.edit((b, f) => { f('ogre').action = ''; f('ogre').attacksLeft = 0; f('ogre').usedWeapons = []; });
+  assert.deepEqual(s.play(club(s, 'friend')).asked, [], 'first the damage of the trigger');
+  const hp = s.fighter('friend').hp, played = s.damage({ use: { hero: { ready: {} } }, forms: { attack: swing } });
+  assert.ok(s.fighter('friend').hp < hp);
+  const [question] = windows(played);
+  assert.equal(question.to, s.ids.hero);
+  assert.match(question.title, /atakuje/);
+  assert.equal(question.options[0].fields[0].value, s.ids.ogre, 'the attacker is suggested');
+  assert.deepEqual(played.asked.filter(q => q.kind === 'facts').map(q => q.facts.length), [1]);
+  assert.equal(s.fighter('hero').reaction, 'Ready');
+  assert.equal(s.fighter('hero').ready, undefined);
+}));
+
+test('an ignored trigger keeps the readiness, and a refusal of the GM costs nothing', () => on({ foes: 2 }, s => {
+  ready(s, { trigger: 'attack-ally', response: 'attack' });
+  s.answer(s.call('next', {}, s.player));
+  s.play(club(s, 'friend')); let played = s.damage();
+  assert.equal(windows(played).length, 1);
+  s.answer(s.call('next')); s.answer(s.call('next', {}, s.other));
+  assert.ok(s.fighter('hero').ready && !s.fighter('hero').reaction);
+  s.play(club(s, 'friend')); played = s.damage({ use: { hero: { ready: {} } }, facts: false });
+  assert.equal(windows(played).length, 1);
+  assert.ok(s.fighter('hero').ready && !s.fighter('hero').reaction);
+}));
+
+test('Ready recognises a spell, a move into reach and a teleport of an enemy', () => {
+  on({}, s => {
+    ready(s, { trigger: 'casting', response: 'move' });
+    s.answer(s.call('next', {}, s.player));
+    assert.deepEqual(s.play({ kind: 'monster-cast', actorId: s.ids.ogre, spellId: 'fireball', slot: 'action', level: 3, confirmedResources: true, usesSlot: false }).asked, [], 'first the spell itself');
+    const played = s.play({ kind: 'resolve', note: 'Nic nie trafiono.' }, { use: { hero: { ready: {} } }, forms: { move: () => ({ pass: true }) } });
+    assert.equal(windows(played)[0]?.title, 'Ready: Ogre rzuca czar');
+  });
+  on({}, s => {
+    ready(s, { trigger: 'enter-reach', response: 'attack' });
+    s.answer(s.call('next', {}, s.player));
+    assert.deepEqual(s.play({ kind: 'move', feet: 10 }).asked, [], 'the GM has named nobody');
+    const played = s.play({ kind: 'move', feet: 10, enters: [s.ids.hero] }, { use: { hero: { ready: {} } }, forms: { attack: swing } });
+    assert.deepEqual(kinds(played.asked), ['choice', 'attack', 'damage']);
+  });
+  on({ first: 'ogre', friend: { level: 20, feats: ['Boon of Dimensional Travel'] } }, s => {
+    s.act({ kind: 'ready', trigger: 'enter-reach', response: 'attack' });
+    s.answer(s.call('next'));
+    s.edit((b, f) => { b.turn = b.fighters.indexOf(f('friend')); Object.assign(f('friend'), { epicBoons: ['Boon of Dimensional Travel'], epicBlinkReady: true }); });
+    const played = s.play({ kind: 'epic-blink', actorId: s.ids.friend, confirmed: true }, { use: { ogre: { ready: {} } }, forms: { form: q => q.fields[0].id === 'enters' && { values: { enters: [s.ids.ogre] } } } }, s.other);
+    assert.deepEqual(kinds(played.asked), ['form', 'choice', 'attack', 'damage'], 'a teleport names nobody, so the GM is asked');
+  });
+});
+
+test('a player who walks up to a prepared monster: the GM is asked, the player is told nothing', () => on({ first: 'ogre' }, s => {
+  s.act({ kind: 'ready', trigger: 'enter-reach', response: 'attack' });
+  s.answer(s.call('next'));
+  // The order is ogre, hero, friend or ogre, friend, hero.
+  const who = s.raw().fighters[s.raw().turn].id === s.ids.hero ? ['hero', s.player] : ['friend', s.other];
+  s.act({ kind: 'move', feet: 10 }, who[1]);
+  const mine = s.call('', {}, who[1]).battle;
+  assert.deepEqual(mine.flow.questions, []);
+  assert.ok(!JSON.stringify(mine).includes('zasięg wchodzi'), 'the plan of a monster is not betrayed');
+  const played = s.answer(s.call('', {}, s.gm), { use: { ogre: { ready: {} } }, forms: { form: () => ({ values: { enters: [s.ids.ogre] } }), attack: () => undefined } });
+  assert.deepEqual(kinds(played.asked), ['form', 'choice', 'attack', 'damage']);
+  assert.equal(s.fighter(who[0]).moved, 10);
+}));

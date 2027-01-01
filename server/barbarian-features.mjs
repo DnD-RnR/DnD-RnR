@@ -120,7 +120,7 @@ export function barbarianHit({ db, b, actor, target, p, body, log }) {
     check(b.fighters[b.turn].id === actor.id && ['push', 'topple'].includes(body.roots) && body.confirmed === true, 'Battering Roots wymaga trafienia odpowiednią bronią we własnej turze i potwierdzenia MG.');
     if (body.roots === 'topple') {
       check(target.saves.con != null, 'Uzupełnij CON celu.');
-      const dc = 8 + actor.proficiency + actor.attackAbilityModifiers[p.attack.ability], capture = {}, total = barbarianSaveTotal(db, b, target, 'con', body.rootSave ?? {}, 0, null, capture);
+      const dc = 8 + actor.proficiency + actor.attackAbilityModifiers[p.attack.ability], capture = {}, total = barbarianSaveTotal(db, b, target, 'con', body.rootSave ?? { rollLater: true }, 0, null, capture);
       if (!reviewSaves([{ f: target, ability: 'con', dc, total, success: total >= dc, natural: capture.roll, modifier: capture.modifier, conditions: ['prone'] }], { title: `${target.name}: Battering Roots`, casterId: actor.id })[0].success) { target.prone = true; persistConditionState(db, target); }
     } else { check(['Tiny', 'Small', 'Medium', 'Large'].includes(timedSize(target)), 'Push: cel najwyżej Large.'); pushed(b, target, `${target.name}: Battering Roots — Push do 10 stóp.`, log); }
   }

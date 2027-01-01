@@ -97,7 +97,14 @@ test('ruch na telefonie: licznik, szybkie długości, atak okazyjny potwora, Zry
     await player.getByRole('button', { name: 'Zakończ turę' }).click();
     await expect(gm.getByText('Tura: Goblin Boss')).toBeVisible();
     await expect(gm.getByText(`${name} czeka (Ready): przeciwnik wchodzi w mój zasięg`)).toBeVisible();
-    await gm.getByRole('button', { name: 'Wyzwalacz nastąpił' }).click();
+    await expect(gm.getByText('Aplikacja sama rozpozna to w walce.')).toBeVisible();
+    // The goblin comes closer, and that alone opens the decision of the player.
+    await gm.getByRole('button', { name: /^Ruch\s*Pozostało/ }).click();
+    await expect(gm.getByText(`Na wejście w zasięg czeka (Ready): ${name}.`)).toBeVisible();
+    await gm.getByRole('button', { name: '+5 stóp', exact: true }).click();
+    await gm.getByRole('group', { name: 'Wejście w zasięg' }).getByLabel(name).check();
+    await gm.getByRole('button', { name: 'Wykonaj ruch' }).click();
+    await expect(panel(player).getByRole('heading', { name: 'Ready: Goblin Boss wchodzi w zasięg' })).toBeVisible();
     await player.getByRole('button', { name: /Użyj: Przygotowane działanie/ }).click();
     // The special move has a counter of its own and can be made in stretches.
     await expect(player.getByText('Ruch specjalny: wykorzystano 0 stóp')).toBeVisible();
@@ -235,4 +242,40 @@ test('Vow of Enmity na telefonie: przysięga przy ataku, Soul of Vengeance i prz
     await player.getByRole('button', { name: 'Przenieś przysięgę' }).click();
     await expect(player.getByText(/ułatwienie ataków przeciw: Testowy Wojownik/)).toBeVisible();
   }), { build: { characterClass: 'Paladyn (Paladin)', subclass: 'Oath of Vengeance', level: 15, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)' }, values: { str: 18, cha: 16, maxHp: 60, hitDice: 15 }, traits: {}, spells: { prepared: 'bless command compelled-duel cure-wounds detect-evil-and-good detect-magic detect-poison-and-disease divine-favor heroism protection-from-evil-and-good purify-food-and-drink searing-smite'.split(' ') } });
+});
+
+test('deklaracja przed kośćmi: Warding Flare na telefonie, MG rzuca dopiero po decyzji, a gracz ustawia pytania', async ({ browser }) => {
+  await withHero(browser, 'Świetlista', 20, async ({ gm, player, name }) => withFighter({ browser }, async () => {
+    await startBattle(gm, { goblin: 20, [name]: 10, 'Testowy Wojownik': 5 });
+    await gm.goto('/?gmGame=1&battle=1');
+    await enter(player, name);
+    await gm.getByRole('button', { name: /^Akcja\s*(Dostępna|Pozostałe)/ }).click();
+    await choose(gm.getByRole('combobox', { name: 'Cel', exact: true }), 'Testowy Wojownik');
+    const range = gm.getByRole('combobox', { name: 'Typ ataku dla osłon' });
+    if (await range.count()) await range.selectOption('melee');
+    // Somebody may react before the roll, so the form of the attack has no dice.
+    await expect(gm.getByText(/^Jeszcze nie rzucaj/)).toBeVisible();
+    await expect(gm.getByRole('spinbutton', { name: /k20/ })).toHaveCount(0);
+    await gm.getByRole('button', { name: 'Zadeklaruj atak' }).click();
+    await expect(panel(player).getByRole('heading', { name: 'Twoja decyzja' })).toBeVisible();
+    await expect(panel(gm)).toContainText(`Decyduje: ${name}`);
+    await expect(panel(gm).getByRole('spinbutton')).toHaveCount(0);
+    await fitsPhone(player);
+    await player.getByRole('button', { name: /Użyj: Warding Flare/ }).click();
+    await panel(gm).getByRole('button', { name: /^Tak/ }).click();
+    await expect(panel(gm).getByText('Rzuć dwiema kośćmi k20: utrudnienie.')).toBeVisible();
+    // The question and its dice survive a reload.
+    await gm.reload();
+    await panel(gm).getByRole('spinbutton', { name: /^Kość 1/ }).fill('18');
+    await panel(gm).getByRole('spinbutton', { name: /^Kość 2/ }).fill('2');
+    await panel(gm).getByRole('button', { name: 'Zatwierdź kości' }).click();
+    await expect(panel(gm)).toHaveCount(0);
+    await expect(gm.getByRole('heading', { name: 'Trafienie — obrażenia' })).toHaveCount(0);
+    const { battle } = await read(gm, '/games/1/battle');
+    expect(battle.fighters.find(f => f.name === name).reaction).toMatch(/Warding Flare/);
+    await player.getByText(/^Pytania o reakcje/).first().click();
+    await player.getByRole('combobox', { name: 'Warding Flare' }).selectOption('never');
+    await expect(player.getByText('Pytania o reakcje (wyciszone: 1)')).toBeVisible();
+    await fitsPhone(player);
+  }), { build: { characterClass: 'Kleryk (Cleric)', subclass: 'Light Domain', level: 3, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)' }, values: { wis: 16, maxHp: 20, hitDice: 3 }, traits: {} });
 });

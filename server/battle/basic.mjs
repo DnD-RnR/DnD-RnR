@@ -85,7 +85,7 @@ export function move({ b, body, actor, gm }) {
   const { mode, cost } = measure();
   actor.aloft = mode === 'fly';
   actor.moved += cost;
-  movedAway(b, actor);
+  movedAway(b, actor, { reported: true });
   log(b, `${actor.name}: ruch ${body.feet} stóp.`);
   arrive(actor, body, { known: gm });
 }

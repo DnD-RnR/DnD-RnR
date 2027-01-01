@@ -1,3 +1,4 @@
+import { triggerReady } from '../reactions/ready-triggers.mjs';
 import { randomUUID } from 'node:crypto';
 import { check } from '../../shared/errors.mjs';
 import { damageTypeName } from '../../shared/warlock.mjs';
@@ -66,6 +67,7 @@ export function joinBattle(db, b, owner, entry, roll = null) {
     insert(b, f, later < 0 ? b.fighters.length : later);
   }
   log(b, `${f.name} dołącza do walki (${owner.name}).`);
+  triggerReady('appears', f);
   return f;
 }
 // The GM gives a creature of the battle to a player (Primal Companion, another

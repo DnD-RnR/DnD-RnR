@@ -96,7 +96,7 @@ function ResultReport({ b, pending, send }: FormProps) {
     <label>Rodzaj rzutu<select value={roll} onChange={e => setRoll(e.target.value)}><option value="save">Rzut obronny</option><option value="check">Test cechy</option></select></label>
     <AbilitySelect value={ability} onChange={setAbility} />
     {!save && <label>Umiejętność<select value={skill} onChange={e => setSkill(e.target.value)}><option value="">Bez umiejętności</option>{definitions.skills.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>}
-    <NumberInput label="ST (jeśli jest znane)" required={false} min={0} max={60} value={dc} onChange={setDc} />
+    <NumberInput label="ST (gracze mogą je poznać po szansach; puste pole je ukrywa)" required={false} min={0} max={60} value={dc} onChange={setDc} />
     {save && <><label>Stan, przed którym chroni rzut<select value={condition} onChange={e => setCondition(e.target.value)}><option value="">Żaden</option>{Object.entries(conditionDefinitions).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}</select></label>
       <CreatureSelect label="Czar rzucił" value={casterId} onChange={setCasterId} creatures={present(b)} empty="To nie jest czar" required={false} />
       {casterId && <><NumberInput label="Krąg czaru" min={0} max={9} value={level} onChange={setLevel} /><label className="battle-check"><input type="checkbox" checked={onlyTarget} onChange={e => setOnlyTarget(e.target.checked)} />Czar ma tylko ten jeden cel i nie tworzy obszaru</label></>}</>}
@@ -196,11 +196,14 @@ export function ReactionNotes({ fighter: f, fighters }: { fighter: Combatant; fi
 
 export function ReactionSettings({ controller, fighter: f }: { controller: Controller; fighter: Combatant }) {
   if (!controller.response!.battle!.reactionsEnabled) return null;
-  const list = f.reactionList ?? [], muted = list.filter(entry => entry.muted).map(entry => entry.id);
-  const save = (always: boolean, next: string[]) => void controller.mutate('act', { kind: 'reaction-settings', actorId: f.id, always, muted: next });
+  const list = f.reactionList ?? [], pick = (key: 'muted' | 'always') => list.filter(entry => entry[key]).map(entry => entry.id), muted = pick('muted');
+  const save = (always: boolean, mutedIds: string[], chosen: string[]) => void controller.mutate('act', { kind: 'reaction-settings', actorId: f.id, always, muted: mutedIds, chosen });
+  const set = (id: string, value: string) => save(Boolean(f.askAlways), [...muted.filter(other => other !== id), ...(value === 'never' ? [id] : [])], [...pick('always').filter(other => other !== id), ...(value === 'always' ? [id] : [])]);
   return <details><summary>Pytania o reakcje{muted.length ? ` (wyciszone: ${muted.length})` : ''}</summary><div className="stack-form">
-    <label className="battle-check"><input type="checkbox" checked={Boolean(f.askAlways)} disabled={controller.pending} onChange={e => save(e.target.checked, muted)} />Pytaj także, gdy reakcja jest dozwolona, ale teraz nic nie zmieni</label>
-    {list.map(entry => <label className="battle-check" key={entry.id}><input type="checkbox" checked={!entry.muted} disabled={controller.pending} onChange={e => save(Boolean(f.askAlways), e.target.checked ? muted.filter(id => id !== entry.id) : [...muted, entry.id])} />Pytaj o: {entry.name}</label>)}
-    {!list.length && <p>Lista reakcji, które możesz wyciszyć, uzupełnia się w trakcie walki.</p>}
+    <p>Aplikacja pyta, gdy reakcja może coś zmienić. Jeśli chcesz użyć jej także bez skutku, ustaw „Zawsze”.</p>
+    <label className="battle-check"><input type="checkbox" checked={Boolean(f.askAlways)} disabled={controller.pending} onChange={e => save(e.target.checked, muted, pick('always'))} />Pytaj o każdą dozwoloną reakcję, także gdy nic nie zmieni</label>
+    {list.map(entry => <label key={entry.id}>{entry.name}<select value={entry.muted ? 'never' : entry.always ? 'always' : 'useful'} disabled={controller.pending} onChange={e => set(entry.id, e.target.value)}>
+      <option value="useful">Pytaj, gdy pomoże</option><option value="always">Zawsze</option><option value="never">Nigdy</option></select></label>)}
+    {!list.length && <p>Lista reakcji do ustawienia uzupełnia się w trakcie walki.</p>}
   </div></details>;
 }

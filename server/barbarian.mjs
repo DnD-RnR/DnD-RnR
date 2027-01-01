@@ -10,7 +10,7 @@ import { automaticCheckFailure, automaticSaveFailure, conditionDefinitions, hasC
 import { persistConditionState } from './conditions.mjs';
 import { endConcentration } from './concentration.mjs';
 import { timedRollModifier } from '../shared/timed-effects.mjs';
-import { testBonus, testModes } from './ability-tests.mjs';
+import { knowledgeBonus, testBonus, testModes } from './ability-tests.mjs';
 import { afterDice, beforeD20, throwDice, reviewSaves } from './reactions/d20.mjs';
 import { consumeSavePenalty, spellSpeed, spellFlySpeed, spellClimbSpeed } from './spell-conditions.mjs';
 import { luckBonus } from './warlock-features.mjs';
@@ -105,11 +105,11 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     const { skill, ability, bonus } = testBonus(db, f, body), modes = testModes(b, f, ability, skill, body), saving = body.kind === 'saving-throw';
     check(body.dc == null || Number.isInteger(body.dc) && body.dc >= 1 && body.dc <= 100, 'Podaj poprawne ST testu.');
     const label = `${saving ? 'rzut obronny' : 'test'} ${skill?.label ?? ability.toUpperCase()}`;
-    const prepared = beforeD20({ kind: saving ? 'save' : 'check', f, ability, title: `${f.name}: ${label} — przed rzutem` }, modes.advantage || body.advantage, modes.disadvantage || body.disadvantage);
+    const prepared = beforeD20({ kind: saving ? 'save' : 'check', f, ability, skill: skill?.id, title: `${f.name}: ${label} — przed rzutem` }, modes.advantage || body.advantage, modes.disadvantage || body.disadvantage);
     body = throwDice(f, { ...body, advantage: prepared.advantage, disadvantage: prepared.disadvantage }, prepared);
     afterDice(f, body, prepared);
     const selectedRoll = d20();
-    const rawTotal = selectedRoll - exhaustionPenalty(f) + (saving ? timedSaveModifier(f, ability) : 0) + bonus + prepared.bonus + luckBonus(db, f.characterId, body.luckRoll) + (saving ? timedRollModifier(f, body) - consumeSavePenalty(f, body.mindSliverRoll) : 0);
+    const rawTotal = selectedRoll - exhaustionPenalty(f) + (saving ? timedSaveModifier(f, ability) : 0) + bonus + (saving ? 0 : knowledgeBonus(db, f, skill, body.knowledgeRoll)) + prepared.bonus + luckBonus(db, f.characterId, body.luckRoll) + (saving ? timedRollModifier(f, body) - consumeSavePenalty(f, body.mindSliverRoll) : 0);
     const original = indomitableTotal(f, ability, rawTotal);
     const rolled = saving ? fighterIndomitable(db, f, body, original, body.dc, rawTotal - selectedRoll, prepared.advantage, prepared.disadvantage, message => log(b, message)) : original;
     const result = reviewSaves([{ f, ability, skill: skill?.id, dc: body.dc ?? null, total: rolled, success: body.dc == null ? null : rolled >= body.dc, natural: selectedRoll, modifier: rolled - selectedRoll, conditions: [body.condition].filter(Boolean) }],

@@ -28,9 +28,9 @@ const moves = {
   'leave-reach'({ body, mover, reactors, gm }) {
     check(!['forced', 'teleport'].includes(body.source), 'Teleportacja i przemieszczenie wbrew woli nie wywołują ataków okazyjnych.');
     check(!mover.disengaged, `${mover.name}: po Wycofaniu ruch nie wywołuje ataków okazyjnych.`);
-    if (leaveReach(mover, reactors, { known: gm })) movedAway(context().b, mover);
+    if (leaveReach(mover, reactors, { known: gm })) movedAway(context().b, mover, { reported: true });
   },
-  'enter-reach': ({ body, mover, reactors, gm }) => { movedAway(context().b, mover, { willing: body.source !== 'forced' }); enterReach(mover, reactors, { known: gm }); },
+  'enter-reach': ({ body, mover, reactors, gm }) => { movedAway(context().b, mover, { willing: body.source !== 'forced', reported: true }); enterReach(mover, reactors, { known: gm }); },
   // Sentinel, when the application has not noticed what calls for it.
   guardian: ({ mover, reactors, gm }) => passGuard(mover, reactors, { known: gm }),
 };

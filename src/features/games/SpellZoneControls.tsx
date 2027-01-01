@@ -1,3 +1,4 @@
+import { dcText } from './DeclaredRoll';
 import { useState } from 'react';
 import type { Combat, SpellZone } from './battle-types';
 import type { useBattle } from './LiveBattle';
@@ -20,7 +21,7 @@ function Zone({ zone, battle: b, controller }: { zone: SpellZone; battle: Combat
   const canActivate = controller.response!.controlledIds.includes(zone.sourceId) && zone.sourceId === current.id && zone.spec.moveSlot && !zone.needsPlacement && !motion;
   const blocked = controller.pending || Boolean(b.pending) || b.fighters.some(f => f.concentrationDC);
   const toggle = (ids: string[], id: string) => ids.includes(id) ? ids.filter(v => v !== id) : [...ids, id];
-  return <details open><summary>{zone.name} — {zone.sourceName}, {zone.spec.dice}k{zone.spec.sides} {zone.spec.type}, ST {zone.dc}</summary>
+  return <details open><summary>{zone.name} — {zone.sourceName}, {zone.spec.dice}k{zone.spec.sides} {zone.spec.type}, {dcText(zone.dc)}</summary>
     <p>{zone.spec.gmNote}</p>
     <BindingZoneControls zone={zone} controller={controller} />
     {zone.spec.aura && <p>Wyłączone: {zone.excludedIds?.map(id => b.fighters.find(f => f.id === id)?.name).join(', ')}. Szybkość pozostałych wewnątrz jest dzielona przez dwa.</p>}

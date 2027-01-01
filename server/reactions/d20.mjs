@@ -6,6 +6,7 @@ import { luckBonus } from '../warlock-features.mjs';
 import { check } from '../../shared/errors.mjs';
 import { ask, context, questionsAsked } from './flow.mjs';
 import { dice } from './questions.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { resultTest } from './tests.mjs';
 import { marksOf } from './marks.mjs';
 import { openWindow, reactions } from './window.mjs';
@@ -28,14 +29,14 @@ export const beforeEveryRoll = prepare => preparations.push(prepare);
 // The dice of a test. They are thrown only after everybody has decided, so dice
 // sent together with the declaration count only when nobody was asked before the
 // roll. "rollLater" declares a roll without dice. Nothing but dice is taken from the answer.
-const diceKeys = ['roll', 'roll2', 'halflingRoll', 'halflingRoll2', 'blessRoll', 'baneRoll', 'mindSliverRoll', 'luckRoll', 'indomitableRoll', 'indomitableRoll2'];
+const diceKeys = ['roll', 'roll2', 'halflingRoll', 'halflingRoll2', 'blessRoll', 'baneRoll', 'mindSliverRoll', 'luckRoll', 'indomitableRoll', 'indomitableRoll2', 'fanaticalRoll', 'fanaticalRoll2', 'knowledgeRoll'];
 // A declaration that has to wait, for example for a save against Sanctuary.
 export const withoutDice = body => context() ? { ...Object.fromEntries(Object.entries(body).filter(([key]) => !diceKeys.includes(key))), rollLater: true } : body;
 export function throwDice(f, body, prepared) {
   if (!context()) return body;
   if (!prepared.asked && body.rollLater !== true) return otherDie(f, body, prepared);
   const { roll, advantage, disadvantage, bonus } = prepared;
-  const { action } = ask({ kind: 'roll', to: f.id, title: roll.title.replace(/ — przed rzutem$/, ''), roll: roll.kind, ability: roll.ability ?? null, death: roll.death || undefined, advantage, disadvantage, bonus, dice: advantage === disadvantage ? 1 : 2 });
+  const { action } = ask({ kind: 'roll', to: f.id, title: roll.title.replace(/ — przed rzutem$/, ''), roll: roll.kind, ability: roll.ability ?? null, skill: roll.skill, death: roll.death || undefined, advantage, disadvantage, bonus, dice: advantage === disadvantage ? 1 : 2 });
   return { ...withoutDice(body), ...Object.fromEntries(diceKeys.filter(key => action[key] != null).map(key => [key, action[key]])) };
 }
 // An effect that needs nobody's decision can still change how many dice there are. The first die stays.
@@ -80,8 +81,10 @@ export function afterDice(f, body, prepared) {
 const label = { str: 'STR', dex: 'DEX', con: 'CON', int: 'INT', wis: 'WIS', cha: 'CHA' };
 export function reviewSaves(results, info = {}) {
   if (!context() || !results.length) return results;
+  // A DC that comes from a monster is known only to the GM.
+  if (secretDc(info.casterId)) for (const result of results) result.secretDc = true;
   const kind = info.check ? 'check' : 'save', event = { type: 'saves', results, tests: results.map(result => resultTest(result, kind)), title: info.title ?? 'Wynik rzutu obronnego', ...info,
-    detail: () => results.map(r => `${r.f.name}: ${label[r.ability]} ${!r.f.characterId ? '' : Number.isFinite(r.total) ? r.total : 'automatyczna porażka'} — ${r.dc == null ? 'ST zna MG' : r.success ? 'sukces' : 'porażka'}`).join(' · ') };
+    detail: () => results.map(r => `${r.f.name}: ${label[r.ability]} ${!isParty(r.f) ? '' : Number.isFinite(r.total) ? r.total : 'automatyczna porażka'} — ${r.dc == null ? 'ST zna MG' : r.success ? 'sukces' : 'porażka'}`).join(' · ') };
   openWindow(kind, event);
   openWindow(`${kind}-final`, event);
   return results;
@@ -97,6 +100,7 @@ export function finishSpellSaves(b, p) {
   if (!p.spec.half && !p.spec.successRider && p.targets.every(t => t.saved)) b.pending = null;
   else p.stage = 'effect';
 }
+const secretDc = casterId => { const caster = casterId && context().b.fighters.find(f => f.id === casterId); return Boolean(caster && !isParty(caster)); };
 // A saving throw that a reaction or its effect calls for.
 export function askSave(f, ability, dc, { title, condition = null, advantage = false, disadvantage = false, spell = null, casterId = null, review = true } = {}) {
   const { db, b, log } = context();
@@ -105,7 +109,7 @@ export function askSave(f, ability, dc, { title, condition = null, advantage = f
   else {
     check(f.saves?.[ability] != null, `Uzupełnij rzut obronny ${label[ability]} — ${f.name}.`);
     const capture = {};
-    const { action } = ask({ kind: 'save', to: f.id, title, ability, dc, condition, advantage, disadvantage });
+    const { action } = ask({ kind: 'save', to: f.id, title, ability, dc, secretDc: secretDc(casterId) || undefined, condition, advantage, disadvantage });
     // SRD, Saving Throws: a creature may choose to fail without rolling.
     if (action.fail === true) result.automatic = true;
     else result.total = barbarianSaveTotal(db, b, f, ability, { ...action, advantage: advantage || action.advantage === true, disadvantage: disadvantage || action.disadvantage === true, condition }, 0, null, capture, { dc, log });
@@ -126,6 +130,6 @@ export function askCheck(f, skill, dc, { title }) {
   const modifier = (own?.bonus ?? action.bonus) + prepared.bonus - exhaustionPenalty(f) + (f.characterId ? luckBonus(db, f.characterId, dice.luckRoll) : 0);
   const result = { f, ability: own?.ability ?? null, skill, dc, natural, modifier, total: natural + modifier, success: natural + modifier >= dc, conditions: [] };
   reviewSaves([result], { title: `${f.name}: ${title}`, check: true });
-  log(b, `${f.name}: ${title}, wynik ${result.total} — ${result.success ? 'sukces' : 'porażka'}.`);
+  log(b, `${f.name}: ${title}${isParty(f) ? `, wynik ${result.total}` : ''} — ${result.success ? 'sukces' : 'porażka'}.`);
   return result;
 }

@@ -8,9 +8,11 @@ import { onEvent, handleEvent } from './events.mjs';
 import { marksOf } from './marks.mjs';
 import { remember, within } from './facts.mjs';
 import { chanceAtLeast } from './chance.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { openWindow } from './window.mjs';
 import { rolledTest } from './tests.mjs';
-import { byId } from './world.mjs';
+import { triggerReady } from './ready-triggers.mjs';
+import { allies, byId } from './world.mjs';
 
 // Armor Class against one attack, with effects that work only against some of them.
 export function armorAgainst(target, { melee = false } = {}) {
@@ -46,10 +48,10 @@ onEvent('attack', () => {
   if (melee && attacker.id !== target.id) remember(within(attacker, target, r.pending.attack?.reach ?? 5));
   const event = { type: 'attack', attacker, target, r, melee, weapon: r.kind === 'attack', get title() { return `${attacker.name} → ${target.name}: ${r.hit ? 'trafienie' : 'pudło'} (${name})`; },
     // The attacker's total is needed to choose a defence; the Armor Class of a monster stays with the GM.
-    detail: () => target.characterId ? `Wynik ataku ${r.total}${r.natural >= (r.critThreshold ?? 20) ? ' (trafienie krytyczne)' : ''}, KP ${r.dc}.` : `Wynik ataku ${r.total}.` };
+    detail: () => isParty(target) ? `Wynik ataku ${r.total}${r.natural >= (r.critThreshold ?? 20) ? ' (trafienie krytyczne)' : ''}, KP ${r.dc}.` : `Wynik ataku ${r.total}.` };
   event.tests = [rolledTest({ id: attacker.id, f: attacker, kind: 'attack', state: () => r.hit,
     need: () => r.hit ? certainHit(r) ? Infinity : r.total - r.dc + 1 : r.natural === 1 || r.forced === false ? Infinity : r.dc - r.total,
-    hidden: viewer => !target.characterId && Boolean(viewer.characterId),
+    hidden: viewer => !isParty(target) && isParty(viewer),
     die: () => r.natural, raise: n => changeRoll(r, r.total + n), setDie: n => changeNatural(r, n) })];
   for (let was; was !== r.hit;) {
     was = r.hit;
@@ -60,6 +62,7 @@ onEvent('attack', () => {
   r.final = true;
   if (r.hit && b.pending) b.pending.landed = true;
   for (const settle of settledAttacks) settle(event);
+  triggerReady('attack-ally', attacker, { targetId: target.id, among: new Set(b.fighters.filter(f => f !== target && allies(f, target)).map(f => f.id)) });
   openWindow(r.hit ? 'attack-struck' : 'attack-missed', event);
 });
 

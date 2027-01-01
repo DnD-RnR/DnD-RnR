@@ -3,6 +3,7 @@ import { check as requireValue, RuleError } from '../../shared/errors.mjs';
 import { spareInspirationView } from '../inspiration.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
 import { log, saveBattleLog } from '../battle-log.mjs';
+import { usesPlayerChoice } from '../on-behalf.mjs';
 import { emit, Question, Refusal, run, takeDamageNotes } from '../reactions/flow.mjs';
 import { handleEvent } from '../reactions/events.mjs';
 import { readAnswer } from '../reactions/questions.mjs';
@@ -168,6 +169,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
       const present = takesPart(db, sessionId, f);
       requireValue(!present || body.confirmedTakeover === true, `${f.name}: gracz jest w sesji i może zdecydować sam. Potwierdź, że rozstrzygasz za niego.`);
       requireValue(!value.option || question.gmMay, 'O użyciu reakcji i zasobów decyduje gracz. MG może ją za niego pominąć.');
+      requireValue(!usesPlayerChoice(value.action), 'O użyciu dodatkowej zdolności decyduje tylko gracz. Rozstrzygnij rzut bez niej.');
       value.note = `MG rozstrzyga za gracza${present ? ' obecnego w sesji' : ''}: ${f.name} — ${value.pass ? 'bez reakcji' : question.title}.`;
     }
     flow.answers[question.key] = value;
@@ -183,7 +185,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
   // The forms of these creatures ask for the dice of a d20 only after the declaration.
   function watchRolls(battle) {
     delete battle.rollsLater;
-    if (!reactionsEnabled || !battle.active || battle.flow) return;
+    if (!reactionsEnabled || !battle.active) return;
     const later = run({ context: contextFor(battle, { userId: null, gm: true }) }, rollsLater);
     if (Object.keys(later).length) battle.rollsLater = later;
   }

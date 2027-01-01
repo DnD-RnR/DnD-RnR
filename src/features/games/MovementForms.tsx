@@ -64,6 +64,7 @@ export function MoveForm({ controller }: { controller: Controller }) {
   const [leaves, setLeaves] = useState<string[]>([]), [enters, setEnters] = useState<string[]>([]);
   const frightened = conditionSourcesOf(actor, 'frightened').length > 0;
   const others = b.fighters.filter(f => f.id !== actor.id && (f.hidden || f.hp > 0));
+  const ready = others.filter(f => f.ready?.triggerId === 'enter-reach' && !f.reaction).map(f => f.name);
   return <>
     <MovementCounter label="Ruch w tej turze" used={actor.moved} limits={limits} />
     <div className="battle-toolbar">
@@ -78,9 +79,10 @@ export function MoveForm({ controller }: { controller: Controller }) {
     }}>
       <StretchFields b={b} actor={actor} limits={limits} used={actor.moved} value={value} onChange={setValue} />
       {frightened && <label className="battle-check"><input type="checkbox" required checked={confirmedFearSafe} onChange={e => setConfirmedFearSafe(e.target.checked)} />MG potwierdza: ruch nie zbliża do żadnego źródła Frightened.</label>}
-      {b.reactionsEnabled && others.length > 0 && <details><summary>Czyj zasięg opuszczasz albo w czyj wchodzisz?</summary>
+      {b.reactionsEnabled && others.length > 0 && <details open={controller.response!.gm && ready.length > 0 || undefined}><summary>Czyj zasięg opuszczasz albo w czyj wchodzisz?</summary>
         <p>Zaznacz tylko istoty, które mogą na to zareagować. Atak okazyjny następuje, zanim opuścisz zasięg.{actor.disengaged && ' Po Wycofaniu opuszczenie zasięgu nie wywołuje ataków okazyjnych.'}</p>
         <CreatureChecks legend="Opuszczany zasięg" creatures={others} chosen={leaves} onChange={setLeaves} />
+        {controller.response!.gm && ready.length > 0 && <p>Na wejście w zasięg czeka (Ready): {ready.join(', ')}.</p>}
         <CreatureChecks legend="Wejście w zasięg" creatures={others} chosen={enters} onChange={setEnters} />
       </details>}
       <button className="primary-button" disabled={controller.pending || !fits(actor, limits, actor.moved, value)}>Wykonaj ruch</button>

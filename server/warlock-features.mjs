@@ -1,3 +1,4 @@
+import { isParty } from '../shared/sides.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { exhaustionPenalty } from '../shared/conditions.mjs';
 import { reviewSaves, rollD20 } from './reactions/d20.mjs';
@@ -71,7 +72,7 @@ export function handleWarlock({ db, b, body, gm, canControl, activeMember, log }
       actor.warlockBond.combat = failed;
       const state = resourceState(db, actor.characterId); state.awakenedMind = actor.warlockBond; saveResources(db, actor.characterId, state);
     }
-    log(b, `${target.name}: Clairvoyant Combatant — ${failed ? 'porażka' : 'sukces'} (${total}).`);
+    log(b, `${target.name}: Clairvoyant Combatant — ${failed ? 'porażka' : 'sukces'}${isParty(target) ? ` (${total})` : ''}.`);
     b.pending = null;
     return true;
   }

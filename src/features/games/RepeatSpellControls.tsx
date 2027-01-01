@@ -1,3 +1,4 @@
+import { RollDice, rollsLater } from './DeclaredRoll';
 import { useState } from 'react';
 import type { useBattle } from './LiveBattle';
 import type { RepeatSpell } from './battle-types';
@@ -38,15 +39,16 @@ export function HeatMetalSaveForm({ controller }: { controller: Controller }) {
   const response = controller.response!, b = response.battle!, p = b.pending;
   if (p?.kind !== 'spell' || p.stage !== 'heat-save') return null;
   const target = p.heatSaves?.find(t => !t.resolved && response.controlledIds.includes(t.id)), fighter = b.fighters.find(f => f.id === target?.id);
+  const later = rollsLater(b, fighter, 'save');
   if (!target || !fighter) return <p>Heat Metal: oczekiwanie na CON celu trzymającego lub noszącego przedmiot.</p>;
-  return <form className="stack-form" onSubmit={event => { event.preventDefault(); void controller.mutate('act', { kind: 'heat-save', targetId: target.id, roll: Number(roll), roll2: Number(roll2), advantage, disadvantage, dropObject, ...timed, luckRoll: luck ? Number(luck) : undefined, mindSliverRoll: Number(mind) }); }}>
+  return <form className="stack-form" onSubmit={event => { event.preventDefault(); void controller.mutate('act', { kind: 'heat-save', targetId: target.id, rollLater: later, roll: Number(roll), roll2: Number(roll2), advantage, disadvantage, dropObject, ...timed, luckRoll: luck ? Number(luck) : undefined, mindSliverRoll: Number(mind) }); }}>
     <p>{fighter.name}: obrażenia już rozliczone. CON ST {p.dc} nie zmniejsza obrażeń; decyduje o upuszczeniu przedmiotu.</p>
-    <TimedRollInputs actor={fighter} values={timed} onChange={setTimed} /><LuckInput actor={fighter} value={luck} onChange={setLuck} />
+    <RollDice later={later}><TimedRollInputs actor={fighter} values={timed} onChange={setTimed} /><LuckInput actor={fighter} value={luck} onChange={setLuck} />
     <label>k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
-    <label>Drugi k20 przy ułatwieniu / utrudnieniu<input type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>
+    <label>Drugi k20 przy ułatwieniu / utrudnieniu<input type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label></RollDice>
     <label><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label><label><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>
-    {fighter.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver k4<input required type="number" min={1} max={4} value={mind} onChange={e => setMind(e.target.value)} /></label>}
+    {!later && fighter.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver k4<input required type="number" min={1} max={4} value={mind} onChange={e => setMind(e.target.value)} /></label>}
     {target.canDrop ? <label><input type="checkbox" checked={dropObject} onChange={e => setDropObject(e.target.checked)} />Upuść także przy udanym CON (przy porażce obowiązkowo)</label> : <p>Przedmiotu nie można teraz upuścić, np. noszonego pancerza. Pozostanie utrudnienie ataków i testów.</p>}
-    <button disabled={controller.pending}>Rozlicz CON i przedmiot</button>
+    <button disabled={controller.pending}>{later ? 'Zadeklaruj rzut CON' : 'Rozlicz CON i przedmiot'}</button>
   </form>;
 }

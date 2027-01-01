@@ -1,3 +1,4 @@
+import { RollDice, rollsLater } from './DeclaredRoll';
 import { InitiativeOrder } from './InitiativeOrder';
 import { BarbarianFeatures, BarbarianDamageInputs, type BarbarianDamage } from './BarbarianFeatures';
 import { HalflingLuck, halflingFields } from './HalflingLuck';
@@ -432,6 +433,7 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
     : continuingAttack ? choices.filter(choice => ['attack', 'breath-weapon', 'replace-spell', 'monster-multiattack-step'].includes(choice.id))
     : useActionSurge ? choices.filter(choice => choice.id !== 'request') : choices;
   const kind = availableChoices.some(choice => choice.id === chosenKind) ? chosenKind : availableChoices[0]?.id;
+  const later = kind === 'attack' && rollsLater(b, actor, 'attack');
   return <>
     {actor.multiattack && actor.monsterMultiattack && <details>
       <summary>Zasady Multiattack · pozostało {actor.attacksLeft}</summary>
@@ -443,7 +445,7 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
       replaceAttack={kind === 'replace-spell'} useActionSurge={useActionSurge} /> : kind && <form className="stack-form" onSubmit={async e => {
     e.preventDefault();
     if (kind === 'attack' && previewKey && !currentPreview?.attacks) return;
-    const ok = await mutate('act', { kind, slot, useActionSurge, cleave: Boolean(cleave), confirmedCleave, attackId, brutal, useNick, ...(kind === 'attack' && vowTargetId && { vowTargetId }), ...(poleStrike && { poleStrike }), ...(replacedMastery && { mastery: replacedMastery }), ...halflingFields(e.currentTarget), reckless: !reaction && kind === 'attack' && selectedReckless, ...(useStrength && attack?.finesse ? { ability: 'str' } : {}), targetId, attackRange: cleave ? 'melee' : attackRange, within5Feet, ...timedRolls, roll: roll ? Number(roll) : null, roll2: roll2 ? Number(roll2) : null, advantage, disadvantage: manualDisadvantage, description, sizeWeaponConfirmed, ...(kind === 'attack' && !actor.characterId && !monsterPreset ? { attack: monsterAttack } : {}), ...(kind === 'attack' && slot === 'action' && weaponPickerOpen && weaponChange ? { weaponChange: { ...weaponChange, timing: weaponTiming } } : {}) });
+    const ok = await mutate('act', { kind, slot, useActionSurge, cleave: Boolean(cleave), confirmedCleave, attackId, brutal, useNick, ...(kind === 'attack' && vowTargetId && { vowTargetId }), ...(poleStrike && { poleStrike }), ...(replacedMastery && { mastery: replacedMastery }), ...halflingFields(e.currentTarget), reckless: !reaction && kind === 'attack' && selectedReckless, ...(useStrength && attack?.finesse ? { ability: 'str' } : {}), targetId, attackRange: cleave ? 'melee' : attackRange, within5Feet, ...timedRolls, ...(later && { rollLater: true }), roll: roll ? Number(roll) : null, roll2: roll2 ? Number(roll2) : null, advantage, disadvantage: manualDisadvantage, description, sizeWeaponConfirmed, ...(kind === 'attack' && !actor.characterId && !monsterPreset ? { attack: monsterAttack } : {}), ...(kind === 'attack' && slot === 'action' && weaponPickerOpen && weaponChange ? { weaponChange: { ...weaponChange, timing: weaponTiming } } : {}) });
     if (ok) { setRoll(''); setRoll2(''); setMastery(''); setVow(''); setDescription(''); setWeaponChange(null); setWeaponPickerOpen(false); }
   }}>
     {kind === 'attack' && <>
@@ -455,8 +457,8 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
           {currentPreview?.error && <p role="alert" className="form-error">{currentPreview.error}</p>}
         </fieldset>}
       </>}
-      <HalflingLuck species={actor.species} />
-      <TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} />
+      {!later && <><HalflingLuck species={actor.species} />
+      <TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} /></>}
       {target && <label className="battle-check"><input type="checkbox" checked={within5Feet} onChange={e => setWithin5Feet(e.target.checked)} />MG: atak z odległości do 5 stóp (Prone / trafienie w bezbronnego).</label>}
       {!!actor.rageProfile?.brutalDice && <label className="battle-check"><input type="checkbox" checked={brutal} onChange={e => setBrutal(e.target.checked)} />Brutal Strike: zrezygnuj z ułatwienia jednego ataku STR (Reckless Attack, bez utrudnienia).</label>}
       {canReckless && <label className="battle-check"><input type="checkbox" checked={reckless} onChange={e => setReckless(e.target.checked)} />Reckless Attack — wybór przy pierwszym rzucie na atak. Ataki z Siły i ataki przeciwko tobie mają ułatwienie do początku twojej następnej tury.</label>}
@@ -496,14 +498,14 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
       {cleave && <label className="battle-check"><input type="checkbox" required checked={confirmedCleave} onChange={e => setConfirmedCleave(e.target.checked)} />Drugi cel jest w zasięgu broni i do 5 stóp od pierwszego celu (potwierdzone z MG).</label>}
       {canVow && <label>Vow of Enmity (Channel Divinity {paladin!.channelDivinityRemaining}/{paladin!.channelDivinityMax}, widoczny cel do 30 stóp)<select value={chosenVow} onChange={e => setVow(e.target.value)}><option value="">Nie składam przysięgi</option>{b.fighters.filter(f => f.id !== actor.id && (f.hidden || f.hp > 0)).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
       {vowAdvantage && <p>Vow of Enmity: ułatwienie ataków przeciw temu celowi przez minutę.</p>}
-      <label>Wynik k20 (bez premii)<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
+      <RollDice later={later}><label>Wynik k20 (bez premii)<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></RollDice>
       <label className="battle-check"><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie (ustalone z GM)</label>
       <label className="battle-check"><input type="checkbox" checked={manualDisadvantage} onChange={e => setManualDisadvantage(e.target.checked)} />Utrudnienie sytuacyjne (ustalone z GM)</label>
       {Boolean(attack?.disadvantage || bondAdvantage(target, actor) || dodged || target?.attackDisadvantage) && <p>Atak wymaga utrudnienia z powodu broni, pancerza lub sytuacji celu.</p>}
       {hint?.advantage && <p>Wcześniejszy efekt (np. Vex) daje ułatwienie temu atakowi.</p>}
       {hint?.disadvantage && <p>Wcześniejszy efekt (np. Sap) utrudnia ten atak.</p>}
       {disadvantage && effectiveAdvantage && <p>Ułatwienie i utrudnienie znoszą się. Użyj jednego k20.</p>}
-      {disadvantage !== effectiveAdvantage && <label>Drugi k20 · {disadvantage ? 'utrudnienie' : 'ułatwienie'}<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
+      {!later && disadvantage !== effectiveAdvantage && <label>Drugi k20 · {disadvantage ? 'utrudnienie' : 'ułatwienie'}<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
     </>}
     {kind === 'second-wind' && <><p>Odzyskujesz 1k10 + {actor.level} PW. Pozostałe użycia: {actor.secondWindUses ?? 0} / {actor.secondWindMax}.</p><label>Wynik k10<input required type="number" min={1} max={10} value={roll} onChange={e => setRoll(e.target.value)} /></label></>}
     {kind === 'adrenaline-rush' && <p>Wykonujesz Zryw i zyskujesz tymczasowe PW równe premii z biegłości. Pozostałe użycia: {actor.adrenalineRushUses ?? 0} / {actor.adrenalineRushMax}.</p>}
@@ -511,7 +513,7 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
     {kind === 'draconic-flight' && <p>Zyskujesz szybkość lotu {actor.speed} stóp na 10 minut. Możesz użyć tej cechy raz na długi odpoczynek.</p>}
     {kind === 'attack' && showAttackRange && !cleave && <label>Typ ataku dla osłon<select required value={attackRange} onChange={e => setAttackRange(e.target.value)}><option value="">MG: wybierz typ</option>{actor.characterId && <option value="auto">Według broni</option>}<option value="melee">Atak wręcz (potwierdza MG)</option><option value="ranged">Atak dystansowy / rzut bronią</option></select></label>}{kind === 'attack' && weaponSizeModifier(actor) !== 0 && <label className="battle-check"><input type="checkbox" checked={sizeWeaponConfirmed} onChange={e => setSizeWeaponConfirmed(e.target.checked)} />MG potwierdza powiększoną/pomniejszoną broń lub Unarmed Strike (dla bestii i potworów).</label>}{(kind === 'request' || kind === 'monster-multiattack-step') && <><label>Opis czaru / zdolności, cel i oczekiwany efekt<textarea required maxLength={1000} value={description} onChange={e => setDescription(e.target.value)} /></label><label>Wynik k20 (jeśli GM wymaga rzutu)<input type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></>}
     {slot === 'bonus' && <p>Akcja bonusowa wymaga odpowiedniej zdolności. Atak inną lekką bronią jest dostępny po ataku lekką bronią w tej turze.</p>}
-    <div className="battle-toolbar"><button className="primary-button" disabled={pending || (kind === 'attack' && (!attack || Boolean(previewKey && !currentPreview?.attacks)))}>Użyj wybranej opcji</button>{!cleave && (continuingAttack && !onlyNick || monkBonus) && <button type="button" className="text-button" disabled={pending} onClick={() => void mutate('act', { kind: 'skip', slot, useActionSurge })}>Zakończ pozostałe ataki</button>}</div>
+    <div className="battle-toolbar"><button className="primary-button" disabled={pending || (kind === 'attack' && (!attack || Boolean(previewKey && !currentPreview?.attacks)))}>{later ? 'Zadeklaruj atak' : 'Użyj wybranej opcji'}</button>{!cleave && (continuingAttack && !onlyNick || monkBonus) && <button type="button" className="text-button" disabled={pending} onClick={() => void mutate('act', { kind: 'skip', slot, useActionSurge })}>Zakończ pozostałe ataki</button>}</div>
   </form>}</>;
 }
 
@@ -553,7 +555,7 @@ export function DamageForm({ controller }: { controller: Controller }) {
       ...(sneakEnabled && { sneakAttackAllyId: sneakAllyId, sneakAttackRolls: Array.from({ length: sneakCount }, (_, i) => Number(sneakRolls[i])) }),
     });
   }}>
-    <BarbarianDamageInputs actor={actor} p={p} value={barbarianDamage} onChange={setBarbarianDamage} /><SpeciesDamageInputs critical={p.critical} actor={actor} value={speciesDamage} onChange={setSpeciesDamage} />
+    <BarbarianDamageInputs savesAsked={b.reactionsEnabled} actor={actor} p={p} value={barbarianDamage} onChange={setBarbarianDamage} /><SpeciesDamageInputs critical={p.critical} actor={actor} value={speciesDamage} onChange={setSpeciesDamage} />
     {p.sneakAttack && <fieldset><legend>Sneak Attack · {sneakCount}k6</legend>
       <label className="battle-check"><input type="checkbox" checked={sneakEnabled} onChange={e => setSneakEnabled(e.target.checked)} />Dodaj obrażenia Sneak Attack</label>
       {sneakEnabled && <>
@@ -669,7 +671,9 @@ function ResolveForm({ controller }: { controller: Controller }) {
   </form>;
 }
 function DeathForm({ controller }: { controller: Controller }) {
-  const [luck, setLuck] = useState('');
-  const [roll, setRoll] = useState('');
-  return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'death', ...halflingFields(e.currentTarget), ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll) }); }}><label>Rzut przeciw śmierci (k20)<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label><LuckInput actor={controller.response!.battle!.fighters[controller.response!.battle!.turn]} value={luck} onChange={setLuck} /><button className="primary-button" disabled={controller.pending}>Rozstrzygnij rzut</button></form>;
+  const [luck, setLuck] = useState(''), [roll, setRoll] = useState('');
+  const b = controller.response!.battle!, actor = b.fighters[b.turn], later = rollsLater(b, actor, 'save');
+  return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'death', rollLater: later, ...halflingFields(e.currentTarget), ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll) }); }}>
+    <RollDice later={later}><label>Rzut przeciw śmierci (k20)<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label><LuckInput actor={actor} value={luck} onChange={setLuck} /></RollDice>
+    <button className="primary-button" disabled={controller.pending}>{later ? 'Zadeklaruj rzut' : 'Rozstrzygnij rzut'}</button></form>;
 }

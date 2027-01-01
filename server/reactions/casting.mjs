@@ -10,6 +10,7 @@ import { context } from './flow.mjs';
 import { select } from './questions.mjs';
 import { sees, within } from './facts.mjs';
 import { askSave } from './d20.mjs';
+import { triggerReady } from './ready-triggers.mjs';
 import { define, openWindow } from './window.mjs';
 import { allies, byId, canReact, canSpeakSpells, resources } from './world.mjs';
 
@@ -66,6 +67,7 @@ export const beforeCasting = passes => obstacles.push(passes);
 export function castingGoesOn(f, spell, level, components) {
   if (!context()) return true;
   if (!obstacles.every(passes => passes(f, spell))) return false;
+  triggerReady('casting', f);
   const event = { type: 'casting', casterId: f.id, spell, level, components, stopped: false,
     title: `${f.name} rzuca ${spell.name}${level ? ` (${level}. krąg)` : ''}`, detail: () => `Komponenty: ${components || 'niewidoczne'}.` };
   openWindow('casting', event, { over: () => event.stopped, only: other => other.id !== f.id });

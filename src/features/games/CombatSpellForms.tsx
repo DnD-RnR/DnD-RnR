@@ -1,3 +1,4 @@
+import { dcText, RollDice, rollsLater } from './DeclaredRoll';
 import { brutalSaveDisadvantage } from '../../../shared/barbarian.mjs';
 import { SpeciesDamageInputs, type SpeciesDamageChoice } from './SpeciesControls';
 import { speciesSaveAdvantage } from '../../../shared/species.mjs';
@@ -40,15 +41,16 @@ export function SpellConditionControls({ controller, actor }: { controller: Cont
   const effects = actor.spellConditions ?? [];
   const timedRepeat = strongestEffects(actor.timedEffects).find(e => e.modifiers.repeatSave && e.lastSaveRound !== b.round);
   const repeat: { kind: string; sourceId: string; save?: string; dc?: number; effectId?: string } | undefined = timedRepeat ? { kind: timedRepeat.modifiers.condition ?? timedRepeat.spellId, sourceId: timedRepeat.sourceFighterId, save: timedRepeat.modifiers.repeatSave ?? undefined, dc: timedRepeat.dc, effectId: timedRepeat.id } : effects.find(e => e.concentrationKey && e.lastSaveRound !== b.round);
+  const later = rollsLater(b, actor, 'save');
   return <>{effects.filter(e => !conditionDefinitions[e.kind]).map(e => <p key={`${e.kind}:${e.sourceId}`}>Efekt: {({ 'heated-metal': 'Heat Metal — utrudnienie ataków i testów do początku następnej tury rzucającego', paralyzed: 'Paralyzed — brak działań i ruchu', poisoned: 'Poisoned — utrudnienie ataków i testów cech', 'chill-touch': 'Chill Touch — brak odzyskiwania PW', enfeebled: 'Ray of Enfeeblement — utrudnienie testów Siły i −k8 obrażeń', 'guiding-bolt': 'Guiding Bolt — ułatwienie następnego ataku przeciw celowi', 'ray-of-frost': 'Ray of Frost — szybkość -10 stóp', wrath: 'Wrath — szybkość -10 stóp', 'shocking-grasp': 'Shocking Grasp — brak ataków okazyjnych', 'starry-wisp': 'Starry Wisp — światło, brak korzyści z Invisible (widoczność ustala MG)', 'mind-sliver': 'Mind Sliver — -k4 do następnego rzutu obronnego', 'no-reactions': 'Arms of Hadar — brak reakcji', 'enfeebled-miss': 'Utrudnienie następnego ataku' } as Record<string, string>)[e.kind] ?? e.kind}</p>)}
-    {repeat && controlled && actor.id === b.fighters[b.turn].id && <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'condition-save', ...halflingFields(e.currentTarget), actorId: actor.id, sourceId: repeat.sourceId, condition: repeat.kind, effectId: repeat.effectId, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), roll: Number(roll), roll2: Number(roll2), advantage, disadvantage }); }}>
-      {actor.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver: odejmij k4<input required type="number" min={1} max={4} value={mindSliverRoll} onChange={e => setMindSliverRoll(e.target.value)} /></label>}
-      <HalflingLuck species={actor.species} /><TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} />
-      <p>Na koniec tury: {repeat.save?.toUpperCase()}, ST {repeat.dc}. Wykonanie rzutu kończy możliwość działania w tej turze.</p>
-      <label>k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
+    {repeat && controlled && actor.id === b.fighters[b.turn].id && <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'condition-save', rollLater: later, ...halflingFields(e.currentTarget), actorId: actor.id, sourceId: repeat.sourceId, condition: repeat.kind, effectId: repeat.effectId, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), roll: Number(roll), roll2: Number(roll2), advantage, disadvantage }); }}>
+      {!later && <>{actor.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver: odejmij k4<input required type="number" min={1} max={4} value={mindSliverRoll} onChange={e => setMindSliverRoll(e.target.value)} /></label>}
+      <HalflingLuck species={actor.species} /><TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} /></>}
+      <p>Na koniec tury: {repeat.save?.toUpperCase()}, {dcText(repeat.dc)}. Wykonanie rzutu kończy możliwość działania w tej turze.</p>
+      <RollDice later={later}><label>k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></RollDice>
       <label><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label><label><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>
       {repeat.save === 'dex' && actor.dodge && <p>Unik daje ułatwienie tego rzutu.</p>}
-      <label>Drugi k20 (przy ułatwieniu lub utrudnieniu)<input type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>
+      {!later && <label>Drugi k20 (przy ułatwieniu lub utrudnieniu)<input type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
       <button disabled={controller.pending || Boolean(b.pending)}>Powtórz rzut na koniec tury</button>
     </form>}
   </>;
@@ -200,17 +202,18 @@ export function SpellResolution({ controller }: { controller: Controller }) {
   const needsTwo = (advantage || automaticAdvantage) !== (disadvantage || automaticDisadvantage);
   if (p.stage === 'save' && !target) return <p role="status">{p.spellName}: oczekiwanie na rzuty obronne celów.</p>;
   if (p.stage !== 'save' && !canCast) return <p role="status">{p.spellName}: oczekiwanie na rzuty osoby rzucającej czar.</p>;
+  const later = p.stage === 'attack' ? rollsLater(b, caster, 'attack') : p.stage === 'save' && !autoFailure && rollsLater(b, savingTarget, 'save');
   const damageDice = spellDamageDice(p.spec, p.critical);
   const count = damageDice.length;
   const defensesReady = ['heal', 'temp-hp'].includes(p.spec.mode) || p.targets.every(t => t.saved && !p.spec.half && !p.spec.successRider || p.spec.turnUndead && !p.spec.searDamage || p.spec.weaponTopple || t.defenseReady);
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
     void controller.mutate('act', p.stage === 'effect' ? { kind: 'spell-effect', ...(canKnockOut(p) && { knockOut }), ...speciesDamage, speciesTargetId: speciesTargetId || p.targets[0]?.id, hexEnfeeblementRoll: Number(hexEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll), hexRolls: hexRolls.map(Number), rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])) }
-      : { kind: p.stage === 'attack' ? 'spell-attack' : 'spell-save', ...halflingFields(e.currentTarget), attackRange, within5Feet, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), reckless: Boolean(canReckless && reckless), targetId: target?.id, ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll), roll2: Number(roll2), advantage, disadvantage });
+      : { kind: p.stage === 'attack' ? 'spell-attack' : 'spell-save', ...(later && { rollLater: true }), ...halflingFields(e.currentTarget), attackRange, within5Feet, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), reckless: Boolean(canReckless && reckless), targetId: target?.id, ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll), roll2: Number(roll2), advantage, disadvantage });
   }}>
-    {p.stage !== 'effect' && <HalflingLuck species={p.stage === 'save' ? savingTarget?.species : caster.species} />}
+    {p.stage !== 'effect' && !later && <HalflingLuck species={p.stage === 'save' ? savingTarget?.species : caster.species} />}
     {p.stage === 'effect' && <><SpeciesDamageInputs critical={p.critical} actor={caster} value={speciesDamage} onChange={setSpeciesDamage} />{(speciesDamage.giantStrike || speciesDamage.revelationDamage) && <label>Cel dodatkowego efektu<select value={speciesTargetId || p.targets[0]?.id} onChange={e => setSpeciesTargetId(e.target.value)}>{p.targets.map(t => <option key={t.id} value={t.id}>{b.fighters.find(f => f.id === t.id)?.name}</option>)}</select></label>}</>}
-    {p.stage === 'save' && savingTarget && <LuckInput actor={savingTarget} value={luck} onChange={setLuck} />}
+    {p.stage === 'save' && !later && savingTarget && <LuckInput actor={savingTarget} value={luck} onChange={setLuck} />}
     {p.stage === 'effect' && Boolean(p.hexDice) && damageSource?.spellConditions?.some(e => e.kind === 'enfeebled') && <label>Redukcja obrażeń Hex: k8<input required type="number" min={1} max={8} value={hexEnfeeblementRoll} onChange={e => setHexEnfeeblementRoll(e.target.value)} /></label>}
     {p.stage === 'effect' && Boolean(p.hexDice) && <div>{Array.from({ length: p.hexDice! }, (_, i) => <label key={i}>Hex k6<input required type="number" min={1} max={6} value={hexRolls[i] ?? ''} onChange={e => setHexRolls(prev => { const next = [...prev]; next[i] = e.target.value; return next; })} /></label>)}</div>}
     <h2>{p.spellName}</h2>
@@ -219,21 +222,21 @@ export function SpellResolution({ controller }: { controller: Controller }) {
     {p.zoneEvent && <p>Efekt chmury: nowy rzut obronny i aktualne odporności celu. Rozliczenie nie zużywa kolejnej akcji ani miejsca na czar.</p>}
     {p.delayedDamageId && <p>Obrażenia opóźnione na koniec tury celu. Bez nowego ataku, rzutu obronnego ani zużycia akcji lub miejsca na czar. MG ponownie zatwierdza aktualną odporność.</p>}
     {p.missed && <p>Pudło: połowa początkowych obrażeń, bez późniejszych obrażeń.</p>}
-    {p.stage !== 'effect' && !autoFailure && <TimedRollInputs actor={p.stage === 'save' ? savingTarget : caster} values={timedRolls} onChange={setTimedRolls} />}
-    {!autoFailure && p.stage === 'save' && savingTarget?.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver: odejmij k4<input required type="number" min={1} max={4} value={mindSliverRoll} onChange={e => setMindSliverRoll(e.target.value)} /></label>}
+    {p.stage !== 'effect' && !later && !autoFailure && <TimedRollInputs actor={p.stage === 'save' ? savingTarget : caster} values={timedRolls} onChange={setTimedRolls} />}
+    {!autoFailure && !later && p.stage === 'save' && savingTarget?.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver: odejmij k4<input required type="number" min={1} max={4} value={mindSliverRoll} onChange={e => setMindSliverRoll(e.target.value)} /></label>}
     {p.stage === 'attack' && attackTarget && <label><input type="checkbox" checked={within5Feet} onChange={e => setWithin5Feet(e.target.checked)} />MG potwierdza atak z odległości do 5 stóp (Prone / trafienie w bezbronnego).</label>}
     {p.stage === 'effect' && ['attack', 'save'].includes(p.spec.mode) && damageSource?.spellConditions?.some(e => e.kind === 'enfeebled') && <label>Ray of Enfeeblement: odejmij k8<input required type="number" min={1} max={8} value={enfeeblementRoll} onChange={e => setEnfeeblementRoll(e.target.value)} /></label>}{automaticAdvantage && <p>{p.stage === 'attack' ? 'Zdolność postaci daje automatyczne ułatwienie tego ataku.' : p.spec.save === 'dex' ? 'Unik, Haste lub cecha postaci: ułatwienie rzutu DEX.' : 'Szał: ułatwienie rzutu obronnego na Siłę.'}</p>}
     {canReckless && <label><input type="checkbox" checked={reckless} onChange={e => setReckless(e.target.checked)} />Reckless Attack — wybór przy pierwszym rzucie na atak. Ten czar nie używa Siły, ale ataki przeciwko tobie zyskają ułatwienie.</label>}
     {p.stage !== 'effect' ? autoFailure ? <p>Stan celu powoduje automatyczną porażkę tego rzutu obronnego. Zatwierdź wynik bez rzucania kością.</p> : <>
       <p>{p.stage === 'attack' ? 'Rzut na atak czarem' : `Rzut obronny (${p.spec.save?.toUpperCase()}): ${b.fighters.find(f => f.id === target?.id)?.name}`}</p>
-      <label>k20 bez premii<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
+      <RollDice later={later}><label>k20 bez premii<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></RollDice>
       <label className="battle-check"><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label><label className="battle-check"><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>
       {automaticDisadvantage && <p>Ten rzut wymaga utrudnienia.</p>}
-      {needsTwo && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
+      {needsTwo && !later && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
     </> : ['condition', 'timed-save', 'timed-condition'].includes(p.spec.mode) ? <p>Po potwierdzeniu odporności przez MG zastosuj wynik rzutów obronnych. Ten czar nie zadaje obrażeń.</p> : <><p>{p.spec.mode === 'temp-hp' ? 'Tymczasowe PW' : p.spec.mode === 'heal' ? 'Leczenie' : 'Obrażenia'}: {p.spec.components ? p.spec.components.map(c => `${c.dice}k${c.sides} ${c.type}`).join(' + ') : `${count}k${p.spec.sides}`}{p.spec.bonus ? ` + ${p.spec.bonus}` : ''}{p.critical ? ' · krytyk' : ''}. Podaj same kości; serwer doda premię i zastosuje wynik rzutu obronnego.</p><div className="battle-fields">{Array.from({ length: count }, (_, i) => <label key={i}>Kość {i + 1}<input required type="number" min={1} max={damageDice[i].sides} placeholder={`k${damageDice[i].sides} ${damageDice[i].type ?? ''}`} value={rolls[i] ?? ''} onChange={e => setRolls(old => { const next = [...old]; next[i] = e.target.value; return next; })} /></label>)}</div></>}
     {p.stage === 'effect' && !defensesReady && <p role="status">Oczekiwanie na GM. W panelu „GM: odporności i podatności” prowadzący musi zatwierdzić efekt obrażeń dla: {p.targets.filter(t => !t.defenseReady && !(t.saved && !p.spec.half)).map(t => b.fighters.find(f => f.id === t.id)?.name).join(', ')}. Domyślnie aplikacja stosuje obronę zapisaną dla celu. Wpisane kości pozostaną zachowane.</p>}
     {p.stage === 'effect' && canKnockOut(p) && <KnockOutChoice value={knockOut} onChange={setKnockOut} />}
-    <button className="primary-button" disabled={controller.pending || p.stage === 'effect' && !defensesReady}>{p.stage === 'effect' && !defensesReady ? 'Oczekiwanie na zatwierdzenie GM' : 'Zatwierdź rzuty'}</button>
+    <button className="primary-button" disabled={controller.pending || p.stage === 'effect' && !defensesReady}>{p.stage === 'effect' && !defensesReady ? 'Oczekiwanie na zatwierdzenie GM' : later ? p.stage === 'attack' ? 'Zadeklaruj atak' : 'Zadeklaruj rzut' : 'Zatwierdź rzuty'}</button>
   </form>;
 }
 
@@ -253,6 +256,13 @@ export function ConcentrationForm({ controller, actor }: { controller: Controlle
   const [roll2, setRoll2] = useState('');
   const [advantage, setAdvantage] = useState(false), [disadvantage, setDisadvantage] = useState(false);
   const [luck, setLuck] = useState('');
-  const hexDis = hexDisadvantage(controller.response!.battle!, actor, 'con') || brutalSaveDisadvantage(actor);
-  return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { ...(luck ? { luckRoll: Number(luck) } : {}), kind: 'concentration', ...halflingFields(e.currentTarget), ...timedRolls, mindSliverRoll: Number(mindSliverRoll), actorId: actor.id, roll: Number(roll), roll2: Number(roll2), advantage, disadvantage }); }}><HalflingLuck species={actor.species} /><TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} />{actor.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver: odejmij k4<input required type="number" min={1} max={4} value={mindSliverRoll} onChange={e => setMindSliverRoll(e.target.value)} /></label>}<label>{actor.name}: koncentracja, ST {actor.concentrationDC}. Podaj k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label><label className="battle-check"><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie wynikające ze zdolności lub efektu (uzgodnione z GM)</label><label className="battle-check"><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>{advantage !== (disadvantage || hexDis) && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}<LuckInput actor={actor} value={luck} onChange={setLuck} /><button className="primary-button" disabled={controller.pending}>Sprawdź koncentrację</button></form>;
+  const b = controller.response!.battle!, hexDis = hexDisadvantage(b, actor, 'con') || brutalSaveDisadvantage(actor), later = rollsLater(b, actor, 'save');
+  return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { ...(luck ? { luckRoll: Number(luck) } : {}), kind: 'concentration', rollLater: later, ...halflingFields(e.currentTarget), ...timedRolls, mindSliverRoll: Number(mindSliverRoll), actorId: actor.id, roll: Number(roll), roll2: Number(roll2), advantage, disadvantage }); }}>
+    {!later && <><HalflingLuck species={actor.species} /><TimedRollInputs actor={actor} values={timedRolls} onChange={setTimedRolls} />{actor.spellConditions?.some(e => e.kind === 'mind-sliver') && <label>Mind Sliver: odejmij k4<input required type="number" min={1} max={4} value={mindSliverRoll} onChange={e => setMindSliverRoll(e.target.value)} /></label>}</>}
+    {later && <p>{actor.name}: koncentracja, ST {actor.concentrationDC}.</p>}
+    <RollDice later={later}><label>{actor.name}: koncentracja, ST {actor.concentrationDC}. Podaj k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></RollDice>
+    <label className="battle-check"><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie wynikające ze zdolności lub efektu (uzgodnione z GM)</label><label className="battle-check"><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>
+    {!later && advantage !== (disadvantage || hexDis) && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
+    {!later && <LuckInput actor={actor} value={luck} onChange={setLuck} />}
+    <button className="primary-button" disabled={controller.pending}>{later ? 'Zadeklaruj rzut' : 'Sprawdź koncentrację'}</button></form>;
 }

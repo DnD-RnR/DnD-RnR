@@ -3,6 +3,7 @@ import { isParty } from '../../shared/sides.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { ask, context } from './flow.mjs';
 import { addMark, hasMark } from './marks.mjs';
+import { newPlace } from './ready-triggers.mjs';
 
 // What the GM has said about positions. There is no map, so the application
 // never guesses a distance. An answer is kept until one of the two creatures
@@ -33,8 +34,10 @@ export function remember(fact) {
 }
 // After a move, a teleport or a push nothing is known about this creature.
 // "willing" is false when somebody else has moved it; Tortoise Shell cares.
-export function movedAway(b, f, { willing = true } = {}) {
+// "reported" says that whose reach it has entered is told separately.
+export function movedAway(b, f, { willing = true, reported = false } = {}) {
   f.place = (f.place ?? 0) + 1;
+  if (!reported) newPlace(f);
   if (willing && hasTimedModifier(f, 'shell') && !hasMark(f, 'shell-moved')) addMark(b, f, { kind: 'shell-moved', ownerId: f.id, name: 'Tortoise Shell: po ruchu +1 KP' });
   if (!b.facts) return;
   for (const known of Object.keys(b.facts)) if (known.includes(f.id)) delete b.facts[known];
