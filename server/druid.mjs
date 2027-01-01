@@ -15,7 +15,8 @@ import { spellcastingProfile } from '../shared/spellcasting.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
 import { resourceState, saveResources, casterData } from './spell-resources.mjs';
-import { putOn, takeOff } from './shapes.mjs';
+import { own, putOn, takeOff } from './shapes.mjs';
+import { movedAway } from './reactions/facts.mjs';
 
 export function druidChoiceUpdate(character, stats, stored, resources, explicitSpells, explicitTraits) {
   if (!isDruid(character)) return {};
@@ -64,7 +65,8 @@ export function druidChoiceUpdate(character, stats, stored, resources, explicitS
   return { history };
 }
 
-export const endWildShape = f => takeOff(f, 'wildShape');
+// Also one that waits under Polymorph: once ended, it does not come back after the spell.
+export const endWildShape = f => takeOff(own(f), 'wildShape');
 export function applyWildShape(f, form, character, stats, shape) {
   endWildShape(f);
   const traits = characterTraits(character, stats), pb = proficiencyBonus(character.level);
@@ -78,7 +80,7 @@ export function applyWildShape(f, form, character, stats, shape) {
     attacks: [{ ...form.attack, id: `beast:${form.id}`, ability: form.attack.ability ?? (['riding-horse', 'wolf', 'dire-wolf'].includes(form.id) ? 'str' : 'dex'), light: false, melee: true }], notes: form.notes ?? '' }, shape);
 }
 export function syncWildShapes(db, b) {
-  for (const f of b.fighters) if (f.wildShape && (Date.now() >= f.wildShape.expiresAt || isIncapacitated(f) || f.deathFailures >= 3)) {
+  for (const f of b.fighters) if (own(f).wildShape && (Date.now() >= own(f).wildShape.expiresAt || isIncapacitated(f) || f.deathFailures >= 3)) {
     endWildShape(f);
     const state = resourceState(db, f.characterId); state.wildShape = null; saveResources(db, f.characterId, state);
   }
@@ -131,6 +133,8 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
       state.moonlightStepSpent = spent + 1;
       f.moonlightStepAdvantage = true;
       f.bonus = 'Moonlight Step';
+      movedAway(b, f);
+      if (companion) movedAway(b, companion);
       log(b, `${f.name}: Moonlight Step${companion ? ` + ${companion.name}` : ''}.`);
     }
     saveResources(db, f.characterId, state);
@@ -202,7 +206,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
       check(['merge', 'drop'].includes(body.equipment), 'Wybierz merge albo drop dla wyposażenia.');
       state.wildShape = { formId: form.id, equipment: body.equipment, expiresAt: Date.now() + profile.durationHours * 3600000 };
       applyWildShape(f, form, character, stats, state.wildShape);
-      gainTempHp(f, profile.temporaryHitPoints); state.wildShapeUses = uses - 1;
+      gainTempHp(f, profile.temporaryHitPoints, null, { name: 'Wild Shape' }); state.wildShapeUses = uses - 1;
     }
     f.bonus = body.kind === 'wild-shape' ? 'Wild Shape' : 'Koniec Wild Shape';
     persistVitals(db, f);

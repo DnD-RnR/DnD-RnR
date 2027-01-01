@@ -9,7 +9,7 @@ import { bindTimedEffects } from '../timed-effects.mjs';
 import { endSpellTurn, startSpellTurn } from '../spell-conditions.mjs';
 import { restoreEvergreen, wildShapeUses } from '../druid.mjs';
 import { startFighterTurn, endFighterTurn, clearMasterySource } from '../fighter.mjs';
-import { endRage } from '../barbarian.mjs';
+import { endRage, rageRunsOut } from '../barbarian.mjs';
 import { closeOffers } from '../inspiration.mjs';
 import { isResting } from '../rests.mjs';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -267,7 +267,7 @@ export function nextTurn({ db, b, gm, user, activeMember, seconds }) {
       current.moonlightStepAdvantage = false;
       b.pending = null;
       if (current.mockery && current.mockery.expiresRound <= b.round) current.mockery = null;
-      if (current.rage && !current.rageProfile.persistent && b.round >= current.rage.expiresRound) { endRage(current); log(b, `${current.name}: Szał wygasł.`); }
+      if (rageRunsOut(b, current)) { endRage(current); log(b, `${current.name}: Szał wygasł.`); }
       current.rageRecoveryOffered = false;
       if (!openLegendaryWindow(b, current)) beginNextTurn(db, b);
     }

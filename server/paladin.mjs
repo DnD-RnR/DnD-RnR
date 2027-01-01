@@ -10,7 +10,7 @@ import { spellcastingProfile } from '../shared/spellcasting.mjs';
 export const vengeanceEnabled = character => subclassLevel(character, 'Oath of Vengeance') >= 3;
 
 export function vowAttackAdvantage(actor, target) {
-  return Boolean(actor?.vowOfEnmity && actor.vowOfEnmity.targetId === target?.id && !actor.vowOfEnmity.transferAvailable);
+  return Boolean(actor?.vowOfEnmity && !actor.form && actor.vowOfEnmity.targetId === target?.id && !actor.vowOfEnmity.transferAvailable);
 }
 
 export function syncVows(battle) {
@@ -53,7 +53,8 @@ export function syncDivineSense(db, battle) {
       state.divineSense = null;
       saveResources(db, fighter.characterId, state);
     }
-    fighter.divineSense = state.divineSense ?? null;
+    // In the shape of a beast it only runs out.
+    fighter.divineSense = fighter.form ? null : state.divineSense ?? null;
   }
 }
 

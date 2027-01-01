@@ -38,7 +38,7 @@ export function knowledgeBonus(db, f, skill, rolled) {
   if (rolled == null) return 0;
   const character = characterById(db, f.characterId);
   const stored = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(f.characterId).data);
-  check(Number.isInteger(rolled) && rolled >= 1 && rolled <= 4 && knowledgeSkills.includes(skill?.id) && characterTraits(character, stored).feats.includes('Arcane Undertaker'), 'Knowledge from the Dead dodaje 1k4 do testu Historii lub Medycyny.');
+  check(!f.form && Number.isInteger(rolled) && rolled >= 1 && rolled <= 4 && knowledgeSkills.includes(skill?.id) && characterTraits(character, stored).feats.includes('Arcane Undertaker'), 'Knowledge from the Dead dodaje 1k4 do testu Historii lub Medycyny.');
   return rolled;
 }
 // Advantage and Disadvantage that follow from the state of the battle.

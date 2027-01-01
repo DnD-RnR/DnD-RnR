@@ -41,7 +41,7 @@ import { MonsterStatBlock } from './MonsterStatBlock';
 import { MonsterUsageControls } from './MonsterUsageControls';
 import { draconicOriginDamageTypes, hasDraconicOrigin } from '../../../shared/monster-usage.mjs';
 import { CombatEquipmentFields, CombatEquipmentForm, equipmentActions, type EquipmentChange } from './CombatEquipment';
-import type { Attack, AttackQuestion, CombatResponse } from './battle-types';
+import type { Attack, AttackQuestion, Combatant, CombatResponse } from './battle-types';
 import { canKnockOut } from '../../../shared/knockout.mjs';
 import { FirstAidForm, KnockOutChoice } from './KnockoutControls';
 import { GrazeForm, MasteryChoice, MasteryResultInputs, MasteryStatus, masteryBody, noMasteryResult } from './MasteryControls';
@@ -163,9 +163,9 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
       <ReactionNotes fighter={f} fighters={battle.fighters} />
       {f.hidden ? <><dl className="gm-vitals"><div><dt>Otrzymane obrażenia</dt><dd>{f.damageTaken ?? 0}</dd></div></dl>{f.form && <p><strong>{f.form.spell}:</strong> {f.form.name}</p>}<ActiveConditions actor={f} /></> : <>
       <ConditionControls controller={cards} actor={f} /><SpellConditionControls controller={cards} actor={f} /><TimedEffectControls controller={cards} actor={f} />
-      {f.form && <p><strong>{f.form.spell}: {f.form.name}.</strong> Działają PW, KP, ruch i ataki z karty bestii. Mowa, czary, ekwipunek i zdolności z karty postaci wracają po czarze, a czar kończy się też, gdy znikną tymczasowe PW.</p>}
+      {f.form && <p><strong>{f.form.spell}: {f.form.name}.</strong> Działają PW, KP, ruch i ataki z karty bestii. Mowa, czary, ekwipunek i zdolności z karty postaci wracają po czarze, a czar kończy się też, gdy znikną tymczasowe PW.{Boolean(f.form.suspended?.length) && <> Zawieszone, ale ich czas płynie: {f.form.suspended!.join('; ')}.</>}</p>}
       {f.creatureType && <p>Typ stworzenia: {f.creatureType}</p>}
-      <dl className="gm-vitals">{[['PW', `${f.hp} / ${f.maxHp}`], ...(f.ac === null ? [] : [['KP', f.ac]]), ['Tymczasowe PW', f.tempHp], ['Ruch', `${f.moved} / ${f.speed + f.extraMove}`]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <dl className="gm-vitals">{[['PW', `${f.hp} / ${f.maxHp}`], ...(f.ac === null ? [] : [['KP', f.ac]]), ['Tymczasowe PW', f.tempHp > 0 && f.tempHpSource ? `${f.tempHp} (${f.tempHpSource.name})` : f.tempHp], ['Ruch', `${f.moved} / ${f.speed + f.extraMove}`]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {f.tempHpChoice && response.controlledIds.includes(f.id) && <p>Masz {f.tempHp} tymczasowych PW{giftNote(f.treeGift)}. Pule się nie sumują. <button type="button" className="text-button" disabled={busy || Boolean(battle.pending)} onClick={() => void mutate('act', { kind: 'temp-hp-choice', actorId: f.id })}>Weź zamiast nich {f.tempHpChoice.amount}{giftNote(f.tempHpChoice.treeGift)}</button></p>}
       <dl className="gm-secondary"><div><dt>Akcja</dt><dd>{f.action || 'Dostępna'}</dd></div><div><dt>Bonusowa</dt><dd>{f.bonus || 'Dostępna'}</dd></div>{battle.reactionsEnabled && <div><dt>Reakcja</dt><dd>{f.reaction || 'Dostępna'}</dd></div>}{f.characterId && f.hp === 0 && <div><dt>Rzuty przeciw śmierci</dt><dd>{f.deathSuccesses} sukcesy / {f.deathFailures} porażki</dd></div>}</dl>
       <dl className="gm-secondary gm-exploration">{definitions.abilities.map(a => <div key={a.id}><dt>Rzut obronny: {a.short}</dt><dd>{f.saves[a.id] == null ? '—' : signed(f.saves[a.id]!)}</dd></div>)}</dl>
@@ -574,6 +574,7 @@ export function DamageForm({ controller }: { controller: Controller }) {
     <button className="primary-button" disabled={controller.pending}>Zastosuj obrażenia</button>
   </form>;
 }
+const raging = (f?: Combatant) => Boolean(f?.rage || f?.form?.raging);
 function ResolveForm({ controller }: { controller: Controller }) {
   const { fighters, pending } = controller.response!.battle!;
   const request = pending?.kind === 'request' ? pending : undefined;
@@ -586,19 +587,19 @@ function ResolveForm({ controller }: { controller: Controller }) {
   const [multiplier, setMultiplier] = useState('1');
   const [sourceId, setSourceId] = useState('');
   const [rageTrigger, setRageTrigger] = useState('');
-  const [continueFeature, setContinueFeature] = useState(false), [attackKind, setAttackKind] = useState('');
+  const [continueFeature, setContinueFeature] = useState(false), [moved, setMoved] = useState(false), [attackKind, setAttackKind] = useState('');
   const [knockOut, setKnockOut] = useState(false);
   const target = fighters.find(f => f.id === targetId);
   const source = fighters.find(f => f.id === (sourceId || request?.actorId));
-  const canConfirmRage = target && source?.rage && source.id !== target.id && ['damage', 'none'].includes(effect);
+  const canConfirmRage = target && source && raging(source) && source.id !== target.id && ['damage', 'none'].includes(effect);
   const strengthHit = canConfirmRage && rageTrigger === 'strength-attack' && effect === 'damage';
   const selectedType = damageType || (request?.breathWeapon ? source?.breathWeaponType ?? '' : '');
   const needsPsychicSource = effect === 'damage' && selectedType === 'psychiczne' && Boolean(target?.thoughtShield);
-  const chooseSource = target && (needsPsychicSource || (!request && fighters.some(f => f.rage && f.id !== target.id)));
+  const chooseSource = target && (needsPsychicSource || (!request && fighters.some(f => raging(f) && f.id !== target.id)));
   return <form className="stack-form" onSubmit={async e => {
     e.preventDefault();
     const saved = await controller.mutate('act', {
-      kind: 'resolve', sourceId: source?.id, note, targetId, effect, amount: Number(amount),
+      kind: 'resolve', sourceId: source?.id, note, targetId, effect, amount: Number(amount), ...(targetId && moved && { moved }),
       damageType: effect === 'damage' && selectedType !== 'unspecified' ? selectedType : '',
       ...(effect === 'damage' && { multiplier: Number(multiplier), knockOut, ...(attackKind && { attackKind }) }),
       rageTrigger: canConfirmRage ? rageTrigger : '',
@@ -606,7 +607,7 @@ function ResolveForm({ controller }: { controller: Controller }) {
     });
     if (saved) {
       setNote(feature ?? ''); setAmount(''); setDamageType(''); setMultiplier('1'); setTargetId('');
-      setEffect('damage'); setSourceId(''); setRageTrigger(''); setContinueFeature(false); setKnockOut(false); setAttackKind('');
+      setEffect('damage'); setSourceId(''); setRageTrigger(''); setContinueFeature(false); setMoved(false); setKnockOut(false); setAttackKind('');
     }
   }}>
     <label>Opis rozstrzygnięcia<textarea required maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></label>
@@ -640,10 +641,11 @@ function ResolveForm({ controller }: { controller: Controller }) {
           {fighters.filter(f => f.id !== target.id).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
       </label>}
+      <label className="battle-check"><input type="checkbox" checked={moved} onChange={e => setMoved(e.target.checked)} />Cel zmienił przy tym miejsce (przesunięcie, teleportacja)</label>
       {canConfirmRage && <label>Co zrobił barbarzyńca w Szale?
         <select value={rageTrigger} onChange={e => setRageTrigger(e.target.value)}>
           <option value="">Bez podtrzymania Szału</option>
-          {effect === 'damage' && <option value="strength-attack">Trafił bronią lub bez broni, używając Siły (+{source?.rageProfile?.damage} obrażeń)</option>}
+          {effect === 'damage' && source?.rage && <option value="strength-attack">Trafił bronią lub bez broni, używając Siły (+{source?.rageProfile?.damage} obrażeń)</option>}
           <option value="attack">Wykonał inny rzut na atak</option>
           <option value="save">Wymusił rzut obronny</option>
         </select>

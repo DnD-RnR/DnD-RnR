@@ -39,7 +39,10 @@ export function ClassResources({ characterId, state, onChange }: { characterId: 
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się zapisać.'); return false; }
     finally { setPending(false); }
   };
-  const { bard, arcaneWard: ward, companions = [], pools = [], abilities = [] } = state, slots = state.slots.filter(slot => slot.source === 'slot' && slot.remaining > 0), ways = callingWays(state);
+  const { companions = [] } = state, cards = companions.map(entry => <CompanionCard key={`${entry.id}-${entry.hp}-${entry.name}`} entry={entry} pending={pending} send={send} />);
+  // In the shape of a beast only creatures called before the change still listen.
+  if (state.shape) return companions.length ? <section className="card class-resources" aria-label="Przywołane istoty"><h3>Przywołane istoty</h3>{error && <p role="alert" className="form-error">{error}</p>}{message && <p role="status">{message}</p>}{cards}</section> : null;
+  const { bard, arcaneWard: ward, pools = [], abilities = [] } = state, slots = state.slots.filter(slot => slot.source === 'slot' && slot.remaining > 0), ways = callingWays(state);
   const level = slots.some(slot => String(slot.level) === chosenLevel) ? chosenLevel : String(slots[0]?.level ?? ''), legend = pools.find(pool => pool.id === 'living-legend');
   const slotChoice = <label>Miejsce na czar<select value={level} onChange={e => setLevel(e.target.value)}>{slots.map(slot => <option key={slot.level} value={slot.level}>{slot.level}. krąg · {slot.remaining}/{slot.total}</option>)}</select></label>;
   return <section className="card class-resources" aria-label="Zdolności i przywołane istoty"><h3>Zdolności i przywołane istoty</h3>
@@ -59,7 +62,7 @@ export function ClassResources({ characterId, state, onChange }: { characterId: 
     {state.hpDebts?.map((rolls, index) => <p key={index}>Time Dilation: utrata PW w kolejnych turach: {rolls.join(', ')}</p>)}
     {state.stolenSpells?.map(spell => <p key={spell.spellId}>Skradziony czar (Spell Thief): {spell.name ?? spell.spellId}, jeszcze {time(spell.seconds)}</p>)}
     {state.lostSpells?.map(spell => <p key={spell.spellId}>Utracony przez Spell Thief: {spell.name ?? spell.spellId}, jeszcze {time(spell.seconds)}</p>)}
-    {companions.map(entry => <CompanionCard key={`${entry.id}-${entry.hp}-${entry.name}`} entry={entry} pending={pending} send={send} />)}
+    {cards}
     {ways.length > 0 && <details><summary>Przywołaj chowańca (akcja Magia)</summary><CompanionCallForm c={state} ways={ways} pending={pending} label="Przywołaj" onSubmit={body => void send({ ...body, kind: 'companion-summon' })} /></details>}
   </section>;
 }

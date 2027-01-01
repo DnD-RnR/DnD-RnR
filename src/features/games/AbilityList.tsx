@@ -23,5 +23,5 @@ export function AbilityList({ abilities, pending, onSend }: { abilities: Ability
   return <ul className="ability-list">{abilities.map(ability => <li key={ability.id}><details>
     <summary><strong>{ability.name}</strong><span className="reaction-badges"><small>{ability.cost}</small>{ability.uses && <small>{ability.uses}</small>}</span></summary>
     <AbilityForm key={shape(ability)} ability={ability} pending={pending} onSend={onSend} />
-  </details></li>)}</ul>;
+  </details>{ability.due && <p className="ability-due">{ability.due}</p>}</li>)}</ul>;
 }

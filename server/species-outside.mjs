@@ -1,3 +1,4 @@
+import { storeTempHp } from '../shared/temp-hp.mjs';
 import { characterById } from './characters.mjs';
 import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
@@ -38,10 +39,10 @@ export function speciesOutside(db, id, body) {
   if (!['species-adrenaline', 'species-stonecunning', 'species-healing-hands', 'species-revelation', 'species-large', 'species-flight', 'species-end', 'species-inspiration', 'ranger-tireless'].includes(body.ability)) throw new RuleError('Ta zdolność jest dostępna w panelu walki.');
   if (body.ability === 'species-revelation' && body.form === 'shroud') throw new RuleError('Necrotic Shroud wymaga celów i rzutów obronnych — użyj panelu walki.');
   const traits = characterTraits(character, stats);
-  const f = { ...subject, id: `character:${id}`, characterId: id, species: character.species, level: character.level, hp: stats.values.hp, maxHp: c.effectiveStats.maxHp, tempHp: stats.values.tempHp ?? 0, deathFailures: stats.values.deathFailures ?? 0, deathSuccesses: stats.values.deathSuccesses ?? 0, action: '', bonus: '', reaction: '', speed: c.effectiveStats.speed ?? traits.baseSpeed, speciesEffects: c.species.effects, speciesCha: stats.values.cha == null ? null : Math.floor((stats.values.cha - 10) / 2) };
+  const f = { ...subject, id: `character:${id}`, characterId: id, species: character.species, level: character.level, hp: stats.values.hp, maxHp: c.effectiveStats.maxHp, tempHp: stats.values.tempHp ?? 0, tempHpSource: stats.tempHpSource, deathFailures: stats.values.deathFailures ?? 0, deathSuccesses: stats.values.deathSuccesses ?? 0, action: '', bonus: '', reaction: '', speed: c.effectiveStats.speed ?? traits.baseSpeed, speciesEffects: c.species.effects, speciesCha: stats.values.cha == null ? null : Math.floor((stats.values.cha - 10) / 2) };
   if (body.ability === 'species-healing-hands' && f.maxHp == null) throw new RuleError('Uzupełnij maksymalne PW.');
   handleSpecies({ db, b: { sessionId: null, round: 0, turn: 0, fighters: [f], pending: null }, body: { ...body, kind: body.ability, actorId: f.id, targetId: f.id }, gm: false, canControl: () => true, activeMember: () => true, damage: () => { throw new RuleError('Obrażenia wymagają panelu walki.'); }, log: () => {}, persistVitals: (_, target) => {
-    stats.values.hp = target.hp; stats.values.tempHp = target.tempHp; stats.values.deathFailures = target.deathFailures; stats.values.deathSuccesses = target.deathSuccesses;
+    stats.values.hp = target.hp; storeTempHp(stats, target); stats.values.deathFailures = target.deathFailures; stats.values.deathSuccesses = target.deathSuccesses;
     db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), id);
   } });
 }

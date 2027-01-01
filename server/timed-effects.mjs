@@ -1,11 +1,11 @@
-import { gainTempHp } from '../shared/temp-hp.mjs';
+import { gainTempHp, poolEnded, storeTempHp } from '../shared/temp-hp.mjs';
 import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { activeBattleForCharacter } from './active-battle.mjs';
 import { takeDeathWard } from './death-ward.mjs';
 import { damageTypeName } from '../shared/warlock.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
-import { beastHp, timedDefinition, timedHpBonus, timedSeconds } from '../shared/timed-effects.mjs';
+import { beastHp, strongestEffects, timedDefinition, timedHpBonus, timedSeconds } from '../shared/timed-effects.mjs';
 import { endConcentration } from './concentration.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 
@@ -39,18 +39,27 @@ export function effectActive(db, effect, b = null) {
   return Boolean(state.concentration && state.concentrationKey === effect.concentrationKey);
 }
 const statisticsOf = (db, id) => JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)?.data ?? 'null');
+// The form of a character outside a battle. Only reads, so an effect that has just run
+// out does not change the version that the page has sent.
+export function formOnSheet(db, id) {
+  const [form] = strongestEffects((resourceState(db, id, { persistDefault: false }).activeEffects ?? []).filter(e => e.modifiers.form && effectActive(db, e)));
+  return form && statisticsOf(db, id)?.values.tempHp > 0 ? form : null;
+}
 export function characterTimedEffects(db, id, b = null) {
   const state = resourceState(db, id, { persistDefault: false });
   if (!state.activeEffects?.length && !state.activeHpBonus) return [];
   if (!b) b = activeBattleForCharacter(db, id);
   const wearingArmor = (state.activeEffects ?? []).some(e => e.modifiers.mageArmor) && Boolean(db.prepare("SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id WHERE i.character_id = ? AND i.equipped = 1 AND a.category != 'shield'").get(id));
   // In a battle server/transformations.mjs looks after the Temporary Hit Points of a form.
-  const changed = !b && (state.activeEffects ?? []).find(e => e.modifiers.form), pool = changed && statisticsOf(db, id)?.values.tempHp;
-  const effects = (state.activeEffects ?? []).filter(e => !(wearingArmor && e.modifiers.mageArmor) && effectActive(db, e, b) && !(e === changed && !(pool > 0)));
-  if (changed && pool > 0 && !effects.includes(changed) && pool <= beastHp(changed.modifiers.form)) {
-    const stats = statisticsOf(db, id);
-    stats.values.tempHp = 0;
-    db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), id);
+  const sheet = !b && state.activeEffects?.some(e => e.modifiers.form) ? statisticsOf(db, id) : null;
+  let effects = (state.activeEffects ?? []).filter(e => !(wearingArmor && e.modifiers.mageArmor) && effectActive(db, e, b));
+  if (sheet) {
+    if (poolEnded(sheet.tempHpSource, effects)) {
+      storeTempHp(sheet, { tempHp: 0 });
+      db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(sheet), id);
+    }
+    // The spell ends early on a target without Temporary Hit Points.
+    if (!(sheet.values.tempHp > 0)) effects = effects.filter(e => !e.modifiers.form);
   }
   if (state.activeEffects?.some(e => e.spellId === 'haste') && !effects.some(e => e.spellId === 'haste')) {
     if (state.hasteLethargySeconds !== 0) effects.push(hasteLethargy(b, b?.fighters.find(f => f.characterId === id) ?? { characterId: id }, state.hasteLethargySeconds ?? 6));
@@ -94,24 +103,24 @@ export function bindTimedEffects(db, b) {
   }
 }
 // Temporary Hit Points that come with a spell, also outside a battle.
-function spellTempHp(db, target, amount) {
+function spellTempHp(db, target, amount, source) {
   const row = target.characterId ? db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(target.characterId) : null;
   const stats = row ? JSON.parse(row.data) : null;
-  target.tempHp ??= stats?.values.tempHp ?? 0;
-  gainTempHp(target, amount);
-  if (stats) { stats.values.tempHp = target.tempHp; db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), target.characterId); }
+  if (target.tempHp == null) { target.tempHp = stats?.values.tempHp ?? 0; target.tempHpSource = stats?.tempHpSource; }
+  gainTempHp(target, amount, null, source);
+  if (stats) { storeTempHp(stats, target); db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), target.characterId); }
 }
 export function applyTimedEffect(db, b, source, target, spell, level, castingId, options = {}) {
   const definition = options.withoutConcentration ? { ...timedDefinition(spell.id), concentration: false, seconds: 60, tied: true } : timedDefinition(spell.id);
   if (definition.concentration && (!source.concentration || !source.concentrationKey)) return false;
-  const modifiers = { ...definition };
+  const modifiers = { ...definition }, id = randomUUID();
   if (definition.energyProtection) {
     if (!definition.effectOptions.includes(options.effectChoice)) throw new RuleError('Wybierz Acid, Cold, Fire, Lightning albo Thunder.');
     modifiers.resistances = [damageTypeName(options.effectChoice)];
   }
   if (definition.armorOfAgathys) {
     modifiers.retaliationAmount = 5 * level; modifiers.retaliationType = options.damageType ?? 'Cold';
-    spellTempHp(db, target, 5 * level);
+    spellTempHp(db, target, 5 * level, { name: spell.name });
   }
   if (definition.fireShield) {
     if (!definition.effectOptions.includes(options.effectChoice)) throw new RuleError('Wybierz ciepłą albo zimną tarczę.');
@@ -128,7 +137,7 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
     if (!definition.effectOptions.includes(choice)) throw new RuleError('Wybierz umiejętność albo cechę, której dotyczy czar.');
     modifiers[definition.choice] = choice;
     delete modifiers.effectOptions;
-    if (modifiers.form) spellTempHp(db, target, beastHp(modifiers.form));
+    if (modifiers.form) spellTempHp(db, target, beastHp(modifiers.form), { name: spell.name, effectId: id });
   }
   if (definition.conditionOptions) modifiers.condition = options.condition;
   let seconds = timedSeconds(definition, level), endPhase = definition.endPhase;
@@ -136,7 +145,7 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
     modifiers.condition = null; modifiers.repeatSave = null; modifiers.speedZero = true; seconds = 6; endPhase = 'start';
   }
   if (definition.hpBonus) modifiers.hpBonus += (level - spell.level) * (definition.hpPerLevel ?? 0);
-  const effect = { id: randomUUID(), castingId, spellId: spell.id, name: spell.name, dismissible: definition.dismissible !== false, sourceName: source.name, sourceCharacterId: source.characterId, sourceFighterId: source.id, sourceInitiative: source.initiative, concentrationKey: definition.concentration ? source.concentrationKey : null, level, potency: modifiers.hpBonus ?? modifiers.retaliationAmount ?? 0, modifiers, dc: options.dc, createdAt: Date.now(), remainingSeconds: seconds, expiresAt: seconds == null ? null : Date.now() + seconds * 1000, sessionId: b.sessionId, battleStartedAt: b.startedAt, endRound: seconds == null ? null : b.round + seconds / 6, endPhase };
+  const effect = { id, castingId, spellId: spell.id, name: spell.name, dismissible: definition.dismissible !== false, sourceName: source.name, sourceCharacterId: source.characterId, sourceFighterId: source.id, sourceInitiative: source.initiative, concentrationKey: definition.concentration ? source.concentrationKey : null, level, potency: modifiers.hpBonus ?? modifiers.retaliationAmount ?? 0, modifiers, dc: options.dc, createdAt: Date.now(), remainingSeconds: seconds, expiresAt: seconds == null ? null : Date.now() + seconds * 1000, sessionId: b.sessionId, battleStartedAt: b.startedAt, endRound: seconds == null ? null : b.round + seconds / 6, endPhase };
   // The caster's own numbers, for what the effect lets its owner do later.
   if (definition.spheres) effect.remaining = definition.spheres + level - spell.level;
   for (const key of ['attack', 'ability', 'castTurn']) if (options[key] != null) effect[key] = options[key];

@@ -1,3 +1,4 @@
+import { movedAway } from '../reactions/facts.mjs';
 import { swapTempHp } from '../../shared/temp-hp.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
 import { instantDeath } from '../death-ward.mjs';
@@ -13,6 +14,7 @@ import { applyMonsterDefenses, defenseFromMultiplier } from '../damage-defenses.
 import { draconicOriginDamageTypes, hasDraconicOrigin } from '../../shared/monster-usage.mjs';
 import { int, changeReducedValues, persistVitals } from './fighters.mjs';
 import { damage, spare } from './damage.mjs';
+import { own } from '../shapes.mjs';
 
 // What the GM decides or records directly, and the choices offered to a player.
 export function monsterDamageOrigin({ b, body, gm, acting }) {
@@ -64,7 +66,7 @@ export function resolve({ db, b, body, gm, before }) {
     const source = b.fighters.find(f => f.id === (body.sourceId || before.pending?.actorId));
     const strengthAttack = body.rageTrigger === 'strength-attack';
     if (body.rageTrigger) {
-      requireValue(source?.rage && source.id !== target.id && ['attack', 'strength-attack', 'save'].includes(body.rageTrigger)
+      requireValue(source && own(source).rage && source.id !== target.id && ['attack', 'strength-attack', 'save'].includes(body.rageTrigger)
         && (strengthAttack ? effect === 'damage' : ['none', 'damage'].includes(effect)), 'Potwierdź rzut barbarzyńcy w Szale i jego cel.');
       if (rageEnemy(source, target)) extendRage(b, source);
     }
@@ -101,6 +103,7 @@ export function resolve({ db, b, body, gm, before }) {
       persistVitals(db, target);
       outcome = ` (leczenie: ${body.amount})`;
     }
+    if (body.moved === true) movedAway(b, target, { willing: false });
   }
   log(b, `GM: ${body.note}${outcome}`);
   if (!(body.continueMonsterFeature === true && body.targetId && b.pending?.monsterFeature)) b.pending = null;

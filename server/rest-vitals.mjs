@@ -27,6 +27,7 @@ export function finishLongRest(character, stats, state) {
     if (values.deathFailures) values.deathFailures = 0;
   }
   if (values.tempHp) values.tempHp = 0;
+  delete stats.tempHpSource;
   if (values.hitDice != null) values.hitDice = Math.max(values.hitDice, total);
   if (values.exhaustion) values.exhaustion--;
 }

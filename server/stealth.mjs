@@ -4,7 +4,8 @@ import { isHiding } from '../shared/conditions.mjs';
 import { sameSide } from '../shared/sides.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { askCheck } from './reactions/d20.mjs';
-import { context } from './reactions/flow.mjs';
+import { confirmed, other } from './reactions/facts.mjs';
+import { agree, context } from './reactions/flow.mjs';
 import { endSpeciesHide } from './species.mjs';
 
 // The Hide and Search actions, for every creature. A successful Hide gives the
@@ -23,9 +24,12 @@ function spend(actor, body, label) {
   actor[slot] = label;
 }
 
+// Whether there is a place to hide only the GM knows, so the GM is asked, whatever
+// the request of the player says. A refusal costs nothing.
+const hidingPlace = f => other(`${f.name}: miejsce jest mocno przesłonięte albo osłania co najmniej w trzech czwartych${f.species === 'Niziołek (Halfling)' && !f.form ? ' (Naturally Stealthy: wystarczy zasłaniająca istota większa co najmniej o jeden rozmiar)' : ''}, a żaden wróg nie widzi tej postaci.`);
 export function hide({ db, body, actor, log, b }) {
-  check(body.confirmed === true, 'Potwierdź z MG, że jest gdzie się ukryć.');
   spend(actor, body, 'Ukrycie');
+  agree(confirmed(actor, [hidingPlace(actor)], 'Ukrycie się (Hide)'), 'MG: w tym miejscu nie można się teraz ukryć.');
   const { success, total } = askCheck(actor, 'stealth', 15, { title: 'Ukrycie się (Hide)', test: primal(actor, body, 'stealth'), then: { kind: 'hide' } });
   endSpeciesHide(db, actor);
   if (success) becomeHidden(db, actor, total);

@@ -495,6 +495,7 @@ body:has(.equipment-dialog[open]) { overflow: hidden; }
 .ability-list details > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; }
 .ability-list details[open] > summary { color: var(--accent); }
 .ability-list .stack-form { padding: 0 14px 14px; }
+.ability-due { margin: 0; padding: 0 14px 12px; }
 .battle-current > .card { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .battle-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .monster-bestiary { display: grid; gap: 20px; }

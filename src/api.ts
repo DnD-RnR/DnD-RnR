@@ -29,6 +29,7 @@ export type StatisticsSummary = {
 export type CharacterStatistics = {
   levelFeats?: { name: string; level: number }[];
   armorClassBase?: 'standard' | 'class';
+  tempHpSource?: { name: string };
   proficiency: number;
   traits: import('../shared/character-traits.mjs').TraitSelection;
   spells: import('../shared/spellcasting.mjs').SpellSelection;

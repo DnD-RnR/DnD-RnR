@@ -13,6 +13,7 @@ import { handleSpellResources, passTime, resourceState } from '../spell-resource
 import { bindTimedEffects, releaseTimedEffects } from '../timed-effects.mjs';
 import { characterFighter, fresh, persistVitals } from './fighters.mjs';
 import { requireSettled } from './waiting.mjs';
+import { formEnded } from '../transformations.mjs';
 
 // A scene outside a battle has no turns, so the character sheet stays usable: its
 // spells and abilities work by their ordinary rules, and the scene only adds the
@@ -21,12 +22,16 @@ import { requireSettled } from './waiting.mjs';
 // What belongs to the moment and not to the sheet.
 const momentary = new Set(['id', ...Object.keys(fresh({}))]);
 // Missing from a new participant when the character has none of it.
-const optional = ['arcaneWard', 'hpDebts', 'wildShape', 'concentrationExpiresRound'];
+const optional = ['arcaneWard', 'hpDebts', 'wildShape', 'concentrationExpiresRound', 'tempHpSource'];
 function readAgain(db, b, f) {
   const { fighter } = characterFighter(db, b.sessionId, f.memberId);
-  for (const key of optional) delete f[key];
+  const before = f.form;
+  for (const key of [...optional, 'form']) delete f[key];
   for (const [key, value] of Object.entries(fighter)) if (!momentary.has(key)) f[key] = value;
   f.ac += f.shieldAC || 0;
+  // The sheet gives the fighter in its present shape, with its own numbers below it.
+  if (before && f.form?.effectId === before.effectId) { if (before.allowed) f.form.allowed = before.allowed; }
+  else if (before) log(b, formEnded(f, before));
 }
 function onSheets(db, b, work) {
   const party = b.fighters.filter(f => f.characterId), repeated = new Map((b.repeatSpells ?? []).map(effect => [effect.id, effect]));

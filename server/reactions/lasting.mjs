@@ -91,6 +91,8 @@ export function handleLasting({ b, db, body, gm, canControl, activeMember }) {
   if (body.kind === 'close-together') {
     check(context() && gm && (body.feet === null || [30, 60, 120].includes(body.feet)), 'Odległość wszystkich istot podaje MG: 30, 60 albo 120 stóp.');
     if (body.feet) b.closeTogether = stateTogether(b, body.feet); else delete b.closeTogether;
+    // The newer statement counts also for an aura that reaches so far.
+    for (const f of b.fighters) if (body.feet && f.aura?.feet >= body.feet) delete f.auraRuling;
     say(body.feet ? `MG: wszyscy widzą się teraz nawzajem i są w odległości do ${body.feet} stóp.` : 'MG: odległości i widoczność znów potwierdzane osobno.');
     return true;
   }

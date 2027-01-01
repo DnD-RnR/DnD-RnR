@@ -19,7 +19,7 @@ import { syncDivineSense, syncVows } from '../paladin.mjs';
 import { syncWildShapes, syncNatureSanctuary } from '../druid.mjs';
 import { recordFiendDefeats } from '../warlock.mjs';
 import { startFighterTurn, clearMasterySource } from '../fighter.mjs';
-import { syncRage, extendRage, rageEnemy } from '../barbarian.mjs';
+import { endRage, syncRage, extendRage, rageEnemy } from '../barbarian.mjs';
 import { inspirationKinds } from '../inspiration.mjs';
 import { syncDelayedSpellDamage } from '../delayed-spells.mjs';
 import { syncSpellZones } from '../spell-zones.mjs';
@@ -30,6 +30,7 @@ import { changeCombatGear, persistVitals } from './fighters.mjs';
 import { finishSparing } from './damage.mjs';
 import { syncCompanions } from './companions.mjs';
 import { isParty } from '../../shared/sides.mjs';
+import { own } from '../shapes.mjs';
 import { removeDeadMonsters } from './turns.mjs';
 
 // Work done around every action, in a fixed order. The order matters: an effect
@@ -76,7 +77,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   const save = b.pending;
   if (save?.kind === 'spell' && save.stage === 'save' && (save !== before.pending || before.pendingStage !== 'save')) {
     const source = b.fighters.find(f => f.id === (save.sourceId ?? save.actorId));
-    if (source?.rage && save.targets.some(t => rageEnemy(source, b.fighters.find(f => f.id === t.id)))) extendRage(b, source);
+    if (source && save.targets.some(t => rageEnemy(source, b.fighters.find(f => f.id === t.id)))) extendRage(b, source);
   }
   finishSparing(b);
   syncSourceConditions(db, b);
@@ -94,7 +95,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   syncTimedEffects(db, b, persistVitals);
   if (syncConditionConsequences(db, b)) { syncSpellConditions(b, db); syncTimedEffects(db, b, persistVitals); }
   syncForms(db, b, persistVitals, log);
-  if (!b.active) { b.legendaryWindow = null; for (const f of b.fighters) { f.rage = null; f.divineForm = null; } syncBarbarianFeatures(db, b, persistVitals); releaseTimedEffects(db, b); releaseRepeatSpells(db, b); releaseSpecies(db, b); }
+  if (!b.active) { b.legendaryWindow = null; for (const f of b.fighters) { endRage(f); own(f).divineForm = null; } syncBarbarianFeatures(db, b, persistVitals); releaseTimedEffects(db, b); releaseRepeatSpells(db, b); releaseSpecies(db, b); }
   syncTurnUndead(b);
   syncNatureSanctuary(b);
   syncPassives(db, b);

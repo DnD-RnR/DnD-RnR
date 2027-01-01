@@ -68,7 +68,7 @@ define({
   },
 });
 export function grantTempHp(target, amount, source, name) {
-  const { db, persistVitals } = context(), gained = gainTempHp(target, Math.max(0, amount));
+  const { db, persistVitals } = context(), gained = gainTempHp(target, Math.max(0, amount), null, { name });
   persistVitals(db, target);
   say(`${source.name}: ${name} → ${target.name}, ${gained ? `${amount} tymczasowych PW` : `${amount} tymczasowych PW, zostaje większa dotychczasowa pula`}.`);
 }

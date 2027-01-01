@@ -156,7 +156,7 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   const target = b.fighters.find(f => f.id === body.targetId);
   requireValue(target && target.id !== actor.id && target.deathFailures < 3, 'Wybierz cel ataku.');
   if (body.vowTargetId != null) {
-    requireValue(slot === 'action' && actor.usedWeapons.length === 1, 'Vow of Enmity aktywuj przy rozpoczęciu akcji Atak.');
+    requireValue(!actor.form && slot === 'action' && actor.usedWeapons.length === 1, 'Vow of Enmity aktywuj przy rozpoczęciu akcji Atak.');
     activateVow(db, b, actor, body.vowTargetId);
     log(b, `${actor.name}: Vow of Enmity (1 minuta; zasięg i widoczność potwierdza GM).`);
   }

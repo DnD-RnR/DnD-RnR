@@ -16,7 +16,7 @@ const blessingFor = (db, fighter) => {
 };
 const grantBlessing = (db, fighter, amount, persistVitals, log, b) => {
   check(amount !== null, 'Uzupełnij Charyzmę warlocka.');
-  gainTempHp(fighter, amount);
+  gainTempHp(fighter, amount, null, { name: "Dark One's Blessing" });
   persistVitals(db, fighter);
   log(b, `${fighter.name}: Dark One's Blessing — ${amount} tymczasowych PW (łącznie ${fighter.tempHp}).`);
 };

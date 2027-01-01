@@ -10,6 +10,7 @@ import { handleCleric } from './cleric.mjs';
 import { handleDruid } from './druid.mjs';
 import { handlePaladin } from './paladin.mjs';
 import { casterData, outsideBattle } from './spell-resources.mjs';
+import { refusedInForm } from './transformations.mjs';
 
 // Abilities that also make sense when nobody is fighting. They use the same list
 // and the same rules as in a battle, with a battle of one moment around them that
@@ -65,6 +66,7 @@ function outsideAbilities(db, id) {
 // everything back when a rule refuses.
 function useOutsideAbility(db, id, body) {
   const b = moment(db, id, characterById(db, id)), [actor] = b.fighters;
+  check(!actor.form, refusedInForm(actor.form?.name));
   const context = { db, b, body: { ...body, actorId: actor.id }, actor, gm: false, canControl: f => f === actor, activeMember: () => true, casterData, persistVitals, log };
   if (body.kind === 'second-wind') secondWind({ ...context, body: { ...body, slot: 'bonus', shiftFeet: null } });
   else check([handlePaladin, handleCleric, handleDruid].some(handle => handle(context)), 'Ta zdolność działa tylko w walce.');

@@ -3,12 +3,13 @@ import { poolLeft } from '../shared/class-pools.mjs';
 import { fighterClassLevel } from '../shared/class-levels.mjs';
 import { movedAway, pushed } from './reactions/facts.mjs';
 import { dodgeSaveAdvantage } from './dodge.mjs';
-import { gainTempHp } from '../shared/temp-hp.mjs';
+import { gainTempHp, loseTempHp } from '../shared/temp-hp.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { endCondition, persistConditionState } from './conditions.mjs';
+import { own as self } from './shapes.mjs';
 import { isIncapacitated, exhaustionPenalty, conditionSaveAdvantage, conditionSaveDisadvantage, automaticSaveFailure } from '../shared/conditions.mjs';
 import { mindlessImmune, barbarianSaveAdvantage, brutalSaveDisadvantage, consumeBrutalSave, indomitableTotal } from '../shared/barbarian.mjs';
 import { speciesD20, speciesSaveAdvantage } from '../shared/species.mjs';
@@ -35,7 +36,7 @@ export function barbarianSaveTotal(db, b, f, ability, body, extra = 0, fixedModi
   const first = speciesD20(f, body.roll, body.halflingRoll), second = speciesD20(f, body.roll2, body.halflingRoll2);
   const roll = adv === dis ? first : adv ? Math.max(first, second) : Math.min(first, second);
   consumeBrutalSave(f);
-  const modifier = fixedModifier ?? (added + f.saves[ability] - exhaustionPenalty(f) + timedSaveModifier(f, ability) + timedRollModifier(f, body) - consumeSavePenalty(f, body.mindSliverRoll) + (f.characterId ? luckBonus(db, f.characterId, body.luckRoll) : 0));
+  const modifier = fixedModifier ?? (added + f.saves[ability] - exhaustionPenalty(f) + timedSaveModifier(f, ability) + timedRollModifier(f, body) - consumeSavePenalty(f, body.mindSliverRoll) + (f.characterId ? luckBonus(db, f, body.luckRoll) : 0));
   if (capture) Object.assign(capture, { roll, modifier, advantage: adv, disadvantage: dis });
   const original = indomitableTotal(f, ability, roll + modifier + extra);
   return intervention ? fighterIndomitable(db, f, body, original, intervention.dc, modifier, adv, dis, message => intervention.log(b, message)) : original;
@@ -44,7 +45,7 @@ export function barbarianRageStarted(db, b, f, body, persistVitals) {
   if (f.rageProfile.berserker && fighterClassLevel(f, 'Barbarian') >= 6) {
     endCondition(db, f, 'charmed'); endCondition(db, f, 'frightened');
   }
-  if (f.rageProfile.worldTree) { gainTempHp(f, fighterClassLevel(f, 'Barbarian')); persistVitals(db, f); }
+  if (f.rageProfile.worldTree) { gainTempHp(f, fighterClassLevel(f, 'Barbarian'), null, { name: 'Vitality of the Tree' }); persistVitals(db, f); }
   if (f.rageProfile.wildHeart && fighterClassLevel(f, 'Barbarian') >= 14) {
     check(['falcon', 'lion', 'ram'].includes(body.power), 'Wybierz Falcon, Lion lub Ram przy aktywacji Szału.'); f.rage.power = body.power;
   }
@@ -65,17 +66,18 @@ export function syncBarbarianFeatures(db, b, persistVitals) {
       const source = b.fighters.find(s => s.id === f.barbarianPresence.sourceId);
       if (!source || b.round > f.barbarianPresence.endRound || b.round === f.barbarianPresence.endRound && b.turn >= b.fighters.indexOf(source)) f.barbarianPresence = null;
     }
-    if (f.divineForm && (f.hp === 0 && !f.relentlessRagePending || Date.now() >= f.divineForm.expiresAt || (b.round > f.divineForm.endRound || b.round === f.divineForm.endRound && b.turn >= b.fighters.indexOf(f)))) f.divineForm = null;
+    const { divineForm } = self(f);
+    if (divineForm && (f.hp === 0 && !f.relentlessRagePending || Date.now() >= divineForm.expiresAt || (b.round > divineForm.endRound || b.round === divineForm.endRound && b.turn >= b.fighters.indexOf(f)))) self(f).divineForm = null;
     if (f.characterId && f.rageProfile?.max) f.wearingAnyArmor = Boolean(db.prepare("SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id WHERE i.character_id = ? AND i.equipped = 1 AND a.category != 'shield'").get(f.characterId));
     if (f.rage && f.rageProfile?.berserker && fighterClassLevel(f, 'Barbarian') >= 6) for (const kind of ['charmed', 'frightened']) {
       if ((f.conditionSources ?? []).some(e => e.kind === kind) || (f.manualConditions ?? []).includes(kind) || (f.timedEffects ?? []).some(e => e.modifiers.condition === kind) || (f.spellConditions ?? []).some(e => e.kind === kind)) endCondition(db, f, kind);
     }
     const offered = f.tempHpChoice?.treeGift;
-    if (offered && b.fighters.find(s => s.id === offered.sourceId)?.rage?.id !== offered.rageId) delete f.tempHpChoice;
+    const rageOf = id => { const source = b.fighters.find(s => s.id === id); return source && self(source).rage; };
+    if (offered && rageOf(offered.sourceId)?.id !== offered.rageId) delete f.tempHpChoice;
     if (f.treeGift) {
-      const source = b.fighters.find(s => s.id === f.treeGift.sourceId);
-      if (f.tempHp > f.treeGift.maximum) f.treeGift = null;
-      else if (!source?.rage || source.rage.id !== f.treeGift.rageId) { f.tempHp = 0; f.treeGift = null; delete f.tempHpChoice; persistVitals(db, f); }
+      const rage = rageOf(f.treeGift.sourceId);
+      if (!rage || rage.id !== f.treeGift.rageId) { loseTempHp(f); persistVitals(db, f); }
     }
     for (const fear of f.barbarianFears ?? []) if (b.round > fear.endRound || b.round === fear.endRound && b.turn >= b.fighters.findIndex(s => s.id === fear.sourceId) || fear.expiresAt <= Date.now() || mindlessImmune(f, 'frightened')) {
       f.conditionSources = (f.conditionSources ?? []).filter(e => e.id !== fear.id); persistConditionState(db, f);
@@ -183,7 +185,7 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     const target = b.fighters.find(t => t.id === body.targetId);
     check(target && target.id !== f.id && Array.isArray(body.rolls) && body.rolls.length === profile.damage && body.rolls.every(n => die(n, 6)), 'Wybierz inną istotę i podaj kości k6.');
     const amount = body.rolls.reduce((a, n) => a + n, 0); f.lifeGiftTurn = turnKey(b);
-    if (gainTempHp(target, amount, { sourceId: f.id, rageId: f.rage.id, maximum: amount })) persistVitals(db, target);
+    if (gainTempHp(target, amount, { sourceId: f.id, rageId: f.rage.id, maximum: amount }, { name: 'Life-Giving Force' })) persistVitals(db, target);
   } else if (body.kind === 'barb-travel') {
     own(); confirm(); check(profile.worldTree && fighterClassLevel(f, 'Barbarian') >= 14 && f.rage, 'Travel along the Tree niedostępne.');
     check(!body.extended || !f.rage.travelUsed, 'Teleportacja 150 stóp jest dostępna raz na Szał.');

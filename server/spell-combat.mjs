@@ -25,7 +25,7 @@ import { lossOf, noGuard, prepareDamage } from './reactions/damage.mjs';
 import { endProtectiveSpell, queueRetaliations } from './protective-spells.mjs';
 import { instantDeath } from './death-ward.mjs';
 import { beginDispel, resolveDispel } from './dispel-magic.mjs';
-import { hasTimedModifier, timedSaveModifier } from '../shared/timed-effects.mjs';
+import { hasTimedModifier, timedSaveModifier, timedSize } from '../shared/timed-effects.mjs';
 import { exhaustionPenalty, cannotHarm, canSeeConditionTarget } from '../shared/conditions.mjs';
 import { luckBonus, reflectThoughtShield } from './warlock-features.mjs';
 import { warlockProfile, bondAdvantage, hexDisadvantage, hexActive } from '../shared/warlock.mjs';
@@ -51,6 +51,8 @@ import { companionSources } from '../shared/companions.mjs';
 import { canKnockOut, meleeAttackSpells } from '../shared/knockout.mjs';
 import { createRepeatSpell } from './repeat-spells.mjs';
 
+// What the caster may do with the place of a creature it has hit.
+const shifts = p => Boolean(p.spec.repelling || p.spec.rider === 'pull') && !p.missed && !p.targets[0].saved;
 const die = (n, sides = 20) => Number.isInteger(n) && n >= 1 && n <= sides;
 const d20 = (body, forcedDisadvantage = false) => {
   body = { ...body, roll: speciesD20(body.speciesSubject ?? {}, body.roll, body.halflingRoll), roll2: speciesD20(body.speciesSubject ?? {}, body.roll2, body.halflingRoll2) };
@@ -416,7 +418,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       body = throwDice(target, body, prepared);
       afterDice(target, body, prepared);
       const roll = d20({ ...body, speciesSubject: target, advantage: t.rerollAdvantage, disadvantage: t.rerollDisadvantage });
-      t.rerollModifier = prepared.bonus - exhaustionPenalty(target) + target.saves[p.spec.save] + timedSaveModifier(target, p.spec.save) + timedRollModifier(target, body) + (target.characterId ? luckBonus(db, target.characterId, body.luckRoll) : 0) - consumeSavePenalty(target, body.mindSliverRoll);
+      t.rerollModifier = prepared.bonus - exhaustionPenalty(target) + target.saves[p.spec.save] + timedSaveModifier(target, p.spec.save) + timedRollModifier(target, body) + (target.characterId ? luckBonus(db, target, body.luckRoll) : 0) - consumeSavePenalty(target, body.mindSliverRoll);
       t.total = fighterIndomitable(db, target, body, indomitableTotal(target, p.spec.save, roll + t.rerollModifier),
         p.dc, t.rerollModifier, t.rerollAdvantage, t.rerollDisadvantage, message => log(b, message));
       t.saved = t.total >= p.dc;
@@ -474,6 +476,10 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   if (p.spec.supremeHealing) body = { ...body, rolls: dice.map(d => d.sides) };
   check(Array.isArray(body.rolls) && body.rolls.length === dice.length && body.rolls.every((n, i) => die(n, dice[i].sides)), 'Podaj wynik każdej kości czaru.');
   check(!p.hexDice || Array.isArray(body.hexRolls) && body.hexRolls.length === p.hexDice && body.hexRolls.every(n => die(n, 6)), 'Hex: podaj dodatkowe k6 (dwie przy trafieniu krytycznym).');
+  if (shifts(p) && body.shiftTarget === true) {
+    const size = timedSize(b.fighters.find(f => f.id === p.targets[0].id))?.toLowerCase();
+    check(!['huge', 'gargantuan'].includes(size) && (size || body.confirmedSize === true), 'Przemieszczenie działa na cel rozmiaru najwyżej Large.');
+  }
   const damageMode = ['attack', 'save'].includes(p.spec.mode);
   check(!damageMode || !hasSpellCondition(actor, 'enfeebled') || die(body.enfeeblementRoll, 8), 'Ray of Enfeeblement: podaj k8 odejmowane od obrażeń.');
   const total = Math.max(0, body.rolls.reduce((a, n) => a + n, 0) + p.spec.bonus - (damageMode && hasSpellCondition(actor, 'enfeebled') ? body.enfeeblementRoll : 0));
@@ -524,7 +530,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       if (!p.spec.barbarianFeature && !p.spec.speciesShroud && !t.conditionImmune && (!t.saved || p.spec.successRider)) addSpellCondition(b, target, actor, t.saved ? 'enfeebled-miss' : p.spec.rider, { spellId: p.spellId, level: p.castingLevel, castingId: p.castingId, ...(t.saved ? {} : { concentrationKey: actor.concentrationKey, expiresRound: b.round + 10, dc: p.dc, save: p.spec.save }) });
       log(b, `${target.name}: ${p.spellName} — ${t.conditionImmune ? 'odporność na stan' : t.saved ? 'udany rzut obronny' : p.spec.rider}.`);
     } else if (p.spec.mode === 'temp-hp') {
-      gainTempHp(target, total);
+      gainTempHp(target, total, null, { name: p.spellName });
       persistVitals(db, target); log(b, `${target.name}: ${target.tempHp} tymczasowych PW (nie sumują się).`);
     } else if (p.spec.mode === 'heal') {
       check(!healingBlocked(target), 'Cel nie może teraz odzyskiwać PW.');
@@ -570,8 +576,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       }
       if (!t.saved && p.spec.rider === 'mockery') target.mockery = { expiresRound: b.round + (b.fighters.indexOf(target) < b.turn ? 1 : 0) };
       if (!t.saved && p.spec.rider === 'push') pushed(b, target, `${target.name}: odepchnięcie 10 stóp — położenie ustala GM.`, log);
-      if (!t.saved && p.spec.rider === 'pull') log(b, `${target.name}: Thorn Whip — można przyciągnąć do 10 stóp, jeśli cel jest Large lub mniejszy; potwierdza MG.`);
-      if (p.spec.repelling) log(b, `${target.name}: Repelling Blast — można odepchnąć do 10 stóp, jeśli cel jest Large lub mniejszy; potwierdza MG.`);
+      if (shifts(p) && body.shiftTarget === true) pushed(b, target, `${target.name}: ${p.spec.repelling ? 'Repelling Blast — odepchnięcie' : 'Thorn Whip — przyciągnięcie'} do 10 stóp.`, log);
       if (!t.saved && p.spec.rider === 'flee') emit(b, { type: 'flee', targetId: target.id, sourceId: actor.id, name: p.spellName });
       if (!t.saved && p.spec.rider === 'flee' && !flowContext() && b.reactionsEnabled !== false && !hasTimedModifier(target, 'slow') && !target.reaction && target.hp > 0) {
         target.reaction = 'Dissonant Whispers — ruch';
@@ -591,7 +596,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   if (healed.length && hasTimedModifier(actor, 'voidTouch')) emit(b, { type: 'healed', healerId: actor.id, targetIds: healed });
   if (healedOther && p.spec.blessedHealer) healTarget(db, actor, p.spec.blessedHealer, persistVitals);
   if (vitality && dealtDamage) {
-    gainTempHp(vitality, p.spec.clericVitality);
+    gainTempHp(vitality, p.spec.clericVitality, null, { name: 'Improved Potent Spellcasting' });
     persistVitals(db, vitality);
     log(b, `${vitality.name}: Improved Potent Spellcasting — ${vitality.tempHp} tymczasowych PW.`);
   }

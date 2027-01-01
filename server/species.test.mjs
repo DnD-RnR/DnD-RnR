@@ -297,14 +297,13 @@ test('Elf free spells, Aasimar healing and species effects respect long rest and
   } finally { aasimar.db.close(); }
 });
 
-test('Halfling Naturally Stealthy grants Hide invisibility and an attack ends only that source', () => {
+test('an attack ends only the hiding of a Halfling, not other sources of Invisible', () => {
   const f = fixture('Niziołek (Halfling)');
   try {
     const b = f.start().battle, targetId = b.fighters[1].id;
-    const hidden = f.call('act', { kind: 'species-hide', total: 17, confirmed: true }, f.player);
-    assert.equal(hidden.status, 200);
-    assert.ok(resourceState(f.db, 1).conditionSources.some(e => e.speciesHide && e.kind === 'invisible'));
-    f.call('next'); f.call('next');
+    const hero = b.fighters[0].id, stored = JSON.parse(f.db.prepare('SELECT data FROM session_battles').get().data);
+    stored.fighters[0].conditionSources = [{ id: 'species-hide:1', kind: 'invisible', sourceId: hero, sourceCharacterId: 1, sourceName: 'Hide', speciesHide: true, dc: 17 }];
+    f.db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(stored));
     const attack = f.call('act', { kind: 'attack', slot: 'action', attackId: '1', targetId, roll: 2, roll2: 15 }, f.player);
     assert.equal(attack.status, 200); assert.equal(attack.battle.pending.kind, 'damage');
     assert.equal(resourceState(f.db, 1).conditionSources.some(e => e.speciesHide), false);

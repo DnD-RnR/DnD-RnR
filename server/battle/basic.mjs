@@ -25,7 +25,7 @@ export function deathSave({ db, b, body, actor }) {
   const survivor = actor.fighter?.survivor;
   const thrown = rollD20(actor, body, { kind: 'save', ability: null, death: true, title: `${actor.name}: rzut przeciw śmierci — przed rzutem` }, Boolean(survivor), false), { prepared } = thrown;
   body = { ...thrown.body, roll: thrown.natural };
-  const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor) + prepared.bonus + auraSaveBonus(actor) + timedRollModifier(actor, body);
+  const modifier = luckBonus(db, actor, body.luckRoll) - exhaustionPenalty(actor) + prepared.bonus + auraSaveBonus(actor) + timedRollModifier(actor, body);
   const revivalRoll = survivor ? 18 : 20;
   const captured = {};
   const original = body.roll >= revivalRoll ? Math.max(10, body.roll + modifier) : body.roll === 1 ? Math.min(9, body.roll + modifier) : body.roll + modifier;
@@ -140,7 +140,7 @@ export function adrenalineRush({ db, b, body, actor }) {
   requireValue(actor.adrenalineRushUses > 0, 'Brak dostępnych użyć Adrenaline Rush.');
   actor.bonus = 'Adrenaline Rush';
   actor.extraMove += spellSpeed(actor); actor.extraFlyMove = (actor.extraFlyMove ?? 0) + spellFlySpeed(actor); actor.extraClimbMove = (actor.extraClimbMove ?? 0) + spellClimbSpeed(actor);
-  gainTempHp(actor, proficiencyBonus(actor.level));
+  gainTempHp(actor, proficiencyBonus(actor.level), null, { name: 'Adrenaline Rush' });
   actor.adrenalineRushUses--;
   const state = resourceState(db, actor.characterId);
   state.adrenalineRushUses = actor.adrenalineRushUses;

@@ -7,11 +7,11 @@ export function SpeciesControls({ controller }: { controller: Controller }) {
   const { response } = controller;
   const [actorId, setActorId] = useState('');
   if (!response?.battle?.active) return null;
-  const actors = response.battle.fighters.filter(f => f.species && (response.controlledIds.includes(f.id) || response.gm && (f.speciesEffects?.revelation?.form === 'radiance' || response.battle!.pending?.kind === 'request' && response.battle!.pending.actorId === f.id)));
+  const actors = response.battle.fighters.filter(f => (f.species || f.form && f.spellcasting) && (response.controlledIds.includes(f.id) || response.gm && (f.speciesEffects?.revelation?.form === 'radiance' || response.battle!.pending?.kind === 'request' && response.battle!.pending.actorId === f.id)));
   const actor = actors.find(f => f.id === actorId) ?? actors[0];
   if (!actor) return null;
   return <details className="combat-reactions"><summary>Zdolności gatunku i inspiracja{actor.spellcasting?.tireless ? ', Tireless' : ''}</summary>
-    <label>Postać<select value={actor.id} onChange={e => setActorId(e.target.value)}>{actors.map(f => <option key={f.id} value={f.id}>{f.name} — {f.species}</option>)}</select></label>
+    <label>Postać<select value={actor.id} onChange={e => setActorId(e.target.value)}>{actors.map(f => <option key={f.id} value={f.id}>{f.name} — {f.species || f.form?.name}</option>)}</select></label>
     <SpeciesForm key={actor.id} actor={actor} controller={controller} />
   </details>;
 }

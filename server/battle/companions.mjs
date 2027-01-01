@@ -86,6 +86,8 @@ export function removeCompanion(b, f) {
 
 // Their Hit Points stay with the owner. One that has fallen, or whose spell has
 // ended, leaves at the end of the action; see removeDeadMonsters.
+// A pool that ends with an effect does not go with the creature: the effect stays behind.
+export const ownPool = f => f.tempHpSource?.effectId ? 0 : f.tempHp;
 export function syncCompanions(db, b) {
   for (const f of b.fighters.filter(f => f.summon?.companionId)) {
     const { summon } = f, owner = ownerOf(b, f);
@@ -97,7 +99,7 @@ export function syncCompanions(db, b) {
     if (!companionsOf(casterStateOf(db, owner)).some(entry => entry.id === summon.companionId)) { f.leaves ??= 'koniec przywołania'; continue; }
     changeCompanion(db, owner.characterId, summon.companionId, entry => {
       if (f.leaves) return false;
-      Object.assign(entry, { hp: f.hp, tempHp: f.tempHp, initiative: { startedAt: b.startedAt, value: f.initiative } }, summon.damageType && { damageType: summon.damageType });
+      Object.assign(entry, { hp: f.hp, tempHp: ownPool(f), initiative: { startedAt: b.startedAt, value: f.initiative } }, summon.damageType && { damageType: summon.damageType });
     });
   }
 }

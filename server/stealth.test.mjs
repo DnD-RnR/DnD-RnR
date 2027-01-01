@@ -5,7 +5,7 @@ import { scene } from './test-fixtures/scene.mjs';
 
 function on(options, work) { const s = scene(options); try { return work(s); } finally { s.db.close(); } }
 const check = roll => ({ forms: { check: () => ({ action: { roll, roll2: roll, bonus: 0 } }) } });
-const hide = (s, roll, extra = {}, user = s.player) => s.play({ kind: 'hide', slot: 'action', confirmed: true, ...extra }, check(roll), user);
+const hide = (s, roll, extra = {}, user = s.player) => s.play({ kind: 'hide', slot: 'action', ...extra }, check(roll), user);
 const rogue = (level = 2) => ({ classId: 'rogue', level, values: { dex: 16, wis: 12 } });
 
 test('Hide: DC 15, the Invisible condition and the total that an enemy has to beat', () => on({ hero: rogue() }, s => {
@@ -20,15 +20,40 @@ test('Hide: DC 15, the Invisible condition and the total that an enemy has to be
 }));
 test('a failed Hide costs the action and hides nobody', () => on({ hero: rogue() }, s => {
   hide(s, 2); assert.ok(!isHiding(s.fighter('hero'))); assert.equal(s.fighter('hero').action, 'Ukrycie');
-  assert.equal(s.call('act', { kind: 'hide', slot: 'action', confirmed: true }, s.player).status, 409);
-}));
-test('Hide needs the word of the GM about the cover', () => on({ hero: rogue() }, s => {
   assert.equal(s.call('act', { kind: 'hide', slot: 'action' }, s.player).status, 409);
-  assert.equal(s.fighter('hero').action, '');
+}));
+test('only the GM says whether there is a place to hide, whatever the request of the player claims', () => {
+  for (const extra of [{}, { confirmed: true }, { confirmed: true, slot: 'bonus' }]) on({ hero: rogue() }, s => {
+    const sent = s.act({ kind: 'hide', slot: 'action', ...extra }, s.player), { flow } = sent.battle, [question] = s.call('', {}, s.gm).battle.flow.questions;
+    assert.equal(question.kind, 'facts'); assert.equal(question.to ?? null, null, 'the question goes to the GM');
+    assert.match(question.facts[0], /przesłonięte/);
+    assert.equal(s.call('act', { kind: 'flow-answer', flowId: flow.id, key: question.key, yes: true }, s.player).status, 409, 'the player cannot answer it');
+    assert.equal(s.call('act', { kind: 'flow-answer', flowId: flow.id, key: question.key, yes: true }, s.other).status, 409);
+    assert.ok(!isHiding(s.fighter('hero')) && !s.fighter('hero').action && !s.fighter('hero').bonus, 'nothing happens before the answer');
+    s.act({ kind: 'flow-answer', flowId: flow.id, key: question.key, yes: false });
+    const hero = s.fighter('hero');
+    assert.ok(!s.raw().flow && !hero.action && !hero.bonus && !isHiding(hero), 'a refusal costs nothing');
+    assert.ok(s.call('', {}, s.gm).battle.log.some(line => /nie można się teraz ukryć/.test(line)));
+    hide(s, 19); assert.ok(isHiding(s.fighter('hero')), 'and the next try asks again');
+  });
+});
+test('the GM who hides a monster has already decided', () => on({ first: 'ogre' }, s => {
+  const { asked } = hide(s, 16, {}, s.gm);
+  assert.deepEqual(asked.map(question => question.kind), ['check']);
+}));
+test('a Halfling hides in the same way, with a word about Naturally Stealthy; the old request with a ready total is refused', () => on({ hero: { ...rogue(), species: 'Niziołek (Halfling)' } }, s => {
+  assert.equal(s.call('act', { kind: 'species-hide', actorId: s.ids.hero, total: 30, confirmed: true }, s.player).status, 409);
+  const { asked } = hide(s, 19);
+  assert.match(asked[0].facts[0], /Naturally Stealthy/);
+}));
+test('the extra action of Haste asks the GM too', () => on({ hero: rogue() }, s => {
+  s.set('hero', state => { state.activeEffects = [{ id: 'haste', castingId: 'c', spellId: 'haste', name: 'Haste', sourceCharacterId: 1, sourceFighterId: s.ids.hero, concentrationKey: null, endRound: null, remainingSeconds: null, createdAt: 1, modifiers: { haste: true } }]; });
+  const { asked } = hide(s, 19, { useHaste: true, hasteAction: 'hide', confirmed: true });
+  assert.equal(asked[0].kind, 'facts');
 }));
 test('Cunning Action: Dash, Disengage and Hide as a Bonus Action, only for a Rogue of level 2', () => {
   for (const kind of ['dash', 'disengage', 'hide']) on({ hero: rogue() }, s => {
-    s.play({ kind, slot: 'bonus', confirmed: true }, check(19), s.player);
+    s.play({ kind, slot: 'bonus' }, check(19), s.player);
     assert.equal(s.fighter('hero').action, ''); assert.ok(s.fighter('hero').bonus);
   });
   on({ hero: rogue(1) }, s => { hide(s, 19, { slot: 'bonus' }); assert.equal(s.fighter('hero').bonus, ''); assert.equal(s.fighter('hero').action, 'Ukrycie'); });
@@ -72,6 +97,6 @@ test('the player and the GM may end the hiding, another player may not', () => o
 }));
 test('armor that hinders Stealth gives Disadvantage', () => on({ hero: { classId: 'fighter', level: 2, values: { dex: 14 } } }, s => {
   s.edit((b, of) => { of('hero').stealthDisadvantage = true; });
-  const sent = s.act({ kind: 'hide', slot: 'action', confirmed: true }, s.player);
-  assert.equal(sent.battle.flow.questions[0].disadvantage, true);
+  const { asked } = hide(s, 12);
+  assert.equal(asked.find(question => question.kind === 'check').disadvantage, true);
 }));

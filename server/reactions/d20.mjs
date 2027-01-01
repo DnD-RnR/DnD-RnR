@@ -135,7 +135,7 @@ export function askCheck(f, skill, dc, { title, openDc = true, dcFrom = null, te
   const { action } = ask({ kind: 'check', to: f.id, title, skill, dc, secretDc: secret || undefined, bonus: own?.bonus ?? null, ...modes });
   check(own || Number.isInteger(action.bonus) && Math.abs(action.bonus) <= 40, 'MG podaje modyfikator testu potwora.');
   const { body: dice, prepared, natural } = rollD20(f, action, { kind: 'check', ability: own?.ability ?? null, skill, title: `${f.name}: ${title} — przed rzutem` }, modes.advantage || action.advantage === true, modes.disadvantage || action.disadvantage === true);
-  const modifier = (own?.bonus ?? action.bonus + timedSkillBonus(f, skill)) + prepared.bonus - exhaustionPenalty(f) + (f.characterId ? luckBonus(db, f.characterId, dice.luckRoll) + knowledgeBonus(db, f, own.skill, dice.knowledgeRoll) : 0);
+  const modifier = (own?.bonus ?? action.bonus + timedSkillBonus(f, skill)) + prepared.bonus - exhaustionPenalty(f) + (f.characterId ? luckBonus(db, f, dice.luckRoll) + knowledgeBonus(db, f, own.skill, dice.knowledgeRoll) : 0);
   const result = { f, ability: own?.ability ?? null, skill, dc, natural, modifier, total: natural + modifier, success: dc == null ? null : natural + modifier >= dc, conditions: [] };
   reviewSaves([result], { title: `${f.name}: ${title}`, check: true, openDc, dcFrom });
   if (f.characterId && then) f.lastAbilityCheck = { total: result.total, dc, ...(secret && { secretDc: true }), then, attempted: false };

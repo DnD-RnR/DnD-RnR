@@ -1,3 +1,4 @@
+import { sourceAfterEdit } from '../shared/temp-hp.mjs';
 import { classLevel, proficiencyBonus } from '../shared/class-levels.mjs';
 import { withClasses } from './characters.mjs';
 import { inActiveCombat } from './active-battle.mjs';
@@ -197,6 +198,8 @@ export function handleStatistics(db, user, path, method, body, send) {
     if (fighterUpdate.history) stats.fighterChoices = fighterUpdate.history;
     stats.armorClassBase = body.armorClassBase ?? 'class';
     for (const key of Object.keys(stats.values)) stats.values[key] = key === 'ac' ? null : body.values[key];
+    const before = stored && JSON.parse(stored.data), source = sourceAfterEdit(before, stats.values.tempHp);
+    if (source) stats.tempHpSource = source;
     for (const key of Object.keys(stats.skills)) stats.skills[key] = body.skills[key];
     for (const key of Object.keys(stats.notes)) stats.notes[key] = body.notes[key];
     stats.savingThrows = body.savingThrows;

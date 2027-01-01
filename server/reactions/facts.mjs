@@ -15,7 +15,7 @@ export const hears = (listener, speaker) => ({ kind: 'senses', pair: [listener.i
 export const other = text => ({ text });
 
 const fighter = (b, id) => b.fighters.find(f => f.id === id);
-const place = (b, id) => fighter(b, id)?.place ?? 0;
+export const place = (b, id) => fighter(b, id)?.place ?? 0;
 // Areas that block the sight, and on which side of them the creature stands.
 const opaque = new Set(['cloudkill', 'incendiary-cloud', 'wall-of-fire']);
 const curtains = (b, id) => (b.spellZones ?? []).filter(zone => opaque.has(zone.spellId)).map(zone => `${zone.id}${zone.memberIds?.includes(id) ? '+' : '-'}`).sort().join();

@@ -4,7 +4,7 @@ import { poolLeft, poolMax } from '../../shared/class-pools.mjs';
 import { druidForms, eligibleDruidForms, isLandDruid, isMoonDruid, landWard } from '../../shared/druid.mjs';
 import { isParty, sameSide } from '../../shared/sides.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
-import { auraMembers } from '../passives.mjs';
+import { auraMembers, auraToConfirm } from '../passives.mjs';
 import { clericResources } from '../cleric.mjs';
 import { dice, number, select, several, shares } from '../reactions/questions.mjs';
 import { healingBlocked, spellSpeed } from '../spell-conditions.mjs';
@@ -18,7 +18,7 @@ import { casterData } from '../spell-resources.mjs';
 // An entry only offers; the module of the class checks everything again.
 // "send" is the fixed part of the request, and every field adds its own value.
 const costs = { bonus: 'akcja dodatkowa', magic: 'akcja Magia', action: 'akcja', free: 'bez akcji' };
-const ability = (kind, name, cost, text, { id = kind, uses = null, fields = [], send = {}, button = 'Użyj' } = {}) => ({ id, name, cost: costs[cost], text, ...(uses && { uses }), fields, send: { kind, ...send }, button });
+const ability = (kind, name, cost, text, { id = kind, uses = null, fields = [], send = {}, button = 'Użyj', due } = {}) => ({ id, name, cost: costs[cost], text, ...(uses && { uses }), ...(due && { due }), fields, send: { kind, ...send }, button });
 const names = fighters => fighters.map(f => ({ value: f.id, label: f.name }));
 const target = (label, fighters) => select('targetId', label, names(fighters), null);
 const living = f => f.deathFailures < 3;
@@ -119,7 +119,7 @@ const species = ({ f }) => f.adrenalineRushUses > 0 && !f.bonus ? [ability('adre
 const rogue = ({ f }) => f.cunningAction && !f.bonus && !f.wildShape ? [
   ability('dash', 'Cunning Action: Zryw', 'bonus', 'Dodatkowy ruch równy twojej szybkości.', { id: 'cunning-dash', send: { slot: 'bonus' }, button: 'Wykonaj Zryw' }),
   ability('disengage', 'Cunning Action: Wycofanie', 'bonus', 'Do końca tury twój ruch nie wywołuje ataków okazyjnych.', { id: 'cunning-disengage', send: { slot: 'bonus' }, button: 'Wycofaj się' }),
-  ability('hide', 'Cunning Action: Ukrycie', 'bonus', hideText, { id: 'cunning-hide', send: { slot: 'bonus', confirmed: true }, button: 'Ukryj się' }),
+  ability('hide', 'Cunning Action: Ukrycie', 'bonus', hideText, { id: 'cunning-hide', send: { slot: 'bonus' }, button: 'Ukryj się' }),
 ] : [];
 const hideText = 'Test Stealth przeciw ST 15. Musisz być mocno przesłonięty albo za osłoną co najmniej trzech czwartych i poza wzrokiem wrogów, co potwierdza MG.';
 
@@ -157,7 +157,7 @@ export function rulingsOf(b, f) {
     fields: [several('targetIds', `Wrogowie do 5 stóp od: ${f.name}`, names(b.fighters.filter(other => isParty(other) !== isParty(f) && other.hp > 0)), { min: 0, value: f.rage.wolfTargets ?? [] })] }));
   if (zone) list.push(ability('nature-sanctuary-members', 'Nature’s Sanctuary: kto jest w środku', 'free', 'Osłona i odporność obejmują wybranych, dopóki tego nie zmienisz.', { button: 'Zapisz',
     fields: [several('targetIds', 'W sześcianie 15 stóp', names(b.fighters.filter(isParty)), { min: 0, value: zone.members ?? [] })] }));
-  if (f.aura) { const around = b.fighters.filter(other => other !== f && sameSide(other, f) && living(other)), inside = auraMembers(b, f); list.push(ability('aura-members', `Aura paladyna: kto stoi do ${f.aura.feet} stóp`, 'free', `${f.name} jest w niej zawsze. ${f.aura.save ? `Aura of Protection: +${f.aura.save} do rzutów obronnych.` : ''}${f.aura.courage ? ' Aura of Courage: Frightened nie działa.' : ''} Aplikacja dolicza to sama, dopóki nie zmienisz wyboru. Aura gaśnie, gdy paladyn jest Incapacitated.`, { button: 'Zapisz',
+  if (f.aura) { const around = b.fighters.filter(other => other !== f && sameSide(other, f) && living(other)), inside = auraMembers(b, f), moved = auraToConfirm(b, f); list.push(ability('aura-members', `Aura paladyna: kto stoi do ${f.aura.feet} stóp`, 'free', `${f.name} jest w niej zawsze. ${f.aura.save ? `Aura of Protection: +${f.aura.save} do rzutów obronnych.` : ''}${f.aura.courage ? ' Aura of Courage: Frightened nie działa.' : ''} Aplikacja dolicza to sama, dopóki paladyn albo ta istota nie zmieni miejsca. Aura gaśnie, gdy paladyn jest Incapacitated.`, { button: 'Zapisz', ...(moved.length && { due: `Po zmianie miejsca potwierdź, czy stoi w aurze: ${moved.map(other => other.name).join(', ')}.` }),
     fields: [several('targetIds', `W aurze: ${f.name}`, names(around), { min: 0, value: around.filter(other => inside.includes(other)).map(other => other.id) })] })); }
   if (isHiding(f)) list.push(endHiding(f));
   return list;

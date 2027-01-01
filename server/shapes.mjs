@@ -7,6 +7,9 @@ export function putOn(f, key, values, data = {}) {
   Object.assign(f, values, shield && values.ac != null && { ac: values.ac + shield });
   f[key] = { ...data, original };
 }
+// What a creature is by itself. Under a form nothing of it works, but its time goes on,
+// so whatever can run out is kept and ended here, and never comes back with the creature.
+export const own = f => f.form?.original ?? f;
 export function takeOff(f, key) {
   if (!f[key]) return;
   Object.assign(f, f[key].original);

@@ -19,10 +19,10 @@ export function restWarlock(state, rest) {
   state.awakenedMind = null;
   if (rest === 'long') state.darkLuckRolls = [];
 }
-export function luckBonus(db, id, roll) {
+export function luckBonus(db, f, roll) {
   if (roll == null) return 0;
-  const { state, profile } = warlockData(db, id);
-  check(profile.luckRemaining > 0 && Number.isInteger(roll) && roll >= 1 && roll <= 10, 'Dark One’s Own Luck: wymagane dostępne użycie i wynik k10 (1–10).');
+  const id = f.characterId, { state, profile } = warlockData(db, id);
+  check(!f.form && profile.luckRemaining > 0 && Number.isInteger(roll) && roll >= 1 && roll <= 10, 'Dark One’s Own Luck: wymagane dostępne użycie i wynik k10 (1–10).');
   state.darkLuckSpent = (state.darkLuckSpent ?? 0) + 1;
   saveResources(db, id, state);
   return roll;
@@ -67,7 +67,7 @@ export function handleWarlock({ db, b, body, gm, canControl, activeMember, log }
     const adv = Boolean(body.advantage), dis = Boolean(body.disadvantage || hexDisadvantage(b, target, 'wis'));
     check(Number.isFinite(target.saves?.wis), 'Uzupełnij rzut obronny WIS celu.');
     const thrown = rollD20(target, body, { kind: 'save', ability: 'wis', title: `${target.name}: rzut obronny WIS (Clairvoyant Combatant) — przed rzutem` }, adv, dis);
-    const modifier = target.saves.wis + thrown.prepared.bonus - exhaustionPenalty(target) + (target.characterId ? luckBonus(db, target.characterId, thrown.body.luckRoll) : 0);
+    const modifier = target.saves.wis + thrown.prepared.bonus - exhaustionPenalty(target) + (target.characterId ? luckBonus(db, target, thrown.body.luckRoll) : 0);
     const [{ total, success }] = reviewSaves([{ f: target, ability: 'wis', dc: pending.dc, conditions: [], natural: thrown.natural, modifier, total: thrown.natural + modifier, success: thrown.natural + modifier >= pending.dc }], { title: `${target.name}: Clairvoyant Combatant`, casterId: actor.id });
     const failed = !success;
     if (actor.warlockBond?.targetId === target.id && actor.warlockBond.expiresAt > Date.now()) {

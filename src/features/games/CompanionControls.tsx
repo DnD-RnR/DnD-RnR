@@ -34,7 +34,7 @@ const attackTypes = [['', 'Bez zmiany'], ['normal', 'Zwykłe obrażenia'], ['Nec
 function FamiliarOrders({ owner, familiar, targets, pending, send }: { owner: Combatant; familiar: Combatant; targets: Combatant[]; pending: boolean; send: Send }) {
   const [targetId, setTargetId] = useState(''), [damageType, setDamageType] = useState('');
   const known = owner.spellcasting?.invocations ?? [], { boon } = familiar.summon!;
-  const instead = !familiar.reaction && !owner.pactAttackOnly && (!owner.action || owner.action === 'Atak' && owner.attacksLeft > 0) && chainWays.some(id => known.includes(id)), quick = Boolean(boon) && !owner.bonus;
+  const instead = !owner.form && !familiar.reaction && !owner.pactAttackOnly && (!owner.action || owner.action === 'Atak' && owner.attacksLeft > 0) && chainWays.some(id => known.includes(id)), quick = !owner.form && Boolean(boon) && !owner.bonus;
   const attack = (slot?: string) => void send({ kind: 'companion-attack', companionId: familiar.id, targetId, ...(slot && { slot }), ...(damageType && { damageType }) });
   return <>
     <h3>{familiar.name}: {familiar.hp}/{familiar.maxHp} PW</h3>

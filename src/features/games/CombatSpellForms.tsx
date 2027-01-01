@@ -196,6 +196,7 @@ export function SpellResolution({ controller }: { controller: Controller }) {
   const [enfeeblementRoll, setEnfeeblementRoll] = useState(''), [within5Feet, setWithin5Feet] = useState(false);
   const [hexRolls, setHexRolls] = useState<string[]>([]), [luck, setLuck] = useState('');
   const [speciesDamage, setSpeciesDamage] = useState<SpeciesDamageChoice>({});
+  const [shift, setShift] = useState({ shiftTarget: false, confirmedSize: false });
   const [speciesTargetId, setSpeciesTargetId] = useState(''), [vitality, setVitality] = useState<string | null>(null);
   if (p?.kind !== 'spell') return null;
   const caster = b.fighters.find(f => f.id === p.actorId)!;
@@ -217,11 +218,11 @@ export function SpellResolution({ controller }: { controller: Controller }) {
   const later = p.stage === 'attack' ? rollsLater(b, caster, 'attack') : p.stage === 'save' && !autoFailure && rollsLater(b, savingTarget, 'save');
   const damageDice = spellDamageDice(p.spec, p.critical);
   const count = damageDice.length;
-  const vitalityId = vitality ?? caster.id;
+  const vitalityId = vitality ?? caster.id, shifts = p.stage === 'effect' && !p.missed && (p.spec.repelling || p.spec.rider === 'pull');
   const defensesReady = ['heal', 'temp-hp'].includes(p.spec.mode) || p.targets.every(t => t.saved && !p.spec.half && !p.spec.successRider || p.spec.turnUndead && !p.spec.searDamage || p.spec.weaponTopple || t.defenseReady);
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
-    void controller.mutate('act', p.stage === 'effect' ? { kind: 'spell-effect', ...(canKnockOut(p) && { knockOut }), ...(p.spec.clericVitality && vitalityId && { clericVitalityTargetId: vitalityId, confirmedClericVitality: true }), ...speciesDamage, speciesTargetId: speciesTargetId || p.targets[0]?.id, hexEnfeeblementRoll: Number(hexEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll), hexRolls: hexRolls.map(Number), rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])) }
+    void controller.mutate('act', p.stage === 'effect' ? { kind: 'spell-effect', ...(canKnockOut(p) && { knockOut }), ...(shifts && shift.shiftTarget && shift), ...(p.spec.clericVitality && vitalityId && { clericVitalityTargetId: vitalityId, confirmedClericVitality: true }), ...speciesDamage, speciesTargetId: speciesTargetId || p.targets[0]?.id, hexEnfeeblementRoll: Number(hexEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll), hexRolls: hexRolls.map(Number), rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])) }
       : { kind: p.stage === 'attack' ? 'spell-attack' : 'spell-save', ...(later && { rollLater: true }), ...halflingFields(e.currentTarget), attackRange, within5Feet, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), reckless: Boolean(canReckless && reckless), targetId: target?.id, ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll), roll2: Number(roll2), advantage, disadvantage });
   }}>
     {p.stage !== 'effect' && !later && <HalflingLuck species={p.stage === 'save' ? savingTarget?.species : caster.species} />}
@@ -249,6 +250,9 @@ export function SpellResolution({ controller }: { controller: Controller }) {
     </> : ['condition', 'timed-save', 'timed-condition'].includes(p.spec.mode) ? <p>Po potwierdzeniu odporności przez MG zastosuj wynik rzutów obronnych. Ten czar nie zadaje obrażeń.</p> : <><p>{p.spec.mode === 'temp-hp' ? 'Tymczasowe PW' : p.spec.mode === 'heal' ? 'Leczenie' : 'Obrażenia'}: {p.spec.components ? p.spec.components.map(c => `${c.dice}k${c.sides} ${c.type}`).join(' + ') : `${count}k${p.spec.sides}`}{p.spec.bonus ? ` + ${p.spec.bonus}` : ''}{p.critical ? ' · krytyk' : ''}. Podaj same kości; serwer doda premię i zastosuje wynik rzutu obronnego.</p><div className="battle-fields">{Array.from({ length: count }, (_, i) => <label key={i}>Kość {i + 1}<input required type="number" min={1} max={damageDice[i].sides} placeholder={`k${damageDice[i].sides} ${damageDice[i].type ?? ''}`} value={rolls[i] ?? ''} onChange={e => setRolls(old => { const next = [...old]; next[i] = e.target.value; return next; })} /></label>)}</div></>}
     {p.stage === 'effect' && !defensesReady && <p role="status">Oczekiwanie na GM. W panelu „GM: odporności i podatności” prowadzący musi zatwierdzić efekt obrażeń dla: {p.targets.filter(t => !t.defenseReady && !(t.saved && !p.spec.half)).map(t => b.fighters.find(f => f.id === t.id)?.name).join(', ')}. Domyślnie aplikacja stosuje obronę zapisaną dla celu. Wpisane kości pozostaną zachowane.</p>}
     {p.stage === 'effect' && Boolean(p.spec.clericVitality) && <label>Improved Potent Spellcasting: {p.spec.clericVitality} tymczasowych PW, jeśli czar zada obrażenia (do 60 stóp)<select value={vitalityId} onChange={e => setVitality(e.target.value)}>{b.fighters.filter(f => f.id === caster.id || isParty(f) && f.deathFailures < 3).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}<option value="">Nikt</option></select></label>}
+    {shifts && <fieldset><legend>{p.spec.repelling ? 'Repelling Blast' : 'Thorn Whip'}</legend>
+      <label className="battle-check"><input type="checkbox" checked={shift.shiftTarget} onChange={e => setShift({ ...shift, shiftTarget: e.target.checked })} />{p.spec.repelling ? 'Odepchnij cel do 10 stóp w linii prostej od siebie.' : 'Przyciągnij cel do 10 stóp do siebie.'}</label>
+      {shift.shiftTarget && <label className="battle-check"><input required type="checkbox" checked={shift.confirmedSize} onChange={e => setShift({ ...shift, confirmedSize: e.target.checked })} />MG potwierdza: cel ma rozmiar Large lub mniejszy.</label>}</fieldset>}
     {p.stage === 'effect' && canKnockOut(p) && <KnockOutChoice value={knockOut} onChange={setKnockOut} />}
     <button className="primary-button" disabled={controller.pending || p.stage === 'effect' && !defensesReady}>{p.stage === 'effect' && !defensesReady ? 'Oczekiwanie na zatwierdzenie GM' : later ? p.stage === 'attack' ? 'Zadeklaruj atak' : 'Zadeklaruj rzut' : 'Zatwierdź rzuty'}</button>
   </form>;

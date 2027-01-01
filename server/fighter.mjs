@@ -108,7 +108,7 @@ export function fighterIndomitable(db, fighter, body, original, dc, modifier, ad
   return result;
 }
 
-export const studiedAdvantage = (actor, target) => (actor.studiedTargets?.[target.id] ?? 0) > (actor.completedTurns ?? 0);
+export const studiedAdvantage = (actor, target) => !actor.form && (actor.studiedTargets?.[target.id] ?? 0) > (actor.completedTurns ?? 0);
 
 export function studiedResult(b, actor, target, hit) {
   if (!actor.fighter?.studiedAttacks) return;

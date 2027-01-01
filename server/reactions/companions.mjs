@@ -6,7 +6,7 @@ import { damageTypeName } from '../../shared/warlock.mjs';
 import { callCompanion, changeCompanion, companionsOf } from '../companions.mjs';
 import { endTimedCondition } from '../conditions.mjs';
 import { endConcentration } from '../concentration.mjs';
-import { giveCreature, joinBattle, removeCompanion } from '../battle/companions.mjs';
+import { giveCreature, joinBattle, ownPool, removeCompanion } from '../battle/companions.mjs';
 import { casterData, resourceState } from '../spell-resources.mjs';
 import { reactionAttack } from './attacks.mjs';
 import { askSave } from './d20.mjs';
@@ -60,7 +60,7 @@ const commands = {
   'companion-dismiss'({ f, db, b, familiar }) {
     check(familiar?.summon.kind === 'familiar' && !f.action, 'Odesłanie obecnego chowańca wymaga akcji Magic.');
     f.action = 'Odesłanie chowańca';
-    changeCompanion(db, f.characterId, familiar.summon.companionId, entry => { Object.assign(entry, { away: true, hp: familiar.hp, tempHp: familiar.tempHp, initiative: { startedAt: b.startedAt, value: familiar.initiative } }); });
+    changeCompanion(db, f.characterId, familiar.summon.companionId, entry => { Object.assign(entry, { away: true, hp: familiar.hp, tempHp: ownPool(familiar), initiative: { startedAt: b.startedAt, value: familiar.initiative } }); });
     removeCompanion(b, familiar);
     say(`${f.name}: ${familiar.name} znika w kieszonkowym wymiarze.`);
   },
