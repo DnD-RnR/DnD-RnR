@@ -62,13 +62,14 @@ const orderKey = f => `order:${f.id}`;
 const fromCard = ({ definition, fields, useful, secret }) => ({ definition, fields, useful, secret: secret ?? true, cost: 'twoja reakcja i reakcja istoty', text: 'Szczegóły z karty istoty zna MG.' });
 function question(f, event, options, by = null) {
   if (by && isParty(by) && !isParty(f)) options = options.map(fromCard);
-  // The cheapest of the options that work as well as any other.
+  // The cheapest of the options that work as well as any other. Nobody is told
+  // that something will be enough when the number it has to reach is hidden.
   const best = Math.max(...options.map(option => option.chance ?? 0));
   const effective = options.filter(option => option.useful && (option.chance ?? 0) >= best - 0.001);
   const recommended = effective.sort((a, c) => (a.price ?? 1) - (c.price ?? 1))[0];
   return { kind: 'choice', to: by?.id ?? f.id, ...(by && { about: `order:${f.id}` }), title: by ? `Dominate, rozkaz dla ${f.name} (twoja reakcja i jego): ${event.title}` : event.title, detail: event.detail?.(by ?? f), pass: true,
     options: options.map(option => ({ id: option.definition.id, name: option.definition.name, cost: option.cost ?? 'reakcja', text: option.text,
-      chance: percent(option.chance), recommended: options.length > 1 && option === recommended || undefined, helps: option.useful || option.secret ? undefined : false, fields: option.fields })) };
+      chance: percent(option.chance), recommended: options.length > 1 && option === recommended && !option.secret || undefined, helps: option.useful || option.secret ? undefined : false, fields: option.fields })) };
 }
 
 // Asks everybody who can react, applies what they chose and asks again, because

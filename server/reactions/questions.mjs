@@ -5,6 +5,7 @@ import { ask } from './flow.mjs';
 // everything that is allowed, so the answer is checked against it and nothing
 // else from the request is used.
 export const dice = (id, label, count, sides) => ({ id, type: 'dice', label, count, sides });
+// A list with the value null has nothing chosen in advance.
 export const select = (id, label, options, value = options[0]?.value) => ({ id, type: 'select', label, options, value });
 export const tick = (id, label, value = false) => ({ id, type: 'check', label, value });
 export const text = (id, label) => ({ id, type: 'text', label });

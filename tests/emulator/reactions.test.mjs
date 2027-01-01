@@ -120,4 +120,20 @@ test('reactions decided through two servers at once cost once and act once', asy
     assert.ok(settled.fighters.find(f => f.id === me.id).reaction);
     assert.equal(settled.fighters.find(f => f.id === me.id).ready ?? null, null);
   });
+
+  await t.test('a spell from the sheet in an open scene, sent twice through two servers, is cast and paid once', async () => {
+    const battle = await look(0);
+    if (battle?.active) await ok(act(0, gm, { discardUnresolved: true }, 'end'));
+    const scene = await ok(act(0, gm, { scene: true, fighters: [{ memberId: 1 }, { memberId: 2 }] }, 'start'));
+    for (const [cookie, name] of [[ania, 'Ania'], [olek, 'Olek']]) await ok(act(0, cookie, { kind: 'reaction-settings', actorId: scene.fighters.find(f => f.name === name).id, always: false, muted: [] }));
+    const sheet = async () => (await request(1, '/characters/1/spell-resources', ania)).data.spellcasting, before = await spent(1, 1);
+    const body = { kind: 'cast-outside-combat', version: (await sheet()).resourceVersion, spellId: 'shield', level: 1, source: 'slot', confirmed: true };
+    const sent = await Promise.all([0, 1, 0, 1].map(server => request(server, '/characters/1/spell-resources', ania, body)));
+    assert.deepEqual(sent.map(result => result.status).sort(), [200, 409, 409, 409], sent.map(result => result.data.error).join());
+    assert.equal(await spent(1, 1), before + 1);
+    const [first, second] = [await look(0), await look(1)];
+    assert.deepEqual(first, second);
+    assert.match(first.fighters.find(f => f.name === 'Ania').reaction, /Shield/);
+    assert.equal(first.log.filter(line => /Ania: Shield/.test(line)).length, 1, 'one line');
+  });
 });

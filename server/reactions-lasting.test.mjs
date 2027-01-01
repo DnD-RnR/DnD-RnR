@@ -147,6 +147,13 @@ test('Fount of Moonlight adds to melee hits, Mooncloak heals once and ends', () 
     s.edit((b, f) => { f('hero').action = ''; });
     s.play({ kind: 'attack', slot: 'action', attackId: s.fighter('hero').attacks[0].id, targetId: s.ids.ogre, roll: 18, attackRange: 'melee' }, {}, s.player);
     assert.deepEqual(s.raw().pending.bonusDice.map(({ count, sides, type }) => [count, sides, type]), [[2, 6, 'promieniste']]);
+    // Blinded by the light: a short blindness can be made longer, a lasting one cannot.
+    const hurt = () => { s.edit((b, f) => { b.pending = null; f('hero').concentrationDC = null; }); return s.play({ kind: 'event-report', event: 'harm', sourceId: s.ids.ogre, hits: [{ targetId: s.ids.hero, parts: [{ amount: 2, type: 'ogień' }] }] }).options.some(option => option.id === 'fount-of-moonlight'); };
+    assert.ok(hurt());
+    s.edit((b, f) => { f('ogre').marks = [{ kind: 'condition', condition: 'blinded', ownerId: s.ids.hero, sourceId: s.ids.hero, until: 'next-end', name: 'Fount of Moonlight' }]; });
+    assert.ok(hurt(), 'it would end earlier');
+    s.edit((b, f) => { f('ogre').manualConditions = ['blinded']; });
+    assert.ok(!hurt(), 'blinded for longer anyway');
   });
   on({ hero: caster('druid', 9, ['alustriel-s-mooncloak']), friend: { values: { hp: 20 } } }, s => {
     cast(s, 'alustriel-s-mooncloak', 5, { targetIds: [s.ids.hero, s.ids.friend] });
@@ -228,7 +235,7 @@ test('REA-12: Tortoise Shell drops after an own teleport with an action, a Bonus
   });
   shelled(caster('wizard', 9, ['dimension-door']), (s, ac) => { s.call('next'); cast(s, 'dimension-door', 4); assert.equal(ac(), 16, 'an action'); });
   shelled(caster('warlock', 6, ['hex'], { subclass: 'Archfey Patron' }), (s, ac) => {
-    s.play({ kind: 'event-report', event: 'harm', sourceId: s.ids.ogre, hits: [{ targetId: s.ids.hero, parts: [{ amount: 5, type: 'ogień' }] }] }, { use: { hero: { 'misty-escape': {} } } });
+    s.play({ kind: 'event-report', event: 'harm', sourceId: s.ids.ogre, hits: [{ targetId: s.ids.hero, parts: [{ amount: 5, type: 'ogień' }] }] }, { use: { hero: { 'misty-escape': { step: 'none' } } } });
     assert.ok(s.fighter('hero').reaction);
     assert.equal(ac(), 16, 'a reaction');
   });

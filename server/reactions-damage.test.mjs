@@ -116,9 +116,17 @@ test('a refused fact costs nothing: the enemy was too far for the answer', () =>
 }));
 
 test('Misty Escape: the damage is taken first, then the step with its effect', () => on({ hero: { classId: 'warlock', subclass: 'Archfey Patron', level: 6, values: { cha: 18 }, spells: ['hex'] } }, s => {
-  harm(s, { hero: [[5, 'ogień']] }, { use: { hero: { 'misty-escape': {}, disappearing: {} } } });
+  const { asked } = harm(s, { hero: [[5, 'ogień']] }, { use: { hero: { 'misty-escape': { step: 'disappearing' } } } });
+  const step = asked[0].options[0].fields.find(field => field.id === 'step');
+  assert.deepEqual([step.value, step.options.map(option => option.value)], [null, ['refreshing', 'taunting', 'disappearing', 'dreadful', 'none']], 'one window, nothing chosen in advance');
+  assert.ok(!asked.some(q => /Steps of the Fey/.test(q.title)));
   assert.equal(lost(s, 'hero'), 5);
   assert.equal(s.fighter('hero').marks[0].condition, 'invisible');
+  // An answer without the effect is not accepted, and nothing is spent.
+  s.edit((b, f) => { f('hero').reaction = ''; });
+  const { battle } = s.act({ kind: 'event-report', event: 'harm', sourceId: s.ids.ogre, hits: [{ targetId: s.ids.hero, parts: [{ amount: 5, type: 'ogień' }] }] });
+  assert.match(s.call('act', { kind: 'flow-answer', flowId: battle.flow.id, key: battle.flow.questions[0].key, option: 'misty-escape', values: {} }, s.player).error, /wybierz jedną z możliwości/);
+  assert.equal(s.fighter('hero').reaction, '');
 }));
 
 test('Guided Prayer: only at half Hit Points or fewer', () => on({ hero: { classId: 'paladin', level: 9, values: { cha: 18 }, spells: ['guided-prayer'] } }, s => {

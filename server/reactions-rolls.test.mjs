@@ -100,6 +100,13 @@ test('after the roll: Countercharm, Reweave Fate, Moment of Prescience and a suc
     result(s, 'friend', 12, { use: { hero: { 'reweave-fate': {} }, friend: { accept: {} } }, dice: (q, field) => field.count === 2 ? [18, 3] : null });
     assert.match(s.call('').battle.log.join('\n'), /Reweave Fate/);
     assert.ok(s.fighter('friend').tempHp > 0);
+    // The caster is a creature in range too, and asks nobody for consent.
+    s.edit((b, f) => { f('hero').reaction = ''; delete b.slotCasters; });
+    s.set('hero', state => { state.spent = []; });
+    const own = result(s, 'hero', 12, { use: { hero: { 'reweave-fate': {} } }, dice: (q, field) => field.count === 2 ? [18, 3] : null });
+    assert.ok(!own.asked.some(q => q.about === 'reweave'));
+    assert.match(s.fighter('hero').reaction, /Reweave Fate/);
+    assert.ok(s.fighter('hero').tempHp > 0);
   });
   on({ hero: { classId: 'ranger', subclass: 'Fey Wanderer', level: 7, values: { wis: 16 } } }, s => {
     result(s, 'hero', 18, { use: { hero: { 'beguiling-twist': { condition: 'frightened' } } }, forms: { save: () => ({ action: { roll: 2, roll2: 2 } }) } }, fear);

@@ -291,3 +291,26 @@ test('deklaracja przed kośćmi: Warding Flare na telefonie, MG rzuca dopiero po
     await fitsPhone(player);
   }), { build: { characterClass: 'Kleryk (Cleric)', subclass: 'Light Domain', level: 3, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)' }, values: { wis: 16, maxHp: 20, hitDice: 3 }, traits: {} });
 });
+
+test('Misty Escape na telefonie: efekt wybierany w tym samym oknie, a MG raz podaje odległości', async ({ browser }) => {
+  await withHero(browser, 'Umykająca', 40, async ({ gm, player, name }) => {
+    await gm.goto('/?gmGame=1');
+    await gm.getByRole('link', { name: 'Scena poza walką' }).click();
+    await gm.getByRole('button', { name: 'Otwórz scenę' }).click();
+    await enter(player, name);
+    await gm.getByRole('combobox', { name: 'Odległości i widoczność' }).selectOption('60');
+    await expect(gm.getByText('MG: wszyscy widzą się nawzajem i są w odległości do 60 stóp.').first()).toBeVisible();
+    await expect(player.getByRole('combobox', { name: 'Odległości i widoczność' })).toHaveCount(0);
+    const { battle } = await read(gm, '/games/1/battle');
+    await act(gm, { kind: 'event-report', event: 'harm', title: 'Pułapka', hits: [{ targetId: battle.fighters[0].id, parts: [{ amount: 5, type: 'ogień' }] }] });
+    // Nothing is chosen in advance, so the button waits for the choice.
+    const use = player.getByRole('button', { name: /Użyj: Misty Escape/ });
+    await expect(use).toBeDisabled();
+    await player.getByRole('combobox', { name: 'Steps of the Fey' }).selectOption('disappearing');
+    await fitsPhone(player);
+    await use.click();
+    await panel(gm).getByRole('button', { name: 'Tak', exact: true }).click();
+    await expect(gm.getByText(`${name}: Disappearing Step — Invisible.`).first()).toBeVisible();
+    await expect(panel(player)).toHaveCount(0);
+  }, { build: { characterClass: 'Czarnoksiężnik (Warlock)', subclass: 'Archfey Patron', level: 6, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)' }, values: { cha: 16, maxHp: 40, hitDice: 6 }, traits: {}, spells: { cantrips: ['eldritch-blast', 'mage-hand', 'minor-illusion'], prepared: 'hex hellish-rebuke charm-person protection-from-evil-and-good unseen-servant darkness invisibility'.split(' ') } });
+});

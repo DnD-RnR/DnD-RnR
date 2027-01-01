@@ -93,22 +93,27 @@ define({
   id: 'misty-escape', rule: 'R39', name: 'Misty Escape (Misty Step)', on: 'damaged',
   offer(f, event) {
     const spell = hurt(f, event) && isClass(f, 'Warlock', 6, 'Archfey Patron') && castable(f, 'misty-step');
-    return spell ? { ...spell, useful: true, text: 'Teleportacja do 30 stóp i jeden efekt Steps of the Fey.' } : null;
+    // One window: the effect is chosen with the reaction, and nothing is chosen in advance.
+    return spell ? { ...spell, useful: true, text: 'Teleportacja do 30 stóp i jeden efekt Steps of the Fey.',
+      fields: [...spell.fields, select('step', 'Steps of the Fey', [...steps(f).map(({ id, name, text }) => ({ value: id, label: `${name}: ${text}` })), { value: 'none', label: 'Bez dodatkowego efektu' }], null)] } : null;
   },
-  use(f, event, values) { if (castable(f, 'misty-step').cast(values)) mistyStep(f); },
+  use(f, event, values) { if (castable(f, 'misty-step').cast(values)) mistyStep(f, values.step); },
 });
 onEvent('misty-step', ({ actorId }) => { if (alive(byId(actorId))) mistyStep(byId(actorId)); });
 const taunt = 'Rzut na WIS istot do 5 stóp od';
-// Misty Step of an Archfey warlock, cast in any way.
-export function mistyStep(f) {
-  const { b } = context(), escape = isClass(f, 'Warlock', 6, 'Archfey Patron'), dc = 8 + f.proficiency + (f.attackAbilityModifiers.cha ?? 0);
+const steps = f => [
+  { id: 'refreshing', name: 'Refreshing Step', text: 'k10 tymczasowych PW dla ciebie albo istoty do 10 stóp po teleportacji.' },
+  { id: 'taunting', name: 'Taunting Step', text: `${taunt} opuszczonego miejsca: porażka to utrudnienie ataków na innych niż ty do początku twojej następnej tury.` },
+  ...(isClass(f, 'Warlock', 6, 'Archfey Patron') ? [{ id: 'disappearing', name: 'Disappearing Step', text: 'Invisible do początku twojej następnej tury albo do ataku, zadania obrażeń lub rzucenia czaru.' },
+    { id: 'dreadful', name: 'Dreadful Step', text: `${taunt} opuszczonego albo nowego miejsca: porażka to 2k10 obrażeń psychicznych.` }] : []),
+].map(step => ({ ...step, cost: 'w ramach czaru' }));
+// Misty Step of an Archfey warlock, cast in any way. "chosen" is an effect that
+// has been chosen together with the spell.
+export function mistyStep(f, chosen = null) {
+  const { b } = context(), dc = 8 + f.proficiency + (f.attackAbilityModifiers.cha ?? 0);
   const others = b.fighters.filter(other => other !== f && alive(other)).map(other => ({ value: other.id, label: other.name }));
   if (!isClass(f, 'Warlock', 3, 'Archfey Patron')) { teleport(f, 30, 'Misty Step'); return; }
-  const { option } = ask({ kind: 'choice', to: f.id, about: 'steps', title: 'Steps of the Fey: wybierz efekt', pass: true, options: [
-    { id: 'refreshing', name: 'Refreshing Step', cost: 'w ramach czaru', text: 'k10 tymczasowych PW dla ciebie albo istoty do 10 stóp po teleportacji.' },
-    { id: 'taunting', name: 'Taunting Step', cost: 'w ramach czaru', text: `${taunt} opuszczonego miejsca: porażka to utrudnienie ataków na innych niż ty do początku twojej następnej tury.` },
-    ...(escape ? [{ id: 'disappearing', name: 'Disappearing Step', cost: 'w ramach czaru', text: 'Invisible do początku twojej następnej tury albo do ataku, zadania obrażeń lub rzucenia czaru.' },
-      { id: 'dreadful', name: 'Dreadful Step', cost: 'w ramach czaru', text: `${taunt} opuszczonego albo nowego miejsca: porażka to 2k10 obrażeń psychicznych.` }] : [])] });
+  const option = chosen ?? ask({ kind: 'choice', to: f.id, about: 'steps', title: 'Steps of the Fey: wybierz efekt', pass: true, options: steps(f) }).option;
   const area = (title, place) => {
     if (!others.length) return [];
     const { values } = ask({ kind: 'form', to: null, about: f.id, title: `${title}: kto stoi do 5 stóp od ${place}?`, fields: [several('targets', 'Istoty w obszarze', others, { min: 0 })] });
@@ -139,12 +144,14 @@ export function mistyStep(f) {
   }
 }
 
+// Blindness that ends by itself after a turn can still be made longer.
+const lastingBlindness = f => hasCondition({ ...f, marks: f.marks?.filter(mark => mark.condition !== 'blinded') }, 'blinded');
 define({
   id: 'fount-of-moonlight', rule: 'R56', name: 'Fount of Moonlight: oślepienie', on: 'damaged',
   offer(f, event) {
     const source = culprit(f, event), light = source && canReact(f) && timed(f, 'fount-of-moonlight');
     if (!light || !seesNow(f, source)) return null;
-    return { useful: !allies(f, source) && !hasCondition(source, 'blinded'), facts: [within(f, source, 60), sees(f, source)], text: `${source.name}: CON przeciw ST ${light.dc}; porażka to Blinded do końca twojej następnej tury.` };
+    return { useful: !allies(f, source) && !lastingBlindness(source), facts: [within(f, source, 60), sees(f, source)], text: `${source.name}: CON przeciw ST ${light.dc}; porażka to Blinded do końca twojej następnej tury.` };
   },
   use(f, { source }) {
     react(f, 'Fount of Moonlight');

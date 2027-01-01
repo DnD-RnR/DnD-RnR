@@ -4,7 +4,7 @@ import type { QuestionField } from './battle-types';
 // else in the battle; the server checks every value against its own question.
 export type FieldValues = Record<string, string | boolean | string[] | undefined>;
 export const startingValues = (fields: QuestionField[] = []): FieldValues => Object.fromEntries(fields.map(field => [field.id,
-  field.type === 'dice' ? Array<string>(field.count).fill('') : field.type === 'targets' ? [...field.value] : 'value' in field ? field.value : '']));
+  field.type === 'dice' ? Array<string>(field.count).fill('') : field.type === 'targets' ? [...field.value] : 'value' in field ? field.value ?? undefined : '']));
 export const readValues = (fields: QuestionField[] = [], values: FieldValues) => Object.fromEntries(fields.map(field => {
   const value = values[field.id];
   return [field.id, field.type === 'dice' ? (value as string[]).map(Number) : field.type === 'number' ? Number(value) : value];
@@ -21,7 +21,7 @@ export function QuestionFields({ fields = [], values, onChange }: { fields?: Que
   return <>{fields.map(field => {
     const value = values[field.id], set = (next: FieldValues[string]) => onChange({ ...values, [field.id]: next });
     if (field.type === 'dice') return <DiceInputs key={field.id} label={field.label} count={field.count} sides={field.sides} values={value as string[]} onChange={set} />;
-    if (field.type === 'select') return <label key={field.id}>{field.label}<select value={value as string} onChange={e => set(e.target.value)}>{field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
+    if (field.type === 'select') return <label key={field.id}>{field.label}<select value={(value ?? '') as string} required onChange={e => set(e.target.value)}>{field.value === null && <option value="" disabled>wybierz…</option>}{field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>;
     if (field.type === 'check') return <label className="battle-check" key={field.id}><input type="checkbox" checked={value === true} onChange={e => set(e.target.checked)} />{field.label}</label>;
     if (field.type === 'text') return <label key={field.id}>{field.label}<input maxLength={200} value={value as string} onChange={e => set(e.target.value)} /></label>;
     if (field.type === 'number') return <label key={field.id}>{field.label}<input required type="number" min={field.min} max={field.max} value={value as string} onChange={e => set(e.target.value)} /></label>;
@@ -32,4 +32,4 @@ export function QuestionFields({ fields = [], values, onChange }: { fields?: Que
       {field.min === 0 && !chosen.length && <small>Nikogo nie wybrano. To poprawna odpowiedź.</small>}</fieldset>;
   })}</>;
 }
-export const fieldsReady = (fields: QuestionField[] = [], values: FieldValues) => fields.every(field => field.type !== 'targets' || (values[field.id] as string[]).length >= field.min);
+export const fieldsReady = (fields: QuestionField[] = [], values: FieldValues) => fields.every(field => field.type === 'select' ? values[field.id] != null : field.type !== 'targets' || (values[field.id] as string[]).length >= field.min);

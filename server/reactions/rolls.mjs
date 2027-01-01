@@ -193,11 +193,12 @@ defineChange({
 defineChange({
   id: 'reweave-fate', rule: 'R50', name: 'Reweave Fate', order: 60,
   who(f, test) {
-    const spell = test.f !== f && failed(test) && seesNow(f, test.f) && castable(f, 'reweave-fate');
+    const spell = failed(test) && (test.f === f || seesNow(f, test.f)) && castable(f, 'reweave-fate');
     return spell ? { ...spell, dir: 1, reroll: 'advantage', spell, facts: near(f, test, 60), text: 'Rzut od nowa z ułatwieniem; nowy wynik obowiązuje. Sukces daje też 6k10 tymczasowych PW.' } : null;
   },
   change(f, test, spec, event, values) {
-    const { option } = ask({ kind: 'choice', to: test.f.id, about: 'reweave', title: `${f.name} proponuje Reweave Fate`, pass: true, options: [{ id: 'accept', name: 'Przyjmij', cost: 'bez kosztu', text: 'Rzucasz jeszcze raz z ułatwieniem i musisz przyjąć nowy wynik.' }] });
+    // One's own roll needs nobody else's consent.
+    const { option } = test.f === f ? { option: 'accept' } : ask({ kind: 'choice', to: test.f.id, about: 'reweave', title: `${f.name} proponuje Reweave Fate`, pass: true, options: [{ id: 'accept', name: 'Przyjmij', cost: 'bez kosztu', text: 'Rzucasz jeszcze raz z ułatwieniem i musisz przyjąć nowy wynik.' }] });
     if (!option) { say(`${test.f.name} nie przyjmuje Reweave Fate, bez kosztu.`); return false; }
     if (!spec.spell.cast(values)) return false;
     test.setDie(twoDice(test.f, 'Reweave Fate: nowy rzut'));
