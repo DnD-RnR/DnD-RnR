@@ -60,4 +60,4 @@ Gałąź `master` jest chroniona, także dla administratorów: zmiana wchodzi do
 
 ## Porównanie silnika walki
 
-`npm run test:engine` służy do przebudowy kodu bez zmiany zachowania. Punktem odniesienia jest commit w `tests/engine/run.mjs`. Gdy mechanika walki zmienia się celowo, w tym samym Pull Requeście przesuń go na commit tuż po tej zmianie i opisz ją w CHANGELOG. Od etapu 5 oba silniki liczą to samo żądanie przy wyłączonych reakcjach, na boku, a zamierzone różnice wymienia z nazwy `tests/engine/both.mjs`. Przy pracy nad jednym obszarem podaj wybrane pliki, np. `npm run test:engine -- server/knockout.test.mjs`.
+`npm run test:engine` służy do przebudowy kodu bez zmiany zachowania. Punktem odniesienia jest commit w `tests/engine/run.mjs`. Gdy mechanika walki zmienia się celowo, w tym samym Pull Requeście przesuń go na commit tuż po tej zmianie i opisz ją w CHANGELOG. Punktem odniesienia jest teraz wdrożony etap 5, więc porównanie obejmuje wszystkie żądania, także reakcje. Przy pracy nad jednym obszarem podaj wybrane pliki, np. `npm run test:engine -- server/knockout.test.mjs`.

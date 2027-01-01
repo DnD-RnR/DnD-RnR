@@ -4,6 +4,13 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- Test wycofania wdrożenia porównuje się z wersją z 1 stycznia 2027 (etap 5).
+- `npm run test:engine` porównuje silnik walki z etapem 5 i obejmuje teraz wszystkie żądania, także reakcje.
+
+## 1 stycznia 2027 – Etap 5: reakcje, ruch i przywołane istoty
+
+Wdrożony na produkcję, commit `9b17083`.
+
 - Reakcje znów działają. Aplikacja sama rozpoznaje moment, pyta właściwą osobę, liczy szanse i wskazuje najtańszą skuteczną możliwość. Pozostali widzą, na kogo czeka walka. Pełna lista: [docs/REACTIONS.md](docs/REACTIONS.md).
 - MG potwierdza tylko to, czego aplikacja nie wie, na przykład odległość. Koszt znika dopiero po potwierdzeniu. Za gracza, który odszedł, MG może zrezygnować z reakcji.
 - Gdy ktoś może zareagować przed rzutem, atak, rzut obronny, test i czar najpierw się deklaruje. Kości padają po decyzjach, także przy atakach będących reakcją.

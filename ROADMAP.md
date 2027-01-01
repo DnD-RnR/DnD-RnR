@@ -68,7 +68,7 @@ Umożliwić dalszy rozwój bez ryzyka regresji. Pomiary, plan i wyniki opisuje [
 
 ## Etap 5: reakcje, klasy, zasoby i czary
 
-Uzupełnić reakcje, brakujące klasy i czary. Reakcje R01–R71 są gotowe do wdrożenia: trzeci niezależny audyt nie znalazł problemów blokujących. Wdrożenie wymaga osobnej zgody Michała. Zakres i luki opisuje [docs/REACTIONS.md](docs/REACTIONS.md). Zdolności własnej tury mnicha, łotrzyka, zaklinacza i łowcy oraz wieloklasowość pozostają do zrobienia.
+Uzupełnić reakcje, brakujące klasy i czary. Reakcje R01–R71 wdrożono 1 stycznia 2027 (commit `9b17083`), po trzech niezależnych audytach. Zakres i luki opisuje [docs/REACTIONS.md](docs/REACTIONS.md). Zdolności własnej tury mnicha, łotrzyka, zaklinacza i łowcy oraz wieloklasowość pozostają do zrobienia.
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
