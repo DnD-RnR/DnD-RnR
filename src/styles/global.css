@@ -462,6 +462,28 @@ body:has(.equipment-dialog[open]) { overflow: hidden; }
 .initiative-order button { min-width: 44px; min-height: 44px; text-align: center; }
 .battle-log { padding-inline-start: 2.75rem; }
 .battle-log li + li { margin-block-start: 0.4rem; }
+.reaction-panel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.reaction-question + .reaction-question, .reaction-panel > details { margin-top: 20px; }
+.reaction-question + .reaction-question, .reaction-tools { border-top: 1px solid var(--border); padding-top: 20px; }
+.reaction-tools { margin: 20px 0 0; }
+.reaction-options { display: grid; gap: 10px; min-width: 0; }
+.stack-form .reaction-option { display: flex; align-items: flex-start; gap: 12px; min-height: 44px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); overflow-wrap: anywhere; cursor: pointer; }
+.stack-form .reaction-option.is-only { cursor: auto; }
+.stack-form .reaction-option:has(input:checked) { border-color: var(--accent); box-shadow: inset 2px 0 var(--accent); }
+.stack-form .reaction-option > input { flex: none; width: 22px; min-height: 22px; margin: 0; }
+.reaction-option-text { display: grid; gap: 4px; min-width: 0; font-weight: 400; }
+.reaction-option-text small { color: var(--muted); }
+.reaction-badges { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.reaction-badges small { padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; }
+.reaction-order { display: grid; gap: 8px; margin: 16px 0; padding-inline-start: 1.5rem; }
+.reaction-order button { min-height: 44px; margin-inline-start: 12px; }
+.reaction-notes { display: grid; gap: 4px; margin: 0 0 12px; padding-inline-start: 1.2rem; color: var(--accent); }
+.movement-counter progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.movement-steps button { min-width: 44px; min-height: 44px; }
+.movement-steps { margin-bottom: 0; }
+.event-reports { margin: 16px 0; }
+.ability-controls { display: grid; gap: 16px; margin-top: 16px; }
+.ability-controls > h2, .ability-controls > h3 { margin: 0; }
 .battle-current > .card { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .battle-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .monster-bestiary { display: grid; gap: 20px; }

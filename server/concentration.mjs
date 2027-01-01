@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
-import { timedSpellDefinitions } from '../shared/timed-effects.mjs';
+import { timedSeconds, timedSpellDefinitions } from '../shared/timed-effects.mjs';
 
 export function durationSeconds(spell) {
-  const explicit = timedSpellDefinitions[spell.id]?.seconds ?? (spell.effect?.concentrationRounds ? spell.effect.concentrationRounds * 6 : null);
+  const explicit = timedSeconds(timedSpellDefinitions[spell.id], spell.castingLevel ?? spell.level) ?? (spell.effect?.concentrationRounds ? spell.effect.concentrationRounds * 6 : null);
   if (explicit) return explicit;
   const match = spell.duration?.match(/(\d+)\s*(round|rund|minut|minute|hour|godzin|day|dni|dzień)/i);
   return match ? Number(match[1]) * (/round|rund/i.test(match[2]) ? 6 : /minut/i.test(match[2]) ? 60 : /hour|godzin/i.test(match[2]) ? 3600 : 86400) : null;

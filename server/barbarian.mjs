@@ -1,25 +1,21 @@
-import { dodgeSaveAdvantage } from './dodge.mjs';
+import { isParty } from '../shared/sides.mjs';
 import { check } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
 import { barbarianRageStarted, barbarianSaveTotal } from './barbarian-features.mjs';
-import { indomitableTotal, brutalSaveDisadvantage, consumeBrutalSave } from '../shared/barbarian.mjs';
-import { speciesSaveAdvantage, speciesD20 } from '../shared/species.mjs';
+import { indomitableTotal, consumeBrutalSave } from '../shared/barbarian.mjs';
+import { speciesD20 } from '../shared/species.mjs';
 import { timedSaveModifier } from '../shared/timed-effects.mjs';
-import { exhaustionPenalty, socialAdvantage, conditionCheckAdvantage } from '../shared/conditions.mjs';
-import { automaticCheckFailure, automaticSaveFailure, conditionCheckDisadvantage, conditionDefinitions, conditionSaveDisadvantage, conditionSaveAdvantage, hasCondition, isIncapacitated } from '../shared/conditions.mjs';
+import { exhaustionPenalty } from '../shared/conditions.mjs';
+import { automaticCheckFailure, automaticSaveFailure, conditionDefinitions, hasCondition, isIncapacitated } from '../shared/conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { endConcentration } from './concentration.mjs';
 import { timedRollModifier } from '../shared/timed-effects.mjs';
-import { consumeSavePenalty, hasSpellCondition, spellSpeed, spellFlySpeed, spellClimbSpeed } from './spell-conditions.mjs';
+import { knowledgeBonus, testBonus, testModes } from './ability-tests.mjs';
+import { afterDice, beforeD20, throwDice, reviewSaves } from './reactions/d20.mjs';
+import { consumeSavePenalty, spellSpeed, spellFlySpeed, spellClimbSpeed } from './spell-conditions.mjs';
 import { luckBonus } from './warlock-features.mjs';
-import { hexDisadvantage } from '../shared/warlock.mjs';
-import { primalSkills, barbarianSaveAdvantage, wildHeartAnimals } from '../shared/barbarian.mjs';
-import { characterTraits } from '../shared/character-traits.mjs';
+import { wildHeartAnimals } from '../shared/barbarian.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
-import { statisticsSummary } from './statistics-summary.mjs';
-import definitions from '../shared/statistics.json' with { type: 'json' };
-
-const knowledgeSkills = ['history', 'medicine'];
 
 export function recordAttackRoll(b, actor, target, body, log) {
   const ownTurn = b.fighters[b.turn].id === actor.id;
@@ -32,7 +28,7 @@ export function recordAttackRoll(b, actor, target, body, log) {
   if (rageEnemy(actor, target)) extendRage(b, actor);
 }
 export function endRage(f) { f.rage = null; }
-export const rageEnemy = (actor, target) => target && Boolean(actor.characterId) !== Boolean(target.characterId);
+export const rageEnemy = (actor, target) => target && isParty(actor) !== isParty(target);
 export const rageAttackDamage = (actor, ability) => actor?.rage && ability === 'str' ? actor.rageProfile.damage : 0;
 
 export function extendRage(b, f) {
@@ -48,16 +44,16 @@ export function syncRage(db, b) {
     if (heavy || f.unconscious || (f.hp === 0 && !f.relentlessRagePending) || (!f.rageProfile.persistent && f.incapacitated)) endRage(f);
   }
 }
-export function handleBarbarian({ db, b, body, gm, canControl, activeMember, persistVitals, log }) {
+export function handleBarbarian({ db, b, body, gm, canControl, activeMember, persistVitals, log, openDc = !gm }) {
   if (!['wolf-aura', 'eagle-flight', 'rage', 'rage-extend', 'rage-end', 'rage-recover', 'relentless-rage', 'ability-check', 'saving-throw', 'condition', 'rage-force-save'].includes(body.kind)) return false;
   const f = b.fighters.find(f => f.id === (body.actorId ?? b.fighters[b.turn].id));
   check(f && activeMember(db, b.sessionId, f) && (canControl(f) || gm && ['condition', 'rage-force-save', 'wolf-aura'].includes(body.kind)), 'Nie możesz sterować tym uczestnikiem.');
   const state = f.characterId ? resourceState(db, f.characterId) : null;
   const p = f.rageProfile;
-  const d20 = advantage => {
+  const d20 = () => {
     body = { ...body, roll: speciesD20(f, body.roll, body.halflingRoll), roll2: speciesD20(f, body.roll2, body.halflingRoll2) };
 
-    const adv = Boolean(advantage || body.advantage), dis = Boolean(body.disadvantage || body.hexDisadvantage);
+    const adv = Boolean(body.advantage), dis = Boolean(body.disadvantage);
     check(Number.isInteger(body.roll) && body.roll >= 1 && body.roll <= 20 && (adv === dis || Number.isInteger(body.roll2) && body.roll2 >= 1 && body.roll2 <= 20), 'Podaj k20 i drugą kość przy ułatwieniu lub utrudnieniu.');
     return adv === dis ? body.roll : adv ? Math.max(body.roll, body.roll2) : Math.min(body.roll, body.roll2);
   };
@@ -88,7 +84,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
       f.rage.fanaticalUsed = true;
       total = barbarianSaveTotal(db, b, f, 'con', { roll: body.fanaticalRoll, roll2: body.fanaticalRoll2, advantage: capture.advantage, disadvantage: capture.disadvantage }, p.damage, capture.modifier);
     }
-    const success = total >= dc;
+    const success = reviewSaves([{ f, ability: 'con', dc, total, success: total >= dc, natural: capture.roll, modifier: total - capture.roll }], { title: `${f.name}: Relentless Rage`, openDc: true })[0].success;
     if (body.decline !== true) { state.relentlessRageDC = dc + 5; f.relentlessRageDC = dc + 5; }
     f.relentlessRagePending = null;
     if (success) { f.hp = Math.min(f.maxHp, 2 * f.level); f.deathSuccesses = 0; f.deathFailures = 0; }
@@ -106,51 +102,30 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     if (body.kind === 'ability-check' && automaticCheckFailure(f, body)) { f.lastAbilityCheck = null; log(b, `${f.name}: automatyczna porażka testu wymagającego wzroku lub słuchu.`); return true; }
     check(body.kind === 'saving-throw' || f.hp > 0 && !f.incapacitated && !f.unconscious, 'Ta postać nie może teraz działać.');
     check(f.characterId && (!b.pending || b.pending.kind === 'request'), 'Najpierw rozstrzygnij działanie.');
-    const c = db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId);
-    const stored = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(f.characterId).data);
-    const s = statisticsSummary(c, stored);
-    const skill = body.kind === 'ability-check' ? definitions.skills.find(skill => skill.id === body.skill) : null;
-    const ability = body.primal === true ? 'str' : skill?.ability ?? body.ability;
-    check(definitions.abilities.some(a => a.id === ability), 'Wybierz cechę.');
-    if (body.primal) check(body.kind === 'ability-check' && f.rage && p.primalKnowledge && primalSkills.includes(body.skill), 'Primal Knowledge jest niedostępne.');
-    let bonus = body.kind === 'saving-throw' ? f.saves[ability] : skill ? s.skills[skill.id] : s.abilities[ability].modifier;
-    if (f.wildShape && body.kind === 'ability-check') bonus = skill ? f.formSkills[skill.id] : f.formAbilities[ability];
-    if (body.primal) {
-      const traits = characterTraits(c, stored);
-      const extra = traits.skillBonuses[skill.id];
-      check(s.abilities.str.modifier != null && extra != null, 'Uzupełnij Siłę postaci.');
-      bonus = s.abilities.str.modifier + s.proficiency * traits.effectiveSkills[skill.id] + extra;
-    }
-    check(bonus != null, 'Uzupełnij cechę postaci.');
-    // Arcane Undertaker, Knowledge from the Dead: an optional 1d4.
-    check(body.knowledgeRoll == null || Number.isInteger(body.knowledgeRoll) && body.knowledgeRoll >= 1 && body.knowledgeRoll <= 4
-      && knowledgeSkills.includes(skill?.id) && characterTraits(c, stored).feats.includes('Arcane Undertaker'), 'Knowledge from the Dead dodaje 1k4 do testu Historii lub Medycyny.');
-    bonus += body.knowledgeRoll ?? 0;
-    const automaticAdvantage = body.kind === 'saving-throw' ? (speciesSaveAdvantage(f, ability, body.condition) || barbarianSaveAdvantage(f, ability) || conditionSaveAdvantage(f, ability) || dodgeSaveAdvantage(f, ability)) : (Boolean((f.rage || f.speciesEffects?.large) && ability === 'str') || f.species === 'Goliat (Goliath)' && body.kind === 'ability-check' && body.escapeGrapple === true || conditionCheckAdvantage(f, ability) || f.fighter?.athlete && skill?.id === 'athletics' && ability === 'str') || body.kind === 'ability-check' && socialAdvantage(f, b.fighters.find(t => t.id === body.socialTargetId));
-    body = { ...body, hexDisadvantage: hexDisadvantage(b, f, ability, body.kind === 'saving-throw') || hasSpellCondition(f, 'enfeebled') && ability === 'str' || body.kind === 'ability-check' && (conditionCheckDisadvantage(f, ability) || body.skill === 'perception' && body.requiresSight && body.lightlyObscured === true) || body.kind === 'saving-throw' && (brutalSaveDisadvantage(f) || conditionSaveDisadvantage(f, ability)) };
-    const selectedRoll = d20(automaticAdvantage);
-    const rawTotal = selectedRoll - exhaustionPenalty(f) + (body.kind === 'saving-throw' ? timedSaveModifier(f, ability) : 0) + bonus + luckBonus(db, f.characterId, body.luckRoll) + (body.kind === 'saving-throw' ? timedRollModifier(f, body) : 0) - (body.kind === 'saving-throw' ? consumeSavePenalty(f, body.mindSliverRoll) : 0);
-    const original = indomitableTotal(f, ability, rawTotal);
-    const total = body.kind === 'saving-throw' ? fighterIndomitable(db, f, body, original, body.dc, rawTotal - selectedRoll,
-      Boolean(automaticAdvantage || body.advantage), Boolean(body.disadvantage || body.hexDisadvantage), message => log(b, message)) : original;
+    const { skill, ability, bonus } = testBonus(db, f, body), modes = testModes(b, f, ability, skill, body), saving = body.kind === 'saving-throw';
     check(body.dc == null || Number.isInteger(body.dc) && body.dc >= 1 && body.dc <= 100, 'Podaj poprawne ST testu.');
-    b.lastRoll = { kind: body.kind, actorId: f.id, targetId: f.id, total, dc: body.dc ?? null,
-      condition: body.kind === 'saving-throw' ? body.condition : undefined,
-      rerollModifier: rawTotal - selectedRoll, rerollDisadvantage: Boolean(body.disadvantage || body.hexDisadvantage) };
-    if (body.kind === 'saving-throw') f.lastSavingThrow = { ability, total, modifier: rawTotal - selectedRoll, advantage: Boolean(automaticAdvantage || body.advantage), disadvantage: Boolean(body.disadvantage || body.hexDisadvantage), round: b.round, turn: b.turn };
-    if (body.kind === 'saving-throw') consumeBrutalSave(f);
-    if (body.kind === 'ability-check') {
-      check(body.dc == null || Number.isInteger(body.dc) && body.dc >= 1 && body.dc <= 100, 'Podaj poprawne ST testu.');
-      f.lastAbilityCheck = body.dc == null ? null : { total, dc: body.dc, attempted: false };
-    } else f.lastAbilityCheck = null;
-    log(b, `${f.name}: ${body.kind === 'saving-throw' ? 'rzut obronny' : 'test'} ${skill?.label ?? ability.toUpperCase()}${body.primal ? ' (Siła, Primal Knowledge)' : ''}: ${total}.`);
+    const label = `${saving ? 'rzut obronny' : 'test'} ${skill?.label ?? ability.toUpperCase()}`;
+    const prepared = beforeD20({ kind: saving ? 'save' : 'check', f, ability, skill: skill?.id, title: `${f.name}: ${label} — przed rzutem` }, modes.advantage || body.advantage, modes.disadvantage || body.disadvantage);
+    body = throwDice(f, { ...body, advantage: prepared.advantage, disadvantage: prepared.disadvantage }, prepared);
+    afterDice(f, body, prepared);
+    const selectedRoll = d20();
+    const rawTotal = selectedRoll - exhaustionPenalty(f) + (saving ? timedSaveModifier(f, ability) : 0) + bonus + (saving ? 0 : knowledgeBonus(db, f, skill, body.knowledgeRoll)) + prepared.bonus + luckBonus(db, f.characterId, body.luckRoll) + (saving ? timedRollModifier(f, body) - consumeSavePenalty(f, body.mindSliverRoll) : 0);
+    const original = indomitableTotal(f, ability, rawTotal);
+    const rolled = saving ? fighterIndomitable(db, f, body, original, body.dc, rawTotal - selectedRoll, prepared.advantage, prepared.disadvantage, message => log(b, message)) : original;
+    const result = reviewSaves([{ f, ability, skill: skill?.id, dc: body.dc ?? null, total: rolled, success: body.dc == null ? null : rolled >= body.dc, natural: selectedRoll, modifier: rolled - selectedRoll, conditions: [body.condition].filter(Boolean) }],
+      { title: `${f.name}: ${label}`, check: !saving, openDc })[0], { total } = result;
+    b.lastRoll = { kind: body.kind, actorId: f.id, targetId: f.id, total, dc: body.dc ?? null, condition: saving ? body.condition : undefined };
+    if (saving) f.lastSavingThrow = { ability, total, modifier: rawTotal - selectedRoll, advantage: prepared.advantage, disadvantage: prepared.disadvantage, round: b.round, turn: b.turn };
+    if (saving) consumeBrutalSave(f);
+    f.lastAbilityCheck = saving || body.dc == null ? null : { total, dc: body.dc, ...(!openDc && { secretDc: true }), attempted: false };
+    log(b, `${f.name}: ${label}${body.primal ? ' (Siła, Primal Knowledge)' : ''}: ${total}.`);
     return true;
   }
   check(f.hp > 0 && !f.incapacitated && !f.unconscious, 'Ta postać nie może teraz działać.');
   check(p?.max, 'Szał jest dostępny tylko dla barbarzyńcy.');
   if (body.kind === 'wolf-aura') {
     check(gm && f.rage?.animal === 'wolf' && !b.pending, 'Zasięg Wilka potwierdza GM podczas Szału.');
-    check(Array.isArray(body.targetIds) && body.targetIds.every(id => b.fighters.some(t => t.id === id && Boolean(t.characterId) !== Boolean(f.characterId) && t.hp > 0)), 'Wybierz wrogów w odległości 5 stóp.');
+    check(Array.isArray(body.targetIds) && body.targetIds.every(id => b.fighters.some(t => t.id === id && isParty(t) !== isParty(f) && t.hp > 0)), 'Wybierz wrogów w odległości 5 stóp.');
     f.rage.wolfTargets = [...new Set(body.targetIds)];
     log(b, `${f.name}: GM aktualizuje wrogów w zasięgu Wilka (5 stóp).`);
     return true;

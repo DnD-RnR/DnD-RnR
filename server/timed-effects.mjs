@@ -5,7 +5,7 @@ import { activeBattleForCharacter } from './active-battle.mjs';
 import { takeDeathWard } from './death-ward.mjs';
 import { damageTypeName } from '../shared/warlock.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
-import { timedHpBonus, timedSpellDefinitions } from '../shared/timed-effects.mjs';
+import { timedDefinition, timedHpBonus, timedSeconds } from '../shared/timed-effects.mjs';
 import { endConcentration } from './concentration.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 
@@ -30,6 +30,8 @@ export function effectActive(db, effect, b = null) {
     const sourceIndex = b.fighters.findIndex(f => f.characterId === effect.sourceCharacterId);
     if (b.round > effect.endRound || b.round === effect.endRound && (sourceIndex < 0 ? b.fighters[b.turn].initiative < effect.sourceInitiative : effect.endPhase === 'end' ? b.turn > sourceIndex : b.turn >= sourceIndex)) return false;
   } else if ((effect.remainingSeconds ?? Math.ceil((effect.expiresAt - Date.now()) / 1000)) <= 0) return false;
+  // War God's Blessing: no concentration, but the caster has to stay able to act.
+  if (effect.modifiers.tied && b?.fighters.some(f => f.characterId === effect.sourceCharacterId && (f.hp <= 0 || isIncapacitated(f)))) return false;
   if (!effect.concentrationKey) return true;
   const source = b?.fighters.find(f => f.characterId === effect.sourceCharacterId);
   if (source) return Boolean(source.concentration && source.hp > 0 && !isIncapacitated(source) && source.concentrationKey === effect.concentrationKey);
@@ -84,7 +86,7 @@ export function bindTimedEffects(db, b) {
   }
 }
 export function applyTimedEffect(db, b, source, target, spell, level, castingId, options = {}) {
-  const definition = timedSpellDefinitions[spell.id];
+  const definition = options.withoutConcentration ? { ...timedDefinition(spell.id), concentration: false, seconds: 60, tied: true } : timedDefinition(spell.id);
   if (definition.concentration && (!source.concentration || !source.concentrationKey)) return false;
   const modifiers = { ...definition };
   if (definition.energyProtection) {
@@ -110,12 +112,15 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
     modifiers.strAdvantage = modifiers.sizeDelta > 0; modifiers.strDisadvantage = modifiers.sizeDelta < 0;
   }
   if (definition.conditionOptions) modifiers.condition = options.condition;
-  let seconds = definition.seconds, endPhase = definition.endPhase;
+  let seconds = timedSeconds(definition, level), endPhase = definition.endPhase;
   if (definition.hpThreshold != null && target.hp > definition.hpThreshold) {
     modifiers.condition = null; modifiers.repeatSave = null; modifiers.speedZero = true; seconds = 6; endPhase = 'start';
   }
   if (definition.hpBonus) modifiers.hpBonus += (level - spell.level) * (definition.hpPerLevel ?? 0);
   const effect = { id: randomUUID(), castingId, spellId: spell.id, name: spell.name, dismissible: definition.dismissible !== false, sourceName: source.name, sourceCharacterId: source.characterId, sourceFighterId: source.id, sourceInitiative: source.initiative, concentrationKey: definition.concentration ? source.concentrationKey : null, level, potency: modifiers.hpBonus ?? modifiers.retaliationAmount ?? 0, modifiers, dc: options.dc, createdAt: Date.now(), remainingSeconds: seconds, expiresAt: seconds == null ? null : Date.now() + seconds * 1000, sessionId: b.sessionId, battleStartedAt: b.startedAt, endRound: seconds == null ? null : b.round + seconds / 6, endPhase };
+  // The caster's own numbers, for what the effect lets its owner do later.
+  if (definition.spheres) effect.remaining = definition.spheres + level - spell.level;
+  for (const key of ['attack', 'ability', 'castTurn']) if (options[key] != null) effect[key] = options[key];
   if (target.characterId) {
     const state = resourceState(db, target.characterId); state.activeEffects = [...(state.activeEffects ?? []), effect]; saveResources(db, target.characterId, state);
   } else target.timedEffects = [...(target.timedEffects ?? []), effect];

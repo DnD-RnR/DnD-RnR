@@ -6,7 +6,7 @@ import { longRest } from './two-servers.mjs';
 // Withdrawing a deployment runs the previous code on data written by the new
 // one. This uses the real code of the previous release: the last commit deployed
 // to production. Change it after each production deployment.
-const previousRelease = 'f739a0cee5a640991649a2a9cb832969f600a194';
+const previousRelease = '701251da82c01443ae7e9d7da3a17c5d31ee4aec';
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -373,7 +373,10 @@ test('a battle waiting for the order of initiative goes on after a withdrawal, a
     assert.equal(await copy('start'), true);
   });
   await run(previous, rootId, async ({ request }) => {
-    // The earlier release does not know the swap and starts with the highest initiative.
+    // Since stage 4 the previous release asks about the swap as well.
+    const waiting = (await request('/games/1/battle', gm)).data.battle;
+    assert.equal(waiting.initiativeSwaps.length, 1);
+    await act(request, 'act', { kind: 'initiative-swap', decision: 'decline', actorId: waiting.fighters.find(f => f.name === 'Czujny').id });
     const battle = await act(request, 'next');
     assert.deepEqual(battle.fighters.map(f => f.name), ['Wolny', 'Goblin Boss', 'Czujny']);
     assert.equal(battle.turn, 1);
@@ -387,5 +390,108 @@ test('a battle waiting for the order of initiative goes on after a withdrawal, a
     assert.deepEqual(copies.map(each => each.reason), ['session-end', 'session-start']);
     for (const each of copies) assert.equal(validateBackup(await store.read(each)).characters.length, 2);
     await act(request, 'end', { discardUnresolved: true });
+  });
+});
+
+test('a withdrawal in the middle of a question about a reaction: the battle and the sheets open, and the GM can go on', async () => {
+  const rootId = `preview-rollback-reaction-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  let gm, player;
+  const look = async (request, cookie = gm) => { const { status, data } = await request('/games/1/battle', cookie); assert.equal(status, 200, data.error); return data.battle; };
+  const act = async (request, action, body = {}, cookie = gm) => {
+    const { status, data } = await request(`/games/1/battle/${action}`, cookie, { sessionId: 1, version: (await look(request))?.version ?? 0, ...body });
+    assert.equal(status, 200, data.error);
+    return data.battle;
+  };
+  const sheets = async request => { for (const path of ['statistics', 'choices', 'inventory', 'spell-resources']) { const { status, data } = await request(`/characters/1/${path}`, player); assert.equal(status, 200, `${path}: ${data.error}`); } };
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => {
+      for (const [name, role] of [['mg', 'gm'], ['ania', 'player']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(name, name, hashed, role);
+      db.exec(`INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Gra');
+        INSERT INTO characters (id, user_id, name, class, level) VALUES (1, 2, 'Ania', 'Czarodziej (Wizard)', 5);
+        INSERT INTO game_members (id, game_id, character_id, status) VALUES (1, 1, 1, 'accepted');
+        INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
+        INSERT INTO session_participants VALUES (1, 1, 1)`);
+      const stats = emptyStatistics();
+      Object.assign(stats.values, { str: 10, dex: 14, con: 14, int: 18, wis: 10, cha: 10, hp: 30, maxHp: 30, tempHp: 0, speed: 30 });
+      stats.spells.selections = { cantrips: [], book: ['shield', 'find-familiar'], prepared: ['shield', 'find-familiar'] };
+      db.prepare('INSERT INTO character_statistics VALUES (1, ?)').run(JSON.stringify(stats));
+    });
+    gm = (await login('mg', password)).cookie; player = (await login('ania', password)).cookie;
+    const { spellcasting } = (await request('/characters/1/spell-resources', player)).data;
+    const called = await request('/characters/1/spell-resources', player, { kind: 'cast-outside-combat', version: spellcasting.resourceVersion, spellId: 'find-familiar', source: 'ritual', level: 1, confirmed: true, companion: { form: 'owl', spirit: 'Fey', name: 'Puszek' } });
+    assert.equal(called.status, 200, called.data.error);
+    const [owl] = called.data.spellcasting.companions;
+    const battle = await act(request, 'start', { fighters: [{ memberId: 1, initiative: 10 }, { enemyId: 'srd521-goblin-boss', enemySource: 'srd', initiative: 20 }, { companionOf: 1, companionId: owl.id, initiativeRoll: 1 }] });
+    const hero = battle.fighters.find(f => f.characterId);
+    const asked = await act(request, 'act', { kind: 'attack', slot: 'action', targetId: hero.id, roll: 10, attackRange: 'melee', attack: { id: 'monster', name: 'Cios', bonus: hero.ac - 10, dice: 1, sides: 6, damageBonus: 2, type: 'obuchowe' } });
+    assert.equal(asked.flow.questions.length, 1);
+  });
+  // The previous release knows nothing about the question: the GM settles the hit by hand or goes on.
+  await run(previous, rootId, async ({ request }) => {
+    await sheets(request);
+    assert.equal((await look(request, player)).fighters.find(f => f.characterId).hp, 30);
+    const moved = await act(request, 'next');
+    assert.equal(moved.turn, 1);
+    await act(request, 'act', { kind: 'dodge' }, player);
+  });
+  // After a new deployment the GM closes the question that is out of date, and the familiar is still there.
+  await run(current, rootId, async ({ request }) => {
+    await sheets(request);
+    const battle = await look(request);
+    if (battle.flow) await act(request, 'act', { kind: 'flow-skip', flowId: battle.flow.id });
+    assert.equal((await look(request)).fighters.find(f => f.characterId).action, 'Unik', 'what was done meanwhile stays');
+    await act(request, 'next');
+    await act(request, 'end', { discardUnresolved: true });
+    assert.equal((await request('/characters/1/spell-resources', player)).data.spellcasting.companions.length, 1);
+  });
+});
+
+test('a withdrawal during a scene outside a battle: the GM can close it, and the choices of stage 5 survive', async () => {
+  const rootId = `preview-rollback-scene-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password), maneuvers = ['parry', 'riposte', 'trip-attack'];
+  let gm, player;
+  const ok = async (request, path, cookie, body) => { const { status, data } = await request(path, cookie, body); assert.equal(status, 200, `${path}: ${data.error}`); return data; };
+  const look = async request => (await ok(request, '/games/1/battle', gm)).battle;
+  // Saves the sheet as a player does: everything that was read, with one number changed.
+  const save = async (request, id, str) => {
+    const { statistics, revision } = await ok(request, `/characters/${id}/statistics`, player);
+    return (await request(`/characters/${id}/statistics`, player, { ...statistics, values: { ...statistics.values, str }, expectedRevision: revision })).status;
+  };
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => {
+      for (const [name, role] of [['mg', 'gm'], ['ania', 'player']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(name, name, hashed, role);
+      db.exec(`INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Gra');
+        INSERT INTO characters (id, user_id, name, class, subclass, level) VALUES (1, 2, 'Ania', 'Wojownik (Fighter)', 'Battle Master', 5), (2, 2, 'Ola', 'Wojownik (Fighter)', 'Champion', 5);
+        INSERT INTO game_members (id, game_id, character_id, status) VALUES (1, 1, 1, 'accepted');
+        INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
+        INSERT INTO session_participants VALUES (1, 1, 1)`);
+      const stats = emptyStatistics();
+      Object.assign(stats.values, { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 10, hp: 30, maxHp: 30, tempHp: 0, speed: 30 });
+      db.prepare('INSERT INTO character_statistics VALUES (2, ?)').run(JSON.stringify({ ...stats, levelFeats: [{ name: 'Sentinel', level: 4 }] }));
+      stats.traits = { ...stats.traits, maneuvers };
+      db.prepare('INSERT INTO character_statistics VALUES (1, ?)').run(JSON.stringify(stats));
+    });
+    gm = (await login('mg', password)).cookie; player = (await login('ania', password)).cookie;
+    await ok(request, '/games/1/battle/start', gm, { sessionId: 1, version: 0, scene: true, fighters: [{ memberId: 1 }] });
+    assert.equal((await look(request)).scene, true);
+  });
+  await run(previous, rootId, async ({ request }) => {
+    // It does not know the maneuvers, so it refuses to save the sheet of a Battle Master, without losing anything.
+    assert.equal(await save(request, 1, 17), 400);
+    assert.equal(await save(request, 2, 17), 200);
+    const battle = await look(request);
+    await ok(request, '/games/1/battle/end', gm, { sessionId: 1, version: battle.version });
+  });
+  await run(current, rootId, async ({ request }) => {
+    assert.equal((await look(request)).active, false);
+    const sheet = async id => (await ok(request, `/characters/${id}/statistics`, player)).statistics;
+    assert.deepEqual((await sheet(1)).traits.maneuvers, maneuvers);
+    assert.deepEqual((await sheet(2)).levelFeats.map(feat => feat.name), ['Sentinel']);
+    assert.equal(await save(request, 1, 17), 200);
   });
 });

@@ -12,6 +12,7 @@ export function speciesResistances(species) {
 }
 export function speciesSaveAdvantage(f, ability, condition) {
   return f.species === 'Gnom (Gnome)' && ['int', 'wis', 'cha'].includes(ability)
+    || f.mindWard && ['charmed', 'frightened'].includes(condition)
     || f.species === 'Elf' && condition === 'charmed'
     || f.species === 'Krasnolud (Dwarf)' && condition === 'poisoned'
     || f.species === 'Niziołek (Halfling)' && condition === 'frightened';

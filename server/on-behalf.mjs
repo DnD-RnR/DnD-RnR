@@ -21,11 +21,12 @@ const resolutions = {
   'sanctuary-save': ['rzut przeciw Sanctuary', pendingActor],
   'sanctuary-choice': ['wybór celu po Sanctuary', pendingActor],
   'dispel-check': ['test Dispel Magic', pendingActor],
-  'counterspell-save': ['rzut obronny', pendingActor],
 };
 
 // Optional abilities with limited uses, and choices with a cost, stay with the player.
 const playerChoices = ['luckRoll', 'indomitableRoll', 'fanaticalRoll', 'psiRoll', 'giantStrike', 'reckless'];
+
+export const usesPlayerChoice = body => playerChoices.some(key => body?.[key] != null && body[key] !== false);
 
 export function resolveOnBehalf(b, body, gm, inSession) {
   if (!gm) throw new RuleError('Tylko MG może rozstrzygnąć rzut za innego gracza.');
@@ -36,7 +37,7 @@ export function resolveOnBehalf(b, body, gm, inSession) {
   if (!subject?.characterId) throw new RuleError('Wybierz postać, za którą rozstrzygasz.');
   if (inSession(subject) && body.confirmedTakeover !== true)
     throw new RuleError(`${subject.name}: gracz jest w sesji i może rzucić sam. Potwierdź, że rzucasz za niego.`);
-  if (body.kind === 'barb-fanatical' ? body.decline !== true : playerChoices.some(key => body[key] != null && body[key] !== false))
+  if (body.kind === 'barb-fanatical' ? body.decline !== true : usesPlayerChoice(body))
     throw new RuleError('O użyciu dodatkowej zdolności decyduje tylko gracz. Rozstrzygnij rzut bez niej.');
   if (body.kind === 'relentless-rage' && body.decline) throw new RuleError('Relentless Rage wymaga rzutu. Zrezygnować może tylko gracz.');
   return { id, note: `MG rozstrzyga za gracza${inSession(subject) ? ' obecnego w sesji' : ''}: ${subject.name} — ${label}.` };

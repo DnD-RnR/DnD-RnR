@@ -1,4 +1,5 @@
 import { RuleError } from './errors.mjs';
+const dominate = { concentration: true, targets: 1, save: 'wis', condition: 'charmed', dominate: true, requiresSight: true, dismissible: true };
 // SRD 5.2 pp. 106, 179: different spells combine; strongest/latest same spell wins.
 export const timedSpellDefinitions = {
   'protection-from-energy': { seconds: 3600, concentration: true, targets: 1, willingOnly: true, energyProtection: true, effectOptions: ['Acid', 'Cold', 'Fire', 'Lightning', 'Thunder'] },
@@ -18,6 +19,10 @@ export const timedSpellDefinitions = {
   'hold-monster': { seconds: 60, concentration: true, targets: 1, targetsPerLevel: 1, save: 'wis', condition: 'paralyzed', repeatSave: 'wis' },
   'hold-person': { seconds: 60, concentration: true, targets: 1, targetsPerLevel: 1, save: 'wis', condition: 'paralyzed', repeatSave: 'wis', humanoid: true },
   'power-word-stun': { seconds: null, hostile: true, dismissible: false, targets: 1, condition: 'stunned', repeatSave: 'con', hpThreshold: 150 },
+  // The caster gives orders; damage brings a new save, see server/reactions/companions.mjs.
+  'dominate-beast': { ...dominate, seconds: 60, longer: { 5: 600, 6: 3600, 7: 28800 }, creature: 'Beast' },
+  'dominate-person': { ...dominate, seconds: 60, longer: { 6: 600, 7: 3600, 8: 28800 }, creature: 'Humanoid' },
+  'dominate-monster': { ...dominate, seconds: 3600, longer: { 9: 28800 } },
   bless: { seconds: 60, concentration: true, targets: 3, targetsPerLevel: 1, attackDie: 4, saveDie: 4 },
   bane: { seconds: 60, concentration: true, targets: 3, targetsPerLevel: 1, save: 'cha', attackPenaltyDie: 4, savePenaltyDie: 4 },
   'shield-of-faith': { seconds: 600, concentration: true, targets: 1, acBonus: 2 },
@@ -25,8 +30,23 @@ export const timedSpellDefinitions = {
   stoneskin: { seconds: 3600, concentration: true, targets: 1, resistances: ['obuchowe', 'kłute', 'cięte'] },
   barkskin: { seconds: 3600, targets: 1, minimumAc: 17 },
   'mage-armor': { seconds: 28800, targets: 1, mageArmor: true },
+  'entropic-embrace': { seconds: 60, self: true, targets: 1, voidTouch: true, voidCalm: true },
+  'elminster-s-effulgent-spheres': { seconds: 3600, self: true, targets: 1, spheres: 6 },
+  'fount-of-moonlight': { seconds: 600, concentration: true, self: true, targets: 1, resistances: ['promieniste'], moonlight: true },
+  'alustriel-s-mooncloak': { seconds: 60, concentration: true, targets: 50, resistances: ['zimno', 'błyskawice', 'promieniste'], cover: 2, mooncloak: true },
+  'holy-star-of-mystra': { seconds: 60, concentration: true, self: true, targets: 1, cover: 5, holyStar: true },
   aid: { seconds: 28800, targets: 3, hpBonus: 5, hpPerLevel: 5 },
+  'tortoise-shell': { seconds: 60, concentration: true, targets: 1, willingOnly: true, shell: true },
+  confusion: { seconds: 60, concentration: true, targets: 50, save: 'wis', repeatSave: 'wis', confusion: true },
 };
+// Effects of the same kind that are not a whole spell: an ability of a class, a
+// reaction, or the part of a spell that lasts after its damage.
+const attachedDefinitions = {
+  'living-legend': { seconds: 600, self: true, targets: 1, livingLegend: true },
+  'beguiling-twist': { seconds: 60, targets: 1, conditionOptions: ['charmed', 'frightened'], repeatSave: 'wis', dismissible: false },
+  'power-word-pain': { seconds: 60, targets: 1, condition: 'charmed', repeatSave: 'con', pain: true, speedLimit: 10 },
+};
+export const timedDefinition = id => timedSpellDefinitions[id] ?? attachedDefinitions[id];
 export function strongestEffects(effects = []) {
   const result = new Map();
   for (const effect of effects) {
@@ -35,6 +55,8 @@ export function strongestEffects(effects = []) {
   }
   return [...result.values()];
 }
+// Some spells last longer with a higher slot.
+export const timedSeconds = (definition, level) => Object.entries(definition?.longer ?? {}).reduce((seconds, [from, longer]) => level >= Number(from) ? longer : seconds, definition?.seconds);
 export const timedHpBonus = effects => strongestEffects(effects).reduce((n, e) => n + (e.modifiers.hpBonus ?? 0), 0);
 export function timedAc(fighter) {
   if (fighter.ac == null) return null;
@@ -44,13 +66,18 @@ export function timedAc(fighter) {
     const mageArmorAc = 13 + fighter.dexModifier + (fighter.equipmentShieldBonus ?? 0) + (fighter.equipmentAcBonus ?? 0) + (fighter.shieldAC ?? 0);
     base = Math.max(base, mageArmorAc);
   }
-  base += effects.reduce((n, e) => n + (e.modifiers.acBonus ?? 0), 0);
-  return Math.max(base, ...effects.map(e => e.modifiers.minimumAc ?? 0)) + (fighter.natureSanctuaryCover ? 2 : 0);
+  base += effects.reduce((n, e) => n + (e.modifiers.acBonus ?? 0) + (e.modifiers.shell ? shellBonus(fighter) : 0), 0);
+  return Math.max(base, ...effects.map(e => e.modifiers.minimumAc ?? 0)) + coverBonus(fighter);
 }
+// Tortoise Shell protects less from a move until the next turn of the creature.
+const shellBonus = fighter => fighter.marks?.some(mark => mark.kind === 'shell-moved') ? 1 : 3;
+export const timedSpeedLimit = fighter => Math.min(Infinity, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.speedLimit ?? Infinity));
+// Only the best cover counts.
+export const coverBonus = fighter => Math.max(fighter.natureSanctuaryCover ? 2 : 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.cover ?? 0));
 export const timedSpeedBonus = fighter => (fighter.speciesEffects?.large ? 10 : 0) - (fighter.brutalEffects?.some(e => e.kind === 'hamstring') ? 15 : 0) - (fighter.speciesFrost ? 10 : 0) + strongestEffects(fighter.timedEffects).reduce((n, e) => n + (e.modifiers.speedBonus ?? 0), 0);
 export const timedSpeedMultiplier = fighter => strongestEffects(fighter.timedEffects).reduce((n, e) => n * (e.modifiers.speedMultiplier ?? 1), 1);
 export const hasTimedModifier = (fighter, key) => strongestEffects(fighter?.timedEffects).some(e => e.modifiers[key]);
-export const timedSaveModifier = (fighter, ability) => ability === 'dex' ? (fighter.natureSanctuaryCover ? 2 : 0) - (hasTimedModifier(fighter, 'slow') ? 2 : 0) : 0;
+export const timedSaveModifier = (fighter, ability) => ability === 'dex' ? coverBonus(fighter) - (hasTimedModifier(fighter, 'slow') ? 2 : 0) : 0;
 export const timedFlySpeed = fighter => Math.max(fighter.divineForm || fighter.rage?.power === 'falcon' && !fighter.wearingAnyArmor ? fighter.speed ?? 0 : 0, fighter.speciesEffects?.flight || fighter.speciesEffects?.revelation?.form === 'wings' ? fighter.speed ?? 0 : 0, fighter.flySpeed ?? 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.flySpeed ?? 0));
 export const timedDarkvision = fighter => Math.max(fighter.darkvision ?? 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.darkvision ?? 0));
 export const weaponSizeModifier = fighter => strongestEffects(fighter?.timedEffects).find(e => e.modifiers.sizeDelta)?.modifiers.sizeDelta ?? 0;

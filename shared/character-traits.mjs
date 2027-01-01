@@ -1,5 +1,7 @@
 import { barbarianFeatureDescriptions } from './barbarian.mjs';
 import { epicBoons } from './epic-boons.mjs';
+import { generalFeats } from './general-feats.mjs';
+import { maneuverById, maneuverCount, maneuvers } from './maneuvers.mjs';
 import { warlockDescriptions } from './warlock.mjs';
 import { druidProfile, eligibleDruidForms, landWard } from './druid.mjs';
 import data from './trait-data.json' with { type: 'json' };
@@ -101,6 +103,7 @@ export function characterTraits(character, stats) {
   };
   const skillGroup = (id, label, limit, ids = definitions.skills.map(skill => skill.id)) => group(id, label, limit, skillOptions.filter(skill => ids.includes(skill.id) && !skills[skill.id]), 'skill');
   if (classId === 'druid' && level >= 2) group('druidForms', 'Wild Shape — znane formy', druidProfile(character).knownForms, eligibleDruidForms(character).map(f => ({ id: f.id, label: f.name })), 'form');
+  if (maneuverCount(character)) group('maneuvers', 'Battle Master — manewry', maneuverCount(character), maneuvers.map(m => ({ id: m.id, label: m.name })), 'maneuver');
   if (classId === 'warlock') group('invocations', 'Eldritch Invocations', invocationCount(character), invocationOptions(character, stats), 'invocation');
   if (invocationIds.has('pact-of-the-tome')) {
     const spells = tomeOptions(character, stats);
@@ -263,12 +266,13 @@ export function characterTraits(character, stats) {
   }
   for (const [name, description] of speciesNotes[species] ?? []) if (name !== 'Celestial Revelation' || level >= 3) lineageFeatures.push({ level: name === 'Celestial Revelation' ? 3 : 1, name, description, source: species, url: 'https://dnd2024.wikidot.com/species:all' });
   if (classId === 'barbarian') for (const feature of [...classFeatures, ...subclassFeatures]) feature.description ??= barbarianFeatureDescriptions[feature.name];
+  for (const id of chosen.maneuvers ?? []) if (maneuverCount(character) && maneuverById.has(id)) lineageFeatures.push({ level: 3, name: maneuverById.get(id).name, description: maneuverById.get(id).text, source: 'Battle Master', url: 'https://dnd2024.wikidot.com/fighter:battle-master' });
   const features = [...new Map([...classFeatures, ...subclassFeatures, ...lineageFeatures].map(feature => [`${feature.source}:${feature.name}`, feature])).values()];
   if (classId === 'warlock') for (let i = 0; i < features.length; i++) {
     const description = warlockDescriptions[features[i].name];
     if (description) features[i] = { ...features[i], description };
   }
-  const originFeatDescriptions = Object.fromEntries(epicBoons.filter(f => feats.has(f.name)).map(f => [f.name, f.description]));
+  const originFeatDescriptions = Object.fromEntries([...epicBoons, ...generalFeats].filter(f => feats.has(f.name)).map(f => [f.name, f.description]));
   for (const f of originFeats.filter(f => feats.has(f.name))) originFeatDescriptions[f.name] = f.description;
   if (feats.has('Crafter')) Object.assign(originFeatDescriptions, {
     'Biegłość w narzędziach': crafterDescription.toolProficiency,

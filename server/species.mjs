@@ -1,3 +1,4 @@
+import { movedAway } from './reactions/facts.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { hasInspiration } from './inspiration.mjs';
@@ -118,7 +119,7 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
   check(gmRadiance || f.deathFailures < 3 && (inspiration || f.hp > 0 && !isIncapacitated(f)), 'Ta postać nie może teraz działać.');
   const state = resourceState(db, f.characterId), pb = proficiencyBonus(f.level);
   const ownTurn = () => check(f.id === b.fighters[b.turn].id && !b.pending, 'Wymagana własna tura bez oczekującego działania.');
-  const slot = (key, label) => { check(!f[key] && !(key === 'reaction' && f.reactionDeferred), 'Działanie zostało wykorzystane.'); f[key] = label; };
+  const slot = (key, label) => { check(!f[key], 'Działanie zostało wykorzystane.'); f[key] = label; };
   const confirm = () => check(body.confirmed === true, 'Potwierdź z MG zasięg, widoczność i warunki zdolności.');
   const start = (key, seconds, extra = {}) => {
     f.speciesEffects ??= {};
@@ -190,17 +191,8 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
   } else if (body.kind === 'species-cloud') {
     ownTurn(); confirm(); check(f.goliathAncestry?.id === 'cloud' && f.giantAncestryUses > 0, 'Cloud’s Jaunt niedostępne.');
     slot('bonus', 'Cloud’s Jaunt'); f.giantAncestryUses--; state.giantAncestryUses = f.giantAncestryUses;
+    movedAway(b, f);
     log(b, `${f.name}: teleportacja do 30 stóp na widziane wolne pole (bez kosztu ruchu).`);
-  } else if (body.kind === 'species-stone') {
-    confirm(); check(f.goliathAncestry?.id === 'stone' && f.giantAncestryUses > 0 && die(body.roll, 12) && f.speciesCon != null, 'Stone’s Endurance niedostępne.');
-    check(b.pending?.kind === 'damage' && b.pending.targetId === f.id || b.pending?.kind === 'spell' && b.pending.stage === 'effect' && b.pending.targets.some(t => t.id === f.id), 'Brak oczekujących obrażeń tej postaci.');
-    check(!f.speciesReduction, 'Redukcja została już zastosowana.'); slot('reaction', 'Stone’s Endurance');
-    f.speciesReduction = Math.max(0, body.roll + f.speciesCon); f.giantAncestryUses--; state.giantAncestryUses = f.giantAncestryUses;
-  } else if (body.kind === 'species-storm') {
-    confirm(); const event = f.speciesDamageEvent, target = b.fighters.find(t => t.id === event?.sourceId);
-    check(f.goliathAncestry?.id === 'storm' && f.giantAncestryUses > 0 && event?.amount > 0 && !event.used && target && die(body.roll, 8), 'Storm’s Thunder wymaga świeżo otrzymanych obrażeń od istoty w 60 stopach.');
-    slot('reaction', 'Storm’s Thunder'); event.used = true; f.giantAncestryUses--; state.giantAncestryUses = f.giantAncestryUses;
-    damage(db, target, body.roll, false, 'grom');
   } else if (body.kind === 'species-hide') {
     ownTurn(); confirm(); check(f.species === 'Niziołek (Halfling)', 'Naturally Stealthy wymaga Niziołka.');
     check(Number.isInteger(body.total) && body.total >= -20 && body.total <= 100, 'Podaj rozstrzygnięty wynik testu Stealth.');

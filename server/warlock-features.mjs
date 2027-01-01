@@ -1,5 +1,7 @@
+import { isParty } from '../shared/sides.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { exhaustionPenalty } from '../shared/conditions.mjs';
+import { reviewSaves, rollD20 } from './reactions/d20.mjs';
 import { warlockProfile, resilienceTypes, hexDisadvantage, damageTypeName } from '../shared/warlock.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
@@ -61,16 +63,16 @@ export function handleWarlock({ db, b, body, gm, canControl, activeMember, log }
     const actor = b.fighters.find(f => f.id === pending.actorId);
     check(target && actor && activeMember(db, b.sessionId, target) && canControl(target), 'Rzut wykonuje właściciel celu lub GM potwora.');
     const adv = Boolean(body.advantage), dis = Boolean(body.disadvantage || hexDisadvantage(b, target, 'wis'));
-    check(Number.isInteger(body.roll) && body.roll >= 1 && body.roll <= 20 && (adv === dis || Number.isInteger(body.roll2) && body.roll2 >= 1 && body.roll2 <= 20), 'Podaj k20 i ewentualny drugi k20.');
-    const roll = adv === dis ? body.roll : adv ? Math.max(body.roll, body.roll2) : Math.min(body.roll, body.roll2);
     check(Number.isFinite(target.saves?.wis), 'Uzupełnij rzut obronny WIS celu.');
-    const total = roll - exhaustionPenalty(target) + target.saves.wis + (target.characterId ? luckBonus(db, target.characterId, body.luckRoll) : 0);
-    const failed = total < pending.dc;
+    const thrown = rollD20(target, body, { kind: 'save', ability: 'wis', title: `${target.name}: rzut obronny WIS (Clairvoyant Combatant) — przed rzutem` }, adv, dis);
+    const modifier = target.saves.wis + thrown.prepared.bonus - exhaustionPenalty(target) + (target.characterId ? luckBonus(db, target.characterId, thrown.body.luckRoll) : 0);
+    const [{ total, success }] = reviewSaves([{ f: target, ability: 'wis', dc: pending.dc, conditions: [], natural: thrown.natural, modifier, total: thrown.natural + modifier, success: thrown.natural + modifier >= pending.dc }], { title: `${target.name}: Clairvoyant Combatant`, casterId: actor.id });
+    const failed = !success;
     if (actor.warlockBond?.targetId === target.id && actor.warlockBond.expiresAt > Date.now()) {
       actor.warlockBond.combat = failed;
       const state = resourceState(db, actor.characterId); state.awakenedMind = actor.warlockBond; saveResources(db, actor.characterId, state);
     }
-    log(b, `${target.name}: Clairvoyant Combatant — ${failed ? 'porażka' : 'sukces'} (${total}).`);
+    log(b, `${target.name}: Clairvoyant Combatant — ${failed ? 'porażka' : 'sukces'}${isParty(target) ? ` (${total})` : ''}.`);
     b.pending = null;
     return true;
   }

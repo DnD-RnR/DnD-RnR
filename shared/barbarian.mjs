@@ -1,3 +1,4 @@
+import { isParty } from './sides.mjs';
 import { isIncapacitated } from './conditions.mjs';
 
 export function rageProfile(character) {
@@ -27,6 +28,9 @@ export function barbarianAttackAdvantage(actor, target, ability) {
 }
 export const indomitableTotal = (fighter, ability, total) => fighter.rageProfile?.indomitable && ability === 'str' ? Math.max(total, fighter.strengthScore ?? 0) : total;
 export const mindlessImmune = (fighter, condition) => Boolean(fighter.rage && fighter.rageProfile?.berserker && fighter.level >= 6 && ['charmed', 'frightened'].includes(condition));
+// Immunity to a condition: of a class or from the card of a creature.
+export const conditionImmune = (fighter, condition) => mindlessImmune(fighter, condition) || Boolean(fighter.charmImmune && condition === 'charmed')
+  || Boolean(condition && fighter.conditionImmunities?.some(name => name.toLowerCase() === condition));
 export const brutalSaveDisadvantage = fighter => Boolean(fighter.brutalEffects?.some(e => e.kind === 'stagger-save'));
 export const consumeBrutalSave = fighter => { fighter.brutalEffects = (fighter.brutalEffects ?? []).filter(e => e.kind !== 'stagger-save'); };
 export function lionDisadvantage(b, actor, target) {
@@ -82,7 +86,7 @@ export function barbarianResistance(fighter, type) {
     || Boolean(fighter?.divineForm && ['necrotic', 'psychic', 'radiant', 'nekrotyczne', 'psychiczne', 'promieniste'].includes(damageType));
 }
 export function wolfAttackAdvantage(battle, actor, target) {
-  return Boolean(target && battle.fighters.some(f => f.id !== actor.id && Boolean(f.characterId) === Boolean(actor.characterId)
+  return Boolean(target && battle.fighters.some(f => f.id !== actor.id && isParty(f) === isParty(actor)
     && f.rage?.animal === 'wolf' && f.hp > 0 && !f.incapacitated && !f.unconscious
     && f.rage.wolfTargets?.includes(target.id)));
 }

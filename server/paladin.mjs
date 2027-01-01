@@ -40,6 +40,7 @@ export function paladinResources(character, state = {}) {
   const channelDivinityMax = enabled && character.level >= 3 ? (character.level >= 11 ? 3 : 2) : 0;
   return { enabled, layOnHandsMax: max, layOnHandsRemaining: Math.max(0, max - (state.layOnHandsSpent ?? 0)), smiteAvailable: enabled && character.level >= 2 && !state.paladinSmiteUsed,
     channelDivinityMax, channelDivinityRemaining: Math.max(0, channelDivinityMax - (state.channelDivinitySpent ?? 0)),
+    vow: vengeanceEnabled(character),
     divineSense: channelDivinityMax && state.divineSense?.expiresAt > Date.now() ? state.divineSense : null };
 }
 

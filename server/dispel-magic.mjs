@@ -6,6 +6,7 @@ import { resourceState, saveResources } from './spell-resources.mjs';
 import { hasteLethargy } from './timed-effects.mjs';
 import { endConcentration } from './concentration.mjs';
 import { luckBonus } from './warlock-features.mjs';
+import { reviewSaves, rollD20 } from './reactions/d20.mjs';
 
 const ongoing = id => {
   const spell = spellById.get(id);
@@ -83,12 +84,9 @@ export function resolveDispel({ db, b, body, canControl, activeMember, log }) {
   check(p?.kind === 'dispel' && caster && canControl(caster) && activeMember(db, b.sessionId, caster), 'Brak twojego testu rozpraszania.');
   const e = p.effects[0];
   const disadvantage = body.disadvantage || conditionCheckDisadvantage(caster, p.spellcastingAbility) || (caster.spellConditions ?? []).some(c => c.kind === 'enfeebled' && p.spellcastingAbility === 'str') || b.fighters.some(f => hexActive(f, caster) && f.hex.ability === p.spellcastingAbility);
-  const advantage = Boolean(body.advantage);
-  const die = n => Number.isInteger(n) && n >= 1 && n <= 20;
-  check(die(body.roll) && (advantage === Boolean(disadvantage) || die(body.roll2)), 'Podaj k20 i drugą kość przy ułatwieniu/utrudnieniu.');
-  const roll = advantage === Boolean(disadvantage) ? body.roll : advantage ? Math.max(body.roll, body.roll2) : Math.min(body.roll, body.roll2);
-  const total = roll + p.ability - exhaustionPenalty(caster) + (caster.characterId ? luckBonus(db, caster.characterId, body.luckRoll) : 0);
-  const success = total >= 10 + e.level;
+  const thrown = rollD20(caster, body, { kind: 'check', ability: p.spellcastingAbility, title: `${caster.name}: test rozproszenia (${e.name}) — przed rzutem` }, body.advantage, disadvantage);
+  const dc = 10 + e.level, modifier = p.ability + thrown.prepared.bonus - exhaustionPenalty(caster) + (caster.characterId ? luckBonus(db, caster.characterId, thrown.body.luckRoll) : 0);
+  const [{ total, success }] = reviewSaves([{ f: caster, ability: p.spellcastingAbility, dc, conditions: [], natural: thrown.natural, modifier, total: thrown.natural + modifier, success: thrown.natural + modifier >= dc }], { title: `${caster.name}: test rozproszenia`, check: true, openDc: true });
   if (success) removeEffect(db, b, b.fighters.find(f => f.id === p.targetId), e);
   log(b, `Dispel Magic: ${e.name}, test ${total} przeciw ST ${10 + e.level} — ${success ? 'rozproszony' : 'trwa'}.`);
   p.effects.shift(); advance(db, b, log);

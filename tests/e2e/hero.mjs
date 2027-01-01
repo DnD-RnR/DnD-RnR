@@ -29,7 +29,7 @@ export async function longRest(gm, name) {
 }
 
 // A complete level 1 character of player 2, in the current session of game 1. Deleted at the end.
-export async function withHero(browser, name, hp, play, { build = {}, values = {}, traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] } } = {}) {
+export async function withHero(browser, name, hp, play, { build = {}, values = {}, traits = { crafter: ["Smith's Tools", "Weaver's Tools", "Mason's Tools"] }, spells = null } = {}) {
   // Several battles or rests in one scenario; a slow CI runner needs more than 30 seconds.
   test.setTimeout(60_000);
   const [gm, player, admin] = await openPages(browser, 3);
@@ -45,6 +45,7 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
     const { statistics, revision } = await read(player, `/characters/${id}/statistics`);
     Object.assign(statistics.values, { str: 10, dex: 16, con: 14, int: 12, wis: 12, cha: 10, hp, maxHp: 10, tempHp: 0, speed: 30, hitDice: 1, ...values });
     statistics.traits = structuredClone(traits);
+    if (spells) statistics.spells.selections = { ...statistics.spells.selections, ...spells };
     // A choice can remove an option from another group, so fill them one at a time.
     for (let group; (group = characterTraits({ ...hero, class: hero.characterClass }, statistics).groups.find(entry => (statistics.traits[entry.id]?.length ?? 0) < entry.limit));) {
       const used = Object.values(statistics.traits).flat(), own = statistics.traits[group.id] ?? [];
@@ -75,15 +76,16 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
   }
 }
 
-// A second character of player 2 in the same session, an Orc without inspiration.
-export async function withAlly({ browser, gm, admin }, name, play, { hp = 9 } = {}) {
+// A second character in the same session, an Orc without inspiration, of player 2 unless told otherwise.
+export async function withAlly({ browser, gm, admin }, name, play, { hp = 9, spells = null, username = 'test-gracz2' } = {}) {
   const [friend] = await openPages(browser, 1);
-  await login(friend, 'test-gracz2');
+  await login(friend, username);
   const ally = { name, characterClass: 'Bard', level: 1, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)', subclass: '' };
   ally.id = (await send(friend, '/characters', ally)).id;
   try {
     const { statistics, revision } = await read(friend, `/characters/${ally.id}/statistics`);
     Object.assign(statistics.values, { str: 10, dex: 12, con: 12, int: 10, wis: 10, cha: 14, hp, maxHp: 9, tempHp: 0, speed: 30, hitDice: 1 });
+    if (spells) statistics.spells.selections = { ...statistics.spells.selections, ...spells };
     await send(friend, `/characters/${ally.id}/statistics`, { ...statistics, expectedRevision: revision });
     await send(gm, '/games/1/invitations', { characterId: ally.id });
     await send(friend, `/invitations/${(await read(friend, '/invitations')).invitations[0].id}/accept`, {});

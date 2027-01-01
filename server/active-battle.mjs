@@ -1,3 +1,5 @@
+import { canWithdraw } from './reactions/flow.mjs';
+
 // The only place that decides whether a battle is running. A battle counts only
 // while its session is open, so a record left behind by a finished session can
 // never block spells, resources, equipment or advancement.
@@ -8,7 +10,17 @@ export function activeBattleForCharacter(db, characterId) {
     WHERE s.ended_at IS NULL AND json_extract(b.data, '$.active') = 1
       AND EXISTS (SELECT 1 FROM json_each(b.data, '$.fighters') f WHERE json_extract(f.value, '$.characterId') = ?) LIMIT 1`).get(characterId));
 }
-export const inActiveCombat = (db, characterId) => Boolean(activeBattleForCharacter(db, characterId));
+// A scene without turns lets its own work use the sheets, see server/battle/sheet.mjs.
+let sheetsOpen = false;
+export function whileSheetsAreOpen(work) {
+  sheetsOpen = true;
+  try { return work(); } finally { sheetsOpen = false; }
+}
+export const inActiveCombat = (db, characterId) => !sheetsOpen && Boolean(activeBattleForCharacter(db, characterId));
+
+// Dice have been thrown and somebody still decides about them. A sheet changed now
+// could take back a choice whose result is already known.
+export const diceOnTable = (db, characterId) => { const flow = activeBattleForCharacter(db, characterId)?.flow; return Boolean(flow) && !canWithdraw(flow); };
 
 export function activeBattleInGame(db, gameId) {
   return parse(db.prepare(`SELECT b.data FROM session_battles b JOIN game_sessions s ON s.id = b.session_id

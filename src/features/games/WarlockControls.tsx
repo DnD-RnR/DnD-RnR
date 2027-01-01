@@ -1,3 +1,4 @@
+import { RollDice, rollsLater } from './DeclaredRoll';
 import { LuckInput } from './LuckInput';
 import { useState } from 'react';
 import type { Combatant } from './battle-types';
@@ -13,12 +14,13 @@ export function BondSave({ controller }: { controller: Controller }) {
   if (p?.kind !== 'request' || !p.warlockBond) return null;
   const target = controller.response!.battle!.fighters.find(f => f.id === p.targetId);
   if (!target || !controller.response!.controlledIds.includes(target.id)) return <p>Clairvoyant Combatant: oczekiwanie na rzut WIS celu.</p>;
-  return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'clairvoyant-save', roll: Number(roll), roll2: Number(roll2), advantage, disadvantage, ...(luck ? { luckRoll: Number(luck) } : {}) }); }}>
+  const later = rollsLater(controller.response!.battle, target, 'save');
+  return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'clairvoyant-save', rollLater: later, roll: Number(roll), roll2: Number(roll2), advantage, disadvantage, ...(luck ? { luckRoll: Number(luck) } : {}) }); }}>
     <p>{target.name}: Clairvoyant Combatant — rzut WIS</p>
-    <label>k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
+    <RollDice later={later}><label>k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></RollDice>
     <label><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label><label><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>
-    {advantage !== disadvantage && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
-    <LuckInput actor={target} value={luck} onChange={setLuck} /><button disabled={controller.pending}>Rozstrzygnij WIS</button>
+    {!later && advantage !== disadvantage && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
+    {!later && <LuckInput actor={target} value={luck} onChange={setLuck} />}<button disabled={controller.pending}>{later ? 'Zadeklaruj rzut WIS' : 'Rozstrzygnij WIS'}</button>
   </form>;
 }
 function WarlockFighter({ controller, f }: { controller: Controller; f: Combatant }) {

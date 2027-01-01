@@ -1,3 +1,4 @@
+import { openSource } from './battle/secrets.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
@@ -105,7 +106,7 @@ export function eligibleZoneTargets(b, zone, targetIds, endTurn = false, phase) 
 }
 
 export function beginZoneDamage(b, zone, targetIds, endTurn = false, phase) {
-  check(!b.pending && !b.suspendedAction, 'Najpierw rozstrzygnij rozpoczęte działanie.');
+  check(!b.pending, 'Najpierw rozstrzygnij rozpoczęte działanie.');
   const ids = eligibleZoneTargets(b, zone, targetIds, endTurn, phase);
   if (!ids.length) return false;
   const targets = ids.map(id => b.fighters.find(f => f.id === id));
@@ -135,7 +136,7 @@ export function dueStartZoneEvents(b, fighter) {
 }
 export function beginStartZoneEvent(b, fighter, event = dueStartZoneEvents(b, fighter)[0]) {
   if (!event) return false;
-  check(!b.pending && !b.suspendedAction, 'Najpierw rozlicz rozpoczęte działanie.');
+  check(!b.pending, 'Najpierw rozlicz rozpoczęte działanie.');
   if (!event.fire) return beginZoneDamage(b, event.zone, [fighter.id], false, 'start');
   event.zone.fireTriggered = token(b);
   b.pending = { kind: 'spell', actorId: fighter.id, sourceId: event.zone.sourceId, zoneId: event.zone.id, zoneEvent: true,
@@ -146,7 +147,7 @@ export function beginStartZoneEvent(b, fighter, event = dueStartZoneEvents(b, fi
 export function handleSpellZone(context) {
   const { db, b, body, gm, log, canControl, activeMember } = context;
   if (!['zone-escape', 'zone-start', 'zone-free', 'zone-fire', 'zone-fire-members', 'zone-activate', 'zone-enter', 'zone-leave', 'zone-wall-enter', 'zone-wall-leave', 'zone-update', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn'].includes(body.kind)) return false;
-  check(!b.pending && !b.suspendedAction && !b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rozpoczęte działanie i koncentrację.');
+  check(!b.pending && !b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij rozpoczęte działanie i koncentrację.');
   const zone = b.spellZones?.find(z => z.id === body.zoneId);
   check(zone, 'Ta strefa już nie działa.');
   const current = b.fighters[b.turn];
@@ -157,7 +158,7 @@ export function handleSpellZone(context) {
   }
   if (body.kind === 'zone-escape') {
     check(zone.spec.binding && zone.restrainedIds.includes(current.id) && current.characterId && canControl(current) && !current.action && !isIncapacitated(current), 'Uwolnienie wymaga własnej akcji Restrained postaci.');
-    handleBarbarian({ ...context, body: { ...body, kind: 'ability-check', actorId: current.id, skill: 'athletics', ability: 'str', dc: zone.dc } });
+    handleBarbarian({ ...context, openDc: openSource(b, zone), body: { ...body, kind: 'ability-check', actorId: current.id, skill: 'athletics', ability: 'str', dc: zone.dc } });
     current.action = 'Uwolnienie z więzów';
     const success = current.lastAbilityCheck?.total >= zone.dc;
     if (success) zone.restrainedIds = zone.restrainedIds.filter(id => id !== current.id);

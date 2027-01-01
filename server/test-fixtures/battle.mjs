@@ -3,8 +3,8 @@ import { openDatabase } from '../db.mjs';
 import { emptyStatistics } from '../statistics.mjs';
 import { handleBattles } from '../battles.mjs';
 
-// One player character, an ogre and a second player in a running session. Pass {}
-// for the configuration used by the application, which has reactions switched off.
+// One player character, an ogre and a second player in a running session. Reactions
+// are on, as in the application; pass { reactionsEnabled: false } to switch them off.
 export function battleFixture(options = { reactionsEnabled: true }) {
   const db = openDatabase(':memory:');
   db.exec(`INSERT INTO users (id, username, name, password, role) VALUES (1,'gm','GM','unused','gm'), (2,'hero','Hero','unused','player'), (3,'other','Other','unused','player'), (4,'gm2','GM2','unused','gm');

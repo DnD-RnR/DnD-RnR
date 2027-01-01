@@ -1,9 +1,11 @@
+import { openSource } from './battle/secrets.mjs';
 import { check } from '../shared/errors.mjs';
-import { mindlessImmune } from '../shared/barbarian.mjs';
+import { conditionImmune } from '../shared/barbarian.mjs';
 import { randomUUID } from 'node:crypto';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { handleBarbarian } from './barbarian.mjs';
+import { movedAway } from './reactions/facts.mjs';
 
 export function bindConditionSources(b) {
   for (const f of b.fighters) f.conditionSources = (f.conditionSources ?? []).map(e => ({ ...e, sourceId: b.fighters.find(s => e.sourceCharacterId && s.characterId === e.sourceCharacterId)?.id ?? e.sourceId }));
@@ -24,7 +26,7 @@ export function handleSourceConditions(context) {
     const source = target.conditionSources?.find(e => e.id === body.effectId && e.kind === 'grappled');
     check(source?.escapeDC && target.characterId && canControl(target) && target.id === b.fighters[b.turn].id && !target.action && !isIncapacitated(target), 'Ucieczka wymaga własnej akcji, postaci i znanego ST chwytu.');
     check(['athletics', 'acrobatics'].includes(body.skill), 'Wybierz Athletics albo Acrobatics.');
-    handleBarbarian({ ...context, body: { ...body, kind: 'ability-check', escapeGrapple: true, dc: source.escapeDC } });
+    handleBarbarian({ ...context, openDc: openSource(b, source), body: { ...body, kind: 'ability-check', escapeGrapple: true, dc: source.escapeDC } });
     target.action = 'Ucieczka z chwytu';
     const success = target.lastAbilityCheck?.total >= source.escapeDC;
     if (success) target.conditionSources = target.conditionSources.filter(e => e !== source);
@@ -35,6 +37,7 @@ export function handleSourceConditions(context) {
   if (body.kind === 'flight-state') {
     check(typeof body.aloft === 'boolean', 'Potwierdź pozycję w powietrzu albo lądowanie.');
     target.aloft = body.aloft; target.flightNeedsReview = false;
+    movedAway(b, target, { willing: false });
     log(b, `${target.name}: MG rozlicza lot / lądowanie / upadek (obrażenia osobno).`);
   } else if (body.kind === 'base-size') {
     check(['Tiny','Small','Medium','Large','Huge','Gargantuan'].includes(body.size), 'Wybierz rozmiar bazowy stworzenia.');
@@ -49,7 +52,7 @@ export function handleSourceConditions(context) {
     target.seenInvisibleIds = (target.seenInvisibleIds ?? []).filter(id => id !== body.targetId);
     if (body.visible) target.seenInvisibleIds.push(body.targetId);
   } else {
-    check(!body.enabled || !mindlessImmune(target, body.condition), 'Mindless Rage: niewrażliwość na Charmed i Frightened.');
+    check(!body.enabled || !conditionImmune(target, body.condition), 'Ta istota jest niewrażliwa na ten stan.');
     check(['charmed', 'frightened', 'grappled'].includes(body.condition) && typeof body.enabled === 'boolean', 'Wybierz stan ze źródłem.');
     if (!body.enabled && typeof body.effectId === 'string') {
       target.conditionSources = (target.conditionSources ?? []).filter(e => e.id !== body.effectId);

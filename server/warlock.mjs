@@ -1,3 +1,4 @@
+import { isParty } from '../shared/sides.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
@@ -31,7 +32,7 @@ export function recordFiendDefeats({ db, b, before, sourceId, activeMember, pers
     const event = { id: randomUUID(), targetId: target.id, targetName: target.name, sourceId: defeatSource, candidates: candidates.map(f => f.id), granted: [] };
     for (const fighter of candidates) {
       const profile = blessingFor(db, fighter);
-      if (!target.characterId && defeatSource === fighter.id && profile.temporaryHitPoints !== null) {
+      if (!isParty(target) && defeatSource === fighter.id && profile.temporaryHitPoints !== null) {
         grantBlessing(db, fighter, profile.temporaryHitPoints, persistVitals, log, b);
         event.granted.push(fighter.id);
       }

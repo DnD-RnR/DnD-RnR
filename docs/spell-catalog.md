@@ -31,7 +31,7 @@ Efekty użytkowe: [Protection from Energy, Darkvision i Spider Climb](utility-pr
 
 Eldritch Blast oraz Scorching Ray wybierają cel dla każdego promienia, a każdy promień ma osobny atak, krytyk i obrażenia. Zasób i akcja są wydawane jeden raz. Agonizing Blast dodaje CHA do wybranej sztuczki; przesunięcie z Repelling Blast wymaga ustalenia pozycji przez MG.
 
-Poza walką dostępny jest formularz rzucania czarów i rytuałów. Obsługuje długie czasy rzucania, kontrolę wersji zasobów, historię ostatnich 50 rzuceń, odblokowane źródła i koncentrację. Wizard może wykonać rytuał zapisany w księdze bez przygotowania; nie może wydać slotu na nieprzygotowany rytuał. Efekty poza walką rozstrzyga MG. Nie można używać tego formularza do omijania akcji aktywnej walki.
+Poza walką dostępny jest formularz rzucania czarów i rytuałów. Obsługuje długie czasy rzucania, kontrolę wersji zasobów, historię ostatnich 50 rzuceń, odblokowane źródła i koncentrację. Wizard może wykonać rytuał zapisany w księdze bez przygotowania; nie może wydać slotu na nieprzygotowany rytuał. Efekty poza walką rozstrzyga MG. Nie można używać tego formularza do omijania akcji aktywnej walki. W otwartej scenie poza walką formularz działa, a pozostałe osoby mogą na czar zareagować.
 
 ## Pozostała praca
 

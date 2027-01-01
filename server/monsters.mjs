@@ -61,7 +61,7 @@ export function monsterMultiattack(block) {
   return { ...profile, groups, manual: sentence[2] ? 1 : 0 };
 }
 
-function srdMonster(id) {
+export function srdMonster(id) {
   const card = bestiaryById.get(id);
   if (!card) return;
   const { name, hp, ac, movement, savingThrows, id: cardId, ...statBlock } = card;
@@ -108,6 +108,13 @@ function migrateMonsters(db, gmId, legacy) {
 function readPrivate(db, gmId, id) {
   const row = db.prepare('SELECT data FROM gm_monsters WHERE gm_id = ? AND id = ?').get(gmId, id);
   return row && JSON.parse(row.data);
+}
+
+// Games in which a character plays, and a private card of a GM found by its name.
+export const gamesOf = (db, characterId) => db.prepare("SELECT g.id, g.gm_id FROM game_members m JOIN games g ON g.id = m.game_id WHERE m.character_id = ? AND m.status = 'accepted'").all(characterId);
+export function monsterNamed(db, gmId, name) {
+  const cards = [...db.prepare('SELECT data FROM gm_monsters WHERE gm_id = ?').all(gmId).map(row => JSON.parse(row.data)), ...[...legacyMonsters(db, gmId).values()].map(entry => entry.monster)];
+  return cards.find(card => card.name.trim().toLowerCase() === name.toLowerCase());
 }
 
 export function battleMonsterCatalog(db, gmId, gameId) {

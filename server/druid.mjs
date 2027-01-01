@@ -1,3 +1,6 @@
+import { familiarForms } from '../shared/companions.mjs';
+import { callCompanion } from './companions.mjs';
+import { joinBattle } from './battle/companions.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
@@ -184,16 +187,9 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   if (body.kind === 'wild-companion') {
     check(!f.action && !f.wildShape && !f.rage, 'Wild Companion wymaga akcji Magic i możliwości rzucania czarów.');
     check(!casterData(db, f.characterId).blocked, 'Brak wyszkolenia w pancerzu blokuje rzucanie czarów.');
-    check(typeof body.form === 'string' && ['bat', 'cat', 'crab', 'frog', 'hawk', 'lizard', 'octopus', 'owl', 'rat', 'raven', 'sea-horse', 'spider', 'weasel'].includes(body.form), 'Wybierz formę Find Familiar.');
-    if (body.source === 'wild-shape') { check(uses > 0, 'Brak użyć Wild Shape.'); state.wildShapeUses = uses - 1; }
-    else {
-      check(body.source === 'slot' && Number.isInteger(body.level) && body.level >= 1 && body.level <= 9 && !(b.slotCasters ?? []).includes(f.id), 'Wybierz dostępne miejsce na czar.');
-      const total = (spellcastingProfile(character).slots[body.level - 1] ?? 0) + (state.druidCreatedSlots?.[body.level] ?? 0);
-      check(total > (state.spent[body.level - 1] ?? 0), 'Brak miejsca na czar.');
-      state.spent[body.level - 1] = (state.spent[body.level - 1] ?? 0) + 1;
-      b.slotCasters = [...(b.slotCasters ?? []), f.id];
-    }
-    state.wildCompanion = { form: body.form, creatureType: 'fey', materialComponents: false, summonedAt: Date.now() };
+    check(typeof body.form === 'string' && (body.form === 'sea-horse' || familiarForms.some(form => form.id === body.form)), 'Wybierz formę Find Familiar.');
+    if (body.source === 'slot') { check(!(b.slotCasters ?? []).includes(f.id), 'W tej turze wykorzystano już miejsce na czar.'); b.slotCasters = [...(b.slotCasters ?? []), f.id]; }
+    payWildCompanion(character, state, body);
     f.wildCompanion = state.wildCompanion; f.action = 'Wild Companion';
   } else {
     check(!f.bonus, 'Akcja dodatkowa została wykorzystana.');
@@ -214,6 +210,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   state.wildShapeMax = profile.max;
   f.wildShapeUses = state.wildShapeUses ?? uses;
   saveResources(db, f.characterId, state);
+  if (body.kind === 'wild-companion') joinBattle(db, b, f, callCompanion(db, f.characterId, { via: 'wild-companion', form: body.form === 'sea-horse' ? 'seahorse' : body.form, name: body.name }).entry, body.initiativeRoll ?? null);
   log(b, `${f.name}: ${body.kind}; Wild Shape ${f.wildShapeUses}/${profile.max}. ${f.notes ?? ''}`);
   return true;
 }
@@ -256,6 +253,20 @@ export function restDruid(character, state, rest) {
     state.naturalRecoveryCastUsed = false;
     state.naturalRecoverySlotsUsed = false;
   }
+}
+
+// Wild Companion costs a use of Wild Shape or a spell slot, in a battle or outside it.
+export function payWildCompanion(character, state, body) {
+  const uses = wildShapeUses(character, state);
+  check(isDruid(character) && character.level >= 2, 'Wild Companion wymaga 2. poziomu druida.');
+  if (body.source === 'wild-shape') { check(uses > 0, 'Brak użyć Wild Shape.'); state.wildShapeUses = uses - 1; state.wildShapeMax = druidProfile(character).max; }
+  else {
+    check(body.source === 'slot' && Number.isInteger(body.level) && body.level >= 1 && body.level <= 9, 'Wybierz dostępne miejsce na czar.');
+    const total = (spellcastingProfile(character).slots[body.level - 1] ?? 0) + (state.druidCreatedSlots?.[body.level] ?? 0);
+    check(total > (state.spent[body.level - 1] ?? 0), 'Brak miejsca na czar.');
+    state.spent[body.level - 1] = (state.spent[body.level - 1] ?? 0) + 1;
+  }
+  state.wildCompanion = { form: body.form, creatureType: 'fey', materialComponents: false, summonedAt: Date.now() };
 }
 
 export function convertDruidResources(db, caster, body) {

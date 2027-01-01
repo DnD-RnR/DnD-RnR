@@ -5,13 +5,14 @@ import { emptyStatistics } from './statistics.mjs';
 import { handleBattles } from './battles.mjs';
 import { handleSpellResources, resourceState, publicCaster, saveResources, speciesResourceState, spendSpell } from './spell-resources.mjs';
 import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
+import { answerFlow } from './test-fixtures/reactions.mjs';
 import progression from '../shared/spell-progression.json' with { type: 'json' };
 import { exportRows, hydrate } from './firestore.mjs';
 import { enfeeblementReduction, syncSpellConditions } from './spell-conditions.mjs';
 import { strongestEffects, timedAc, timedRollModifier, timedHpBonus } from '../shared/timed-effects.mjs';
 import { handleStatistics } from './statistics.mjs';
 import { hasCondition, isIncapacitated } from '../shared/conditions.mjs';
-import { defendSpellDamage, spellDamageParts } from '../shared/spell-damage.mjs';
+import { spellDamageParts } from '../shared/spell-damage.mjs';
 import { startConcentration } from './concentration.mjs';
 import { eligibleZoneTargets } from './spell-zones.mjs';
 import { applyTimedEffect, advanceEffectTime } from './timed-effects.mjs';
@@ -290,43 +291,37 @@ test('Power Word Kill negated by Death Ward leaves HP unchanged; above 100 HP it
 
 test('Power Word Kill waits for Counterspell and instant monster death does not invent damage', () => {
   for (const countered of [true, false]) {
-    const { db, start, call, gm, ally } = counterspellDuel();
+    const env = counterspellDuel(), { db, start, call, gm } = env;
     try {
       db.prepare('UPDATE characters SET level = 20 WHERE id = 1').run();
       chooseTimedSpell(db, 'power-word-kill');
       const b = start().battle, enemy = b.fighters[1].id, friend = b.fighters[2].id;
-      let cast = call('act', { kind: 'cast', spellId: 'power-word-kill', slot: 'action', source: 'slot', level: 9, targetIds: [enemy] });
+      const cast = call('act', { kind: 'cast', spellId: 'power-word-kill', slot: 'action', source: 'slot', level: 9, targetIds: [enemy] });
       assert.equal(cast.status, 200, cast.error);
-      assert.equal(cast.battle.pending.kind, 'casting');
+      assert.ok(cast.battle.flow, 'the spell waits for Counterspell');
       assert.ok(cast.battle.fighters.some(f => f.id === enemy));
-      if (countered) {
-        cast = call('act', { kind: 'cast', actorId: friend, spellId: 'counterspell', slot: 'reaction', source: 'slot', level: 3, confirmedCounterspell: true, castingId: cast.battle.pending.id }, ally);
-        cast = call('act', { kind: 'counterspell-save', roll: 1, castingId: cast.battle.pending.id });
-        assert.equal(resourceState(db, 1).spent[8], 0);
-        assert.ok(cast.battle.fighters.some(f => f.id === enemy));
-      } else {
-        cast = call('act', { kind: 'casting-pass', actorId: friend, castingId: cast.battle.pending.id }, ally);
-        assert.equal(cast.status, 200, cast.error);
-        assert.equal(cast.battle.fighters.some(f => f.id === enemy), false);
-        const view = call('', {}, gm);
-        assert.equal(view.battle.defeatedMonsters[0].damageTaken, 0);
-      }
+      const { result } = respond(env, cast, countered ? counterWith(friend, 1) : {});
+      assert.equal(result.battle.fighters.some(f => f.id === enemy), countered);
+      assert.equal(resourceState(db, 1).spent[8], countered ? 0 : 1);
+      if (!countered) assert.equal(call('', {}, gm).battle.defeatedMonsters[0].damageTaken, 0);
     } finally { db.close(); }
   }
 });
 
 test('Feather Fall protects up to five falling creatures and ends separately on each landing', () => {
-  const { db, start, call, gm } = setup('wizard', 5);
+  const env = setup('wizard', 5), { db, start, call, gm } = env;
   try {
     chooseTimedSpell(db, 'feather-fall');
     const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id;
     assert.equal(call('act', { kind: 'cast', spellId: 'feather-fall', slot: 'reaction', source: 'slot', level: 1, targetIds: [friend], confirmedFalling: true }).status, 409);
     assert.equal(resourceState(db, 1).spent[0], 0);
-    assert.equal(call('act', { kind: 'fall-start', targetIds: [self, friend] }, gm).status, 200);
-    const cast = call('act', { kind: 'cast', spellId: 'feather-fall', slot: 'reaction', source: 'slot', level: 1, targetIds: [self, friend], confirmedFalling: true });
-    assert.equal(cast.status, 200, cast.error);
-    assert.equal(cast.battle.pending, null);
-    assert.equal(cast.battle.fighters[0].concentration, null);
+    const fall = call('act', { kind: 'fall-start', targetIds: [self, friend] }, gm);
+    const { result, asked } = respond(env, fall, { use: { [self]: { 'feather-fall': {} } } });
+    const offer = asked[0].options[0];
+    assert.deepEqual(offer.fields.find(field => field.id === 'targets').value, [self, friend], 'everybody is chosen at first');
+    assert.equal(resourceState(db, 1).spent[0], 1);
+    assert.equal(result.battle.pending, null);
+    assert.equal(result.battle.fighters[0].concentration, null);
     assert.equal(call('end', {}, gm).status, 409);
     const landed = call('act', { kind: 'fall-land', actorId: self, feet: 1000, rolls: [] }, gm);
     assert.equal(landed.status, 200, landed.error);
@@ -381,15 +376,14 @@ test('fall damage absorbed by temporary HP still causes Prone and concentration;
 });
 
 test('expired Feather Fall provides no protection at landing; stopping in mid-air does not end it', () => {
-  const { db, start, call, gm } = setup('wizard', 5);
+  const env = setup('wizard', 5), { db, start, call, gm } = env;
   try {
     chooseTimedSpell(db, 'feather-fall');
     const self = start().battle.fighters[0].id;
-    call('act', { kind: 'fall-start', targetIds: [self] }, gm);
-    call('act', { kind: 'cast', spellId: 'feather-fall', slot: 'reaction', source: 'slot', level: 1, targetIds: [self], confirmedFalling: true });
+    respond(env, call('act', { kind: 'fall-start', targetIds: [self] }, gm), { use: { [self]: { 'feather-fall': {} } } });
     assert.equal(call('act', { kind: 'fall-stop', actorId: self }, gm).status, 200);
     assert.equal(resourceState(db, 1).activeEffects[0].spellId, 'feather-fall');
-    call('act', { kind: 'fall-start', targetIds: [self] }, gm);
+    assert.equal(call('act', { kind: 'fall-start', targetIds: [self] }, gm).battle.flow, undefined, 'the spell still works, so there is nothing to ask');
     const raw = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data);
     raw.round = 11;
     db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(raw));
@@ -401,15 +395,14 @@ test('expired Feather Fall provides no protection at landing; stopping in mid-ai
 });
 
 test('falling into water spends one reaction for an Athletics or Acrobatics check and halves damage on success', () => {
-  const { db, start, call, gm } = setup('wizard', 5);
+  const env = setup('wizard', 5), { db, start, call, gm } = env;
   try {
     const self = start().battle.fighters[0].id;
-    call('act', { kind: 'fall-start', targetIds: [self], liquid: true }, gm);
-    const entry = call('act', { kind: 'fall-water', actorId: self, skill: 'acrobatics', roll: 14 });
-    assert.equal(entry.status, 200, entry.error);
-    assert.equal(entry.battle.fighters[0].fallWaterSuccess, true);
-    assert.ok(entry.battle.fighters[0].reaction);
-    assert.equal(call('act', { kind: 'fall-water', actorId: self, skill: 'acrobatics', roll: 20 }).status, 409);
+    const fall = call('act', { kind: 'fall-start', targetIds: [self], liquid: true }, gm);
+    const { result, asked } = respond(env, fall, { use: { [self]: { 'fall-water': {} } }, forms: { check: () => ({ action: { roll: 14 } }) } });
+    assert.equal(asked[1].skill, 'acrobatics', 'the better skill is chosen at first');
+    assert.equal(result.battle.fighters[0].fallWaterSuccess, true);
+    assert.ok(result.battle.fighters[0].reaction);
     const landed = call('act', { kind: 'fall-land', actorId: self, feet: 20, rolls: [3,4] }, gm);
     assert.equal(landed.status, 200, landed.error);
     assert.equal(landed.battle.fighters[0].hp, 12);
@@ -418,20 +411,16 @@ test('falling into water spends one reaction for an Athletics or Acrobatics chec
 });
 
 test('Feather Fall can be interrupted with Counterspell before it protects falling targets', () => {
-  const { db, start, call, gm, ally } = counterspellDuel();
+  const env = counterspellDuel(), { db, start, call, gm } = env;
   try {
     const s = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
     s.spells.selections.book.push('feather-fall'); s.spells.selections.prepared.push('feather-fall');
     db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(s));
     const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id;
-    call('act', { kind: 'fall-start', targetIds: [self] }, gm);
-    const cast = call('act', { kind: 'cast', spellId: 'feather-fall', slot: 'reaction', source: 'slot', level: 1, targetIds: [self], confirmedFalling: true });
-    assert.equal(cast.status, 200, cast.error);
-    const counter = call('act', { kind: 'cast', actorId: friend, spellId: 'counterspell', slot: 'reaction', source: 'slot', level: 3, confirmedCounterspell: true, castingId: cast.battle.pending.id }, ally);
-    const fail = call('act', { kind: 'counterspell-save', roll: 1, castingId: counter.battle.pending.id });
-    assert.equal(fail.status, 200, fail.error);
-    assert.equal(fail.battle.fighters[0].timedEffects.length, 0);
+    const { result } = respond(env, call('act', { kind: 'fall-start', targetIds: [self] }, gm), { ...counterWith(friend, 1), use: { [self]: { 'feather-fall': {} }, [friend]: { counterspell: {} } } });
+    assert.equal(result.battle.fighters[0].timedEffects.length, 0);
     assert.equal(resourceState(db, 1).spent[0], 0);
+    assert.equal(resourceState(db, 2).spent[2], 1);
     const landed = call('act', { kind: 'fall-land', actorId: self, feet: 10, rolls: [4] }, gm);
     assert.equal(landed.status, 200, landed.error);
     assert.equal(landed.battle.fighters[0].hp, 11);
@@ -455,6 +444,9 @@ test('falling applies resistance before vulnerability, never stacks resistances 
   }
 });
 
+// Answers the questions of the reactions as the players and the GM of the table.
+const respond = ({ call, player, ally, gm }, result, plan) => answerFlow(call, result, { 1: player, 2: ally, gm }, plan);
+const counterWith = (id, roll) => ({ use: { [id]: { counterspell: {} } }, forms: { save: () => ({ action: { roll } }) } });
 function counterspellDuel(classId = 'wizard') {
   const env = setup(classId, 9), { db } = env;
   const s = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
@@ -463,35 +455,34 @@ function counterspellDuel(classId = 'wizard') {
   db.prepare('UPDATE characters SET class = ?, level = 9 WHERE id = 2').run(progression.wizard.name);
   s.spells.selections = { cantrips: ['fire-bolt'], book: ['counterspell'], prepared: ['counterspell'] };
   db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 2').run(JSON.stringify(s));
+  // Both belong to one party, so a reaction against the other must be asked for.
+  for (const id of [1, 2]) { const state = resourceState(db, id); state.reactionSettings = { always: true, muted: [] }; saveResources(db, id, state); }
   return env;
 }
 
-test('reactions off bypasses Counterspell windows and lets the caster resume a saved window', () => {
+test('without reactions a spell opens no window, and a saved question is only skipped by the GM', () => {
   for (const savedWindow of [false, true]) {
-    const { db, start, call, player, ally } = counterspellDuel();
+    const { db, start, call, player, ally, gm } = counterspellDuel(), off = { reactionsEnabled: false };
     try {
       const { battle } = start();
       const [caster, , responder] = battle.fighters;
       const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot',
-        level: 1, targetIds: [caster.id] }, player, savedWindow ? { reactionsEnabled: true } : {});
+        level: 1, targetIds: [caster.id] }, player, savedWindow ? { reactionsEnabled: true } : off);
       assert.equal(cast.status, 200, cast.error);
       let resolved = cast;
       if (savedWindow) {
-        const castingId = cast.battle.pending.id;
-        assert.equal(cast.battle.pending.kind, 'casting');
-        const counter = call('act', { kind: 'cast', actorId: responder.id, slot: 'reaction', spellId: 'counterspell',
-          source: 'slot', level: 3, castingId, confirmedCounterspell: true }, ally, {});
-        assert.equal(counter.status, 409);
-        assert.match(counter.error, /wyłączone/);
-        resolved = call('act', { kind: 'casting-continue', castingId }, player, {});
+        const { flow } = call('', {}, gm).battle, [question] = flow.questions;
+        assert.equal(question.to, responder.id);
+        assert.equal(call('act', { kind: 'flow-skip', flowId: flow.id }, ally, off).status, 409);
+        resolved = call('act', { kind: 'flow-skip', flowId: flow.id }, gm, off);
       }
       assert.equal(resolved.status, 200, resolved.error);
-      assert.equal(resolved.battle.reactionsEnabled, false);
       assert.equal(resolved.battle.pending, null);
+      assert.equal(resolved.battle.flow, undefined);
       assert.equal(resolved.battle.fighters[0].timedEffects[0].spellId, 'mage-armor');
       assert.equal(resourceState(db, 1).spent[0], 1);
       assert.equal(resourceState(db, 2).spent[2], 0);
-      assert.equal(call('next', {}, player, {}).battle.turn, 1);
+      assert.equal(call('next', {}, player, off).battle.turn, 1);
     } finally { db.close(); }
   }
 });
@@ -515,70 +506,73 @@ test('Valor bard can replace one of two attacks with an action cantrip', () => {
 });
 
 test('Counterspell interrupts before effects, refunds only the interrupted slot and blocks skipping the window', () => {
-  const { db, start, call, gm, ally } = counterspellDuel();
+  const env = counterspellDuel(), { db, start, call, gm, ally, player } = env;
   try {
     const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id;
     const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [self] });
     assert.equal(cast.status, 200, cast.error);
-    assert.equal(cast.battle.pending.kind, 'casting');
+    assert.deepEqual(cast.battle.flow.waitingFor, ['Ally']);
+    assert.deepEqual(cast.battle.flow.questions, [], 'the caster learns only whom the battle waits for');
     assert.equal(cast.battle.fighters[0].timedEffects.length, 0);
-    assert.equal(cast.battle.pending.cast, undefined, 'private cast snapshot is never sent');
+    assert.equal(resourceState(db, 1).spent[0], 0, 'nothing is spent before the answer');
     assert.equal(call('next', {}, gm).status, 409);
     assert.equal(call('end', {}, gm).status, 409);
-    assert.equal(call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, castingId: cast.battle.pending.id }, ally).status, 409, 'requires explicit trigger confirmation');
-    const counter = call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, confirmedCounterspell: true, castingId: cast.battle.pending.id }, ally);
-    assert.equal(counter.status, 200, counter.error);
-    assert.equal(counter.battle.pending.stage, 'save');
-    assert.equal(call('act', { kind: 'counterspell-save', roll: 1, castingId: counter.battle.pending.id }, ally).status, 409);
-    const fail = call('act', { kind: 'counterspell-save', roll: 1, castingId: counter.battle.pending.id });
-    assert.equal(fail.status, 200, fail.error);
-    assert.equal(fail.battle.pending, null);
-    assert.equal(fail.battle.fighters[0].timedEffects.length, 0);
+    const { flow } = call('', {}, ally).battle, [question] = flow.questions;
+    assert.match(question.title, /Mage Armor/, 'the name of the spell is known');
+    const answer = { kind: 'flow-answer', flowId: flow.id, key: question.key, option: 'counterspell', values: {} };
+    assert.equal(call('act', answer, player).status, 409, 'only the owner of the reaction uses it');
+    assert.equal(call('act', { ...answer, confirmedTakeover: true }, gm).status, 409, 'and the GM can only pass for a player');
+    const { result, asked } = respond(env, cast, counterWith(friend, 1));
+    assert.deepEqual(asked.map(q => q.kind), ['choice', 'facts', 'save']);
+    assert.equal(asked[2].to, self, 'the interrupted caster rolls');
+    assert.equal(result.battle.pending, null);
+    assert.equal(result.battle.fighters[0].timedEffects.length, 0);
     assert.equal(resourceState(db, 1).spent[0], 0);
     assert.equal(resourceState(db, 2).spent[2], 1);
-    assert.ok(fail.battle.fighters[0].action);
-    assert.ok(fail.battle.fighters[2].reaction);
-    assert.deepEqual(fail.battle.slotCasters, [friend]);
+    assert.ok(result.battle.fighters[0].action);
+    assert.ok(result.battle.fighters[2].reaction);
+    assert.deepEqual(result.battle.slotCasters, [friend]);
   } finally { db.close(); }
 });
 
 test('Counterspell success on CON resumes the same spell once, and passing spends no reaction', () => {
   for (const pass of [true, false]) {
-    const { db, start, call, ally } = counterspellDuel();
+    const env = counterspellDuel(), { db, start, call } = env;
     try {
       const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id;
-      let cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [self] });
-      if (pass) cast = call('act', { kind: 'casting-pass', actorId: friend, castingId: cast.battle.pending.id }, ally);
-      else {
-        cast = call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, confirmedCounterspell: true, castingId: cast.battle.pending.id }, ally);
-        cast = call('act', { kind: 'counterspell-save', roll: 20, castingId: cast.battle.pending.id });
-      }
-      assert.equal(cast.status, 200, cast.error);
-      assert.equal(cast.battle.pending, null);
-      assert.equal(cast.battle.fighters[0].timedEffects.length, 1);
+      const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [self] });
+      const { result } = respond(env, cast, pass ? {} : counterWith(friend, 20));
+      assert.equal(result.battle.pending, null);
+      assert.equal(result.battle.fighters[0].timedEffects.length, 1);
       assert.equal(resourceState(db, 1).spent[0], 1);
-      if (pass) assert.equal(cast.battle.fighters[2].reaction, '');
+      assert.equal(result.battle.fighters[2].reaction === '', pass);
+      assert.equal(resourceState(db, 2).spent[2], pass ? 0 : 1);
     } finally { db.close(); }
   }
 });
 
+test('Counterspell costs nothing when the GM says that its conditions are not met', () => {
+  const env = counterspellDuel(), { db, start, call } = env;
+  try {
+    const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id;
+    const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [self] });
+    const { result } = respond(env, cast, { ...counterWith(friend, 1), facts: false });
+    assert.equal(result.battle.fighters[0].timedEffects.length, 1);
+    assert.equal(result.battle.fighters[2].reaction, '');
+    assert.equal(resourceState(db, 2).spent[2], 0);
+  } finally { db.close(); }
+});
+
 test('Counterspell can be countered; a caster may defend their cantrip with a slot in the same turn', () => {
-  const { db, start, call, ally } = counterspellDuel();
+  const env = counterspellDuel(), { db, start, call } = env;
   try {
     const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id, enemy = b.fighters[1].id;
     const original = call('act', { kind: 'cast', slot: 'action', spellId: 'fire-bolt', source: 'cantrip', level: 0, targetIds: [enemy] });
-    const first = call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, confirmedCounterspell: true, castingId: original.battle.pending.id }, ally);
-    assert.equal(first.status, 200, first.error);
-    assert.equal(first.battle.pending.stage, 'window');
-    assert.equal(first.battle.pending.actorId, friend);
-    const second = call('act', { kind: 'cast', actorId: self, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, confirmedCounterspell: true, castingId: first.battle.pending.id });
-    assert.equal(second.status, 200, second.error);
-    assert.equal(second.battle.pending.stage, 'save');
-    assert.equal(second.battle.pending.actorId, friend);
-    const interrupted = call('act', { kind: 'counterspell-save', actorId: friend, roll: 1, castingId: second.battle.pending.id }, ally);
-    assert.equal(interrupted.status, 200, interrupted.error);
-    assert.equal(interrupted.battle.pending.kind, 'spell');
-    assert.equal(interrupted.battle.pending.spellId, 'fire-bolt');
+    const { result, asked } = respond(env, original, { use: { [friend]: { counterspell: {} }, [self]: { counterspell: {} } }, forms: { save: () => ({ action: { roll: 1 } }) } });
+    const saves = asked.filter(question => question.kind === 'save');
+    assert.deepEqual(saves.map(question => question.to), [friend], 'only the interrupted Counterspell is saved against');
+    assert.equal(result.battle.pending.kind, 'spell');
+    assert.equal(result.battle.pending.spellId, 'fire-bolt');
     assert.equal(resourceState(db, 2).spent[2], 0, 'interrupted Counterspell refunds its own slot');
     assert.equal(resourceState(db, 1).spent[2], 1);
   } finally { db.close(); }
@@ -586,7 +580,7 @@ test('Counterspell can be countered; a caster may defend their cantrip with a sl
 
 test('Counterspell refunds Pact slots and ends new concentration without restoring the previous spell', () => {
   for (const classId of ['warlock', 'wizard']) {
-    const { db, start, call, ally } = counterspellDuel(classId);
+    const env = counterspellDuel(classId), { db, start, call } = env;
     try {
       start();
       const raw = JSON.parse(db.prepare('SELECT data FROM session_battles').get().data);
@@ -595,11 +589,9 @@ test('Counterspell refunds Pact slots and ends new concentration without restori
       const friend = raw.fighters[2].id;
       const cast = call('act', { kind: 'cast', slot: classId === 'warlock' ? 'bonus' : 'action', spellId: classId === 'warlock' ? 'armor-of-agathys' : 'haste', source: classId === 'warlock' ? 'pact' : 'slot', level: classId === 'warlock' ? 5 : 3, targetIds: [friend] });
       assert.equal(cast.status, 200, cast.error);
-      const counter = call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, confirmedCounterspell: true, castingId: cast.battle.pending.id }, ally);
-      const fail = call('act', { kind: 'counterspell-save', roll: 1, castingId: counter.battle.pending.id });
-      assert.equal(fail.status, 200, fail.error);
-      if (classId === 'warlock') { assert.equal(resourceState(db, 1).pactSpent, 0); assert.equal(fail.battle.fighters[0].concentration, 'Bless', 'non-concentration interrupted cast leaves old concentration'); }
-      else { assert.equal(resourceState(db, 1).concentration, null); assert.equal(fail.battle.fighters[2].timedEffects.length, 0, 'Haste never applied, so no lethargy'); }
+      const { result } = respond(env, cast, counterWith(friend, 1));
+      if (classId === 'warlock') { assert.equal(resourceState(db, 1).pactSpent, 0); assert.equal(result.battle.fighters[0].concentration, 'Bless', 'non-concentration interrupted cast leaves old concentration'); }
+      else { assert.equal(resourceState(db, 1).concentration, null); assert.equal(result.battle.fighters[2].timedEffects.length, 0, 'Haste never applied, so no lethargy'); }
     } finally { db.close(); }
   }
 });
@@ -607,55 +599,43 @@ test('Counterspell refunds Pact slots and ends new concentration without restori
 test('Counterspell window validates deferred spell input atomically and rejects stale replies', () => {
   const { db, start, call, ally } = counterspellDuel();
   try {
-    const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id;
+    const b = start().battle, self = b.fighters[0].id;
     assert.equal(call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [] }).status, 409);
     assert.equal(resourceState(db, 1).spent[0], 0);
-    assert.equal(call().battle.pending, null);
-    const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [self] });
-    assert.equal(call('act', { kind: 'casting-pass', actorId: friend, castingId: 'stale' }, ally).status, 409);
-    assert.equal(call('act', { kind: 'casting-pass', actorId: self, castingId: cast.battle.pending.id }).status, 409);
-    assert.equal(call('act', { kind: 'casting-pass', actorId: friend, castingId: cast.battle.pending.id }, ally).status, 200);
+    assert.equal(call().battle.flow, undefined);
+    call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [self] });
+    const { flow } = call('', {}, ally).battle, [{ key }] = flow.questions;
+    assert.equal(call('act', { kind: 'flow-answer', flowId: 'stale', key, pass: true }, ally).status, 409);
+    assert.equal(call('act', { kind: 'flow-answer', flowId: flow.id, key, pass: true }).status, 409);
+    assert.equal(call('act', { kind: 'flow-answer', flowId: flow.id, key, pass: true }, ally).status, 200);
+    assert.equal(call('act', { kind: 'flow-answer', flowId: flow.id, key, pass: true }, ally).status, 409, 'the same answer counts once');
+    assert.equal(resourceState(db, 1).spent[0], 1);
   } finally { db.close(); }
 });
 
 test('Counterspell handles declared monster spells and monster reactions with GM-confirmed resources', () => {
   for (const monsterCasts of [true, false]) {
-    const { db, start, call, ally, gm } = counterspellDuel();
+    const env = counterspellDuel(), { db, start, call, gm } = env;
     try {
       const b = start().battle, self = b.fighters[0].id, enemy = b.fighters[1].id, friend = b.fighters[2].id;
       if (monsterCasts) {
         call('next', {}, gm);
         const cast = call('act', { kind: 'monster-cast', actorId: enemy, spellId: 'fireball', slot: 'action', level: 3, confirmedResources: true, usesSlot: true }, gm);
         assert.equal(cast.status, 200, cast.error);
-        assert.equal(cast.battle.pending.kind, 'casting');
-        const counter = call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, confirmedCounterspell: true, castingId: cast.battle.pending.id }, ally);
-        assert.equal(counter.status, 200, counter.error);
-        // The first player also has Counterspell: MG confirms no further reactions.
-        const save = call('act', { kind: 'casting-continue', castingId: counter.battle.pending.id }, gm);
-        assert.equal(save.status, 200, save.error);
-        assert.equal(save.battle.pending.stage, 'save');
-        const fail = call('act', { kind: 'counterspell-save', actorId: enemy, roll: 1, castingId: save.battle.pending.id }, gm);
-        assert.equal(fail.status, 200, fail.error);
-        // The first player may still counter the original on CON success only;
-        // the failed original has been removed altogether.
-        assert.equal(fail.battle.pending, null);
-        assert.equal(fail.battle.fighters[0].hp, 15);
-        assert.ok(fail.battle.fighters[1].action);
-        assert.equal(fail.battle.slotCasters.includes(enemy), false);
+        assert.deepEqual(cast.battle.flow.questions.map(question => question.to), [self, friend], 'both players are asked at once');
+        const { result } = respond(env, cast, counterWith(friend, 1));
+        assert.equal(result.battle.pending, null);
+        assert.equal(result.battle.fighters[0].hp, 15);
+        assert.ok(call('', {}, gm).battle.fighters[1].action);
+        assert.equal(result.battle.slotCasters.includes(enemy), false);
       } else {
         assert.equal(call('act', { kind: 'monster-counterspell-config', actorId: enemy, dc: 15 }, gm).status, 200);
         const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [self] });
-        const counter = call('act', { kind: 'monster-cast', actorId: enemy, spellId: 'counterspell', slot: 'reaction', level: 3, confirmedCounterspell: true, confirmedResources: true, usesSlot: false, castingId: cast.battle.pending.id }, gm);
-        assert.equal(counter.status, 200, counter.error);
-        // Ally can counter the monster's Counterspell; passing resumes its CON.
-        const passed = call('act', { kind: 'casting-pass', actorId: friend, castingId: counter.battle.pending.id }, ally);
-        assert.equal(passed.status, 200, passed.error);
-        assert.equal(passed.battle.pending.stage, 'save');
-        const fail = call('act', { kind: 'counterspell-save', roll: 1, castingId: passed.battle.pending.id });
-        assert.equal(fail.status, 200, fail.error);
-        assert.equal(fail.battle.pending, null);
+        const { result, asked } = respond(env, cast, counterWith(enemy, 1));
+        assert.equal(asked.some(question => question.kind === 'facts'), false, 'the GM has already decided for the monster');
+        assert.equal(result.battle.pending, null);
         assert.equal(resourceState(db, 1).spent[0], 0);
-        assert.equal(fail.battle.fighters[0].timedEffects.length, 0);
+        assert.equal(result.battle.fighters[0].timedEffects.length, 0);
       }
     } finally { db.close(); }
   }
@@ -675,15 +655,13 @@ test('Counterspell availability respects reaction restrictions and componentless
       db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(raw));
       const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'mage-armor', source: 'slot', level: 1, targetIds: [self.id] });
       assert.equal(cast.status, 200, `${restriction}: ${cast.error}`);
-      assert.equal(cast.battle.pending, null, `${restriction}: no eligible Counterspell creates no window`);
+      assert.equal(cast.battle.flow, undefined, `${restriction}: no eligible Counterspell creates no window`);
       assert.equal(cast.battle.fighters[0].timedEffects.length, 1);
     } finally { db.close(); }
   }
   const { db, start, call } = counterspellDuel('warlock');
   try {
     db.prepare('UPDATE characters SET subclass = ? WHERE id = 1').run('Great Old One Patron');
-    const s = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
-    db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 1').run(JSON.stringify(s));
     const enemy = start().battle.fighters[1].id;
     const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'dissonant-whispers', source: 'pact', level: 5, targetIds: [enemy] });
     assert.equal(cast.status, 200, cast.error);
@@ -692,27 +670,18 @@ test('Counterspell availability respects reaction restrictions and componentless
 });
 
 test('Counterspell interrupts Shield before AC changes and resumes the suspended hit', () => {
-  const { db, start, call, gm, ally } = counterspellDuel();
+  const env = counterspellDuel(), { db, start, call, gm } = env;
   try {
     const s = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 2').get().data);
     s.spells.selections.book.push('shield'); s.spells.selections.prepared.push('shield');
     db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 2').run(JSON.stringify(s));
     const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id;
-    const cast = call('act', { kind: 'cast', slot: 'action', spellId: 'fire-bolt', source: 'cantrip', level: 0, targetIds: [friend] });
-    call('act', { kind: 'casting-pass', actorId: friend, castingId: cast.battle.pending.id }, ally);
+    respond(env, call('act', { kind: 'cast', slot: 'action', spellId: 'fire-bolt', source: 'cantrip', level: 0, targetIds: [friend] }));
     const hit = call('act', { kind: 'spell-attack', roll: 8 });
-    assert.equal(hit.battle.pending.stage, 'effect');
-    const shield = call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'shield', source: 'slot', level: 1 }, ally);
-    assert.equal(shield.status, 200, shield.error);
-    assert.equal(shield.battle.pending.kind, 'casting');
-    assert.equal(shield.battle.fighters[2].ac, b.fighters[2].ac, 'Shield has not applied');
-    const counter = call('act', { kind: 'cast', actorId: self, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, confirmedCounterspell: true, castingId: shield.battle.pending.id });
-    assert.equal(counter.status, 200, counter.error);
-    const fail = call('act', { kind: 'counterspell-save', actorId: friend, roll: 1, castingId: counter.battle.pending.id }, ally);
-    assert.equal(fail.status, 200, fail.error);
-    assert.equal(fail.battle.pending.kind, 'spell');
-    assert.equal(fail.battle.pending.spellId, 'fire-bolt');
-    assert.equal(fail.battle.fighters[2].ac, b.fighters[2].ac);
+    const { result } = respond(env, hit, { use: { [friend]: { shield: {} }, [self]: { counterspell: {} } }, forms: { save: () => ({ action: { roll: 1 } }) } });
+    assert.equal(result.battle.pending.kind, 'spell');
+    assert.equal(result.battle.pending.stage, 'effect');
+    assert.equal(result.battle.fighters[2].ac, b.fighters[2].ac);
     assert.equal(resourceState(db, 2).spent[0], 0);
     call('act', { kind: 'spell-defense', targetId: friend, multiplier: 1 }, gm);
     const damage = call('act', { kind: 'spell-effect', rolls: [1,1] });
@@ -722,18 +691,15 @@ test('Counterspell interrupts Shield before AC changes and resumes the suspended
 });
 
 test('Counterspell does not restore free species uses when no slot was spent', () => {
-  const { db, start, call, ally } = counterspellDuel();
+  const env = counterspellDuel(), { db, start, call, gm } = env;
   try {
     configureTiefling(db, 'infernal');
-    const b = start().battle, friend = b.fighters[2].id, enemy = b.fighters[1].id;
-    const cast = call('act', { kind: 'cast', spellId: 'hellish-rebuke', slot: 'reaction', source: 'legacy', level: 1, targetIds: [enemy] });
-    assert.equal(cast.status, 200, cast.error);
-    const counter = call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'counterspell', source: 'slot', level: 3, confirmedCounterspell: true, castingId: cast.battle.pending.id }, ally);
-    const fail = call('act', { kind: 'counterspell-save', roll: 1, castingId: counter.battle.pending.id });
-    assert.equal(fail.status, 200, fail.error);
-    assert.equal(fail.battle.pending, null);
+    const b = start().battle, self = b.fighters[0].id, friend = b.fighters[2].id, enemy = b.fighters[1].id;
+    const hurt = call('act', { kind: 'resolve', targetId: self, sourceId: enemy, effect: 'damage', amount: 2, damageType: 'cięte', note: 'Trap' }, gm);
+    const { result } = respond(env, hurt, { use: { [self]: { 'hellish-rebuke': { payment: 'legacy:1' } }, [friend]: { counterspell: {} } }, forms: { save: () => ({ action: { roll: 1 } }) } });
+    assert.equal(result.battle.pending, null);
     assert.equal(resourceState(db, 1).tieflingLegacyUses['hellish-rebuke'], true);
-    assert.equal(fail.battle.fighters[1].damageTaken, 0);
+    assert.equal(result.battle.fighters[1].damageTaken, 0);
   } finally { db.close(); }
 });
 
@@ -891,6 +857,14 @@ test('Sanctuary protects explicit Chain Lightning targets even though its UI all
   } finally { db.close(); }
 });
 
+// The save against Sanctuary comes first, so the dice of the attack are asked for after it.
+function throwAttack(call, result, user) {
+  assert.deepEqual(result.battle.flow.questions.map(question => question.kind), ['roll']);
+  const thrown = call('act', { kind: 'flow-answer', flowId: result.battle.flow.id, key: result.battle.flow.questions[0].key, action: { roll: 15 } }, user);
+  assert.equal(thrown.status, 200, thrown.error);
+  return thrown;
+}
+
 test('Sanctuary gates each spell attack separately and retargeting preserves the remaining rays and one slot', () => {
   const { db, start, call, gm, ally } = setup('cleric', 5);
   try {
@@ -908,12 +882,12 @@ test('Sanctuary gates each spell attack separately and retargeting preserves the
     call('act', { kind: 'sanctuary-save', roll: 1 }, ally);
     assert.equal(call('act', { kind: 'sanctuary-choice', targetId: '' }, ally).battle.pending.stage, 'attack');
     call('act', { kind: 'spell-attack', roll: 15 }, ally);
-    assert.equal(call('act', { kind: 'sanctuary-save', roll: 20 }, ally).battle.pending.stage, 'effect');
+    assert.equal(throwAttack(call, call('act', { kind: 'sanctuary-save', roll: 20 }, ally), ally).battle.pending.stage, 'effect');
     call('act', { kind: 'spell-defense', targetId: self, multiplier: 1 }, gm);
     call('act', { kind: 'spell-effect', rolls: [1,1] }, ally);
     call('act', { kind: 'spell-attack', roll: 15 }, ally);
     call('act', { kind: 'sanctuary-save', roll: 1 }, ally);
-    assert.equal(call('act', { kind: 'sanctuary-choice', targetId: enemy }, ally).battle.pending.stage, 'effect');
+    assert.equal(throwAttack(call, call('act', { kind: 'sanctuary-choice', targetId: enemy }, ally), ally).battle.pending.stage, 'effect');
     call('act', { kind: 'spell-defense', targetId: enemy, multiplier: 1 }, gm);
     const end = call('act', { kind: 'spell-effect', rolls: [1,1] }, ally);
     assert.equal(end.status, 200, end.error);
@@ -944,7 +918,7 @@ test('Armor of Agathys survives replacement by a larger temporary HP pool withou
 });
 
 test('Shield turning a melee hit into a miss prevents Fire Shield retaliation', () => {
-  const { db, start, call, gm } = setup('wizard', 9);
+  const env = setup('wizard', 9), { db, start, call, gm } = env;
   try {
     const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
     stats.spells.selections = { book: ['fire-shield', 'shield'], prepared: ['fire-shield', 'shield'] };
@@ -952,10 +926,11 @@ test('Shield turning a melee hit into a miss prevents Fire Shield retaliation', 
     const self = start().battle.fighters[0].id;
     call('act', { kind: 'cast', spellId: 'fire-shield', slot: 'action', source: 'slot', level: 4, effectChoice: 'warm' });
     call('next', {}, gm);
-    assert.equal(call('act', { kind: 'attack', slot: 'action', targetId: self, attackRange: 'melee', within5Feet: true, roll: 9, attack: { id: 'claw', name: 'Claw', bonus: 4, dice: 1, sides: 6, damageBonus: 0 } }, gm).battle.pending.kind, 'damage');
-    const blocked = call('act', { kind: 'cast', actorId: self, spellId: 'shield', slot: 'reaction', source: 'slot', level: 1 });
-    assert.equal(blocked.status, 200, blocked.error);
-    assert.equal(blocked.battle.pending, null);
+    const hit = call('act', { kind: 'attack', slot: 'action', targetId: self, attackRange: 'melee', within5Feet: true, roll: 9, attack: { id: 'claw', name: 'Claw', bonus: 4, dice: 1, sides: 6, damageBonus: 0 } }, gm);
+    assert.equal(hit.battle.pending.kind, 'damage');
+    const { result } = respond(env, hit, { use: { [self]: { shield: {} } } });
+    assert.equal(result.battle.pending, null);
+    assert.equal(call('', {}, gm).battle.fighters[1].damageTaken ?? 0, 0);
   } finally { db.close(); }
 });
 
@@ -1063,12 +1038,12 @@ test('Sanctuary failed WIS can retarget a weapon attack or lose it; successful W
       const gate = call('act', { kind: 'attack', slot: 'action', targetId: friend, attack: { id: 'claw', name: 'Claw', bonus: 4, dice: 1, sides: 6, damageBonus: 0 }, roll: 15 }, gm);
       assert.equal(gate.battle.pending.kind, 'sanctuary');
       const saved = call('act', { kind: 'sanctuary-save', roll: choice === 'success' ? 20 : 1 }, gm);
-      if (choice === 'success') assert.equal(saved.battle.pending.kind, 'damage');
+      if (choice === 'success') assert.equal(throwAttack(call, saved, gm).battle.pending.kind, 'damage');
       else {
         assert.equal(saved.battle.pending.stage, 'choice');
         const result = call('act', { kind: 'sanctuary-choice', targetId: choice === 'retarget' ? self : '' }, gm);
         assert.equal(result.status, 200, result.error);
-        if (choice === 'retarget') assert.equal(result.battle.pending.targetId, self);
+        if (choice === 'retarget') assert.equal(throwAttack(call, result, gm).battle.pending.targetId, self);
         else { assert.equal(result.battle.pending, null); assert.equal(result.battle.fighters[1].attacksLeft, 0); }
       }
     } finally { db.close(); }
@@ -2142,7 +2117,7 @@ test('delayed events use the next target turn even during that turn and allow an
 });
 
 test('Shield changing Acid Arrow to a miss preserves splash damage but removes critical/Hex and aftermath', () => {
-  const { db, start, call, gm, ally } = setup('wizard', 5);
+  const env = setup('wizard', 5), { db, start, call, gm } = env;
   try {
     chooseTimedSpell(db, 'melfs-acid-arrow');
     db.prepare('UPDATE characters SET class = ?, level = 5 WHERE id = 2').run('Czarodziej (Wizard)');
@@ -2151,10 +2126,8 @@ test('Shield changing Acid Arrow to a miss preserves splash damage but removes c
     db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = 2').run(JSON.stringify(stats));
     const friend = start().battle.fighters[2].id;
     call('act', { kind: 'cast', slot: 'action', spellId: 'melfs-acid-arrow', source: 'slot', level: 2, targetIds: [friend] });
-    assert.equal(call('act', { kind: 'spell-attack', roll: 7 }).battle.pending.stage, 'effect'); // 7 + 6 hits base AC 11
-    const shield = call('act', { kind: 'cast', actorId: friend, slot: 'reaction', spellId: 'shield', source: 'slot', level: 1 }, ally);
-    assert.equal(shield.status, 200, shield.error);
-    assert.equal(shield.battle.pending.missed, true);
+    const { result } = respond(env, call('act', { kind: 'spell-attack', roll: 7 }), { use: { [friend]: { shield: {} } } }); // 7 + 6 hits base AC 11
+    assert.equal(result.battle.pending.missed, true);
     call('act', { kind: 'spell-defense', targetId: friend, multiplier: 1 }, gm);
     const splash = call('act', { kind: 'spell-effect', rolls: [1, 1, 1, 2] });
     assert.equal(splash.status, 200);
@@ -2215,13 +2188,10 @@ test('mixed spell damage is one concentration event, with separate saves and def
   } finally { db.close(); }
 });
 
-test('typed spell damage rounds resistance before vulnerability and applies reductions only once', () => {
+test('typed spell damage adds up its components and applies a reduction only once', () => {
   const spec = { components: [{ dice: 1, sides: 10, type: 'Fire' }, { dice: 1, sides: 6, type: 'Cold' }], bonus: 0 };
   const parts = spellDamageParts(spec, [9, 5], 2);
   assert.deepEqual(parts, [{ type: 'Fire', amount: 7 }, { type: 'Cold', amount: 5 }]);
-  assert.deepEqual(defendSpellDamage(parts, false, true, { Fire: { resistant: true, vulnerable: true }, Cold: { immune: true } }), [{ type: 'Fire', amount: 6 }, { type: 'Cold', amount: 0 }]);
-  assert.deepEqual(defendSpellDamage(parts, true, true, {}, 4), [{ type: 'Fire', amount: 0 }, { type: 'Cold', amount: 1 }]);
-  assert.deepEqual(defendSpellDamage(parts, false, false, { Fire: { immune: true } }, 4), [{ type: 'Fire', amount: 0 }, { type: 'Cold', amount: 1 }]);
   assert.deepEqual(spellDamageParts(spec, [7, 8, 4, 5], 0, true), [{ type: 'Fire', amount: 15 }, { type: 'Cold', amount: 9 }]);
   assert.deepEqual(spellDamageParts({ ...spec, components: spec.components.map(c => ({ ...c, type: 'Psychic' })) }, [9, 5]), [{ type: 'Psychic', amount: 14 }]);
 });
@@ -3088,21 +3058,22 @@ test('Tiefling explicitly chooses slots or free casts and can upcast with ordina
 });
 
 test('a legacy reaction after a slotted spell does not consume or count as another slot', () => {
-  const { db, start, call, gm } = setup('wizard', 5);
+  const env = setup('wizard', 5), { db, start, call, gm } = env;
   try {
     configureTiefling(db);
     const b = start().battle;
-    assert.equal(call('act', { kind: 'cast', slot: 'action', spellId: 'magic-missile', source: 'slot', level: 1 }).status, 200);
-    assert.equal(call('act', { kind: 'resolve', note: 'Spell effects confirmed' }, gm).status, 200);
+    const enemyId = b.fighters[1].id;
+    assert.equal(call('act', { kind: 'cast', slot: 'action', spellId: 'magic-missile', source: 'slot', level: 1, targetIds: [enemyId, enemyId, enemyId] }).status, 200);
+    assert.equal(call('act', { kind: 'spell-defense', targetId: enemyId, multiplier: 1 }, gm).status, 200);
+    assert.equal(call('act', { kind: 'spell-effect', rolls: [1, 1, 1] }).status, 200);
     const before = resourceState(db, 1).spent;
-    const reaction = call('act', { kind: 'cast', actorId: b.fighters[0].id, slot: 'reaction', spellId: 'hellish-rebuke', source: 'legacy', level: 1, targetIds: [b.fighters[1].id] });
-    assert.equal(reaction.status, 200);
-    assert.deepEqual(reaction.battle.slotCasters, [b.fighters[0].id]);
+    const hurt = call('act', { kind: 'resolve', targetId: b.fighters[0].id, sourceId: b.fighters[1].id, effect: 'damage', amount: 2, damageType: 'cięte', note: 'Thorns' }, gm);
+    const { result, asked } = respond(env, hurt, { use: { [b.fighters[0].id]: { 'hellish-rebuke': {} } }, dice: () => [5, 6], forms: { save: () => ({ action: { roll: 20 } }) } });
+    assert.match(asked[0].options[0].cost, /bez miejsca/);
+    assert.deepEqual(result.battle.slotCasters, [b.fighters[0].id]);
     assert.deepEqual(resourceState(db, 1).spent, before);
-    assert.match(reaction.battle.log.join('\n'), /Fiendish Legacy/);
-    assert.equal(call('act', { kind: 'spell-save', targetId: b.fighters[1].id, roll: 20 }, gm).status, 200);
-    assert.equal(call('act', { kind: 'spell-defense', targetId: b.fighters[1].id, multiplier: 1 }, gm).status, 200);
-    assert.equal(call('act', { kind: 'spell-effect', rolls: [5, 6] }).status, 200);
+    assert.equal(resourceState(db, 1).tieflingLegacyUses['hellish-rebuke'], true);
+    assert.equal(call('', {}, gm).battle.fighters[1].damageTaken, 6 + 5, 'three darts, then half of 11 after the save');
   } finally { db.close(); }
 });
 
@@ -3360,12 +3331,14 @@ test('GM alone confirms damage defenses; hidden immunity prevents damage without
 
 test('long rests restore ordinary slots; short rests only restore Pact Magic, never Mystic Arcanum', () => {
   for (const classId of ['bard', 'warlock']) {
-    const { db, call, start, gm, rest, player } = setup(classId, classId === 'warlock' ? 11 : 3);
+    const env = setup(classId, classId === 'warlock' ? 11 : 3), { db, call, start, gm, rest, player } = env;
     try {
       const b = start().battle;
-      const body = classId === 'bard' ? { spellId: 'cure-wounds', source: 'slot', level: 1, slot: 'action', targetIds: [b.fighters[0].id] }
-        : { spellId: 'hellish-rebuke', source: 'pact', level: 5, slot: 'reaction', targetIds: [b.fighters[1].id] };
-      assert.equal(call('act', { kind: 'cast', ...body }).status, 200);
+      if (classId === 'bard') assert.equal(call('act', { kind: 'cast', spellId: 'cure-wounds', source: 'slot', level: 1, slot: 'action', targetIds: [b.fighters[0].id] }).status, 200);
+      else {
+        respond(env, call('act', { kind: 'resolve', targetId: b.fighters[0].id, sourceId: b.fighters[1].id, effect: 'damage', amount: 1, note: 'Thorns' }, gm), { use: { [b.fighters[0].id]: { 'hellish-rebuke': {} } } });
+        assert.equal(resourceState(db, 1).pactSpent, 1);
+      }
       assert.equal(rest('long').status, 409);
       call('end', {}, gm);
       assert.equal(rest('long', player).status, 404);
@@ -3489,19 +3462,16 @@ test('concentration persists as a character resource, damage prompts a CON save 
   } finally { db.close(); }
 });
 
-test('Shield can interrupt a hit after deferring reaction; it consumes one slot and expires at the next own turn', () => {
-  const { db, call, start, gm } = setup('wizard');
+test('Shield interrupts a hit, consumes one slot and expires at the next own turn', () => {
+  const env = setup('wizard'), { db, call, start, gm } = env;
   try {
     const b = start().battle, self = b.fighters[0].id;
-    assert.equal(call('act', { kind: 'skip', slot: 'reaction' }).status, 200);
-    assert.equal(call().battle.fighters[0].reaction, '');
     call('next', {}, gm);
     const hit = call('act', { kind: 'attack', slot: 'action', targetId: self, roll: 10, attack: { id: 'attack', name: 'Claw', bonus: 4, dice: 1, sides: 6, damageBonus: 2 } }, gm);
-    assert.equal(hit.battle.pending.kind, 'damage');
-    const shield = call('act', { kind: 'cast', actorId: self, slot: 'reaction', spellId: 'shield', level: 1, source: 'slot' });
-    assert.equal(shield.status, 200);
-    assert.equal(shield.battle.fighters[0].ac, 16);
-    assert.equal(shield.battle.pending, null);
+    const { result, asked } = respond(env, hit, { use: { [self]: { shield: {} } } });
+    assert.equal(asked[0].options[0].chance, 100, 'the player sees that the spell stops this hit');
+    assert.equal(result.battle.fighters[0].ac, 16);
+    assert.equal(result.battle.pending, null);
     assert.equal(resourceState(db, 1).spent[0], 1);
     call('next', {}, gm); call('next', {}, gm);
     assert.equal(call().battle.fighters[0].ac, 11);
@@ -3537,7 +3507,7 @@ test('multiple damage sources require separate concentration saves and Vicious M
 });
 
 test('Bardic Inspiration consumes one grant, modifies a failed check and Font spends an available slot', () => {
-  const { db, call, start, gm, ally, rest } = setup('bard', 5);
+  const env = setup('bard', 5), { db, call, start, gm, ally, rest } = env;
   try {
     const [bard, , recipient] = start().battle.fighters;
     const grant = { kind: 'bard-inspire', actorId: bard.id, targetId: recipient.id, confirmed: true };
@@ -3545,12 +3515,11 @@ test('Bardic Inspiration consumes one grant, modifies a failed check and Font sp
     assert.equal(call('act', grant).status, 200);
     assert.equal(resourceState(db, 1).bardicSpent, 1);
     assert.equal(resourceState(db, 2).bardicInspiration.die, 8);
-    assert.equal(call('act', { kind: 'ability-check', actorId: recipient.id, ability: 'str', roll: 5, dc: 10 }, ally).status, 200);
-    assert.equal(call('act', { kind: 'bard-use', actorId: recipient.id, roll: 9 }, ally).status, 409);
-    const used = call('act', { kind: 'bard-use', actorId: recipient.id, roll: 5 }, ally);
-    assert.equal(used.status, 200);
-    assert.equal(used.battle.bardRoll.failed, false);
+    const check = call('act', { kind: 'ability-check', actorId: recipient.id, ability: 'str', roll: 5, dc: 10 }, ally);
+    const { asked } = respond(env, check, { use: { [recipient.id]: { 'bardic-inspiration': {} } }, dice: () => [5] });
+    assert.equal(asked[0].options[0].chance, 50, 'k8 has to show at least 5');
     assert.equal(resourceState(db, 2).bardicInspiration, undefined);
+    assert.ok(call().battle.log.some(line => /Bardic Inspiration, sukces/.test(line)));
     assert.equal(call('act', { kind: 'bard-font', level: 1 }).status, 200);
     assert.equal(resourceState(db, 1).bardicSpent, 0);
     assert.equal(resourceState(db, 1).spent[0], 1);
@@ -3566,20 +3535,18 @@ test('Bardic Inspiration consumes one grant, modifies a failed check and Font sp
 });
 
 test('Superior Inspiration restores up to two and Countercharm uses a reaction on a failed save', () => {
-  const { db, call, start, ally } = setup('bard', 18);
+  const env = setup('bard', 18), { db, call, start, ally } = env;
   try {
     const state = resourceState(db, 1);
     state.bardicSpent = 3;
     saveResources(db, 1, state);
     const [bard, , recipient] = start().battle.fighters;
     assert.equal(resourceState(db, 1).bardicSpent, 1);
-    assert.equal(call('act', { kind: 'saving-throw', actorId: recipient.id, ability: 'wis', condition: 'frightened', roll: 2, dc: 12 }, ally).status, 200);
-    const charm = { kind: 'bard-countercharm', actorId: bard.id, roll: 2, roll2: 15, confirmed: true };
-    const result = call('act', charm);
-    assert.equal(result.status, 200);
-    assert.equal(result.battle.bardRoll.failed, false);
+    const save = call('act', { kind: 'saving-throw', actorId: recipient.id, ability: 'wis', condition: 'frightened', roll: 2, dc: 12 }, ally);
+    const { result, asked } = respond(env, save, { use: { [bard.id]: { countercharm: {} } }, dice: () => [2, 15] });
+    assert.equal(asked.find(question => question.kind === 'form').to, recipient.id, 'the creature that failed rolls again');
     assert.equal(result.battle.fighters[0].reaction, 'Countercharm');
-    assert.equal(call('act', charm).status, 409);
+    assert.ok(result.battle.log.some(line => /Countercharm → Ally, sukces/.test(line)));
   } finally { db.close(); }
 });
 
@@ -3618,33 +3585,32 @@ test('Words of Creation resolves Power Word Kill separately for each target', ()
 });
 
 test('Peerless Skill does not spend inspiration on failure or allow a second attempt', () => {
-  const { db, call, start } = setup('bard', 14);
+  const env = setup('bard', 14), { db, call, start, gm } = env;
   try {
     db.exec("UPDATE characters SET subclass = 'College of Lore' WHERE id = 1");
-    start();
-    const check = { kind: 'ability-check', ability: 'str', roll: 2, dc: 15 };
-    assert.equal(call('act', check).status, 200);
-    assert.equal(call('act', { kind: 'bard-peerless', roll: 10 }).status, 200);
+    const self = start().battle.fighters[0].id;
+    const check = { kind: 'ability-check', ability: 'str', roll: 10, dc: 15 }, plan = value => ({ use: { [self]: { 'peerless-skill': {} } }, dice: () => [value] });
+    respond(env, call('act', check), plan(2));
     assert.equal(resourceState(db, 1).bardicSpent, undefined);
-    assert.equal(call('act', { kind: 'bard-peerless', roll: 10 }).status, 409);
-    assert.equal(call('act', { ...check, roll: 10 }).status, 200);
-    assert.equal(call('act', { kind: 'bard-peerless', roll: 5 }).battle.bardRoll.failed, false);
+    assert.equal(call().battle.fighters[0].reaction, 'Peerless Skill');
+    assert.equal(call('act', check).battle.flow, undefined, 'the reaction is used up');
+    for (let i = 0; i < 3; i++) call('next', {}, gm);
+    respond(env, call('act', check), plan(5));
     assert.equal(resourceState(db, 1).bardicSpent, 1);
+    assert.equal(call('act', { ...check, roll: 2 }).battle.flow, undefined);
   } finally { db.close(); }
 });
 
 test('Cutting Words changes a successful check and spends a reaction and inspiration', () => {
-  const { db, call, start, ally } = setup('bard', 5);
+  const env = setup('bard', 5), { db, call, start, gm } = env;
   try {
     db.exec("UPDATE characters SET subclass = 'College of Lore' WHERE id = 1");
-    const [bard, , recipient] = start().battle.fighters;
-    assert.equal(call('act', { kind: 'ability-check', actorId: recipient.id, ability: 'str', roll: 12, dc: 10 }, ally).status, 200);
-    const cutting = { kind: 'bard-cutting', actorId: bard.id, roll: 4, confirmed: true };
-    assert.equal(call('act', { ...cutting, confirmed: false }).status, 409);
-    const result = call('act', cutting);
-    assert.equal(result.status, 200);
-    assert.equal(result.battle.bardRoll.failed, true);
+    const [bard, enemy] = start().battle.fighters;
+    const reported = call('act', { kind: 'event-report', event: 'result', roll: 'check', ability: 'str', dc: 10, results: [{ targetId: enemy.id, natural: 11, total: 12, success: true }] }, gm);
+    const { result, asked } = respond(env, reported, { use: { [bard.id]: { 'cutting-words-check': {} } }, dice: () => [4] });
+    assert.equal(asked[0].options[0].chance, undefined, 'the player does not learn the numbers of a monster');
     assert.equal(result.battle.fighters[0].reaction, 'Cutting Words');
+    assert.ok(result.battle.log.some(line => /Enemy: test STR poza aplikacją — porażka/.test(line)));
     assert.equal(resourceState(db, 1).bardicSpent, 1);
   } finally { db.close(); }
 });
@@ -3822,7 +3788,7 @@ test('Beast Spells gates costly components without consuming the slot and allows
 });
 
 test('Natural Recovery keeps the free Circle spell and short-rest recovery independent', () => {
-  const { db, player, gm, call, start } = setup('druid', 6);
+  const env = setup('druid', 6), { db, player, gm, call, start } = env;
   try {
     db.exec("UPDATE characters SET subclass = 'Circle of the Land' WHERE id = 1");
     const stats = JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data);
@@ -3833,7 +3799,7 @@ test('Natural Recovery keeps the free Circle spell and short-rest recovery indep
     saveResources(db, 1, state);
     start();
     const cast = call('act', { kind: 'cast', slot: 'bonus', spellId: 'misty-step', source: 'natural-recovery', level: 2 }, player);
-    assert.equal(cast.status, 200, cast.error);
+    respond(env, cast);
     assert.equal(resourceState(db, 1).spent[1], 1);
     assert.equal(call('end', {}, gm).status, 200);
     const recover = slots => {

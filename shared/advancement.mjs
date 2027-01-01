@@ -1,8 +1,11 @@
 import { epicBoons, epicBoonForName } from './epic-boons.mjs';
+import { eligibleGeneralFeats, generalFeatForName } from './general-feats.mjs';
 import { characterTraits } from './character-traits.mjs';
 import { eligibleOriginFeats } from './origin-feats.mjs';
 
 export const advancementSource = 'https://www.dndbeyond.com/sources/dnd/br-2024/creating-a-character#LevelAdvancement';
+// Feats that raise one ability score by 1: general feats to 20, epic boons to 30.
+export const featIncrease = name => { const feat = epicBoonForName(name); return feat ? { feat, max: 30 } : generalFeatForName(name) ? { feat: generalFeatForName(name), max: 20 } : null; };
 export function hasLevelFeat(character) {
   return [4, 8, 12, 16, 19].includes(character.level)
     || character.class.includes('Fighter') && [6, 14].includes(character.level)
@@ -10,20 +13,20 @@ export function hasLevelFeat(character) {
 }
 export function levelFeatOptions(character, statistics) {
   const owned = new Set(characterTraits(character, statistics).feats);
-  return [...eligibleOriginFeats(character), ...(character.level >= 19 ? epicBoons : [])].filter(feat => !owned.has(feat.name) && !feat.list && !(feat.spells?.length) && !feat.cantrips?.length);
+  return [...eligibleOriginFeats(character), ...eligibleGeneralFeats(character, statistics), ...(character.level >= 19 ? epicBoons : [])].filter(feat => !owned.has(feat.name) && !feat.list && !(feat.spells?.length) && !feat.cantrips?.length);
 }
 export function advancementPreview(character, statistics, draft) {
   const next = { ...character, level: character.level + 1, subclass: character.level === 2 ? draft.subclass || '' : character.subclass };
   const stats = structuredClone(statistics);
   const before = characterTraits(character, statistics);
   const increases = draft.increases ?? {};
-  if (hasLevelFeat(next) && (draft.featMode !== 'feat' || epicBoonForName(draft.feat))) {
+  if (hasLevelFeat(next) && (draft.featMode !== 'feat' || featIncrease(draft.feat))) {
     for (const id of ['str', 'dex', 'con', 'int', 'wis', 'cha']) {
       if (Number.isInteger(stats.values[id])) stats.values[id] += Number(increases[id]) || 0;
     }
   }
   if (hasLevelFeat(next) && draft.featMode === 'feat' && draft.feat) {
-    stats.levelFeats = [...(stats.levelFeats ?? []), { name: draft.feat, level: next.level, ...(epicBoonForName(draft.feat) ? { ability: Object.keys(increases).find(id => increases[id]) } : {}) }];
+    stats.levelFeats = [...(stats.levelFeats ?? []), { name: draft.feat, level: next.level, ...(featIncrease(draft.feat) ? { ability: Object.keys(increases).find(id => increases[id]) } : {}) }];
   }
   if (next.level === 20) {
     const ids = next.class.includes('Barbarian') ? ['str', 'con'] : next.class.includes('Monk') ? ['dex', 'wis'] : [];

@@ -101,6 +101,7 @@ Próba należy do każdej aktualizacji produkcji: `db:backup:verify` odtwarza ko
 | Data | Kopia | Wynik |
 |---|---|---|
 | 31 grudnia 2026 | zaszyfrowana, z 30 grudnia 2026 | komplet 328 rekordów, 0 różnic, kod etapu 4 |
+| 31 grudnia 2026 | zaszyfrowana, sprzed wdrożenia etapu 4 | komplet 346 rekordów, 0 różnic |
 
 ## Decyzje
 

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, endWithConfirmation } from '../../api';
 import { Card } from '../../components/ui/Card';
 
-type Session = { game: { id: number; name: string; description: string }; members: Member[]; activeSession: { id: number; startedAt: number } | null; activeBattle: { sessionId: number } | null; longRest: LongRestPlan | null; rest?: RestInProgress | null };
+type Session = { game: { id: number; name: string; description: string }; members: Member[]; activeSession: { id: number; startedAt: number } | null; activeBattle: { sessionId: number; scene?: boolean } | null; longRest: LongRestPlan | null; rest?: RestInProgress | null };
 
 export function GameSessionPage({ gameId, userId }: { gameId: number; userId: number }) {
   const [editing, setEditing] = useState(false);
@@ -42,7 +42,7 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
   async function changeSession() {
     if (!session || pending) return;
     const current = session.activeSession;
-    if (current && !window.confirm(`Zakończyć sesję? ${session.activeBattle ? 'Trwająca walka też się zakończy. ' : ''}Wszystkie postacie zakończą w niej udział. Nadal będą należeć do gry.`)) return;
+    if (current && !window.confirm(`Zakończyć sesję? ${session.activeBattle?.scene ? 'Otwarta scena też się zamknie. ' : session.activeBattle ? 'Trwająca walka też się zakończy. ' : ''}Wszystkie postacie zakończą w niej udział. Nadal będą należeć do gry.`)) return;
     setPending(true); setError(''); setMessage('');
     try {
       const saved = await (current ? endWithConfirmation<{ backupFailed?: true }>(`/games/${gameId}/sessions/end`, { sessionId: current.id })
@@ -91,7 +91,8 @@ export function GameSessionPage({ gameId, userId }: { gameId: number; userId: nu
         <section className="gm-menu-group" aria-labelledby="gm-session-menu">
           <h2 id="gm-session-menu">Sesja i walka</h2>
           {session.activeSession ? <>
-            <a className="gm-menu-action primary-button" href={`?gmGame=${gameId}&battle=1`}>{session.activeBattle ? 'Wróć do walki' : 'Rozpocznij walkę'}</a>
+            <a className="gm-menu-action primary-button" href={`?gmGame=${gameId}&battle=1`}>{session.activeBattle?.scene ? 'Wróć do sceny' : session.activeBattle ? 'Wróć do walki' : 'Rozpocznij walkę'}</a>
+            {!session.activeBattle && <a className="gm-menu-action" href={`?gmGame=${gameId}&battle=1&scene=1`}>Scena poza walką</a>}
             <button type="button" className="gm-menu-action is-danger" disabled={pending} onClick={() => void changeSession()}>Zakończ sesję</button>
           </> : <button type="button" className="gm-menu-action primary-button" disabled={pending} onClick={() => void changeSession()}>Rozpocznij sesję</button>}
         </section>

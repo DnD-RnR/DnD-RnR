@@ -10,7 +10,7 @@ import { dueStartZoneEvents, zoneMovementDue } from '../spell-zones.mjs';
 
 // Records facts or finishes a spell that is being settled already.
 const settling = ['condition', 'condition-source', 'condition-sight', 'exhaustion', 'flight-state', 'base-size', 'concentration', 'end-concentration', 'relentless-rage',
-  'spell-save', 'spell-defense', 'spell-effect', 'zone-place', 'zone-end', 'resolve'];
+  'spell-save', 'spell-defense', 'spell-effect', 'zone-place', 'zone-end', 'resolve', 'event-report', 'ready-trigger', 'reaction-settings'];
 const current = b => b.fighters[b.turn];
 const repeatSaves = 'Powtórz rzuty obronne na koniec tury.';
 
@@ -19,9 +19,7 @@ export const waiting = {
   initiativeSwap: { ask: 'Najpierw zdecydujcie o zamianie inicjatywy z atutu Alert.', open: b => b.initiativeSwaps?.length, allows: ['initiative-swap'] },
   initiative: { ask: 'Najpierw ustalcie kolejność przy remisie inicjatywy.', open: b => b.initiativeTies?.length, allows: ['initiative-order'] },
   legendary: { ask: 'Najpierw rozstrzygnij akcje legendarne.', open: b => b.legendaryWindow,
-    allows: ['monster-feature', 'resolve', 'concentration', 'relentless-rage', 'condition', 'condition-source'] },
-  casting: { ask: 'Najpierw rozstrzygnij rzucany czar.', open: b => b.pending?.kind === 'casting',
-    allows: ['casting-pass', 'casting-continue', 'counterspell-save'], allowsAlso: body => ['cast', 'monster-cast'].includes(body.kind) && body.spellId === 'counterspell' },
+    allows: ['monster-feature', 'resolve', 'concentration', 'relentless-rage', 'condition', 'condition-source', 'event-report', 'ready-trigger', 'reaction-settings'] },
   zoneStart: { ask: 'Najpierw rozlicz wyzwalacze początku tury w Web.', open: b => dueStartZoneEvents(b, current(b)).length,
     allows: [...settling, 'zone-start', 'zone-leave', 'zone-free', 'zone-fire-members', 'death'] },
   zonePosition: { ask: 'MG musi odtworzyć położenie stref lub potwierdzić przesunięcie chmury na początku tury.', open: zoneMovementDue, allows: [...settling, 'zone-move'] },
@@ -50,7 +48,7 @@ export function requireSettled(b, names) {
 }
 export function requireAllowed(b, names, body) {
   for (const name of names) {
-    const { ask, allows, allowsAlso } = waiting[name];
-    requireValue(!isWaiting(b, name) || allows.includes(body.kind) || allowsAlso?.(body), ask);
+    const { ask, allows } = waiting[name];
+    requireValue(!isWaiting(b, name) || allows.includes(body.kind), ask);
   }
 }

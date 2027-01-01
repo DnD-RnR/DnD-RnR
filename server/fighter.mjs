@@ -1,3 +1,4 @@
+import { movedAway, pushed } from './reactions/facts.mjs';
 import { grantInspiration, hasInspiration } from './inspiration.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
@@ -64,7 +65,7 @@ export function handleFighter({ db, b, body, canControl, activeMember, log }) {
       f.secondWindUses--;
       state.secondWindUses = f.secondWindUses;
     }
-    log(b, `${f.name}: Tactical Mind, wynik ${test.total}, ST ${test.dc} — ${test.success ? 'sukces; zużyto Second Wind' : 'porażka; zachowano Second Wind'}.`);
+    log(b, `${f.name}: Tactical Mind, wynik ${test.total}${test.secretDc ? '' : `, ST ${test.dc}`} — ${test.success ? 'sukces; zużyto Second Wind' : 'porażka; zachowano Second Wind'}.`);
   }
   saveResources(db, f.characterId, state);
   return true;
@@ -141,6 +142,7 @@ export function fighterShift(b, f, feet, log, label) {
   check(Number.isInteger(feet) && feet >= 0 && feet <= Math.floor(spellSpeed(f) / 2), 'Ruch przekracza połowę szybkości.');
   if (!feet) return;
   f.lastFreeMovement = { feet, opportunityAttacks: false, source: label };
+  movedAway(b, f);
   log(b, `${f.name}: ${label} — ${feet} stóp bez ataków okazyjnych.`);
 }
 
@@ -191,7 +193,7 @@ export function applyWeaponMastery(b, actor, target, p, body, amount, log) {
     const size = timedSize(target)?.toLowerCase();
     check(Number.isInteger(body.pushFeet) && body.pushFeet >= 0 && body.pushFeet <= 10 &&
       !['huge', 'gargantuan'].includes(size) && (size || body.confirmedSize === true), 'Push działa na cel rozmiaru najwyżej Large i do 10 stóp.');
-    if (body.pushFeet) log(b, `${target.name}: Push ${body.pushFeet} stóp od ${actor.name}.`);
+    if (body.pushFeet) pushed(b, target, `${target.name}: Push ${body.pushFeet} stóp od ${actor.name}.`, log);
   }
   const alive = target.deathFailures < 3 && (target.characterId || target.hp > 0);
   if (mastery === 'Sap') {

@@ -1,7 +1,7 @@
 import { activeBattleInGame } from './active-battle.mjs';
-import { epicBoonForName } from '../shared/epic-boons.mjs';
+import { maneuverCount } from '../shared/maneuvers.mjs';
 import { randomUUID, createHash } from 'node:crypto';
-import { advancementPreview, hasLevelFeat, levelFeatOptions } from '../shared/advancement.mjs';
+import { advancementPreview, featIncrease, hasLevelFeat, levelFeatOptions } from '../shared/advancement.mjs';
 import { characterTraits, validateTraitSelection } from '../shared/character-traits.mjs';
 import { spellcastingProfile, validateSpellSelection } from '../shared/spellcasting.mjs';
 import options from '../shared/character-options.json' with { type: 'json' };
@@ -58,12 +58,17 @@ function validateAdvancement(db, character, previous, draft) {
   if (hasLevelFeat(next)) {
     if (draft.featMode === 'feat') {
       if (!levelFeatOptions(next, previous).some(f => f.name === draft.feat)) return error('Wybierz dostępny atut, którego jeszcze nie masz.');
-      const epic = epicBoonForName(draft.feat);
-      if (epic) {
-        const increases = Object.entries(draft.increases ?? {}).filter(([, value]) => value);
-        if (increases.length !== 1 || increases[0][1] !== 1 || !epic.abilities.includes(increases[0][0]) || !Number.isInteger(previous.values[increases[0][0]]) || previous.values[increases[0][0]] >= 30) return error('Epic Boon: zwiększ jedną dozwoloną cechę o 1, maksymalnie do 30.');
+      const raise = featIncrease(draft.feat);
+      const increases = Object.entries(draft.increases ?? {}).filter(([, value]) => value);
+      if (!raise && increases.length) return error('Wybierz atut albo zwiększenie cech.');
+      if (raise) {
+        const [ability, amount] = increases[0] ?? [];
+        // A feat may be taken even when its ability score cannot rise any more.
+        const full = raise.max === 20 && !increases.length && raise.feat.abilities.every(id => previous.values[id] >= 20);
+        if (!full && (increases.length !== 1 || amount !== 1 || !raise.feat.abilities.includes(ability) || !Number.isInteger(previous.values[ability]) || previous.values[ability] >= raise.max)) {
+          return error(`${raise.max === 30 ? 'Epic Boon' : raise.feat.name}: zwiększ jedną dozwoloną cechę o 1, maksymalnie do ${raise.max}.`);
+        }
       }
-      if (!epic && Object.values(draft.increases ?? {}).some(Boolean)) return error('Wybierz atut albo zwiększenie cech.');
     } else {
       if (Object.values(draft.increases ?? {}).reduce((sum, n) => sum + n, 0) !== 2) return error('Rozdziel dwa punkty cech: +2 do jednej lub +1 do dwóch.');
       for (const [id, amount] of Object.entries(draft.increases ?? {})) if (amount && (!Number.isInteger(previous.values[id]) || previous.values[id] + amount > 20)) return error('Uzupełnij zwiększane cechy; ten wybór nie może podnieść ich powyżej 20.');
@@ -74,7 +79,10 @@ function validateAdvancement(db, character, previous, draft) {
   for (const group of oldTraits.groups) {
     if (['invocations', 'druidForms'].includes(group.id)) continue;
     const prior = previous.traits[group.id] ?? [];
-    if (prior.some(value => !(stats.traits[group.id] ?? []).includes(value))) return error(`${group.label}: awans nie pozwala usuwać wcześniejszych stałych wyborów.`);
+    const removed = prior.filter(value => !(stats.traits[group.id] ?? []).includes(value)).length;
+    // Learning new maneuvers, a Battle Master may replace one of those known.
+    if (group.id === 'maneuvers' && maneuverCount(next) > maneuverCount(character) && removed === 1) continue;
+    if (removed) return error(`${group.label}: awans nie pozwala usuwać wcześniejszych stałych wyborów.`);
   }
   if (Object.keys(stats.traits).some(id => !traitProfile.groups.some(g => g.id === id))) return error('Usuń wybory, które nie pasują do nowej podklasy lub poziomu.');
   const traitError = validateTraitSelection(next, { ...stats, requireCompleteTraits: true });

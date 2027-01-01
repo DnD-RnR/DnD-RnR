@@ -14,10 +14,10 @@ export function openLegendaryWindow(b, current) {
   return eligible;
 }
 
-export function handleMonsterUsage(b, body, gm, log) {
+export function handleMonsterUsage(b, body, gm, log, canControl = () => false) {
   if (!['monster-feature', 'monster-recharge'].includes(body.kind)) return false;
-  check(gm && !b.pending, 'MG może użyć zdolności po rozstrzygnięciu bieżącego działania.');
   const actor = b.fighters.find(f => f.id === body.actorId);
+  check((gm || actor?.summon && canControl(actor)) && !b.pending, 'MG może użyć zdolności po rozstrzygnięciu bieżącego działania.');
   const block = actor && blockFor(b, actor);
   check(block && actor.hp > 0, 'Wybierz żywego potwora z kartą bestiariusza.');
   const feature = monsterFeatures(block).find(feature => feature.id === body.featureId);

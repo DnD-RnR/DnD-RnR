@@ -4,6 +4,34 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- Reakcje znów działają. Aplikacja sama rozpoznaje moment, pyta właściwą osobę, liczy szanse i wskazuje najtańszą skuteczną możliwość. Pozostali widzą, na kogo czeka walka. Pełna lista: [docs/REACTIONS.md](docs/REACTIONS.md).
+- MG potwierdza tylko to, czego aplikacja nie wie, na przykład odległość. Koszt znika dopiero po potwierdzeniu. Za gracza, który odszedł, MG może zrezygnować z reakcji.
+- Gdy ktoś może zareagować przed rzutem, atak, rzut obronny, test i czar najpierw się deklaruje. Kości padają po decyzjach, także przy atakach będących reakcją.
+- Reakcja, która nic nie zmieni, nie pojawia się sama. Przy każdej reakcji gracz wybiera: pytaj, gdy pomoże, zawsze albo nigdy.
+- Interception nie przepada, gdy obrażenia spadły do zera dzięki komuś innemu.
+- Dominate: rozkazy wydaje gracz, który kontroluje istotę, a MG potwierdza to, czego gracz nie wie. Obie reakcje znikają razem albo wcale.
+- Ready sam rozpoznaje wejście w zasięg, atak na sojusznika, początek i koniec rzucania czaru oraz pojawienie się wroga. Pozostałe wyzwalacze ogłasza MG. Reakcja pada zaraz po wyzwalaczu: po jednym ataku z obrażeniami, po odcinku ruchu, a przy początku czaru zanim ten zadziała.
+- Gracz nie zobaczy ukrytych ST, KP, kości ani premii potworów, także pośrednio przez szansę albo listę możliwości. ST bez pewnego źródła po stronie drużyny widzi tylko MG.
+- Powtórzone albo spóźnione odpowiedzi niczego nie zapisują drugi raz, także przez dwa serwery. Po rzucie nie można wycofać działania. Gdy sytuacja zmieni się przed odpowiedzią, pytanie pada ponownie, a rzucone kości zostają.
+- W scenie poza walką działają czary i zdolności z karty, a inni mogą na nie zareagować. Ile czasu mija, mówi MG.
+- MG może podać odległości i widoczność całej sceny zamiast potwierdzać każdy zasięg. Informacja przestaje dotyczyć istoty, która się przemieściła, i można ją powtórzyć jednym przyciskiem.
+- Magic Missile wywołuje jeden rzut na koncentrację od sumy obrażeń. Tortoise Shell słabnie po własnej teleportacji.
+- Misty Escape: efekt wybiera się w tym samym oknie. Reweave Fate działa też na własny nieudany test, a Fount of Moonlight może przedłużyć krótkie oślepienie.
+- Ruch ma licznik z długościami +5, +10 i +15, osobne szybkości lotu, wspinaczki i pływania, trudny teren oraz ataki okazyjne. Ruch z reakcji nie zużywa zwykłego ruchu.
+- Akcja Ready: atak, ruch, czar z koncentracją albo inna akcja na wybrany moment.
+- MG zgłasza zdarzenia spoza aplikacji, na przykład pułapkę albo rzut przy stole. „Scena poza walką” daje te same reakcje bez inicjatywy i tur.
+- Battle Master wybiera manewry na karcie, a w walce używa wszystkich. Doszły atuty Sentinel, War Caster, Defensive Duelist i Polearm Master.
+- Chowańce i przywołane istoty zostają z postacią, mają własną turę i słuchają gracza. MG może przekazać graczowi dowolną istotę.
+- 13 kolejnych czarów ma automatyczny efekt, między innymi Magic Missile, Confusion i Dominate.
+- Potwory z bestiariusza SRD używają reakcji ze swoich kart.
+- Paladyn składa Vow of Enmity przy ataku i przenosi przysięgę po śmierci celu. Wcześniej interfejs nie miał tej zdolności.
+- Osoby pytane jednocześnie odpowiadają niezależnie, bez komunikatu o konflikcie.
+- Atak będący reakcją wręcz nie pyta już o „wręcz czy dystans”, także przy potworze wpisanym ręcznie.
+
+## 31 grudnia 2026 – Etap 4: modernizacja silnika walki
+
+Wdrożony na produkcję, commit `701251d`.
+
 - Automatyczna kopia nigdy nie zatrzymuje walki. Przy kilku serwerach naraz powstaje jedna kopia, a nie kilka, także gdy trwa długo. Serwer uśpiony w trakcie kopii po obudzeniu niczego nie nadpisze.
 - Automatyczne kopie działają też na podglądach Vercela. Wcześniej kopia podglądu zawsze wychodziła niekompletna, bo obok leży przestrzeń produkcyjna. Kopii produkcji to nie dotyczyło.
 - Atut Alert pozwala zamienić się inicjatywą z jednym sojusznikiem zaraz po rzutach. Gracz sojusznika musi się zgodzić, a obezwładnione postacie nie mogą się zamieniać. Remisy rozstrzyga się po zamianach.

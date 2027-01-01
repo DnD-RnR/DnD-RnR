@@ -6,6 +6,7 @@ import { characterTraits, validateTraitSelection, dragonbornAncestries, dragonbo
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
 import { speciesSaveAdvantage, speciesD20 } from '../shared/species.mjs';
 import { publicCaster, spendSpell, resourceState, saveResources, handleSpellResources } from './spell-resources.mjs';
+import { answerFlow } from './test-fixtures/reactions.mjs';
 import { completeRest, restRequestWithRations } from './test-fixtures/rest.mjs';
 import { handleBattles } from './battles.mjs';
 import { exportRows, hydrate } from './firestore.mjs';
@@ -219,7 +220,7 @@ test('Goliath fire, frost and hill apply their hit effects and spend exactly one
   }
 });
 
-test('Goliath stone reduces pending damage, storm retaliates once and cloud consumes a bonus action', () => {
+test('Goliath stone reduces damage once it is known, storm answers it once and cloud consumes a bonus action', () => {
   for (const ancestry of ['stone', 'storm', 'cloud']) {
     const f = fixture('Goliat (Goliath)', { giantAncestry: [ancestry] });
     try {
@@ -231,15 +232,13 @@ test('Goliath stone reduces pending damage, storm retaliates once and cloud cons
       } else {
         f.call('next');
         const attack = { id: 'club', name: 'Club', bonus: 10, dice: 1, sides: 12, damageBonus: 0, type: 'obuchowe', light: false };
-        assert.equal(f.call('act', { kind: 'attack', slot: 'action', targetId: actorId, attack, roll: 15 }).status, 200);
-        if (ancestry === 'stone') assert.equal(f.call('act', { kind: 'species-stone', actorId, confirmed: true, roll: 5 }, f.player).status, 200);
+        assert.equal(f.call('act', { kind: 'attack', slot: 'action', targetId: actorId, attack, roll: 15 }).battle.flow, undefined, 'nothing is asked before the damage');
         const damage = f.call('act', { kind: 'damage', rolls: [10] });
-        assert.equal(damage.status, 200); assert.equal(damage.battle.fighters[0].hp, ancestry === 'stone' ? 17 : 10);
-        if (ancestry === 'storm') {
-          assert.equal(f.call('act', { kind: 'species-storm', actorId, confirmed: true, roll: 8 }, f.player).status, 200);
-          assert.equal(f.call().battle.fighters[1].hp, 72);
-          assert.equal(f.call('act', { kind: 'species-storm', actorId, confirmed: true, roll: 8 }, f.player).status, 409);
-        }
+        assert.equal(damage.status, 200, damage.error);
+        const { result, asked } = answerFlow(f.call, damage, { 1: f.player, gm: f.gm }, { use: { [actorId]: { 'stones-endurance': {}, 'storms-thunder': {} } }, dice: () => [ancestry === 'stone' ? 5 : 8] });
+        assert.equal(result.battle.fighters[0].hp, ancestry === 'stone' ? 17 : 10);
+        assert.equal(asked.filter(question => question.kind === 'choice').length, 1);
+        if (ancestry === 'storm') assert.equal(f.call().battle.fighters[1].hp, 72);
       }
       assert.equal(resourceState(f.db, 1).giantAncestryUses, 2);
     } finally { f.db.close(); }

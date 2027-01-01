@@ -1,9 +1,6 @@
 import { check, RuleError } from '../shared/errors.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
-import { isIncapacitated, canSeeConditionTarget } from '../shared/conditions.mjs';
-import { hasSpellCondition } from './spell-conditions.mjs';
-import { hasTimedModifier } from '../shared/timed-effects.mjs';
-import { adjustBattleRoll } from './epic-boons.mjs';
+import { isIncapacitated } from '../shared/conditions.mjs';
 
 export const isBard = character => character?.class === 'Bard';
 
@@ -16,6 +13,8 @@ export function bardResources(character, charismaModifier, state) {
     die: level >= 15 ? 12 : level >= 10 ? 10 : level >= 5 ? 8 : 6,
     font: level >= 5, countercharm: level >= 7,
     cuttingWords: character.subclass === 'College of Lore' && level >= 3,
+    ...(character.subclass === 'College of Valor' && level >= 3 && { combat: true }),
+    mantle: character.subclass === 'College of Glamour' && level >= 3,
     peerlessSkill: character.subclass === 'College of Lore' && level >= 14,
   };
 }
@@ -37,9 +36,6 @@ export function recoverInspiration(caster, level) {
   caster.state.bardicSpent = bard.max - bard.remaining - 1;
 }
 
-const die = (value, sides) => Number.isInteger(value) && value >= 1 && value <= sides;
-const mindConditions = new Set(['charmed', 'frightened', 'fear', 'hypnotic-pattern']);
-
 export function handleBard({ db, b, body, canControl, activeMember, casterData, log }) {
   const { kind } = body;
   if (typeof kind !== 'string' || !kind.startsWith('bard-')) return false;
@@ -48,18 +44,10 @@ export function handleBard({ db, b, body, canControl, activeMember, casterData, 
   const state = actor.characterId ? resourceState(db, actor.characterId) : null;
   const bard = state && actor.bard;
   const remaining = bard ? Math.max(0, bard.max - (state.bardicSpent ?? 0)) : 0;
-  const r = b.lastRoll;
-  const failed = r && (['attack', 'spell-attack'].includes(r.kind) ? r.hit === false : Number.isFinite(r.dc) && r.total < r.dc);
-  const save = r?.kind === 'saving-throw' ? r : r?.kind === 'spell-save' && r.pending.targets.find(t => t.id === r.targetId);
   const spend = () => {
     check(remaining > 0, 'Brak użyć Bardic Inspiration.');
     state.bardicSpent = (state.bardicSpent ?? 0) + 1;
     saveResources(db, actor.characterId, state);
-  };
-  const react = name => {
-    check(!isIncapacitated(actor) && !actor.reaction && !actor.reactionDeferred && !hasSpellCondition(actor, 'no-reactions') && !hasTimedModifier(actor, 'slow'),
-      'Reakcja jest niedostępna.');
-    actor.reaction = name;
   };
   if (kind === 'bard-font') {
     check(bard?.font, 'Font of Inspiration jest niedostępna.');
@@ -75,53 +63,10 @@ export function handleBard({ db, b, body, canControl, activeMember, casterData, 
     const recipient = target.characterId ? resourceState(db, target.characterId) : target;
     check(!activeInspiration(recipient), 'Cel ma już kość Bardic Inspiration.');
     spend();
-    recipient.bardicInspiration = { die: bard.die, expiresAt: Date.now() + 3600000 };
+    recipient.bardicInspiration = { die: bard.die, expiresAt: Date.now() + 3600000, ...(bard.combat && { combat: true }) };
     if (target.characterId) saveResources(db, target.characterId, recipient);
     actor.bonus = 'Bardic Inspiration';
     log(b, `${actor.name} → ${target.name}: Bardic Inspiration k${bard.die}.`);
-  } else if (kind === 'bard-use' || kind === 'bard-peerless') {
-    const peerless = kind === 'bard-peerless';
-    const recipient = state ?? actor;
-    const inspiration = activeInspiration(recipient);
-    check(failed && r.actorId === actor.id && Number.isFinite(r.total) &&
-      (peerless ? bard?.peerlessSkill && !r.peerlessAttempted && remaining > 0 && ['ability-check', 'attack', 'spell-attack'].includes(r.kind) && die(body.roll, bard.die) : inspiration && die(body.roll, inspiration.die)),
-      'Wymagany jest własny nieudany test i dostępna kość właściwego rozmiaru.');
-    const originalTotal = r.total;
-    adjustBattleRoll(b, r, originalTotal + body.roll);
-    if (peerless) {
-      r.peerlessAttempted = true;
-      if (r.hit ?? r.total >= r.dc) spend();
-      else adjustBattleRoll(b, r, originalTotal);
-    } else {
-      delete recipient.bardicInspiration;
-      if (actor.characterId) saveResources(db, actor.characterId, recipient);
-    }
-    log(b, `${actor.name}: ${peerless ? 'Peerless Skill' : 'Bardic Inspiration'} +${body.roll}.`);
-  } else if (kind === 'bard-cutting') {
-    const p = b.pending;
-    const damage = body.damage === true && (p?.kind === 'damage' && p.attack.dice > 0 ||
-      p?.kind === 'spell' && p.stage === 'effect' && ['attack', 'save'].includes(p.spec.mode) && p.spec.dice > 0);
-    const success = r?.hit === true || r?.kind === 'ability-check' && Number.isFinite(r.dc) && r.total >= r.dc;
-    const source = b.fighters.find(f => f.id === (damage ? p.actorId : r?.actorId));
-    check(bard?.cuttingWords && source && source.id !== actor.id && canSeeConditionTarget(actor, source) &&
-      (body.damage === true ? damage : success) && die(body.roll, bard.die) && body.confirmed === true,
-      'Cutting Words wymaga widzianego celu w 60 stopach oraz potwierdzonego rzutu obrażeń lub udanego ataku albo testu cechy.');
-    react('Cutting Words');
-    spend();
-    if (damage) p.cuttingWordsReduction = (p.cuttingWordsReduction ?? 0) + body.roll;
-    else adjustBattleRoll(b, r, r.total - body.roll);
-    log(b, `${actor.name}: Cutting Words −${body.roll}.`);
-  } else if (kind === 'bard-countercharm') {
-    check(bard?.countercharm && failed && save && Number.isFinite(save.rerollModifier) && !save.countercharm &&
-      [r.condition, r.pending?.conditionChoice, r.pending?.spec.condition, r.pending?.spec.rider].some(value => mindConditions.has(value)) &&
-      (r.targetId === actor.id || body.confirmed === true) && die(body.roll, 20) &&
-      (save.rerollDisadvantage || die(body.roll2, 20)), 'Countercharm wymaga nieudanego rzutu przeciw zauroczeniu lub strachowi w 30 stopach.');
-    react('Countercharm');
-    save.countercharm = true;
-    const current = r.pending && b.pending?.castingId === r.pending.castingId && b.pending.targets?.find(t => t.id === r.targetId);
-    if (current) current.countercharm = true;
-    adjustBattleRoll(b, r, (save.rerollDisadvantage ? body.roll : Math.max(body.roll, body.roll2)) + save.rerollModifier);
-    log(b, `${actor.name}: Countercharm — powtórzony rzut obronny.`);
   } else throw new RuleError('Nieznana zdolność Barda.');
   return true;
 }

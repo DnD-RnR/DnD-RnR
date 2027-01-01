@@ -170,6 +170,8 @@ export function handleStatistics(db, user, path, method, body, send) {
     const traits = Object.fromEntries(submittedTraitEntries.filter(([id]) => supportedTraitGroups.has(id)));
     const traitError = validateTraitSelection(character, { ...body, spells, traits, requireCompleteTraits: true });
     if (traitError) { send(400, { error: traitError }); return true; }
+    const knownManeuvers = stored ? JSON.parse(stored.data).traits?.maneuvers ?? [] : [];
+    if (knownManeuvers.some(id => !(traits.maneuvers ?? []).includes(id)) && inActiveCombat(db, characterId)) { send(409, { error: 'W trakcie walki nie można wymienić znanych manewrów.' }); return true; }
     const druid = druidChoiceUpdate(character, { spells, traits }, stored ? JSON.parse(stored.data) : null, character.class === 'Druid' ? resourceState(db, characterId) : {}, Object.hasOwn(body, 'spells'), Object.hasOwn(body, 'traits'));
     if (druid.error) { send(400, { error: druid.error }); return true; }
     const paladin = paladinChoiceUpdate(character, spells, stored ? JSON.parse(stored.data) : null, character.class === 'Paladyn (Paladin)' ? resourceState(db, characterId) : {});

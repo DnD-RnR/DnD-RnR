@@ -1,5 +1,6 @@
 import { storedKnockout } from '../knockout.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { bardResources } from '../bard.mjs';
 import { defensiveEquipment } from '../armor-class.mjs';
 import { itemDefinition } from '../items.mjs';
@@ -33,7 +34,7 @@ export const fresh = f => {
   f.surgeAttackSpellsUsed = [];
   if (f.monsterStatBlockId) { f.monsterLegendarySpent = 0; f.monsterRechargeChecked = []; }
   if (f.shieldAC) { f.ac -= f.shieldAC; f.shieldAC = 0; }
-  return Object.assign(f, { action: '', bonus: '', reaction: '', reactionDeferred: false, moved: 0, pounceMoved: 0, extraMove: 0, attacksLeft: 0, usedWeapons: [], usedLightWeapons: [], objectInteractionUsed: false, lightExtraUsed: false, dodge: false, attackRollMade: false, recklessActive: false, frenzyUsed: false, disengaged: false, psiStrikeUsed: false, psiReduction: 0, hasteActionUsed: false, extraFlyMove: 0, extraClimbMove: 0, actionSurgeUsedThisTurn: false, surgeAction: null, surgeAttacksLeft: 0, lastAbilityCheck: null, brutalStrikeUsed: false, divineFuryUsed: false, divineStrikeUsed: false, primalStrikeUsed: false, wildResurgenceUsed: false, epicProwessUsed: false });
+  return Object.assign(f, { action: '', bonus: '', reaction: '', moved: 0, pounceMoved: 0, extraMove: 0, attacksLeft: 0, usedWeapons: [], usedLightWeapons: [], objectInteractionUsed: false, lightExtraUsed: false, dodge: false, attackRollMade: false, recklessActive: false, frenzyUsed: false, disengaged: false, psiStrikeUsed: false, psiReduction: 0, hasteActionUsed: false, extraFlyMove: 0, extraClimbMove: 0, actionSurgeUsedThisTurn: false, surgeAction: null, surgeAttacksLeft: 0, lastAbilityCheck: null, brutalStrikeUsed: false, divineFuryUsed: false, divineStrikeUsed: false, primalStrikeUsed: false, wildResurgenceUsed: false, epicProwessUsed: false });
 };
 export const rogueSneakDice = character => character?.class === 'Łotrzyk (Rogue)' ? Math.ceil(character.level / 2) : 0;
 export const fastHands = character => Boolean(rogueSneakDice(character) && character.level >= 3 && character.subclass === 'Thief');
@@ -94,11 +95,19 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
       finesse: strength != null, strengthBonus: strength == null ? null : strength + s.proficiency, strengthDamageBonus: strength } : {};
     attacks.push({ melee: true, id: 'unarmed', ability: unarmedAbility, name: 'Cios bez broni', bonus: unarmedMod + s.proficiency, ...unarmed, ...martial, type: 'obuchowe', light: false });
   }
+  // Polearm Master: a strike with the other end after an attack with such a weapon.
+  if (traits.feats.includes('Polearm Master')) for (const a of attacks) if (a.melee && polearm(equippedWeapons.find(w => String(w.itemId) === a.id))) a.poleStrike = true;
   const gear = { attacks, monkMartialArts, ac: s.ac, speed: s.speed ?? 0, wearingArmor: Boolean(armor), wearingAnyArmor: Boolean(armor),
     equipmentShieldBonus: s.untrainedShield ? 0 : Number.parseInt(shield?.armorClass ?? '0', 10) || 0,
-    equipmentAcBonus: s.equipmentAcBonus, protectionAvailable: Boolean(shield) && styles.includes('protection'),
+    equipmentAcBonus: s.equipmentAcBonus,
     climbSpeed: traits.climbSpeed == null ? 0 : s.speed, swimSpeed: traits.swimSpeed == null ? 0 : s.speed };
   return { gear, s, traits, styles };
+}
+
+// Quarterstaff, Spear, or a melee weapon with Heavy and Reach.
+export function polearm(weapon) {
+  const has = name => (typeof weapon?.properties === 'string' ? JSON.parse(weapon.properties) : weapon?.properties ?? []).some(p => p.startsWith(name));
+  return ['quarterstaff', 'spear'].includes(weapon?.id) || Boolean(weapon) && weapon.type !== 'dystansowa' && has('ciężka') && has('zasięg');
 }
 
 export function characterFighter(db, sessionId, memberId) {
@@ -115,10 +124,11 @@ export function characterFighter(db, sessionId, memberId) {
   const fighter = fresh({ id: randomUUID(), name: c.name, memberId, characterId: c.id, ownerId: c.user_id, level: c.level, timedEffects, appliedTimedHpBonus: timedHpBonus(timedEffects), hp: s.hp, maxHp: s.maxHp + timedHpBonus(timedEffects), tempHp: s.tempHp ?? 0, knockedOut: storedKnockout(resources, s.hp),
     ...gear, ...attackSequenceProfile(c, stats, resources), dexModifier: s.abilities.dex.modifier, sneakAttackDice: rogueSneakDice(c), fastHands: fastHands(c),
     conditionSources: resources.conditionSources ?? [], exhaustion: resources.exhaustion ?? 0, seenInvisibleIds: [], manualConditions: resources.manualConditions ?? [], prone: resources.prone === true, concentrationKey: resources.concentrationKey ?? null, saves: s.savingThrows, notes: '', concentration: resources.concentration ?? null,
+    ...(resources.arcaneWard && { arcaneWard: { ...resources.arcaneWard } }), ...(resources.hpDebts && { hpDebts: resources.hpDebts }),
     divineSense: resources.divineSense?.expiresAt > Date.now() ? resources.divineSense : null,
     wildShapeUses: wildShapeUses(c, resources), wildCompanion: resources.wildCompanion ?? null,
     bard: bardResources(c, s.abilities.cha.modifier, resources),
-    ...(traits.feats.includes('Alert') && { alert: true }), epicBoons: traits.feats.filter(name => name.startsWith('Boon of ')), epicOffense: traits.feats.includes('Boon of Irresistible Offense'), epicOffenseScore: stats.values[(stats.levelFeats ?? []).find(f => f.name === 'Boon of Irresistible Offense')?.ability ?? 'str'], epicNightSpirit: traits.feats.includes('Boon of the Night Spirit'), proficiency: s.proficiency, strengthScore: stats.values.str, strengthModifier: s.abilities.str.modifier, attackAbilityModifiers: Object.fromEntries(Object.entries(s.abilities).map(([id, a]) => [id, a.modifier])), zealotDiceSpent: resources.zealotDiceSpent ?? 0, rageProfile: rageProfile(c), rageUses: Math.min(rageProfile(c).max, resources.rageUses ?? rageProfile(c).max), relentlessRageDC: resources.relentlessRageDC ?? 10, rageRecoveryOffered: rageProfile(c).persistent && resources.persistentRageAvailable !== false,
+    ...(traits.feats.includes('Alert') && { alert: true }), ...(traits.feats.includes('Survivor') && { hypervigilant: true }), ...(traits.feats.includes('War Caster') && { concentrationAdvantage: true }), epicBoons: traits.feats.filter(name => name.startsWith('Boon of ')), epicOffense: traits.feats.includes('Boon of Irresistible Offense'), epicOffenseScore: stats.values[(stats.levelFeats ?? []).find(f => f.name === 'Boon of Irresistible Offense')?.ability ?? 'str'], epicNightSpirit: traits.feats.includes('Boon of the Night Spirit'), proficiency: s.proficiency, strengthScore: stats.values.str, strengthModifier: s.abilities.str.modifier, attackAbilityModifiers: Object.fromEntries(Object.entries(s.abilities).map(([id, a]) => [id, a.modifier])), zealotDiceSpent: resources.zealotDiceSpent ?? 0, rageProfile: rageProfile(c), rageUses: Math.min(rageProfile(c).max, resources.rageUses ?? rageProfile(c).max), relentlessRageDC: resources.relentlessRageDC ?? 10, rageRecoveryOffered: rageProfile(c).persistent && resources.persistentRageAvailable !== false,
     ...psiResources(c, resources), psiInt: s.abilities.int.modifier,
     secondWindUses: secondWindMax ? Math.min(secondWindMax, resources.secondWindUses ?? secondWindMax) : 0, secondWindMax,
     fighter: fighterProfile(c, resources), constitutionModifier: s.abilities.con.modifier,
@@ -133,6 +143,7 @@ export function characterFighter(db, sessionId, memberId) {
     warlockResistance: warlockProfile(c, stats.values.cha, resources).resistance, thoughtShield: warlockProfile(c, stats.values.cha, resources).thoughtShield, warlockBond: warlockProfile(c, stats.values.cha, resources).awakenedMind, hex: resources.hex?.expiresAt > Date.now() && resources.concentration === resources.hex.name ? { ...resources.hex, defeatedRound: resources.hex.targetDefeated ? 0 : resources.hex.defeatedRound } : null,
     damageResistance: traits.ancestry?.damageType ?? traits.fiendishLegacy?.damageType ?? null,
     sleepImmune: traits.sleepImmune, carryingCapacity: traits.carryingCapacity, species: c.species, speciesCon: s.abilities.con.modifier, speciesCha: s.abilities.cha.modifier, damageResistances: traits.damageResistances, poisonConditionImmune: Boolean(landWard(c, stats.spells.choices)), speciesEffects: resources.speciesEffects ?? {},
+    ...(c.subclass === 'Fey Wanderer' && c.level >= 7 && { mindWard: true }), ...(c.subclass === 'Archfey Patron' && c.level >= 10 && { charmImmune: true }),
     creatureType: traits.creatureType, darkvision: traits.darkvision, size: traits.size,
     draconicFlightAvailable: speciesResources.draconicFlightAvailable,
     proneFighting: styles.includes('prone-fighting'),
@@ -176,6 +187,19 @@ export function persistVitals(db, f) {
   Object.assign(stats.values, { hp: f.hp, tempHp: f.tempHp, deathSuccesses: f.deathSuccesses, deathFailures: f.deathFailures });
   db.prepare(`INSERT INTO character_statistics (character_id, data) VALUES (?, ?)
     ON CONFLICT(character_id) DO UPDATE SET data = excluded.data`).run(f.characterId, JSON.stringify(stats));
+}
+// The caster of Dominate who can give orders to this creature now.
+export function masterIn(b, f) {
+  const effect = f?.timedEffects?.find(effect => effect.modifiers.dominate), master = effect && b.fighters.find(other => other.id === effect.sourceFighterId);
+  return master && master !== f && master.hp > 0 && master.concentrationKey === effect.concentrationKey ? master : null;
+}
+// Who decides for a creature: its player, the owner of a summoned one, or the GM.
+// Whoever dominates a character can carry out an order, so the player cannot refuse it.
+export function controls(b, f, user, gm) {
+  const master = f.characterId && masterIn(b, f);
+  if (master && (isParty(master) ? master.ownerId === user.id : gm)) return true;
+  if (f.characterId) return f.ownerId === user.id;
+  return Boolean(gm) || f.ownerId === user.id;
 }
 export const takesPart = (db, sessionId, f) => !f.characterId || Boolean(db.prepare(`SELECT 1 FROM session_participants p JOIN game_members m ON m.id = p.member_id
   WHERE p.session_id = ? AND p.member_id = ? AND m.character_id = ? AND m.status = 'accepted'`).get(sessionId, f.memberId, f.characterId));

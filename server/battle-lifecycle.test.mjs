@@ -98,7 +98,7 @@ test('discarding works for every state that blocks the end of a battle', () => t
     falling: b => { b.fighters[1].falling = true; },
     concentration: b => { b.fighters[2].concentrationDC = 12; },
     rage: b => { b.fighters[0].relentlessRagePending = { dc: 10 }; },
-    casting: b => { b.pending = { kind: 'casting', actorId: b.fighters[2].id, targets: [] }; },
+    reaction: b => { b.flow = { id: 'f', unit: { type: 'request', action: 'act', body: { kind: 'dodge' }, userId: 2, gm: false }, answers: {}, skip: false, log: [], questions: [{ key: '1:choice', kind: 'choice', to: b.fighters[2].id, title: 'Test', pass: true, options: [] }] }; },
     retaliation: b => { b.retaliationSuspended = { kind: 'damage', actorId: b.fighters[0].id }; },
   };
   for (const [name, block] of Object.entries(blockers)) {
@@ -117,6 +117,7 @@ test('discarding works for every state that blocks the end of a battle', () => t
     const ended = await request('/games/1/battle/end', 1, { ...at, discardUnresolved: true });
     assert.equal(ended.status, 200, `${name}: ${ended.data.error}`);
     assert.equal(ended.data.battle.active, false, name);
+    assert.equal(saved().flow, undefined, name);
     assert.ok(ended.data.battle.log.some(entry => /mimo nierozliczonych/.test(entry.text ?? entry)), name);
   }
 }));

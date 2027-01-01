@@ -82,7 +82,18 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 
 Poprzednia wersja przy starcie usuwa z rekordów pola, których nie zna. Nowe dane trafiają więc do nowych tabel albo do pól JSON, a nie do nowych kolumn.
 
-Produkcja działa na etapie 3 (`f739a0c`). Etap 4 nie zmienia formatu danych. Skutki cofnięcia etapu 4 do etapu 3:
+Produkcja działa na etapie 4 (`701251d`). Etap 5 nie wymaga migracji danych. Przed cofnięciem najlepiej zakończyć walki i zamknąć sceny. Skutki cofnięcia etapu 5 do etapu 4:
+
+| Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
+|---|---|---|
+| Konta, karty, kampanie, trwające walki | bez zmian, ale reakcje są wyłączone | bez zmian |
+| Walka czekająca na decyzję o reakcji | pytania nie widać; MG rozlicza trafienie ręcznie albo przechodzi do następnej tury | MG zamyka nieaktualne pytanie; to, co zrobiono w międzyczasie, zostaje |
+| Otwarta scena poza walką | wygląda jak zwykła walka, MG może ją zakończyć | bez zmian |
+| Manewry Battle Mastera | wybór zostaje, ale nie działa. Zapis Statystyk takiej postaci kończy się błędem | wybór działa, karta znów się zapisuje |
+| Atuty Sentinel, War Caster, Defensive Duelist, Polearm Master | nazwa zostaje na karcie, bez działania | działają |
+| Chowańce i inne istoty postaci | nie widać ich na karcie | wracają |
+
+Skutki cofnięcia etapu 4 do etapu 3 (`f739a0c`):
 
 | Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
 |---|---|---|

@@ -1,11 +1,13 @@
 import { RuleError } from '../shared/errors.mjs';
-import { timedSpeedBonus, timedSpeedMultiplier, timedFlySpeed } from '../shared/timed-effects.mjs';
+import { timedSpeedBonus, timedSpeedLimit, timedSpeedMultiplier, timedFlySpeed } from '../shared/timed-effects.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
-import { conditionDefinitions, hasCondition, isIncapacitated, conditionSpeedZero } from '../shared/conditions.mjs';
+import { conditionDefinitions, hasCondition, isIncapacitated, conditionSpeedZero, isUnhindered } from '../shared/conditions.mjs';
 // Effects are separate from manually assigned conditions and never overwrite them.
 export const hasSpellCondition = (fighter, kind) => conditionDefinitions[kind] ? hasCondition(fighter, kind) : (fighter.spellConditions ?? []).some(effect => effect.kind === kind);
-export const healingBlocked = fighter => fighter.healingBlocked || hasSpellCondition(fighter, 'chill-touch');
-export const spellSpeed = fighter => conditionSpeedZero(fighter) ? 0 : Math.floor(Math.max(0, fighter.speed + timedSpeedBonus(fighter) - 5 * (fighter.exhaustion ?? 0) - (fighter.masterySlow?.length ? 10 : 0) - (hasSpellCondition(fighter, 'ray-of-frost') ? 10 : 0) - (hasSpellCondition(fighter, 'wrath') ? 10 : 0)) * timedSpeedMultiplier(fighter) / (fighter.zoneSpeedHalved ? 2 : 1));
+export const healingBlocked = fighter => fighter.healingBlocked || fighter.marks?.some(mark => mark.kind === 'no-healing') || hasSpellCondition(fighter, 'chill-touch');
+export const spellSpeed = fighter => conditionSpeedZero(fighter) ? 0 : isUnhindered(fighter) ? unhinderedSpeed(fighter) : Math.min(timedSpeedLimit(fighter), slowedSpeed(fighter));
+const unhinderedSpeed = fighter => Math.floor((fighter.speed + Math.max(0, timedSpeedBonus({ ...fighter, brutalEffects: [], speciesFrost: null }))) * Math.max(1, timedSpeedMultiplier(fighter)));
+const slowedSpeed = fighter => Math.floor(Math.max(0, fighter.speed + timedSpeedBonus(fighter) - 5 * (fighter.exhaustion ?? 0) - (fighter.masterySlow?.length ? 10 : 0) - (hasSpellCondition(fighter, 'ray-of-frost') ? 10 : 0) - (hasSpellCondition(fighter, 'wrath') ? 10 : 0)) * timedSpeedMultiplier(fighter) / (fighter.zoneSpeedHalved ? 2 : 1) / (fighter.marks?.some(mark => mark.kind === 'lethargy') ? 2 : 1));
 export const spellFlySpeed = fighter => conditionSpeedZero(fighter) || timedFlySpeed(fighter) <= 0 ? 0 : spellSpeed({ ...fighter, speed: timedFlySpeed(fighter) });
 export const spellClimbSpeed = fighter => Math.max(fighter.climbSpeed > 0 ? spellSpeed({ ...fighter, speed: fighter.climbSpeed }) : 0, (fighter.timedEffects ?? []).some(e => e.modifiers.spiderClimb) ? spellSpeed(fighter) : 0);
 export function consumeSavePenalty(fighter, roll) {

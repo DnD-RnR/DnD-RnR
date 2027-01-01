@@ -22,6 +22,33 @@ Tu trafiają miejsca, w których tekst zasad da się czytać na dwa sposoby.
 | INT-01 | Przy kolejnym przerwaniu długiego odpoczynku godzina potrzebna do korzyści krótkiego liczy się od poprzedniego przerwania | Zasady mówią o godzinie odpoczynku przed przerwaniem. Liczenie od początku dawałoby korzyści krótkiego odpoczynku po każdej chwili snu | Michał i Radek, 30.12.2026, [#20](https://github.com/DnD-RnR/DnD-RnR/issues/20) |
 | INT-02 | Pieśń atutu Musician jest dostępna po ukończonym odpoczynku, a nie po przerwanym długim, który dał korzyści krótkiego. Instrument musi być w ekwipunku grającej postaci | Atut działa „przy ukończeniu” odpoczynku, a przerwany nie jest ukończony. Gra wymaga instrumentu, więc aplikacja sprawdza ekwipunek | Michał i Radek, 30.12.2026, [#81](https://github.com/DnD-RnR/DnD-RnR/issues/81) |
 
+### Reakcje, etap 5
+
+Zatwierdził je Michał 31 grudnia 2026 razem ze specyfikacją etapu 5 ([#29](https://github.com/DnD-RnR/DnD-RnR/issues/29)). REA-11, REA-12 i REA-16 mają brzmienie ustalone po dwóch niezależnych audytach, przyjęte 1 stycznia 2027. REA-18, REA-19 i REA-20 Michał zaakceptował 1 stycznia 2027, po trzecim audycie. Rodzaj odróżnia interpretację niejasnego tekstu od automatyzacji, która zasady nie zmienia.
+
+| ID | Ustalenie | Rodzaj | Uzasadnienie |
+|---|---|---|---|
+| REA-01 | Deflect Attacks: przekierowane obrażenia mają główny typ pierwotnego ataku, czyli ten o największej wartości, a przy remisie typ broni | interpretacja | Źródło nie mówi, który z kilku typów wybrać |
+| REA-02 | Parry można użyć także przeciw obrażeniom Graze | interpretacja | Zasada mówi o obrażeniach od ataku wręcz, nie o trafieniu |
+| REA-03 | Superior Hunter's Defense daje odporność na wszystkie typy obrażeń danego zdarzenia, do końca bieżącej tury | interpretacja | Zasada nie rozstrzyga obrażeń mieszanych |
+| REA-04 | Reactive Strike (Polearm Master) działa także wtedy, gdy istota znajdzie się w zasięgu przez teleportację albo przemieszczenie wbrew woli | interpretacja | Zasada mówi o wejściu w zasięg i nie wymaga własnego ruchu |
+| REA-05 | Spell Thief liczy krąg, z którego czar naprawdę rzucono | interpretacja | Zasada podaje warunek poziomu czaru, a wyższe miejsce go podnosi |
+| REA-06 | Time Dilation: późniejsza utrata PW nie jest obrażeniami. Nie chronią przed nią tymczasowe PW ani odporność i nie wywołuje reakcji | interpretacja | Czar mówi o utracie PW |
+| REA-07 | Odporność z ostatniej kuli Elminster's Effulgent Spheres trwa do początku następnej tury, choć sam czar już się skończył | interpretacja | Odporność ma własny czas trwania |
+| REA-08 | Holy Star of Mystra: odbicie kieruje cały czar w rzucającego, który rzuca obronnie przeciw własnemu ST. Odbijający nie otrzymuje nawet połowy obrażeń | interpretacja | Zasada nie opisuje skutku dla odbijającego |
+| REA-09 | Revivification można użyć na sobie | interpretacja | Barbarzyńca jest istotą w zasięgu 30 stóp |
+| REA-10 | Agile Strikes przy Inspiring Movement: bard wybiera cios przed ruchem, w jego trakcie albo po nim | interpretacja | Źródło nie ustala kolejności |
+| REA-11 | Magic Missile: wszystkie pociski w jedną istotę to jedno zdarzenie obrażeń i jeden rzut na koncentrację, liczony od sumy obrażeń tej istoty | interpretacja | Pociski uderzają jednocześnie. Formularz czaru mówi o tym wprost |
+| REA-12 | Tortoise Shell: własna teleportacja akcją, akcją dodatkową albo reakcją zmniejsza premię do KP. Przemieszczenie wbrew woli jej nie zmniejsza | treść czaru po erracie | Errata z 13.08.2026 w artykule [D&D Beyond's August Drop: Sewers and Treasures](https://www.dndbeyond.com/posts/2222-d-d-beyonds-august-drop-sewers-and-treasures): premia trwa, dopóki żółw pozostaje na miejscu, a zmniejsza ją ruch własną akcją, akcją dodatkową, reakcją albo zwykłym ruchem |
+| REA-17 | Stone's Endurance i inne redukcje dzielą się między typy obrażeń tak, żeby cel stracił najmniej PW | automatyzacja | Zasada nie ustala podziału, a gracz wybrałby to samo |
+| REA-13 | Survivor sam przerzuca jeden raz kość 9 lub niższą, a nowy wynik losuje serwer | automatyzacja | Zasada pozwala przerzucić, ale nie nakazuje. Michał wybrał przerzut bez pytania |
+| REA-14 | Najtańsza skuteczna możliwość jest zaznaczona, a nieskuteczne reakcje nie są proponowane | automatyzacja | Nadal można ich użyć ręcznie |
+| REA-15 | Losowy cel przy Confusion wskazuje MG | automatyzacja | Aplikacja nie zna położenia istot |
+| REA-16 | Scena poza walką: ile czasu mija, mówi MG (od 6 sekund do 24 godzin), a reakcje wtedy wracają. Czary i zdolności z karty działają normalnie i można na nie reagować | automatyzacja | Poza walką nie ma tur, a zegar komputera nie jest czasem gry |
+| REA-18 | Ready odpowiada zaraz po zakończeniu wyzwalacza. Atak na sojusznika to jeden atak z obrażeniami, nie cały Multiattack. Rozpoczęcie i zakończenie rzucania czaru to dwa osobne wyzwalacze. Ruch to jeden zgłoszony odcinek | interpretacja | SRD: reakcja następuje zaraz po wyzwalaczu. Szczegóły: [REACTIONS.md](REACTIONS.md#kiedy-odpowiada-ready) |
+| REA-19 | MG może podać, że wszyscy się teraz widzą i stoją w określonej odległości. To opis chwili: przestaje dotyczyć istoty, która się przemieściła, a widoczność także po zmianie stanu albo zasłony. Nowej istoty nie obejmuje | automatyzacja | Mniej pytań bez zgadywania położenia. To, co się nie zmieniło, nie jest potwierdzane ponownie |
+| REA-20 | Gdy Ready na rozpoczęcie czaru powali albo obezwładni rzucającego, czar nie dochodzi do skutku, a miejsce na czar zostaje | interpretacja | Zasady nie opisują tego przypadku. Przyjęto to samo co przy Counterspellu, który przerywa rzucanie i nie zabiera miejsca |
+
 DEC-02 (ogłuszanie atakiem wręcz) wdrożono zgodnie ze SRD 5.2.1, więc nie jest zasadą domową.
 
 ## Obecne zachowania wymagające decyzji

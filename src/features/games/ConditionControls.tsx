@@ -1,3 +1,4 @@
+import { dcText, RollDice, rollsLater } from './DeclaredRoll';
 import { useState } from 'react';
 import { conditionDefinitions, conditionsOf, conditionSpeedZero, hasCondition } from '../../../shared/conditions.mjs';
 import type { Combatant } from './battle-types';
@@ -26,14 +27,15 @@ function SourceConditions({ actor, controller }: { actor: Combatant; controller:
   const [visible, setVisible] = useState(true), [dc, setDC] = useState('10');
   const [roll, setRoll] = useState(''), [roll2, setRoll2] = useState(''), [skill, setSkill] = useState('athletics');
   const blocked = controller.pending || Boolean(b.pending);
+  const later = rollsLater(b, actor, 'check');
   const own = response.controlledIds.includes(actor.id) && b.fighters[b.turn].id === actor.id;
   return <>
     {(actor.exhaustion ?? 0) > 0 && <p>Exhaustion: {actor.exhaustion}; kara do testów d20: −{2 * actor.exhaustion!}.</p>}
-    {actor.conditionSources?.map(e => <div key={e.id}><p>{conditionDefinitions[e.kind]?.label}: {e.sourceName}{e.kind === 'frightened' ? e.visible === false ? ' (poza linią widzenia)' : ' (w linii widzenia)' : ''}{e.escapeDC ? `; ST ucieczki ${e.escapeDC}` : ''}</p>
+    {actor.conditionSources?.map(e => <div key={e.id}><p>{conditionDefinitions[e.kind]?.label}: {e.sourceName}{e.kind === 'frightened' ? e.visible === false ? ' (poza linią widzenia)' : ' (w linii widzenia)' : ''}{e.kind === 'grappled' ? `; ucieczka: ${dcText(e.escapeDC)}` : ''}</p>
       {response.gm && <button disabled={blocked} onClick={() => void controller.mutate('act', { kind: 'condition-source', actorId: actor.id, condition: e.kind, enabled: false, effectId: e.id })}>Usuń to źródło</button>}
-      {own && e.kind === 'grappled' && <form className="stack-form" onSubmit={event => { event.preventDefault(); void controller.mutate('act', { kind: 'grapple-escape', actorId: actor.id, effectId: e.id, skill, roll: Number(roll), roll2: Number(roll2) }); }}>
+      {own && e.kind === 'grappled' && <form className="stack-form" onSubmit={event => { event.preventDefault(); void controller.mutate('act', { kind: 'grapple-escape', actorId: actor.id, effectId: e.id, skill, rollLater: later, roll: Number(roll), roll2: Number(roll2) }); }}>
         <label>Ucieczka akcją<select value={skill} onChange={event => setSkill(event.target.value)}><option value="athletics">Athletics</option><option value="acrobatics">Acrobatics</option></select></label>
-        <label>k20<input required type="number" min={1} max={20} value={roll} onChange={event => setRoll(event.target.value)} /></label><label>Drugi k20 przy automatycznym ułatwieniu/utrudnieniu<input type="number" min={1} max={20} value={roll2} onChange={event => setRoll2(event.target.value)} /></label>
+        <RollDice later={later}><label>k20<input required type="number" min={1} max={20} value={roll} onChange={event => setRoll(event.target.value)} /></label><label>Drugi k20 przy automatycznym ułatwieniu/utrudnieniu<input type="number" min={1} max={20} value={roll2} onChange={event => setRoll2(event.target.value)} /></label></RollDice>
         <button disabled={blocked || Boolean(actor.action)}>Spróbuj uciec</button>
       </form>}
     </div>)}

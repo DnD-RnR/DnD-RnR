@@ -4,13 +4,14 @@ import { handleAdvancement } from './advancement.mjs';
 import { handleSpellResources } from './spell-resources.mjs';
 import { handleGmVitals } from './gm-vitals.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
+import { handleSceneSheet } from './scene-sheet.mjs';
 import { handleBattles } from './battles.mjs';
 import { handleMonsters } from './monsters.mjs';
 import { createGameEvents } from './game-events.mjs';
 import { handleGameSessions } from './game-sessions.mjs';
 import { handleItems, itemDefinition } from './items.mjs';
 import { applyEquipmentChange, planEquipmentChange } from './inventory-equipment.mjs';
-import { accountInBattle, battleUnderWay, inActiveCombat } from './active-battle.mjs';
+import { accountInBattle, battleUnderWay, diceOnTable, inActiveCombat } from './active-battle.mjs';
 import { handleStatistics } from './statistics.mjs';
 import options from '../shared/character-options.json' with { type: 'json' };
 import { createServer } from 'node:http';
@@ -176,10 +177,15 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         respond = () => gameEvents.subscribe(req, res, client);
         return;
       }
+      const sheet = req.method !== 'GET' && Number(path.match(/^\/api\/characters\/([1-9]\d*)\/(?:spell-resources|inventory|statistics|choices|advancement)/)?.[1]);
+      // Somebody else's sheet is refused further on, without a word about its battle.
+      const ours = sheet && (user.role === 'gm' || db.prepare('SELECT 1 FROM characters WHERE id = ? AND user_id = ?').get(sheet, user.id));
+      if (ours && diceOnTable(db, sheet)) return send(409, { error: 'W walce trwa rozliczanie rzutu. Kartę postaci zmienisz zaraz po nim.' });
       if (handleAdvancement(db, user, path, req.method, body, send)) return;
       if (handleGameSessions(db, user, path, req.method, body, send)) return;
       if (handleMonsters(db, user, path, req.method, body, send)) return;
       if (handleBattles(db, user, path, req.method, body, send)) return;
+      if (handleSceneSheet(db, user, path, req.method, body, send)) return;
       if (handleSpellResources(db, user, path, req.method, body, send)) return;
       if (handleGmVitals(db, user, path, req.method, body, send)) return;
       if (handleGames(db, user, path, req.method, body, send)) return;

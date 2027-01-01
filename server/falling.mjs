@@ -1,51 +1,34 @@
 import { check } from '../shared/errors.mjs';
 import { hasTimedModifier } from '../shared/timed-effects.mjs';
-import { isIncapacitated } from '../shared/conditions.mjs';
-import { resolveDamageParts } from './damage-defenses.mjs';
-import { hasSpellCondition } from './spell-conditions.mjs';
+import { movedAway } from './reactions/facts.mjs';
+import { emit } from './reactions/flow.mjs';
+import { noGuard } from './reactions/damage.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { persistConditionState } from './conditions.mjs';
-import { handleBarbarian } from './barbarian.mjs';
 
-export function syncFallingChecks(b) {
-  for (const f of b.fighters) if (f.falling && f.fallWaterTried && f.lastAbilityCheck?.fallWater) f.fallWaterSuccess = f.lastAbilityCheck.total >= 15;
-}
 export function handleFalling(context) {
   const { db, b, body, gm, canControl, activeMember, damage, log } = context;
-  if (!['fall-start', 'fall-stop', 'fall-land', 'fall-water'].includes(body.kind)) return false;
+  if (!['fall-start', 'fall-stop', 'fall-land'].includes(body.kind)) return false;
   check(!b.pending && !b.fighters.some(f => f.concentrationDC), 'Najpierw rozstrzygnij działanie i koncentrację.');
   if (body.kind === 'fall-start') {
     check(gm && Array.isArray(body.targetIds) && body.targetIds.length > 0 && body.targetIds.length <= 50 && new Set(body.targetIds).size === body.targetIds.length, 'MG wskazuje spadające stworzenia.');
     const targets = body.targetIds.map(id => b.fighters.find(f => f.id === id));
     check(targets.every(f => f && !f.falling), 'Wybierz istniejące stworzenia, które jeszcze nie spadają.');
     for (const f of targets) {
-      f.falling = true; f.fallLiquid = body.liquid === true; f.fallWaterTried = false; f.fallWaterSuccess = false;
+      f.falling = true; f.fallLiquid = body.liquid === true; f.fallWaterSuccess = false; delete f.slowFall;
       f.aloft = true; f.flightNeedsReview = false;
-      log(b, `${f.name}: MG deklaruje spadanie${f.fallLiquid ? ' w stronę cieczy' : ''}. Przed lądowaniem można użyć Feather Fall.`);
+      movedAway(b, f, { willing: false, reported: true });
+      log(b, `${f.name}: MG deklaruje spadanie${f.fallLiquid ? ' w stronę cieczy' : ''}.`);
     }
+    emit(b, { type: 'falling', ids: targets.map(f => f.id), liquid: body.liquid === true });
     return true;
   }
   const f = b.fighters.find(f => f.id === body.actorId);
   check(f?.falling, 'To stworzenie nie ma zadeklarowanego spadania.');
-  if (body.kind === 'fall-water') {
-    check(canControl(f) && activeMember(db, b.sessionId, f) && f.fallLiquid && !f.fallWaterTried && !f.reaction && !isIncapacitated(f) && f.hp > 0 && !hasTimedModifier(f, 'slow') && !hasSpellCondition(f, 'no-reactions'), 'Wejście do wody wymaga wolnej reakcji i spadania do cieczy.');
-    check(['athletics', 'acrobatics'].includes(body.skill), 'Wybierz STR (Athletics) albo DEX (Acrobatics).');
-    let total;
-    if (f.characterId) {
-      handleBarbarian({ ...context, body: { ...body, kind: 'ability-check', dc: 15 } });
-      total = f.lastAbilityCheck?.total ?? -Infinity;
-      if (f.lastAbilityCheck) f.lastAbilityCheck.fallWater = true;
-    } else {
-      check(gm && Number.isInteger(body.total) && body.total >= -100 && body.total <= 100, 'MG podaje pełny wynik testu potwora.');
-      total = body.total;
-    }
-    f.reaction = 'Spadanie do cieczy'; f.fallWaterTried = true; f.fallWaterSuccess = total >= 15;
-    log(b, `${f.name}: wejście do cieczy, ST 15 — ${f.fallWaterSuccess ? 'połowa obrażeń upadku' : 'pełne obrażenia upadku'}.`);
-    return true;
-  }
   check(gm, 'Zatrzymanie spadania i lądowanie rozstrzyga MG.');
   if (body.kind === 'fall-stop') {
-    f.falling = false; f.fallLiquid = false; f.flightNeedsReview = false;
+    f.falling = false; f.fallLiquid = false; f.flightNeedsReview = false; delete f.slowFall;
+    movedAway(b, f, { willing: false });
     log(b, `${f.name}: MG zatrzymuje spadanie przed lądowaniem. Pozycję i źródło ratunku rozstrzyga MG.`);
     return true;
   }
@@ -55,10 +38,9 @@ export function handleFalling(context) {
   check(Array.isArray(body.rolls) && body.rolls.length === count && body.rolls.every(n => Number.isInteger(n) && n >= 1 && n <= 6), `Podaj ${count} wyników k6 upadku.`);
   const raw = body.rolls.reduce((sum, n) => sum + n, 0);
   const manual = { obuchowe: { immune: body.immune === true, resistant: body.resistant === true, vulnerable: body.vulnerable === true } };
-  const [{ amount }] = resolveDamageParts(f, [{ type: 'obuchowe', amount: raw }], { saved: f.fallWaterSuccess === true, half: true, manual });
-  // Defenses use the shared order: half damage, resistance, vulnerability.
-  // The shared damage event handles temporary HP, death and concentration.
-  damage(db, f, amount, false, 'obuchowe', true);
+  // The shared damage event handles reductions, temporary HP, death and concentration.
+  damage(db, f, raw, false, 'obuchowe', false, null, { saved: f.fallWaterSuccess === true, half: true, manual, cause: { title: `${f.name}: obrażenia od upadku`, sourceId: null, fall: true },
+    ...(f.slowFall && { guard: { ...noGuard(), reduction: f.slowFall } }) });
   if (f.lastDamage.amount > 0 && body.proneImmune !== true) { f.prone = true; persistConditionState(db, f); }
   if (protectedFall) {
     f.timedEffects = (f.timedEffects ?? []).filter(e => e.spellId !== 'feather-fall');
@@ -68,7 +50,8 @@ export function handleFalling(context) {
       saveResources(db, f.characterId, state);
     }
   }
-  f.falling = false; f.fallLiquid = false; f.aloft = false; f.flightNeedsReview = false;
+  f.falling = false; f.fallLiquid = false; f.aloft = false; f.flightNeedsReview = false; delete f.slowFall;
+  movedAway(b, f, { willing: false });
   log(b, `${f.name}: lądowanie po ${body.feet} stopach, ${f.lastDamage.amount} obrażeń obuchowych${protectedFall ? '; Feather Fall kończy się tylko na tym stworzeniu' : ''}.`);
   return true;
 }
