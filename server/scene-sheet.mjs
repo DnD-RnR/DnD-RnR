@@ -2,7 +2,7 @@ import { ruleMessage } from '../shared/errors.mjs';
 import { activeBattleForCharacter } from './active-battle.mjs';
 import { readBattle } from './battle/load.mjs';
 import { battleSteps } from './battle/steps.mjs';
-import { publicCaster, resourceState } from './spell-resources.mjs';
+import { resourceState, sheetView } from './spell-resources.mjs';
 
 // The forms of the character sheet while a scene outside a battle is open. They are
 // sent as before, and the scene lets others react, see server/battle/sheet.mjs.
@@ -18,7 +18,7 @@ export function handleSceneSheet(db, user, path, method, body, send, { reactions
   try {
     const before = readBattle(db, open.sessionId, reactionsEnabled), result = {};
     const battle = battleSteps({ db, game, sessionId: open.sessionId, reactionsEnabled })(before, { action: 'act', body: { kind: 'sheet', characterId: id, sheet: body }, user, gm: false, result });
-    const spellcasting = publicCaster(db, id);
+    const spellcasting = sheetView(db, id);
     db.exec('RELEASE scene_sheet');
     // Somebody is thinking about a reaction: nothing has happened yet.
     return reply(200, battle.flow ? { spellcasting, waiting: true } : { ...result.data, spellcasting });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api';
 import type { Companion, SpellcastingState } from '../games/battle-types';
 import { callingWays, CompanionCallForm, companionSummary } from '../games/CompanionControls';
+import { AbilityList } from '../games/AbilityList';
 import { maneuverById } from '../../../shared/maneuvers.mjs';
 
 type Send = (body: Record<string, unknown>) => Promise<boolean>;
@@ -23,7 +24,7 @@ function CompanionCard({ entry, pending, send }: { entry: Companion; pending: bo
 }
 
 // Whether there is anything to show, so that other sheets do not get an empty card.
-export const hasClassResources = (state: SpellcastingState) => Boolean(state.pools?.length || state.bard || state.maneuvers?.length || state.companions?.length || state.stolenSpells?.length || state.lostSpells?.length || state.hpDebts?.length || callingWays(state).length);
+export const hasClassResources = (state: SpellcastingState) => Boolean(state.abilities?.length || state.pools?.length || state.bard || state.maneuvers?.length || state.companions?.length || state.stolenSpells?.length || state.lostSpells?.length || state.hpDebts?.length || callingWays(state).length);
 
 // Uses of class abilities and called creatures. In a battle the same things are
 // in its own panels; the server refuses to change them here at that time.
@@ -38,13 +39,13 @@ export function ClassResources({ characterId, state, onChange }: { characterId: 
     } catch (e) { setError(e instanceof Error ? e.message : 'Nie udało się zapisać.'); return false; }
     finally { setPending(false); }
   };
-  const { bard, arcaneWard: ward, companions = [], pools = [] } = state, slots = state.slots.filter(slot => slot.source === 'slot' && slot.remaining > 0), ways = callingWays(state);
+  const { bard, arcaneWard: ward, companions = [], pools = [], abilities = [] } = state, slots = state.slots.filter(slot => slot.source === 'slot' && slot.remaining > 0), ways = callingWays(state);
   const level = slots.some(slot => String(slot.level) === chosenLevel) ? chosenLevel : String(slots[0]?.level ?? ''), legend = pools.find(pool => pool.id === 'living-legend');
   const slotChoice = <label>Miejsce na czar<select value={level} onChange={e => setLevel(e.target.value)}>{slots.map(slot => <option key={slot.level} value={slot.level}>{slot.level}. krąg · {slot.remaining}/{slot.total}</option>)}</select></label>;
   return <section className="card class-resources" aria-label="Zdolności i przywołane istoty"><h3>Zdolności i przywołane istoty</h3>
     {error && <p role="alert" className="form-error">{error}</p>}{message && <p role="status">{message}</p>}
-    {(pools.length > 0 || bard) && <ul>
-      {bard && <li>Bardic Inspiration: {bard.remaining}/{bard.max} × k{bard.die}</li>}
+    {abilities.length > 0 && <><h4>Do użycia teraz</h4><AbilityList abilities={abilities} pending={pending} onSend={send} /></>}
+    {pools.length > 0 && <ul>
       {pools.map(pool => <li key={pool.id}>{pool.label}: {pool.remaining}/{pool.max}{pool.die ? ` × k${pool.die}` : ''}, wraca po {pool.rest === 'short' ? 'krótkim lub długim' : 'długim'} odpoczynku
         {pool.manual && <span className="battle-toolbar"><button type="button" className="text-button" aria-label={`Zużyj 1: ${pool.label}`} disabled={pending || !pool.remaining} onClick={() => void send({ kind: 'pool-change', pool: pool.id, spent: 1 })}>Zużyj 1</button>
           <button type="button" className="text-button" aria-label={`Zwróć 1: ${pool.label}`} disabled={pending || pool.remaining >= pool.max} onClick={() => void send({ kind: 'pool-change', pool: pool.id, spent: -1 })}>Zwróć 1</button></span>}</li>)}

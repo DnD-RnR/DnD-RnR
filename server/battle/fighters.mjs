@@ -113,8 +113,9 @@ export function polearm(weapon) {
   return ['quarterstaff', 'spear'].includes(weapon?.id) || Boolean(weapon) && weapon.type !== 'dystansowa' && has('ciężka') && has('zasięg');
 }
 
-export function characterFighter(db, sessionId, memberId) {
-  const c = withClasses(db, db.prepare(`SELECT c.*, m.id AS memberId FROM characters c JOIN game_members m ON m.character_id = c.id
+// "known" is a character outside any session.
+export function characterFighter(db, sessionId, memberId, known = null) {
+  const c = memberId == null && known ? { ...known, memberId } : withClasses(db, db.prepare(`SELECT c.*, m.id AS memberId FROM characters c JOIN game_members m ON m.character_id = c.id
     JOIN session_participants p ON p.member_id = m.id WHERE p.session_id = ? AND m.id = ? AND m.status = 'accepted'`).get(sessionId, memberId));
   requireValue(c, 'Wybrana postać nie uczestniczy w sesji.');
   const timedEffects = characterTimedEffects(db, c.id);

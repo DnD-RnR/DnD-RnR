@@ -30,11 +30,14 @@ export function restCleric(character, state, rest) {
   if (rest === 'long') state.divineInterventionRests = Math.max(0, (state.divineInterventionRests ?? 0) - 1);
 }
 
+// A Cleric spell of level 1–5 that is not a Reaction; from level 20 also Wish.
+export const interventionAllows = (profile, spell) => spell.id === 'wish' ? profile.greaterIntervention
+  : spell.level >= 1 && spell.level <= 5 && spell.classes.includes('cleric') && !/^Reaction/i.test(spell.castingTime);
+
 export function divineIntervention(character, state, spell, level, rolls) {
   const profile = clericResources(character, state);
   const wish = spell?.id === 'wish';
-  check(profile?.interventionAvailable && spell && spell.level === level &&
-    (wish ? profile.greaterIntervention : level >= 1 && level <= 5 && spell.classes.includes('cleric') && !/^Reaction/i.test(spell.castingTime)),
+  check(profile?.interventionAvailable && spell && spell.level === level && interventionAllows(profile, spell),
     'Divine Intervention wymaga dostępnego użycia i właściwego zaklęcia.');
   check(!wish || validDice(rolls, 2, 4), 'Wish: podaj dwa wyniki k4 określające liczbę długich odpoczynków.');
   state.divineInterventionRests = wish ? sum(rolls) : 1;

@@ -4,6 +4,8 @@ import type { useBattle } from './LiveBattle';
 import type { Combat, Combatant } from './battle-types';
 import { CreatureChecks } from './MovementForms';
 import { hasTimedModifier, strongestEffects } from '../../../shared/timed-effects.mjs';
+import { InterventionSpells } from '../game/InterventionSpells';
+import { SpellCastForm } from './CombatSpellForms';
 import { maneuverById } from '../../../shared/maneuvers.mjs';
 
 type Controller = ReturnType<typeof useBattle>;
@@ -113,6 +115,7 @@ export function AbilityControls({ controller, actor }: { controller: Controller;
     ...(c.pools ?? []).filter(pool => pool.manual).map(pool => <div className="battle-toolbar" key={pool.id}><p>{pool.label}: {pool.remaining}/{pool.max}</p>
       <button type="button" className="text-button" disabled={pending || !pool.remaining} onClick={() => void send({ kind: 'pool-change', actorId: actor.id, pool: pool.id, spent: 1 })}>Zużyj 1</button>
       <button type="button" className="text-button" disabled={pending || pool.remaining >= pool.max} onClick={() => void send({ kind: 'pool-change', actorId: actor.id, pool: pool.id, spent: -1 })}>Zwróć 1</button></div>),
+    c.cleric?.interventionAvailable && !actor.action ? <InterventionSpells key="intervention" characterId={actor.characterId} state={c}>{spells => <SpellCastForm controller={controller} actor={actor} slot="action" intervention={spells} />}</InterventionSpells> : null,
   ].filter(Boolean);
   return sections.length ? <div className="ability-controls">{sections}</div> : null;
 }

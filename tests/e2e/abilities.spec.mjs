@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { act, startBattle } from './helpers.mjs';
 import { fitsPhone, giveWeapons, withAlly, withHero } from './hero.mjs';
 
+test.use({ actionTimeout: 8_000 });
 // The common panel of abilities, on the phone of a player and on the computer of the GM.
 const shot = (page, name) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true });
 const button = (page, name) => page.getByRole('button', { name, exact: true });
@@ -102,3 +103,52 @@ test('Łotrzyk chowa się akcją dodatkową, a MG może zakończyć ukrycie', ({
   await expect(player.getByText(/Szukanie \(Search\), wynik/)).toBeVisible();
   await act(gm, {}, 'end');
 }, { build: { level: 2 }, values: { hp: 12, maxHp: 14, hitDice: 2 } }));
+
+test('Kapłanka: Divine Intervention w walce, tymczasowe PW po sztuczce i leczenie z karty po walce', ({ browser }) => withHero(browser, 'Testowa Arcykapłanka', 30, async context => {
+  const { gm, player, name, statisticsNow } = context;
+  await fight(context);
+  await player.getByRole('button', { name: /^Akcja(?! dodatkowa)/ }).click();
+  await button(player, 'Rzuć czar').click();
+  await player.getByRole('combobox', { name: 'Dostępny czar' }).selectOption('sacred-flame');
+  await player.getByRole('radio', { name: 'Goblin Boss' }).check();
+  await player.getByLabel(/^Potwierdzam z MG zasięg/).check();
+  await button(player, 'Rzuć czar').last().click();
+  await gm.getByLabel('k20 bez premii').fill('1');
+  await button(gm, 'Zatwierdź rzuty').click();
+  await gm.getByLabel('Goblin Boss Radiant').selectOption('1');
+  for (const die of [1, 2, 3]) await player.getByLabel(`Kość ${die}`, { exact: true }).fill('2');
+  await expect(player.getByLabel(/^Improved Potent Spellcasting: 8 tymczasowych PW/)).toHaveValue(/.+/);
+  await fitsPhone(player); await shot(player, 'improved-potent');
+  await button(player, 'Zatwierdź rzuty').click();
+  await expect.poll(async () => (await statisticsNow()).tempHp).toBe(8);
+
+  await button(player, 'Zakończ turę').click();
+  await act(gm, {}, 'next');
+  await expect(player.getByText(`Tura: ${name}`)).toBeVisible();
+  await panel(player).getByText('Divine Intervention', { exact: true }).click();
+  const prayer = panel(player).locator('details').filter({ hasText: 'Divine Intervention' });
+  await prayer.getByRole('combobox', { name: 'Dostępny czar' }).selectOption('mass-cure-wounds');
+  await prayer.getByRole('checkbox', { name, exact: true }).check();
+  await prayer.getByLabel(/^Potwierdzam z MG zasięg/).check();
+  await fitsPhone(player); await shot(player, 'divine-intervention');
+  await prayer.getByRole('button', { name: 'Rzuć czar' }).click();
+  await expect(player.getByRole('heading', { name: 'Mass Cure Wounds' })).toBeVisible();
+  await player.getByLabel(/^Kość 1/).first().waitFor();
+  for (const field of await player.getByLabel(/^Kość \d/).all()) await field.fill('1');
+  await button(player, 'Zatwierdź rzuty').click();
+  await expect.poll(async () => (await statisticsNow()).hp).toBeGreaterThan(30);
+  await expect(panel(player).getByText('Divine Intervention', { exact: true })).toHaveCount(0);
+  await act(gm, {}, 'end');
+
+  await player.goto('/');
+  await player.locator('.card').filter({ hasText: name }).getByRole('button', { name: 'Podgląd' }).click();
+  await player.getByRole('navigation', { name: 'Zakładki postaci' }).getByRole('button', { name: 'Walka' }).click();
+  const sheet = player.getByRole('region', { name: 'Zdolności i przywołane istoty' });
+  const life = sheet.getByRole('listitem').filter({ hasText: 'Preserve Life' });
+  await life.locator('summary').click();
+  await fitsPhone(player); await shot(player, 'karta');
+  const before = (await statisticsNow()).hp;
+  await life.getByRole('spinbutton').fill('2');
+  await life.getByRole('button', { name: 'Rozdziel PW' }).click();
+  await expect.poll(async () => (await statisticsNow()).hp).toBe(before + 2);
+}, { build: { characterClass: 'Kleryk (Cleric)', subclass: 'Life Domain', level: 14 }, values: { wis: 18, hp: 30, maxHp: 120, hitDice: 14 }, spells: { cantrips: ['sacred-flame'] }, choices: { blessedStrikes: 'potent' } }));

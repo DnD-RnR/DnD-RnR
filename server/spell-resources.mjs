@@ -8,7 +8,7 @@ import { inActiveCombat } from './active-battle.mjs';
 import { selectedFightingStyles, wizardCantrips } from '../shared/fighting-style.mjs';
 import { fighterProfile } from './fighter.mjs';
 import { advanceWildShape, convertDruidResources, druidConversionKinds, payWildCompanion, restDruid, wildShapeUses } from './druid.mjs';
-import { clericResources, divineIntervention, restCleric } from './cleric.mjs';
+import { clericResources, divineIntervention, interventionAllows, restCleric } from './cleric.mjs';
 import { activeInspiration, bardResources, isBard, recoverInspiration } from './bard.mjs';
 import { advanceSpeciesTime } from './species.mjs';
 import { speciesOutside } from './species-outside.mjs';
@@ -166,6 +166,11 @@ export function casterData(db, id) {
   });
   return { character, stats, profile, state, equipment, pools, blocked: s.spellcastingBlocked && !(state.wildShape?.expiresAt > Date.now()), ability: s.abilities[profile.ability]?.modifier ?? null, attack: s.spellAttack, dc: s.spellDc, slots, spells, species, error };
 }
+// Filled by outside-abilities.mjs. It works by the rules of a battle, which import this
+// file, so an import here would close a circle.
+export const outsideBattle = { list: () => [], includes: () => false, use: null };
+// The sheet also lists the abilities that can be used outside a battle.
+export const sheetView = (db, id) => ({ ...publicCaster(db, id), abilities: outsideBattle.list(db, id) });
 export function publicCaster(db, id) {
   const c = casterData(db, id);
   const summary = statisticsSummary(c.character, c.stats, c.equipment);
@@ -199,6 +204,13 @@ export function publicCaster(db, id) {
 }
 // The DC of an effect that a monster has put on the character is known only to the GM, who sees it in the battle.
 const publicEffects = (effects = []) => effects.map(({ dc, attack, ...effect }) => effect.sourceCharacterId ? { ...effect, dc, attack } : effect);
+// Spells that Divine Intervention can cast now, read when the player opens its form.
+export function interventionSpells(db, id) {
+  const c = casterData(db, id), profile = clericResources(c.character, c.state);
+  if (!profile?.interventionAvailable) return [];
+  return [...spellById.values()].filter(spell => interventionAllows(profile, spell)).map(spell => ({ ...interventionSpell(spell), spellcastingAbility: 'wis', ability: c.ability, attack: c.attack, dc: c.dc }));
+}
+const interventionSpell = spell => ({ ...spell, components: spell.components.replace(/(,\s*)?\bM\b(\s*\(.*\))?\s*$/, ''), action: 'action', effect: spellEffects[spell.id] ?? null });
 export function spendSpell(db, id, ...rest) {
   const cast = spendCasting(db, id, ...rest);
   if (noteIllusion(cast.character, cast.stats, cast.state, cast.spell)) saveResources(db, id, cast.state);
@@ -209,7 +221,7 @@ function spendCasting(db, id, spellId, level, source, options = {}) {
   if (source === 'divine-intervention') {
     const original = spellById.get(spellId);
     divineIntervention(c.character, c.state, original, level, options.interventionRolls);
-    const spell = { ...original, components: original.components.split(',').map(part => part.trim()).filter(part => part !== 'M').join(', '), action: 'action', effect: spellEffects[spellId] ?? null };
+    const spell = interventionSpell(original);
     saveResources(db, id, c.state);
     return { ...c, spell, castingLevel: level };
   }
@@ -270,6 +282,12 @@ function spendCasting(db, id, spellId, level, source, options = {}) {
   return { ...c, ability: spell.ability, attack: spell.attack, dc: spell.dc, spell, castingLevel: level };
 }
 export function handleSpellResources(db, user, path, method, body, send, { casting = null } = {}) {
+  const prayer = path.match(/^\/api\/characters\/([1-9]\d*)\/intervention-spells$/);
+  if (prayer && method === 'GET') {
+    const id = Number(prayer[1]), mine = db.prepare('SELECT 1 FROM characters WHERE id = ? AND user_id = ?').get(id, user.id);
+    send(mine ? 200 : 404, mine ? { spells: interventionSpells(db, id) } : { error: 'Nie znaleziono postaci.' });
+    return true;
+  }
   const own = path.match(/^\/api\/characters\/([1-9]\d*)\/spell-resources$/);
   const rest = path.match(/^\/api\/games\/([1-9]\d*)\/spell-rest$/);
   if (!own && !rest) return false;
@@ -291,7 +309,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
         if (body.version !== c.state.version) throw new RuleError('Zasoby zmieniły się. Odśwież kartę postaci.');
         if (inActiveCombat(db, id)) throw new RuleError('W trakcie walki użyj akcji walki.');
         convertDruidResources(db, c, body);
-        const spellcasting = publicCaster(db, id);
+        const spellcasting = sheetView(db, id);
         db.exec('RELEASE druid_conversion');
         return reply(200, { spellcasting });
       } catch (error) {
@@ -307,7 +325,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
         if (inActiveCombat(db, id)) throw new RuleError('W trakcie walki użyj akcji walki.');
         recoverInspiration(c, body.level);
         saveResources(db, id, c.state);
-        const spellcasting = publicCaster(db, id);
+        const spellcasting = sheetView(db, id);
         db.exec('RELEASE bard_font');
         return reply(200, { spellcasting });
       } catch (error) {
@@ -323,7 +341,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
         const healed = spendHitDie(c.character, c.stats, c.state, body.roll);
         saveStatistics(db, id, c.stats);
         saveResources(db, id, c.state);
-        return reply(200, { spellcasting: publicCaster(db, id), healed });
+        return reply(200, { spellcasting: sheetView(db, id), healed });
       } catch (error) { return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && ['encouraging-song', ...inspirationKinds].includes(body.kind)) {
@@ -338,7 +356,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
           saveResources(db, id, c.state);
         } else message = decideInspiration(db, id, body);
         db.exec('RELEASE song');
-        return reply(200, { spellcasting: publicCaster(db, id), message });
+        return reply(200, { spellcasting: sheetView(db, id), message });
       } catch (error) { db.exec('ROLLBACK TO song; RELEASE song'); return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && [...abilityKinds, ...companionKinds].includes(body.kind)) {
@@ -349,7 +367,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
       try {
         const message = companionKinds.includes(body.kind) ? useCompanion(db, id, body, payWildCompanion) : useAbility(db, id, body, { casterData, saveResources, applyTimedEffect });
         db.exec('RELEASE class_ability');
-        return reply(200, { spellcasting: publicCaster(db, id), message });
+        return reply(200, { spellcasting: sheetView(db, id), message });
       } catch (error) { db.exec('ROLLBACK TO class_ability; RELEASE class_ability'); return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && body.kind === 'fast-craft') {
@@ -359,12 +377,22 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
       try {
         const crafted = craftItem(db, c.character, c.stats, c.state, body.option);
         saveResources(db, id, c.state);
-        return reply(200, { spellcasting: publicCaster(db, id), crafted });
+        return reply(200, { spellcasting: sheetView(db, id), crafted });
       } catch (error) { return reply(409, { error: ruleMessage(error) }); }
+    }
+    if (method === 'POST' && outsideBattle.includes(body.kind)) {
+      if (body.version !== resourceState(db, id).version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę.' });
+      if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki użyj panelu walki.' });
+      db.exec('SAVEPOINT outside_ability');
+      try {
+        const message = outsideBattle.use(db, id, body);
+        db.exec('RELEASE outside_ability');
+        return reply(200, { spellcasting: sheetView(db, id), message });
+      } catch (error) { db.exec('ROLLBACK TO outside_ability; RELEASE outside_ability'); return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && body.kind === 'species-outside') {
       db.exec('SAVEPOINT outside_species');
-      try { speciesOutside(db, id, body); db.exec('RELEASE outside_species'); return reply(200, { spellcasting: publicCaster(db, id) }); }
+      try { speciesOutside(db, id, body); db.exec('RELEASE outside_species'); return reply(200, { spellcasting: sheetView(db, id) }); }
       catch (error) { db.exec('ROLLBACK TO outside_species; RELEASE outside_species'); return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && ['end-concentration', 'dismiss-effect'].includes(body.kind)) {
@@ -379,7 +407,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
         if (!(stats.values.hp > 0) || isIncapacitated({ hp: stats.values.hp, manualConditions: caster.state.manualConditions, timedEffects: caster.state.activeEffects })) return reply(409, { error: 'Incapacitated uniemożliwia zakończenie tego czaru.' });
         if (dismissTimedEffect(db, { fighters: [] }, source, body.castingId) === false) return reply(409, { error: 'Tego skutku nie można dobrowolnie odwołać.' });
       }
-      return reply(200, { spellcasting: publicCaster(db, id) });
+      return reply(200, { spellcasting: sheetView(db, id) });
     }
     if (method === 'POST' && body.kind === 'cast-outside-combat') {
       const state = resourceState(db, id);
@@ -403,7 +431,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
           stopped.castHistory = [...(stopped.castHistory ?? []), record].slice(-50);
           saveResources(db, id, stopped);
           db.exec('RELEASE outside_spell');
-          return reply(200, { spellcasting: publicCaster(db, id), cast: record });
+          return reply(200, { spellcasting: sheetView(db, id), cast: record });
         }
         const latest = resourceState(db, id);
         const ward = chargesWard(cast, cast.spell, body.source) ? chargeWard({ ...cast, state: latest }, cast.castingLevel) : null;
@@ -422,7 +450,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
           record.resolution = `${ward ? `${ward} ` : ''}Przywołano: ${entry.name}.`;
         }
         db.exec('RELEASE outside_spell');
-        return reply(200, { spellcasting: publicCaster(db, id), cast: record });
+        return reply(200, { spellcasting: sheetView(db, id), cast: record });
       } catch (error) {
         db.exec('ROLLBACK TO outside_spell; RELEASE outside_spell');
         if (error instanceof Question) throw error;
@@ -433,7 +461,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
       const state = resourceState(db, id);
       if (body.version !== state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę postaci.' });
       if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki użyj kontrolek walki; obrzędy wykonuj poza walką.' });
-      try { const result = useWarlockFeature(db, id, body); return reply(200, { spellcasting: publicCaster(db, id), ...result }); }
+      try { const result = useWarlockFeature(db, id, body); return reply(200, { spellcasting: sheetView(db, id), ...result }); }
       catch (error) { return reply(409, { error: ruleMessage(error) }); }
     }
     if (method === 'POST' && body.kind === 'ritual') {
@@ -444,10 +472,10 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
       if (spell.description?.includes('Concentration') || spell.id === 'beast-sense') {
         c.state.concentration = spell.name; saveResources(db, id, c.state);
       }
-      return reply(200, { spellcasting: publicCaster(db, id), ritual: { spellId: spell.id, ability: 'wis', additionalMinutes: 10, castingTime: spell.castingTime, resolution: 'MG potwierdza czas rzucania, komponenty, cele i skutki.' } });
+      return reply(200, { spellcasting: sheetView(db, id), ritual: { spellId: spell.id, ability: 'wis', additionalMinutes: 10, castingTime: spell.castingTime, resolution: 'MG potwierdza czas rzucania, komponenty, cele i skutki.' } });
     }
     if (method !== 'GET') return reply(405, { error: 'Niedozwolona metoda.' });
-    return reply(200, { spellcasting: publicCaster(db, id), species: speciesResourceState(db, id) });
+    return reply(200, { spellcasting: sheetView(db, id), species: speciesResourceState(db, id) });
   }
   const gameId = Number(rest[1]);
   if (user.role !== 'gm' || !db.prepare('SELECT 1 FROM games WHERE id = ? AND gm_id = ?').get(gameId, user.id)) return reply(404, { error: 'Nie znaleziono gry.' });

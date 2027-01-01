@@ -15,6 +15,8 @@ import { barbarianSaveAdvantage, barbarianAttackAdvantage } from '../../../share
 import type { CastQuestion, Combatant, SpellcastingState, SpellChoice } from './battle-types';
 import { companionForms, companionSources, touchReach } from '../../../shared/companions.mjs';
 import type { useBattle } from './LiveBattle';
+import { interventionPayment, WishRests } from '../game/InterventionSpells';
+import { isParty } from '../../../shared/sides.mjs';
 import { canKnockOut } from '../../../shared/knockout.mjs';
 import { KnockOutChoice } from './KnockoutControls';
 type Controller = ReturnType<typeof useBattle>;
@@ -84,11 +86,13 @@ export function spellPayments(c: SpellcastingState, spell: SpellChoice | undefin
 export const featureNames: Record<string, string> = { 'steps-of-the-fey': 'Steps of the Fey: użycie zdolności, bez miejsca', 'war-god': 'War God’s Blessing: Channel Divinity, bez miejsca i koncentracji' };
 
 // "only" is a question of the server about a spell cast as a part of a reaction.
-export function SpellCastForm({ controller, actor, slot, only, replaceAttack = false, useActionSurge = false }: {
-  controller: Controller; actor: Combatant; slot: 'action' | 'bonus' | 'reaction'; only?: CastQuestion; replaceAttack?: boolean; useActionSurge?: boolean;
+// "intervention" are the spells of Divine Intervention, which are not prepared.
+export function SpellCastForm({ controller, actor, slot, only, intervention, replaceAttack = false, useActionSurge = false }: {
+  controller: Controller; actor: Combatant; slot: 'action' | 'bonus' | 'reaction'; only?: CastQuestion; intervention?: SpellChoice[]; replaceAttack?: boolean; useActionSurge?: boolean;
 }) {
   const c = actor.spellcasting!;
-  const spells = c.spells.filter(s => only ? only.spells.includes(s.id) : s.action === slot && (!replaceAttack || canReplaceAttackWithSpell(actor, s)));
+  const spells = intervention ?? c.spells.filter(s => only ? only.spells.includes(s.id) : s.action === slot && (!replaceAttack || canReplaceAttackWithSpell(actor, s)));
+  const [wishRests, setWishRests] = useState<string[]>([]);
   const [psychic, setPsychic] = useState(false), [hexAbility, setHexAbility] = useState('str');
   const [spellId, setSpellId] = useState(only?.spells.length === 1 ? only.spells[0] : '');
   const [deliverBy, setDeliverBy] = useState(''), [form, setForm] = useState(''), [companionName, setCompanionName] = useState('');
@@ -107,10 +111,10 @@ export function SpellCastForm({ controller, actor, slot, only, replaceAttack = f
   const spell = spells.find(s => s.id === spellId);
   const b = controller.response!.battle!;
   const paid = only?.paid ? [{ key: `${only.paid.source}:${only.paid.level}`, label: `Opłacony wcześniej, ${only.paid.level ? `${only.paid.level}. krąg` : 'sztuczka'}` }] : null;
-  const resources = paid ?? spellPayments(c, spell, replaceAttack ? actor.attackSpellLevel ?? 0 : 9);
+  const resources = paid ?? (intervention ? interventionPayment(spell) : null) ?? spellPayments(c, spell, replaceAttack ? actor.attackSpellLevel ?? 0 : 9);
   const selectedResource = resources.find(r => r.key === resource)?.key ?? resources[0]?.key ?? '';
   const [source, level] = selectedResource.split(':');
-  const onlyPactResource = Boolean(paid) || resources.length === 1 && source === 'pact';
+  const onlyPactResource = Boolean(paid) || Boolean(intervention) || resources.length === 1 && source === 'pact';
   const projectileCount = spell?.effect?.cantripBeams ? (actor.level ?? 1) >= 17 ? 4 : (actor.level ?? 1) >= 11 ? 3 : (actor.level ?? 1) >= 5 ? 2 : 1 : spell?.effect?.projectiles ? spell.effect.projectiles + (Number(level) - spell.level) * (spell.effect.projectilesPerLevel ?? 0) : 0;
   const slotUsed = !paid && (b.slotCasters ?? []).includes(actor.id) && ['slot', 'pact'].includes(source);
   const darts = Boolean(spell?.effect?.darts), calls = spell && companionSources[spell.id] ? companionForms(spell.id, c.invocations) : [];
@@ -119,12 +123,13 @@ export function SpellCastForm({ controller, actor, slot, only, replaceAttack = f
   const targets = fixedTargets ?? targetIds;
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
-    void controller.mutate('act', { kind: 'cast', actorId: actor.id, slot, replaceAttack, useActionSurge, spellId, source, level: source === 'pact' ? undefined : Number(level), targetIds: spell?.effect?.mode === 'dispel' && dispelZoneId ? [] : targets, ...(couriers.some(f => f.id === deliverBy) && { deliverBy }), ...(calls.length && { form: form || calls[0].id, ...(companionName.trim() && { name: companionName.trim() }) }), dispelZoneId: spell?.effect?.mode === 'dispel' ? dispelZoneId : undefined, psychic, hexAbility, confirmedHumanoid, conditionChoice, excludedIds, zoneMemberIds, damageTypeChoice, wallShape, wallSide, objectName, confirmedMetal, requiresSight, slowRoll: Number(slowRoll), effectChoice, willing, objectTarget, confirmedUnwornUncarried, webAnchored });
+    void controller.mutate('act', { kind: 'cast', actorId: actor.id, slot, ...(intervention && spell?.id === 'wish' && { interventionRolls: wishRests.map(Number) }), replaceAttack, useActionSurge, spellId, source, level: source === 'pact' ? undefined : Number(level), targetIds: spell?.effect?.mode === 'dispel' && dispelZoneId ? [] : targets, ...(couriers.some(f => f.id === deliverBy) && { deliverBy }), ...(calls.length && { form: form || calls[0].id, ...(companionName.trim() && { name: companionName.trim() }) }), dispelZoneId: spell?.effect?.mode === 'dispel' ? dispelZoneId : undefined, psychic, hexAbility, confirmedHumanoid, conditionChoice, excludedIds, zoneMemberIds, damageTypeChoice, wallShape, wallSide, objectName, confirmedMetal, requiresSight, slowRoll: Number(slowRoll), effectChoice, willing, objectTarget, confirmedUnwornUncarried, webAnchored });
   }}>
-    <p>Miejsca na czary: {c.slots.map(s => `${s.level}. krąg: ${s.remaining}/${s.total}${s.source === 'pact' ? ' (Pact)' : ''}`).join(' · ') || 'Brak'}</p>
+    {!intervention && <p>Miejsca na czary: {c.slots.map(s => `${s.level}. krąg: ${s.remaining}/${s.total}${s.source === 'pact' ? ' (Pact)' : ''}`).join(' · ') || 'Brak'}</p>}
     {c.error && <p className="form-error" role="alert">{c.error}</p>}
     <label>Dostępny czar<select required value={spellId} onChange={e => { setSpellId(e.target.value); setEffectChoice(spells.find(s => s.id === e.target.value)?.effect?.effectOptions?.[0] ?? 'enlarge'); setResource(''); setTargetIds([]); setConfirmed(false); }}><option value="">Wybierz czar</option>{spells.map(s => <option key={s.id} value={s.id}>{s.name} · {s.level ? `${s.level}. krąg` : 'sztuczka'}{s.effect ? '' : ' · efekty rozstrzyga GM'}</option>)}</select></label>
     {spell && <>
+      {intervention && spell.id === 'wish' && <WishRests values={wishRests} onChange={setWishRests} />}
       {spell.effect?.willingOnly && <label><input required type="checkbox" checked={willing} onChange={e => setWilling(e.target.checked)} />MG potwierdza dobrowolność wszystkich wybranych celów.</label>}
       {calls.length > 0 && <><label>Forma<select value={form || calls[0].id} onChange={e => setForm(e.target.value)}>{calls.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
         <label>Imię (opcjonalnie)<input maxLength={60} value={companionName} onChange={e => setCompanionName(e.target.value)} /></label></>}
@@ -156,7 +161,7 @@ export function SpellCastForm({ controller, actor, slot, only, replaceAttack = f
       {c.warlock?.greatOldOne && <><label><input type="checkbox" checked={psychic} onChange={e => setPsychic(e.target.checked)} />Psychic Spells: zamień obrażenia czaru Warlocka na psychiczne</label><p>Enchantment i Illusion możesz rzucać bez V i S. Komponenty M nadal obowiązują.</p></>}
       {spell.id === 'hex' && <label>Hex: cecha<select value={hexAbility} onChange={e => setHexAbility(e.target.value)}>{['str','dex','con','int','wis','cha'].map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}</select></label>}
       {spell.effect?.gmNote && <p>{spell.effect.gmNote}</p>}
-      <p>{spell.range} · {spell.duration}</p><p className="item-description">{spell.description}</p>{spell.upgrade && <p>{spell.upgrade}</p>}
+      <p>{spell.range} · {spell.duration}</p><p className="item-description">{spell.description}</p>{!intervention && spell.upgrade && <p>{spell.upgrade}</p>}
       {!spell.effect && <p>Ten czar zużyje właściwy zasób, a jego efekty i rzuty rozstrzygnie GM. Nie ma jeszcze pełnej automatyzacji tego efektu.</p>}
       {slotUsed && <p role="status">W tej turze wykorzystano już miejsce na czar. Dostępna może być sztuczka lub źródło niewymagające miejsca.</p>}
       {only?.targetId && <p>Cel: <strong>{b.fighters.find(f => f.id === only.targetId)?.name}</strong>. Czar nie może objąć nikogo innego.</p>}
@@ -184,7 +189,7 @@ export function SpellResolution({ controller }: { controller: Controller }) {
   const [enfeeblementRoll, setEnfeeblementRoll] = useState(''), [within5Feet, setWithin5Feet] = useState(false);
   const [hexRolls, setHexRolls] = useState<string[]>([]), [luck, setLuck] = useState('');
   const [speciesDamage, setSpeciesDamage] = useState<SpeciesDamageChoice>({});
-  const [speciesTargetId, setSpeciesTargetId] = useState('');
+  const [speciesTargetId, setSpeciesTargetId] = useState(''), [vitality, setVitality] = useState<string | null>(null);
   if (p?.kind !== 'spell') return null;
   const caster = b.fighters.find(f => f.id === p.actorId)!;
   const canCast = Boolean(p.reactive && controller.response!.controlledIds.includes(p.sourceId ?? '')) || controller.response!.controlledIds.includes(caster.id) || Boolean((p.delayedDamageId || p.zoneEvent || p.reactive) && controller.response!.gm);
@@ -205,10 +210,11 @@ export function SpellResolution({ controller }: { controller: Controller }) {
   const later = p.stage === 'attack' ? rollsLater(b, caster, 'attack') : p.stage === 'save' && !autoFailure && rollsLater(b, savingTarget, 'save');
   const damageDice = spellDamageDice(p.spec, p.critical);
   const count = damageDice.length;
+  const vitalityId = vitality ?? caster.id;
   const defensesReady = ['heal', 'temp-hp'].includes(p.spec.mode) || p.targets.every(t => t.saved && !p.spec.half && !p.spec.successRider || p.spec.turnUndead && !p.spec.searDamage || p.spec.weaponTopple || t.defenseReady);
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
-    void controller.mutate('act', p.stage === 'effect' ? { kind: 'spell-effect', ...(canKnockOut(p) && { knockOut }), ...speciesDamage, speciesTargetId: speciesTargetId || p.targets[0]?.id, hexEnfeeblementRoll: Number(hexEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll), hexRolls: hexRolls.map(Number), rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])) }
+    void controller.mutate('act', p.stage === 'effect' ? { kind: 'spell-effect', ...(canKnockOut(p) && { knockOut }), ...(p.spec.clericVitality && vitalityId && { clericVitalityTargetId: vitalityId, confirmedClericVitality: true }), ...speciesDamage, speciesTargetId: speciesTargetId || p.targets[0]?.id, hexEnfeeblementRoll: Number(hexEnfeeblementRoll), enfeeblementRoll: Number(enfeeblementRoll), hexRolls: hexRolls.map(Number), rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])) }
       : { kind: p.stage === 'attack' ? 'spell-attack' : 'spell-save', ...(later && { rollLater: true }), ...halflingFields(e.currentTarget), attackRange, within5Feet, ...timedRolls, mindSliverRoll: Number(mindSliverRoll), reckless: Boolean(canReckless && reckless), targetId: target?.id, ...(luck ? { luckRoll: Number(luck) } : {}), roll: Number(roll), roll2: Number(roll2), advantage, disadvantage });
   }}>
     {p.stage !== 'effect' && !later && <HalflingLuck species={p.stage === 'save' ? savingTarget?.species : caster.species} />}
@@ -235,6 +241,7 @@ export function SpellResolution({ controller }: { controller: Controller }) {
       {needsTwo && !later && <label>Drugi k20<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
     </> : ['condition', 'timed-save', 'timed-condition'].includes(p.spec.mode) ? <p>Po potwierdzeniu odporności przez MG zastosuj wynik rzutów obronnych. Ten czar nie zadaje obrażeń.</p> : <><p>{p.spec.mode === 'temp-hp' ? 'Tymczasowe PW' : p.spec.mode === 'heal' ? 'Leczenie' : 'Obrażenia'}: {p.spec.components ? p.spec.components.map(c => `${c.dice}k${c.sides} ${c.type}`).join(' + ') : `${count}k${p.spec.sides}`}{p.spec.bonus ? ` + ${p.spec.bonus}` : ''}{p.critical ? ' · krytyk' : ''}. Podaj same kości; serwer doda premię i zastosuje wynik rzutu obronnego.</p><div className="battle-fields">{Array.from({ length: count }, (_, i) => <label key={i}>Kość {i + 1}<input required type="number" min={1} max={damageDice[i].sides} placeholder={`k${damageDice[i].sides} ${damageDice[i].type ?? ''}`} value={rolls[i] ?? ''} onChange={e => setRolls(old => { const next = [...old]; next[i] = e.target.value; return next; })} /></label>)}</div></>}
     {p.stage === 'effect' && !defensesReady && <p role="status">Oczekiwanie na GM. W panelu „GM: odporności i podatności” prowadzący musi zatwierdzić efekt obrażeń dla: {p.targets.filter(t => !t.defenseReady && !(t.saved && !p.spec.half)).map(t => b.fighters.find(f => f.id === t.id)?.name).join(', ')}. Domyślnie aplikacja stosuje obronę zapisaną dla celu. Wpisane kości pozostaną zachowane.</p>}
+    {p.stage === 'effect' && Boolean(p.spec.clericVitality) && <label>Improved Potent Spellcasting: {p.spec.clericVitality} tymczasowych PW, jeśli czar zada obrażenia (do 60 stóp)<select value={vitalityId} onChange={e => setVitality(e.target.value)}>{b.fighters.filter(f => f.id === caster.id || isParty(f) && f.deathFailures < 3).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}<option value="">Nikt</option></select></label>}
     {p.stage === 'effect' && canKnockOut(p) && <KnockOutChoice value={knockOut} onChange={setKnockOut} />}
     <button className="primary-button" disabled={controller.pending || p.stage === 'effect' && !defensesReady}>{p.stage === 'effect' && !defensesReady ? 'Oczekiwanie na zatwierdzenie GM' : later ? p.stage === 'attack' ? 'Zadeklaruj atak' : 'Zadeklaruj rzut' : 'Zatwierdź rzuty'}</button>
   </form>;

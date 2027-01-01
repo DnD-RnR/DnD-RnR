@@ -3,6 +3,7 @@ import { RuleError, ruleMessage } from '../shared/errors.mjs';
 import { handleGames } from './games.mjs';
 import { handleAdvancement } from './advancement.mjs';
 import { handleSpellResources } from './spell-resources.mjs';
+import './outside-abilities.mjs';
 import { handleGmVitals } from './gm-vitals.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
 import { handleSceneSheet } from './scene-sheet.mjs';
