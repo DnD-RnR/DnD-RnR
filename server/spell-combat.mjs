@@ -13,7 +13,7 @@ import { agree, aside, context as flowContext, emit } from './reactions/flow.mjs
 import { spellReaches } from './reactions/reach.mjs';
 import { handleMonsterCasting } from './reactions/monster-casting.mjs';
 import { castingGoesOn, refundCasting, spellWasCast, visibleComponents } from './reactions/casting.mjs';
-import { afterDice, beforeD20, finishSpellSaves, otherDie, reviewSaves } from './reactions/d20.mjs';
+import { afterDice, beforeD20, finishSpellSaves, throwDice, reviewSaves } from './reactions/d20.mjs';
 import { armorAgainst } from './reactions/attacks.mjs';
 import { confirmed, other, pushed } from './reactions/facts.mjs';
 import { courierFor, deliver } from './reactions/companions.mjs';
@@ -105,9 +105,9 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     let disadvantage = Boolean(body.disadvantage || brutalSaveDisadvantage(caster) || conditionSaveDisadvantage(caster, save) || hexDisadvantage(b, caster, save));
     const result = { f: caster, ability: save, dc: effect.dc, conditions: [timed?.modifiers.condition ?? effect.kind].filter(Boolean), total: -Infinity, success: false };
     if (!automaticSaveFailure(caster, save)) {
-      const prepared = beforeD20({ kind: 'save', f: caster, ability: save, title: `${caster.name}: powtórny rzut ${save.toUpperCase()} — przed rzutem` }, advantage, disadvantage, body.before);
+      const prepared = beforeD20({ kind: 'save', f: caster, ability: save, title: `${caster.name}: powtórny rzut ${save.toUpperCase()} — przed rzutem` }, advantage, disadvantage);
       ({ advantage, disadvantage } = prepared);
-      body = otherDie(caster, body, prepared);
+      body = throwDice(caster, body, prepared);
       afterDice(caster, body, prepared);
       const roll = d20({ ...body, speciesSubject: caster, disadvantage, advantage });
       const modifier = prepared.bonus - exhaustionPenalty(caster) + caster.saves[save] + timedSaveModifier(caster, save) +
@@ -403,9 +403,9 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     } else {
       t.rerollAdvantage = Boolean(body.advantage || p.spec.dominate && isParty(actor) !== isParty(target) || speciesSaveAdvantage(target, p.spec.save, p.conditionChoice ?? p.spec.condition ?? p.spec.rider) || barbarianSaveAdvantage(target, p.spec.save) || conditionSaveAdvantage(target, p.spec.save) || dodgeSaveAdvantage(target, p.spec.save));
       t.rerollDisadvantage = Boolean(body.disadvantage || brutalSaveDisadvantage(target) || conditionSaveDisadvantage(target, p.spec.save) || hexDisadvantage(b, target, p.spec.save) || hasSpellCondition(target, 'enfeebled') && p.spec.save === 'str');
-      const prepared = beforeD20({ kind: 'save', f: target, ability: p.spec.save, title: `${target.name}: rzut obronny ${p.spec.save.toUpperCase()} (${p.spellName}) — przed rzutem` }, t.rerollAdvantage, t.rerollDisadvantage, body.before);
+      const prepared = beforeD20({ kind: 'save', f: target, ability: p.spec.save, title: `${target.name}: rzut obronny ${p.spec.save.toUpperCase()} (${p.spellName}) — przed rzutem` }, t.rerollAdvantage, t.rerollDisadvantage);
       Object.assign(t, { rerollAdvantage: prepared.advantage, rerollDisadvantage: prepared.disadvantage });
-      body = otherDie(target, body, prepared);
+      body = throwDice(target, body, prepared);
       afterDice(target, body, prepared);
       const roll = d20({ ...body, speciesSubject: target, advantage: t.rerollAdvantage, disadvantage: t.rerollDisadvantage });
       t.rerollModifier = prepared.bonus - exhaustionPenalty(target) + target.saves[p.spec.save] + timedSaveModifier(target, p.spec.save) + timedRollModifier(target, body) + (target.characterId ? luckBonus(db, target.characterId, body.luckRoll) : 0) - consumeSavePenalty(target, body.mindSliverRoll);
@@ -434,8 +434,8 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const advantage = Boolean(body.advantage || master.advantage || studiedAdvantage(actor, target) || actor.id === b.fighters[b.turn].id && actor.moonlightStepAdvantage || conditions.advantage || hasSpellCondition(target, 'guiding-bolt') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target));
     const disadvantage = Boolean(body.disadvantage || master.disadvantage || conditions.disadvantage || spellDisadvantage(actor) || bondAdvantage(target, actor) || dodgeAttackDisadvantage(target, actor) || target.attackDisadvantage || lionDisadvantage(b, actor, target) || Boolean(actor.mockery));
     const melee = body.attackRange === 'melee' || body.attackRange !== 'ranged' && meleeAttackSpells.includes(p.spellId);
-    const prepared = beforeD20({ kind: 'attack', f: actor, target, melee, spell: true, title: `${actor.name} atakuje: ${target.name} (${p.spellName}) — przed rzutem` }, advantage, disadvantage, body.before);
-    body = otherDie(actor, body, prepared);
+    const prepared = beforeD20({ kind: 'attack', f: actor, target, melee, spell: true, title: `${actor.name} atakuje: ${target.name} (${p.spellName}) — przed rzutem` }, advantage, disadvantage);
+    body = throwDice(actor, body, prepared);
     const roll = d20({ ...body, speciesSubject: actor, advantage: prepared.advantage, disadvantage: prepared.disadvantage });
     afterDice(actor, body, prepared);
     if (actor.id === b.fighters[b.turn].id) actor.moonlightStepAdvantage = false;

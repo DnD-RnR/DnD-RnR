@@ -4,39 +4,71 @@ import { speciesD20 } from '../../shared/species.mjs';
 import { testBonus, testModes } from '../ability-tests.mjs';
 import { luckBonus } from '../warlock-features.mjs';
 import { check } from '../../shared/errors.mjs';
-import { agree, ask, context } from './flow.mjs';
+import { ask, context, questionsAsked } from './flow.mjs';
 import { dice } from './questions.mjs';
 import { resultTest } from './tests.mjs';
-import { confirmed } from './facts.mjs';
+import { marksOf } from './marks.mjs';
 import { openWindow, reactions } from './window.mjs';
 
-// Every d20 test passes through these steps: before the roll, two equal dice,
-// and the result. "roll" says what is rolled: { kind, f, target, ability }.
-export function beforeD20(roll, advantage, disadvantage, declared = []) {
-  const original = { advantage: Boolean(advantage), disadvantage: Boolean(disadvantage), bonus: 0, changed: false };
+// Every d20 test passes through these steps: it is declared, others react before
+// the roll, the dice are thrown, two equal dice, and the result. "roll" says what
+// is rolled: { kind, f, target, ability, title }.
+export function beforeD20(roll, advantage, disadvantage) {
+  const original = { advantage: Boolean(advantage), disadvantage: Boolean(disadvantage), bonus: 0, changed: false, asked: false, roll };
   if (!context()) return original;
-  const event = { ...roll, ...original, neutral: false };
+  const event = { ...roll, ...original, neutral: false }, already = questionsAsked();
   for (const prepare of preparations) prepare(event);
-  // Whoever rolls decides about their own abilities together with the roll, so
-  // before the result; everybody else is asked now and does not see it.
-  for (const id of new Set([].concat(declared ?? []))) {
-    const definition = reactions.find(d => d.id === id && d.on.includes('before-roll')), offer = definition?.offer(roll.f, event);
-    check(offer, 'Ta zdolność nie pasuje do tego rzutu.');
-    agree(confirmed(roll.f, offer.facts, definition.name), `${definition.name}: warunki nie są spełnione, rzut trzeba zadeklarować ponownie.`);
-    definition.use(roll.f, event, {});
-  }
-  openWindow('before-roll', event, { only: other => other.id !== roll.f.id });
+  openWindow('before-roll', event);
   const settled = event.neutral ? { advantage: false, disadvantage: false } : { advantage: event.advantage, disadvantage: event.disadvantage };
-  return { ...settled, bonus: event.bonus, event, changed: (settled.advantage !== settled.disadvantage) !== (original.advantage !== original.disadvantage) };
+  return { ...settled, bonus: event.bonus, event, roll, asked: questionsAsked() > already, changed: (settled.advantage !== settled.disadvantage) !== (original.advantage !== original.disadvantage) };
 }
 // Lasting effects that change a roll before anybody reacts.
 const preparations = [];
 export const beforeEveryRoll = prepare => preparations.push(prepare);
-// The first die stays. A reaction that adds advantage or disadvantage only adds the other one.
-export function otherDie(f, body, prepared) {
+// The dice of a test. They are thrown only after everybody has decided, so dice
+// sent together with the declaration count only when nobody was asked before the
+// roll. "rollLater" declares a roll without dice. Nothing but dice is taken from the answer.
+const diceKeys = ['roll', 'roll2', 'halflingRoll', 'halflingRoll2', 'blessRoll', 'baneRoll', 'mindSliverRoll', 'luckRoll', 'indomitableRoll', 'indomitableRoll2'];
+// A declaration that has to wait, for example for a save against Sanctuary.
+export const withoutDice = body => context() ? { ...Object.fromEntries(Object.entries(body).filter(([key]) => !diceKeys.includes(key))), rollLater: true } : body;
+export function throwDice(f, body, prepared) {
+  if (!context()) return body;
+  if (!prepared.asked && body.rollLater !== true) return otherDie(f, body, prepared);
+  const { roll, advantage, disadvantage, bonus } = prepared;
+  const { action } = ask({ kind: 'roll', to: f.id, title: roll.title.replace(/ — przed rzutem$/, ''), roll: roll.kind, ability: roll.ability ?? null, death: roll.death || undefined, advantage, disadvantage, bonus, dice: advantage === disadvantage ? 1 : 2 });
+  return { ...withoutDice(body), ...Object.fromEntries(diceKeys.filter(key => action[key] != null).map(key => [key, action[key]])) };
+}
+// An effect that needs nobody's decision can still change how many dice there are. The first die stays.
+function otherDie(f, body, prepared) {
   if (!prepared.changed || prepared.advantage === prepared.disadvantage || body.roll2 != null) return body;
-  const answer = ask({ kind: 'form', to: f.id, title: `${f.name}: druga kość k20 (${prepared.advantage ? 'ułatwienie' : 'utrudnienie'} po reakcji)`, fields: [dice('second', 'Druga kość k20', 1, 20)] });
+  const answer = ask({ kind: 'form', to: f.id, title: `${f.name}: druga kość k20 (${prepared.advantage ? 'ułatwienie' : 'utrudnienie'} po wcześniejszym efekcie)`, fields: [dice('second', 'Druga kość k20', 1, 20)] });
   return { ...body, roll2: answer.values.second[0] };
+}
+// The whole test at once, for rolls without special rules. Returns the natural
+// number and the body with the dice.
+export function rollD20(f, body, roll, advantage, disadvantage) {
+  const prepared = beforeD20({ ...roll, f }, advantage, disadvantage);
+  body = throwDice(f, body, prepared);
+  const first = speciesD20(f, body.roll, body.halflingRoll), second = speciesD20(f, body.roll2, body.halflingRoll2), one = prepared.advantage === prepared.disadvantage;
+  check(die(first) && (one || die(second)), 'Podaj k20 i drugą kość przy ułatwieniu lub utrudnieniu.');
+  afterDice(f, body, prepared);
+  return { body, prepared, natural: one ? first : prepared.advantage ? Math.max(first, second) : Math.min(first, second) };
+}
+const die = n => Number.isInteger(n) && n >= 1 && n <= 20;
+// Whose rolls somebody may still want to change before the dice are thrown. Their
+// forms ask for the dice only after the declaration. Only a hint for the interface:
+// throwDice() above guards the order in every case.
+export function rollsLater() {
+  const { b } = context(), found = {};
+  const add = (roller, kinds) => { if (kinds?.length) found[roller.id] = [...new Set([...(found[roller.id] ?? []), ...kinds])]; };
+  for (const f of b.fighters.filter(f => f.characterId)) for (const definition of reactions.filter(d => d.watch && !f.mutedReactions?.includes(d.id))) {
+    const watch = definition.watch(f);
+    if (watch) for (const roller of b.fighters) if (f.askAlways || watch.whose(roller)) add(roller, watch.kinds);
+  }
+  for (const target of b.fighters) if (marksOf(target, 'guarded').length) for (const roller of b.fighters) if (roller !== target) add(roller, ['attack']);
+  // A save against Sanctuary comes before the attack roll too.
+  for (const target of b.fighters) if (target.timedEffects?.some(effect => effect.spellId === 'sanctuary')) for (const roller of b.fighters) if (roller !== target) add(roller, ['attack']);
+  return found;
 }
 export function afterDice(f, body, prepared) {
   if (context() && prepared.advantage !== prepared.disadvantage && body.roll != null && body.roll === body.roll2)
@@ -89,13 +121,9 @@ export function askCheck(f, skill, dc, { title }) {
   const { db, b, log } = context(), body = { kind: 'ability-check', skill };
   const own = f.characterId ? testBonus(db, f, body) : null, modes = own ? testModes(b, f, own.ability, own.skill, body) : { advantage: false, disadvantage: false };
   const { action } = ask({ kind: 'check', to: f.id, title, skill, dc, bonus: own?.bonus ?? null, ...modes });
-  const advantage = modes.advantage || action.advantage === true, disadvantage = modes.disadvantage || action.disadvantage === true;
-  const first = speciesD20(f, action.roll, action.halflingRoll), second = speciesD20(f, action.roll2, action.halflingRoll2);
-  const die = n => Number.isInteger(n) && n >= 1 && n <= 20;
-  check(die(first) && (advantage === disadvantage || die(second)), 'Podaj k20 i drugą kość przy ułatwieniu lub utrudnieniu.');
   check(own || Number.isInteger(action.bonus) && Math.abs(action.bonus) <= 40, 'MG podaje modyfikator testu potwora.');
-  const natural = advantage === disadvantage ? first : advantage ? Math.max(first, second) : Math.min(first, second);
-  const modifier = (own?.bonus ?? action.bonus) - exhaustionPenalty(f) + (f.characterId ? luckBonus(db, f.characterId, action.luckRoll) : 0);
+  const { body: dice, prepared, natural } = rollD20(f, action, { kind: 'check', ability: own?.ability ?? null, title: `${f.name}: ${title} — przed rzutem` }, modes.advantage || action.advantage === true, modes.disadvantage || action.disadvantage === true);
+  const modifier = (own?.bonus ?? action.bonus) + prepared.bonus - exhaustionPenalty(f) + (f.characterId ? luckBonus(db, f.characterId, dice.luckRoll) : 0);
   const result = { f, ability: own?.ability ?? null, skill, dc, natural, modifier, total: natural + modifier, success: natural + modifier >= dc, conditions: [] };
   reviewSaves([result], { title: `${f.name}: ${title}`, check: true });
   log(b, `${f.name}: ${title}, wynik ${result.total} — ${result.success ? 'sukces' : 'porażka'}.`);

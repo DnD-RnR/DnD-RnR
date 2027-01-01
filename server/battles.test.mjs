@@ -1171,8 +1171,9 @@ test('Protection asks before the roll, needs a shield and lasts until the protec
     const [protector, , target] = start().battle.fighters, users = { 1: player, 2: other, gm };
     call('next', {}, player);
     const claw = { kind: 'attack', slot: 'action', attackId: 'attack', targetId: target.id, roll: 20, attack: { name: 'Claw', bonus: 4, dice: 1, sides: 6, damageBonus: 2 } };
-    const { result, asked } = answerFlow(call, call('act', claw), users, { use: { [protector.id]: { protection: {} } }, dice: () => [1] });
-    assert.deepEqual(asked.map(question => question.kind), ['choice', 'facts', 'form'], 'the player, then the GM, then only the other die');
+    const { result, asked } = answerFlow(call, call('act', claw), users, { use: { [protector.id]: { protection: {} } }, forms: { roll: () => ({ action: { roll: 20, roll2: 1 } }) } });
+    assert.deepEqual(asked.map(question => question.kind), ['choice', 'facts', 'roll'], 'the player, then the GM, and only then the dice');
+    assert.deepEqual([asked[2].dice, asked[2].disadvantage], [2, true]);
     assert.equal(result.battle.pending, null, 'the lower die misses');
     assert.equal(call().battle.fighters[0].reaction, 'Protection');
     assert.equal(call().battle.fighters[2].marks[0].kind, 'guarded');

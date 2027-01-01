@@ -92,9 +92,14 @@ function falls(victim) {
 }
 export const wardOf = f => f.arcaneWard?.hp ?? 0;
 
+// Those who have protected a victim before its damage was known, in their order.
+let settleProtector = null;
+export const settleProtectors = settle => { settleProtector = settle; };
+
 // Everybody hurt by the same thing decides together.
 export function prepareDamage(victims, info = {}) {
   if (!context()) return victims;
+  for (const victim of victims) for (const protector of victim.guard.protectors?.splice(0) ?? []) settleProtector(protector, victim);
   const hurt = () => victims.filter(victim => lossOf(victim) > 0);
   if (!hurt().length) return victims;
   const event = { type: 'damage', ...info, victims, get hurt() { return hurt(); }, title: info.title ?? 'Obrażenia przed utratą PW',

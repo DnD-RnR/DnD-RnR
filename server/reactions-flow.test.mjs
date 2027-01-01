@@ -163,7 +163,7 @@ test('reactions already met can be switched off; others do not see that list', (
   assert.deepEqual(listOf(s.player), []);
   hit(s);
   assert.equal(reply(s, { pass: true }, s.player).status, 200);
-  assert.deepEqual(listOf(s.player), [{ id: 'shield', name: 'Shield', muted: false }]);
+  assert.deepEqual(listOf(s.player), [{ id: 'shield', name: 'Shield', muted: false, always: false }]);
   assert.deepEqual(listOf(s.gm), listOf(s.player));
   assert.equal(listOf(s.other), undefined);
   s.act({ kind: 'reaction-settings', actorId: s.ids.hero, always: false, muted: ['shield'] }, s.player);

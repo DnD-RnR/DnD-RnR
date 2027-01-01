@@ -28,10 +28,10 @@ export function scene({ hero = {}, friend = {}, first = 'hero', foes = 1, foe = 
     edit(change) { const b = raw(); change(b, who => b.fighters.find(f => f.id === ids[who])); db.prepare('UPDATE session_battles SET data = ?').run(JSON.stringify(b)); },
     act(body, user = gm) { const result = call('act', body, user); assert.equal(result.status, 200, `${body.kind}: ${result.error}`); return result; },
     // Sends an action and answers everything it asks about.
-    play(body, plan = {}, user = gm) { return api.answer(api.act(body, user), plan); },
-    answer(result, plan = {}) {
+    play(body, plan = {}, user = gm) { return api.answer(api.act(body, user), plan, body); },
+    answer(result, plan = {}, sent = {}) {
       const use = Object.fromEntries(Object.entries(plan.use ?? {}).map(([who, chosen]) => [ids[who] ?? who, chosen]));
-      const played = answerFlow(call, result, users, { ...plan, use });
+      const played = answerFlow(call, result, users, { ...plan, use }, sent);
       return { ...played, battle: raw(), options: played.asked.filter(q => q.kind === 'choice').flatMap(q => q.options.map(option => ({ ...option, by: Object.keys(ids).find(who => ids[who] === q.to) }))) };
     },
     // The ogre strikes. "total" is the number on the die plus 6.

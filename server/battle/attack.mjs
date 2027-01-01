@@ -23,7 +23,7 @@ import { planEquipmentChange } from '../inventory-equipment.mjs';
 import { casterData } from '../spell-resources.mjs';
 import { log } from '../battle-log.mjs';
 import { weaponDamageContext } from '../damage-defenses.mjs';
-import { afterDice, beforeD20, otherDie } from '../reactions/d20.mjs';
+import { afterDice, beforeD20, throwDice } from '../reactions/d20.mjs';
 import { armorAgainst } from '../reactions/attacks.mjs';
 import { context, emit } from '../reactions/flow.mjs';
 import { int, changeCombatGear } from './fighters.mjs';
@@ -170,9 +170,9 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   let advantage = Boolean(master.advantage || studiedAdvantage(actor, target) || actor.id === current.id && actor.moonlightStepAdvantage || conditionModifiers.advantage || body.advantage || hasSpellCondition(target, 'guiding-bolt') || hasSpellCondition(target, 'paralyzed') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target, attack.ability) || wolfAttackAdvantage(b, actor, target));
   if (body.brutal) { requireValue(actor.rageProfile?.brutalDice && actor.recklessActive && attack.ability === 'str' && actor.id === current.id && !actor.brutalStrikeUsed && advantage && !disadvantage, 'Brutal Strike wymaga Reckless Attack, ataku STR z ułatwieniem, bez utrudnienia; raz na turę.'); advantage = false; actor.brutalStrikeUsed = true; }
   const melee = attackRange === 'melee' || attackRange !== 'ranged' && attack.melee === true;
-  const prepared = beforeD20({ kind: 'attack', f: actor, target, melee, title: `${actor.name} atakuje: ${target.name} (${attack.name}) — przed rzutem` }, advantage, disadvantage, body.before);
+  const prepared = beforeD20({ kind: 'attack', f: actor, target, melee, title: `${actor.name} atakuje: ${target.name} (${attack.name}) — przed rzutem` }, advantage, disadvantage);
   ({ advantage, disadvantage } = prepared);
-  body = otherDie(actor, body, prepared);
+  body = throwDice(actor, body, prepared);
   requireValue(int(body.roll, 1, 20) && (disadvantage === advantage || int(body.roll2, 1, 20)), 'Podaj wynik k20; przy ułatwieniu lub utrudnieniu podaj dwie kości.');
   const first = speciesD20(actor, body.roll, body.halflingRoll), second = speciesD20(actor, body.roll2, body.halflingRoll2);
   const roll = disadvantage === advantage ? first : disadvantage ? Math.min(first, second) : Math.max(first, second);

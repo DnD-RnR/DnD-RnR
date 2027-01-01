@@ -6,6 +6,7 @@ import { log, saveBattleLog } from '../battle-log.mjs';
 import { emit, Question, Refusal, run, takeDamageNotes } from '../reactions/flow.mjs';
 import { handleEvent } from '../reactions/events.mjs';
 import { readAnswer } from '../reactions/questions.mjs';
+import { rollsLater } from '../reactions/d20.mjs';
 import '../reactions/index.mjs';
 import { controls, persistVitals, takesPart } from './fighters.mjs';
 import { readBattle } from './load.mjs';
@@ -179,6 +180,14 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
     return step(battle, unit, { answers, skip });
   }
 
+  // The forms of these creatures ask for the dice of a d20 only after the declaration.
+  function watchRolls(battle) {
+    delete battle.rollsLater;
+    if (!reactionsEnabled || !battle.active || battle.flow) return;
+    const later = run({ context: contextFor(battle, { userId: null, gm: true }) }, rollsLater);
+    if (Object.keys(later).length) battle.rollsLater = later;
+  }
+
   return function handle(battle, { action, body, user, gm }) {
     if (battle?.flow && !(action === 'end' && gm && body.discardUnresolved === true)) {
       const decision = action === 'act' ? body.kind : null;
@@ -203,6 +212,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
       battle = step(battle, { type: 'request', action, body, userId: user.id, gm: Boolean(gm) });
     }
     battle = settleEvents(battle);
+    watchRolls(battle);
     battle.version++;
     store(battle);
     return battle;

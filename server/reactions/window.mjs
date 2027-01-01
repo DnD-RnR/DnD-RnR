@@ -1,16 +1,17 @@
 import { check } from '../../shared/errors.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
 import { askAll, context } from './flow.mjs';
-import { confirmed } from './facts.mjs';
+import { confirmed, decidedBy } from './facts.mjs';
 import { chanceAtLeast, chanceD20 } from './chance.mjs';
 import { masterIn } from '../battle/fighters.mjs';
-import { canReact, orderedBy, react } from './world.mjs';
+import { byId, canReact, isParty, orderedBy } from './world.mjs';
 
 // The one place where creatures decide about reactions. A definition says when it
 // is possible, what it costs and what it does:
 //   on      the moments at which it is offered
 //   order   the usual order when several people choose at once
-//   offer   (f, event) => null, or { useful, cost, text, chance, facts, fields }
+//   offer   (f, event) => null, or { useful, cost, text, chance, facts, fields, suits }
+//           useful: it changes something now; suits(values): also for what was chosen
 //   use     (f, event, values) => what happens; false when it came to nothing
 const definitions = [];
 export function define(...added) {
@@ -19,11 +20,17 @@ export function define(...added) {
 export const reactions = definitions;
 
 function offersFor(f, moment, event, refused) {
-  return definitions.filter(d => d.on.includes(moment) && !f.mutedReactions?.includes(d.id) && !refused.has(`${f.id}:${d.id}`)).flatMap(d => {
+  const legal = definitions.filter(d => d.on.includes(moment) && !f.mutedReactions?.includes(d.id) && !refused.has(`${f.id}:${d.id}`)).flatMap(d => {
     const offer = d.offer(f, event);
     return offer ? [{ definition: d, ...offer }] : [];
   });
+  // The creature has met them, so its settings may mention them.
+  if (legal.length) f.offered = [...new Set([...(f.offered ?? []), ...legal.map(option => option.definition.id)])];
+  return legal;
 }
+// A legal reaction that would change nothing now is shown only to those who have
+// asked for it: for everything, or for this one.
+const wanted = (who, option) => option.useful || who.askAlways || Boolean(who.alwaysReactions?.includes(option.definition.id));
 // An option that changes a rolled number says by how much ("gain") and which
 // tests it can change ("tests", by default all). It makes sense when it can be
 // enough alone or with what others may add. One reaction is possible for each
@@ -33,13 +40,14 @@ function judge(event, asked) {
   if (!event.tests) return;
   const reaches = (option, test) => option.gain && (!option.tests || option.tests.includes(test.id));
   const best = new Map(event.tests.map(test => [test.id, asked.map(({ options }) => Math.max(0, ...options.filter(option => reaches(option, test)).map(option => most(option.gain))))]));
-  asked.forEach(({ f, options }, index) => {
+  asked.forEach(({ f, by, options }, index) => {
     for (const option of options.filter(option => option.gain)) {
       const { flat = 0, count = 0, sides = 0, reroll } = option.gain;
       let possible = false;
       for (const test of event.tests.filter(test => reaches(option, test))) {
         const need = test.need(), all = best.get(test.id), others = all.reduce((sum, n) => sum + n, 0) - all[index];
-        if (test.hidden(f)) { possible ||= need < Infinity; option.secret = true; continue; }
+        // Whoever decides must not learn a hidden number, also from what is missing.
+        if (test.hidden(by ?? f)) { possible ||= need < Infinity; option.secret = true; continue; }
         possible ||= most(option.gain) + others >= need;
         option.chance = Math.max(option.chance ?? 0, reroll ? chanceD20((test.natural ?? 10) + need, { advantage: reroll === 'advantage' }) : count ? chanceAtLeast(count, sides, need - flat) : Number(flat >= need));
       }
@@ -50,7 +58,10 @@ function judge(event, asked) {
 }
 const percent = chance => chance == null ? undefined : Math.round(chance * 100);
 const orderKey = f => `order:${f.id}`;
+// The card of a monster belongs to the GM, also when a player gives it orders.
+const fromCard = ({ definition, fields, useful, secret }) => ({ definition, fields, useful, secret: secret ?? true, cost: 'twoja reakcja i reakcja istoty', text: 'Szczegóły z karty istoty zna MG.' });
 function question(f, event, options, by = null) {
+  if (by && isParty(by) && !isParty(f)) options = options.map(fromCard);
   // The cheapest of the options that work as well as any other.
   const best = Math.max(...options.map(option => option.chance ?? 0));
   const effective = options.filter(option => option.useful && (option.chance ?? 0) >= best - 0.001);
@@ -74,12 +85,11 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
       return { f, by, options: offersFor(f, moment, event, refused) };
     });
     judge(event, possible);
-    const asked = possible.filter(({ f, by, options }) => options.some(option => option.useful || (by ?? f).askAlways));
+    const asked = possible.map(({ f, by, options }) => ({ f, by, options: options.filter(option => wanted(by ?? f, option)) })).filter(({ options }) => options.length);
     if (!asked.length) return used;
-    for (const { f, options } of asked) f.offered = [...new Set([...(f.offered ?? []), ...options.map(option => option.definition.id)])];
     const answers = askAll(asked.map(({ f, by, options }) => question(f, event, options, by)));
     let chosen = asked.flatMap(({ f, by }, index) => {
-      if (answers[index].option) return [{ f, by, id: answers[index].option, values: answers[index].values }];
+      if (answers[index].option) return [{ f, by, id: answers[index].option, values: answers[index].values, useful: asked[index].options.find(option => option.definition.id === answers[index].option).useful }];
       passed.add(by ? orderKey(f) : f.id);
       return [];
     }).map(choice => ({ ...choice, definition: definitions.find(d => d.id === choice.id) })).sort((a, c) => a.definition.order - c.definition.order);
@@ -90,33 +100,57 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
       const { order, pass } = askAll([{ kind: 'order', to: orderedBy(), title: 'Kolejność jednoczesnych reakcji', items, pass: true }])[0];
       if (!pass) chosen = order.map(id => chosen.find(choice => (choice.key ?? choice.f.id) === id));
     }
-    for (const { f, by, definition, values } of chosen) {
+    for (const [index, { f, by, definition, values, useful }] of chosen.entries()) {
       const still = !over() && b.fighters.includes(f) && (!by || canReact(by)) && definition.offer(f, event);
-      if (!still) { log(b, `${f.name}: ${definition.name} — już niepotrzebne, bez kosztu.`); continue; }
+      // The ones before may have done enough. What was useful then must still be useful now.
+      if (!still || useful && !stillUseful(event, chosen.slice(index), still, values)) { log(b, `${f.name}: ${definition.name} — już niepotrzebne, bez kosztu.`); continue; }
       const facts = typeof still.facts === 'function' ? still.facts(values) : still.facts;
-      if (!confirmed(f, facts, definition.name)) {
-        refused.add(`${f.id}:${definition.id}`);
-        log(b, `${f.name}: ${definition.name} — MG: warunki nie są spełnione, bez kosztu.`);
-        continue;
-      }
-      const free = !f.reaction;
-      definition.use(f, event, values);
-      if (by && free && f.reaction) {
-        react(by, `Dominate: ${f.name}`);
-        log(b, `${by.name}: rozkazuje ${f.name} użyć reakcji — ${definition.name}. Zużyte są obie reakcje.`);
-      }
+      decidedBy(f, by, () => {
+        if (!confirmed(f, facts, definition.name)) {
+          refused.add(`${f.id}:${definition.id}`);
+          log(b, `${f.name}: ${definition.name} — MG: warunki nie są spełnione, bez kosztu.`);
+          return;
+        }
+        if (by) order(by, f, definition, () => definition.use(f, event, values));
+        else { delete f.orderedBy; definition.use(f, event, values); }
+      });
     }
   }
 }
+function stillUseful(event, [{ f, by, definition }, ...later], offer, values) {
+  const option = { definition, ...offer };
+  judge(event, [{ f, by, options: [option] }, ...later.filter(other => other.definition.on && context().b.fighters.includes(other.f)).map(other => ({ f: other.f, by: other.by, options: [other.definition.offer(other.f, event)].filter(Boolean) }))]);
+  return Boolean(option.useful) && (!offer.suits || offer.suits(values));
+}
+// Under Dominate the order costs the reaction of the caster and that of the
+// creature, or none of them. The caster's is taken first, so that nothing that
+// happens in between can use it; it comes back when the creature has spent nothing.
+function order(by, f, definition, work) {
+  const { b, log } = context(), before = f.reaction;
+  by.reaction = `Dominate: ${f.name}`;
+  work();
+  if (f.reaction === before) { by.reaction = ''; return; }
+  f.orderedBy = by.id;
+  log(b, `${by.name}: rozkazuje ${f.name} użyć reakcji — ${definition.name}. Zużyte są obie reakcje.`);
+}
+// A reaction that in the end was not needed is free again, with its order.
+export function giveBackReaction(f) {
+  const by = byId(f.orderedBy);
+  f.reaction = '';
+  if (by) by.reaction = '';
+  delete f.orderedBy;
+}
 
-// What a player wants to be asked about. "always" also shows legal reactions that
-// would change nothing now; "muted" ones are not offered at all.
+// What a player wants to be asked about. "always" shows also legal reactions that
+// would change nothing now, "chosen" only these of them, and "muted" ones are not
+// offered at all.
 export function handleReactionSettings({ b, db, body, gm, canControl }) {
   if (body.kind !== 'reaction-settings') return false;
   const f = b.fighters.find(f => f.id === body.actorId);
   check(f && (canControl(f) || gm && !f.characterId), 'Nie możesz zmieniać ustawień tej istoty.');
-  check(typeof body.always === 'boolean' && Array.isArray(body.muted) && body.muted.every(id => definitions.some(d => d.id === id)), 'Niepoprawne ustawienia reakcji.');
-  const settings = { always: body.always, muted: [...new Set(body.muted)] };
+  const known = ids => Array.isArray(ids) && ids.every(id => definitions.some(d => d.id === id)), { chosen = [] } = body;
+  check(typeof body.always === 'boolean' && known(body.muted) && known(chosen) && !chosen.some(id => body.muted.includes(id)), 'Niepoprawne ustawienia reakcji.');
+  const settings = { always: body.always, muted: [...new Set(body.muted)], ...(chosen.length && { chosen: [...new Set(chosen)] }) };
   useSettings(f, settings);
   if (f.characterId) {
     const state = resourceState(db, f.characterId);
@@ -127,10 +161,11 @@ export function handleReactionSettings({ b, db, body, gm, canControl }) {
 }
 // Reactions that this creature has already met, or has switched off.
 export function reactionList(f) {
-  const known = new Set([...(f.offered ?? []), ...(f.mutedReactions ?? [])]);
-  return definitions.filter(d => known.has(d.id)).map(({ id, name }) => ({ id, name, muted: Boolean(f.mutedReactions?.includes(id)) }));
+  const known = new Set([...(f.offered ?? []), ...(f.mutedReactions ?? []), ...(f.alwaysReactions ?? [])]);
+  return definitions.filter(d => known.has(d.id)).map(({ id, name }) => ({ id, name, muted: Boolean(f.mutedReactions?.includes(id)), always: Boolean(f.alwaysReactions?.includes(id)) }));
 }
 export function useSettings(f, settings) {
   if (settings?.always) f.askAlways = true; else delete f.askAlways;
   if (settings?.muted?.length) f.mutedReactions = settings.muted; else delete f.mutedReactions;
+  if (settings?.chosen?.length) f.alwaysReactions = settings.chosen; else delete f.alwaysReactions;
 }

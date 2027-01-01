@@ -144,10 +144,10 @@ test('Illusory Self turns even a critical hit into a miss and can be bought back
 
 test('Uncanny Dodge and Interception are chosen before the damage is known and work together', () => {
   const s = scene({ hero: { classId: 'rogue', level: 5, values: { dex: 16 } }, friend: { choices: { fightingStyle: 'interception' }, weapons: ['longsword'] }, first: 'ogre' });
-  const hit = s.strike('hero', { use: { hero: { 'uncanny-dodge': {} }, friend: { interception: {} } }, dice: () => [6] }, { roll: 15 });
+  const hit = s.strike('hero', { use: { hero: { 'uncanny-dodge': {} }, friend: { interception: {} } } }, { roll: 15 });
   assert.equal(hit.battle.pending.kind, 'damage');
   assert.equal(JSON.stringify(hit.asked).includes('średnio'), false);
-  s.damage({}, () => 8);
+  s.damage({ dice: () => [6] }, () => 8);
   // 20 halved is 10, minus k10 + 3.
   assert.equal(s.fighter('hero').lastDamage.amount, 1);
   assert.ok(s.fighter('hero').reaction && s.fighter('friend').reaction);

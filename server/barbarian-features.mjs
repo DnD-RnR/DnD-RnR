@@ -13,7 +13,7 @@ import { timedSaveModifier, timedRollModifier, timedSize } from '../shared/timed
 import { spellSpeed, healingBlocked, consumeSavePenalty } from './spell-conditions.mjs';
 import { hexDisadvantage } from '../shared/warlock.mjs';
 import { luckBonus } from './warlock-features.mjs';
-import { afterDice, beforeD20, finishSpellSaves, otherDie, reviewSaves } from './reactions/d20.mjs';
+import { afterDice, beforeD20, finishSpellSaves, throwDice, reviewSaves } from './reactions/d20.mjs';
 
 const die = (n, sides) => Number.isInteger(n) && n >= 1 && n <= sides;
 const turnKey = b => `${b.round}:${b.turn}`;
@@ -23,8 +23,8 @@ export function barbarianSaveTotal(db, b, f, ability, body, extra = 0, fixedModi
   let adv = Boolean(body.advantage || barbarianSaveAdvantage(f, ability) || speciesSaveAdvantage(f, ability, body.condition) || conditionSaveAdvantage(f, ability) || dodgeSaveAdvantage(f, ability));
   let dis = Boolean(body.disadvantage || brutalSaveDisadvantage(f) || conditionSaveDisadvantage(f, ability) || hexDisadvantage(b, f, ability)), added = 0;
   if (fixedModifier == null) {
-    const prepared = beforeD20({ kind: 'save', f, ability, title: `${f.name}: rzut obronny ${ability.toUpperCase()} — przed rzutem` }, adv, dis, body.before);
-    body = otherDie(f, body, prepared);
+    const prepared = beforeD20({ kind: 'save', f, ability, title: `${f.name}: rzut obronny ${ability.toUpperCase()} — przed rzutem` }, adv, dis);
+    body = throwDice(f, body, prepared);
     afterDice(f, body, prepared);
     ({ advantage: adv, disadvantage: dis, bonus: added } = prepared);
   }

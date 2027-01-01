@@ -43,7 +43,7 @@ const readField = (field, value) => {
 export const readFields = (fields, values) => Object.fromEntries((fields ?? []).map(field => [field.id, readField(field, values?.[field.id])]));
 
 // Forms of the ordinary battle: the rules of the action itself check them.
-const engineForms = new Set(['attack', 'damage', 'save', 'check', 'cast', 'move']);
+const engineForms = new Set(['attack', 'damage', 'roll', 'save', 'check', 'cast', 'move']);
 
 export function readAnswer(question, body) {
   if (body.pass === true) {

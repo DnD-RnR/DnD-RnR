@@ -857,6 +857,14 @@ test('Sanctuary protects explicit Chain Lightning targets even though its UI all
   } finally { db.close(); }
 });
 
+// The save against Sanctuary comes first, so the dice of the attack are asked for after it.
+function throwAttack(call, result, user) {
+  assert.deepEqual(result.battle.flow.questions.map(question => question.kind), ['roll']);
+  const thrown = call('act', { kind: 'flow-answer', flowId: result.battle.flow.id, key: result.battle.flow.questions[0].key, action: { roll: 15 } }, user);
+  assert.equal(thrown.status, 200, thrown.error);
+  return thrown;
+}
+
 test('Sanctuary gates each spell attack separately and retargeting preserves the remaining rays and one slot', () => {
   const { db, start, call, gm, ally } = setup('cleric', 5);
   try {
@@ -874,12 +882,12 @@ test('Sanctuary gates each spell attack separately and retargeting preserves the
     call('act', { kind: 'sanctuary-save', roll: 1 }, ally);
     assert.equal(call('act', { kind: 'sanctuary-choice', targetId: '' }, ally).battle.pending.stage, 'attack');
     call('act', { kind: 'spell-attack', roll: 15 }, ally);
-    assert.equal(call('act', { kind: 'sanctuary-save', roll: 20 }, ally).battle.pending.stage, 'effect');
+    assert.equal(throwAttack(call, call('act', { kind: 'sanctuary-save', roll: 20 }, ally), ally).battle.pending.stage, 'effect');
     call('act', { kind: 'spell-defense', targetId: self, multiplier: 1 }, gm);
     call('act', { kind: 'spell-effect', rolls: [1,1] }, ally);
     call('act', { kind: 'spell-attack', roll: 15 }, ally);
     call('act', { kind: 'sanctuary-save', roll: 1 }, ally);
-    assert.equal(call('act', { kind: 'sanctuary-choice', targetId: enemy }, ally).battle.pending.stage, 'effect');
+    assert.equal(throwAttack(call, call('act', { kind: 'sanctuary-choice', targetId: enemy }, ally), ally).battle.pending.stage, 'effect');
     call('act', { kind: 'spell-defense', targetId: enemy, multiplier: 1 }, gm);
     const end = call('act', { kind: 'spell-effect', rolls: [1,1] }, ally);
     assert.equal(end.status, 200, end.error);
@@ -1030,12 +1038,12 @@ test('Sanctuary failed WIS can retarget a weapon attack or lose it; successful W
       const gate = call('act', { kind: 'attack', slot: 'action', targetId: friend, attack: { id: 'claw', name: 'Claw', bonus: 4, dice: 1, sides: 6, damageBonus: 0 }, roll: 15 }, gm);
       assert.equal(gate.battle.pending.kind, 'sanctuary');
       const saved = call('act', { kind: 'sanctuary-save', roll: choice === 'success' ? 20 : 1 }, gm);
-      if (choice === 'success') assert.equal(saved.battle.pending.kind, 'damage');
+      if (choice === 'success') assert.equal(throwAttack(call, saved, gm).battle.pending.kind, 'damage');
       else {
         assert.equal(saved.battle.pending.stage, 'choice');
         const result = call('act', { kind: 'sanctuary-choice', targetId: choice === 'retarget' ? self : '' }, gm);
         assert.equal(result.status, 200, result.error);
-        if (choice === 'retarget') assert.equal(result.battle.pending.targetId, self);
+        if (choice === 'retarget') assert.equal(throwAttack(call, result, gm).battle.pending.targetId, self);
         else { assert.equal(result.battle.pending, null); assert.equal(result.battle.fighters[1].attacksLeft, 0); }
       }
     } finally { db.close(); }

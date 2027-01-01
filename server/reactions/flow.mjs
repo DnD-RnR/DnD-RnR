@@ -35,6 +35,7 @@ export const context = () => running?.context ?? null;
 export function askAll(questions) {
   if (!running) return questions.map(question => question.pass ? { pass: true } : null);
   const step = ++running.step;
+  questions = questions.map(ordered);
   const keyed = questions.map(question => ({ ...question, key: [step, question.kind, question.to ?? 'gm', question.about].filter(Boolean).join(':') }));
   const known = question => Object.hasOwn(running.answers, question.key) || running.skip && question.pass;
   const open = keyed.filter(question => !known(question));
@@ -45,7 +46,16 @@ export function askAll(questions) {
     return answer ?? { pass: true };
   });
 }
+// Under Dominate the choices of the creature belong to whoever gives the order;
+// dice and the ordinary forms stay with those who know its card.
+function ordered(question) {
+  const order = running.context.deciding, decision = question.kind === 'choice' || question.kind === 'form' && !question.fields.some(field => field.type === 'dice');
+  if (!order || order.by === order.f || question.to !== order.f.id || !decision) return question;
+  return { ...question, to: order.by.id, title: `Dominate, rozkaz dla ${order.f.name}: ${question.title}` };
+}
 export const ask = question => askAll([question])[0];
+// How many questions this step has put so far, answered ones included.
+export const questionsAsked = () => running?.step ?? 0;
 
 // Something happened that others may react to once the present step is over.
 // Without the engine nobody can react, so nothing is kept.

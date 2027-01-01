@@ -12,6 +12,9 @@ import { define } from './window.mjs';
 const say = text => { const { b, log } = context(); log(b, text); };
 const seesNow = canSeeConditionTarget;
 const worse = event => { event.disadvantage = true; };
+// "watch" says whose rolls of which kind may interest the creature, so that the
+// dice are not thrown before it has decided. It never forbids anything by itself.
+const everyRoll = ['attack', 'save', 'check'];
 const sway = event => event.neutral ? 0 : Number(event.advantage) - Number(event.disadvantage);
 
 // Protection lasts as long as the two stay close. After either of them moves the
@@ -30,6 +33,7 @@ beforeEveryRoll(event => {
 
 define({
   id: 'protection', rule: 'R10', name: 'Protection', on: 'before-roll', order: 30,
+  watch: f => canReact(f) && sheet(f)?.styles.includes('protection') && holdsShield(f) && { kinds: ['attack'], whose: roller => !allies(f, roller) },
   offer(f, event) {
     const { target, f: attacker } = event;
     if (event.kind !== 'attack' || target === f || attacker === f || !canReact(f) || !sheet(f)?.styles.includes('protection') || !holdsShield(f) || !seesNow(f, attacker)) return null;
@@ -45,6 +49,7 @@ define({
 
 define({
   id: 'warding-flare', rule: 'R22', name: 'Warding Flare', on: 'before-roll', order: 30,
+  watch: f => canReact(f) && pool(f, 'warding-flare')?.remaining > 0 && { kinds: ['attack'], whose: roller => !allies(f, roller) },
   offer(f, event) {
     const { target, f: attacker } = event, uses = event.kind === 'attack' && attacker !== f && canReact(f) && pool(f, 'warding-flare');
     if (!uses?.remaining || !seesNow(f, attacker)) return null;
@@ -69,6 +74,7 @@ export function grantTempHp(target, amount, source, name) {
 
 define({
   id: 'shadowy-dodge', rule: 'R71', name: 'Shadowy Dodge', on: 'before-roll', order: 30,
+  watch: f => canReact(f) && isClass(f, 'Ranger', 15, 'Gloom Stalker') && { kinds: ['attack'], whose: roller => roller !== f },
   offer(f, event) {
     if (event.kind !== 'attack' || event.target !== f || !canReact(f) || !isClass(f, 'Ranger', 15, 'Gloom Stalker')) return null;
     return { useful: true, text: 'Utrudnienie tego ataku. Po jego rozliczeniu możesz teleportować się do 30 stóp.' };
@@ -84,6 +90,7 @@ define({
 
 define({
   id: 'restore-balance', rule: 'R38', name: 'Restore Balance', on: 'before-roll', order: 40,
+  watch: f => canReact(f) && pool(f, 'restore-balance')?.remaining > 0 && { kinds: everyRoll, whose: () => true },
   offer(f, event) {
     const uses = canReact(f) && pool(f, 'restore-balance'), way = sway(event);
     if (!uses?.remaining || event.f !== f && !seesNow(f, event.f)) return null;
@@ -100,6 +107,7 @@ define({
 
 define({
   id: 'cosmic-omen', rule: 'R45', name: 'Cosmic Omen', on: 'before-roll', order: 40,
+  watch: f => canReact(f) && resources(f).cosmicOmen && pool(f, 'cosmic-omen')?.remaining > 0 && { kinds: everyRoll, whose: roller => (resources(f).cosmicOmen === 'weal') === allies(f, roller) },
   offer(f, event) {
     const uses = canReact(f) && pool(f, 'cosmic-omen'), omen = uses?.remaining && resources(f).cosmicOmen;
     if (!omen || event.f !== f && !seesNow(f, event.f)) return null;

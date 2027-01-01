@@ -47,9 +47,19 @@ export function pushed(b, target, text, log) {
   log(b, text);
 }
 
-// Asks the GM only for what is not known yet. A reaction of a monster is the
-// GM's own decision, so choosing it already says that its conditions are met.
-export function confirmed(f, facts, title, { byGm = !isParty(f) } = {}) {
+// Who has decided about the reaction that is being settled: the creature itself,
+// or whoever gives it orders under Dominate. The decision of the GM already says
+// that the conditions are met; the decision of a player never does, also when a
+// player commands a monster.
+export function decidedBy(f, by, work) {
+  const ctx = context(), previous = ctx.deciding;
+  ctx.deciding = { f, by: by ?? f };
+  try { return work(); } finally { ctx.deciding = previous; }
+}
+export const gmDecides = f => { const { deciding } = context(); return !isParty(deciding?.f === f ? deciding.by : f); };
+
+// Asks the GM only for what is not known yet.
+export function confirmed(f, facts, title, { byGm = gmDecides(f) } = {}) {
   const unknown = (facts ?? []).filter(fact => fact && !isKnown(fact));
   if (!unknown.length) return true;
   if (!byGm && !ask({ kind: 'facts', about: f.id, title: `${f.name}: ${title}`, facts: unknown.map(fact => fact.text) }).yes) return false;

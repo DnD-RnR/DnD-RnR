@@ -1,7 +1,6 @@
-import { beforeD20, otherDie, reviewSaves } from '../reactions/d20.mjs';
+import { reviewSaves, rollD20 } from '../reactions/d20.mjs';
 import { gainTempHp } from '../../shared/temp-hp.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
-import { speciesD20 } from '../../shared/species.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { exhaustionPenalty, conditionSpeedZero, hasCondition } from '../../shared/conditions.mjs';
 import { endCondition } from '../conditions.mjs';
@@ -21,14 +20,9 @@ import { int, refreshCombatGear, changeCombatGear, persistVitals } from './fight
 // Actions of a creature on its turn that are not attacks or spells.
 export function deathSave({ db, b, body, actor }) {
   requireValue(!b.pending && actor.characterId && actor.hp === 0 && actor.deathFailures < 3 && actor.deathSuccesses < 3 && !actor.action, 'Rzut przeciw śmierci jest teraz niedostępny.');
-  requireValue(int(body.roll, 1, 20), 'Podaj wynik k20 (1–20).');
   const survivor = actor.fighter?.survivor;
-  requireValue(!survivor || int(body.roll2, 1, 20), 'Defy Death wymaga dwóch kości k20.');
-  const first = speciesD20(actor, body.roll, body.halflingRoll);
-  const second = survivor ? speciesD20(actor, body.roll2, body.halflingRoll2) : body.roll2;
-  const prepared = beforeD20({ kind: 'save', f: actor, ability: null, death: true, title: `${actor.name}: rzut przeciw śmierci — przed rzutem` }, Boolean(survivor), false);
-  const { roll2 } = otherDie(actor, { roll2: second }, prepared);
-  body = { ...body, roll: prepared.advantage === prepared.disadvantage ? first : prepared.advantage ? Math.max(first, roll2) : Math.min(first, roll2) };
+  const thrown = rollD20(actor, body, { kind: 'save', ability: null, death: true, title: `${actor.name}: rzut przeciw śmierci — przed rzutem` }, Boolean(survivor), false), { prepared } = thrown;
+  body = { ...thrown.body, roll: thrown.natural };
   const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor) + prepared.bonus;
   const revivalRoll = survivor ? 18 : 20;
   const captured = {};

@@ -3,7 +3,7 @@ import { martialArtsDie } from '../attack-sequences.mjs';
 import { spendPsi } from '../psi-warrior.mjs';
 import { averageDice } from './chance.mjs';
 import { castable, castSlots, spendSlot } from './casting.mjs';
-import { damageMark, describe, helps, lossOf, noGuard, wardOf } from './damage.mjs';
+import { damageMark, describe, helps, lossOf, noGuard, settleProtectors, wardOf } from './damage.mjs';
 import { cuttingFacts, higherSlots } from './defense.mjs';
 import { onDamageDone } from './events.mjs';
 import { ask, causedBy, context } from './flow.mjs';
@@ -14,7 +14,7 @@ import { alive, allies, bardicDice, byId, canReact, held, holdsShield, isClass, 
 import { addDebt, spendSphere, spheresOf } from './effects.mjs';
 import { addMark, untilTurnEnds } from './marks.mjs';
 import { maneuverDice } from './superiority.mjs';
-import { define } from './window.mjs';
+import { define, giveBackReaction } from './window.mjs';
 
 // Reactions that lower damage. The first group is chosen after a certain hit,
 // while the dice are still unknown; the second when the amounts are known.
@@ -83,12 +83,26 @@ define({
     if (event.target === f || event.attacker === f || !canReact(f) || !sheet(f)?.styles.includes('interception') || !(holdsShield(f) || held(f).length) || !canSeeConditionTarget(f, event.attacker)) return null;
     return { useful: allies(f, event.target), facts: [within(f, event.target, 5), sees(f, event.attacker)], text: `Obrażenia (${event.target.name}) mniejsze o k10 + ${f.proficiency}.` };
   },
+  // Chosen before the damage is known. The die is rolled when it is, see
+  // settleProtectors: whoever proves needless gets the reaction back.
   use(f, event) {
-    const reduction = rollFor(f, `${f.name}: Interception`, 1, 10) + f.proficiency;
+    const guard = guardOf();
     react(f, 'Interception');
-    guardOf().reduction += reduction;
-    say(`${f.name}: Interception → ${event.target.name}, redukcja ${reduction}.`);
+    guard.protectors = [...(guard.protectors ?? []), { id: f.id, bonus: f.proficiency }];
+    say(`${f.name}: Interception → ${event.target.name}. Kość redukcji po rzucie na obrażenia.`);
   },
+});
+settleProtectors(({ id, bonus }, victim) => {
+  const f = byId(id);
+  if (!f) return;
+  if (!lossOf(victim)) {
+    giveBackReaction(f);
+    say(`${f.name}: Interception — ${victim.f.name} i tak nie otrzymuje obrażeń, więc reakcja nie zostaje zużyta.`);
+    return;
+  }
+  const reduction = rollFor(f, `${f.name}: Interception`, 1, 10) + bonus;
+  victim.guard.reduction += reduction;
+  say(`${f.name}: Interception → ${victim.f.name}, redukcja ${reduction}.`);
 });
 
 define({
@@ -173,7 +187,7 @@ define({
     if (!(f.psiUses > 0) || f.psiInt == null || !canReact(f)) return null;
     const victims = event.hurt.filter(victim => victim.f === f || allies(f, victim.f) && canSeeConditionTarget(f, victim.f));
     if (!victims.length) return null;
-    return { useful: victims.some(victim => helps(victim, less(1))), price: 1.3, cost: `reakcja, 1 z ${f.psiUses} kości Psionic Energy`, fields: victimField(victims),
+    return { useful: victims.some(victim => helps(victim, less(1))), suits: values => helps(chosen(event, values, victims), less(1)), price: 1.3, cost: `reakcja, 1 z ${f.psiUses} kości Psionic Energy`, fields: victimField(victims),
       facts: values => { const target = chosen(event, values, victims).f; return [within(f, target, 30), sees(f, target)]; },
       text: `Obrażenia jednej istoty mniejsze o ${amountText(1, f.psiSides, f.psiInt)} (co najmniej 1).`, victims };
   },
@@ -212,7 +226,7 @@ define({
     if (!(wardOf(f) > 0) || !canReact(f) || !isClass(f, 'Wizard', 6, 'Abjurer')) return null;
     const victims = event.hurt.filter(victim => victim.f !== f && allies(f, victim.f) && canSeeConditionTarget(f, victim.f) && !victim.guard.wards.includes(f));
     if (!victims.length) return null;
-    return { useful: true, fields: victimField(victims), victims, facts: values => { const target = chosen(event, values, victims).f; return [within(f, target, 30), sees(f, target)]; },
+    return { useful: true, suits: values => lossOf(chosen(event, values, victims)) > 0, fields: victimField(victims), victims, facts: values => { const target = chosen(event, values, victims).f; return [within(f, target, 30), sees(f, target)]; },
       text: `Twój Arcane Ward (${wardOf(f)}) przyjmuje obrażenia jednej istoty, po jej odpornościach.` };
   },
   use(f, event, values) {
@@ -290,7 +304,7 @@ define({
     if (!spell) return null;
     const victims = event.hurt.filter(victim => victim.f === f || allies(f, victim.f) && canSeeConditionTarget(f, victim.f));
     if (!victims.length) return null;
-    return { ...spell, useful: victims.some(victim => helps(victim, less(4))), victims, fields: [...spell.fields, ...victimField(victims)],
+    return { ...spell, useful: victims.some(victim => helps(victim, less(4))), suits: values => helps(chosen(event, values, victims), less(1)), victims, fields: [...spell.fields, ...victimField(victims)],
       facts: values => { const target = chosen(event, values, victims).f; return [within(f, target, 60), sees(f, target)]; },
       text: `Obrażenia jednej istoty mniejsze o ${amountText(4, 8)}. Potem na końcu czterech jej tur traci po k8 PW; nie są to obrażenia.` };
   },
