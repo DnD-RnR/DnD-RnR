@@ -116,6 +116,34 @@ Nie ma limitu czasu na odpowiedź. Gracz może wyciszyć wybrane reakcje albo pr
 
 Kod: `server/reactions`. Krok walki jest przeliczany od początku po każdej odpowiedzi, a zapisana zostaje walka sprzed kroku i lista odpowiedzi (`battle.flow`).
 
+## Pull Requesty
+
+| Część | Pull Request | Ustalenia |
+|---|---|---|
+| Rejestr | [#103](https://github.com/DnD-RnR/DnD-RnR/pull/103) | lista R01–R71 |
+| Silnik, ruch, Ready | [#104](https://github.com/DnD-RnR/DnD-RnR/pull/104) | podstawa wszystkich pozycji |
+| Manewry i atuty ogólne | [#105](https://github.com/DnD-RnR/DnD-RnR/pull/105) | manewry, Sentinel, War Caster, Defensive Duelist, Polearm Master |
+| Czary i zdolności | [#106](https://github.com/DnD-RnR/DnD-RnR/pull/106) | reakcje na czary, rzuty i obrażenia |
+| Przywołane istoty | [#107](https://github.com/DnD-RnR/DnD-RnR/pull/107) | chowańce, Summon Construct, Dominate |
+| Potwory i scena | [#108](https://github.com/DnD-RnR/DnD-RnR/pull/108) | reakcje z kart potworów, zdarzenia spoza aplikacji |
+| Interfejs | [#109](https://github.com/DnD-RnR/DnD-RnR/pull/109) | widoki gracza i MG |
+
+Całość łączy gałąź `integracja/etap-5`.
+
+## Wydajność
+
+Pomiar z 1 stycznia 2027, 6 graczy, 3 serwery, opóźnienie bazy 100 ms, mediana. Dane syntetyczne na emulatorze.
+
+| Pomiar | Etap 4 | Etap 5 |
+|---|---|---|
+| Działanie w walce | 267 ms | 271 ms |
+| Wszyscy widzą zmianę | 1009 ms | 1011 ms |
+| Odczyty / zapisy na działanie | 19 / 3 | 19 / 3 |
+| Obliczenie ataku, 12 uczestników | 3,1 ms | 5,4 ms |
+| Obliczenie odpowiedzi na pytanie o reakcję | – | 3,4 ms |
+
+Trzy pierwsze wiersze porównują zapis i odczyt danych przy tym samym silniku walki, dwa ostatnie sam silnik w pamięci serwera. Odpowiedź na pytanie jest osobnym działaniem. Aplikacja nie odpytuje serwera w pętli, a pytanie dociera tym samym kanałem co inne zmiany walki.
+
 ## Znane luki
 
 | Luka | Powód |

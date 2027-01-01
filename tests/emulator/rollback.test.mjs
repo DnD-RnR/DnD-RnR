@@ -448,3 +448,50 @@ test('a withdrawal in the middle of a question about a reaction: the battle and 
     assert.equal((await request('/characters/1/spell-resources', player)).data.spellcasting.companions.length, 1);
   });
 });
+
+test('a withdrawal during a scene outside a battle: the GM can close it, and the choices of stage 5 survive', async () => {
+  const rootId = `preview-rollback-scene-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password), maneuvers = ['parry', 'riposte', 'trip-attack'];
+  let gm, player;
+  const ok = async (request, path, cookie, body) => { const { status, data } = await request(path, cookie, body); assert.equal(status, 200, `${path}: ${data.error}`); return data; };
+  const look = async request => (await ok(request, '/games/1/battle', gm)).battle;
+  // Saves the sheet as a player does: everything that was read, with one number changed.
+  const save = async (request, id, str) => {
+    const { statistics, revision } = await ok(request, `/characters/${id}/statistics`, player);
+    return (await request(`/characters/${id}/statistics`, player, { ...statistics, values: { ...statistics.values, str }, expectedRevision: revision })).status;
+  };
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => {
+      for (const [name, role] of [['mg', 'gm'], ['ania', 'player']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(name, name, hashed, role);
+      db.exec(`INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Gra');
+        INSERT INTO characters (id, user_id, name, class, subclass, level) VALUES (1, 2, 'Ania', 'Wojownik (Fighter)', 'Battle Master', 5), (2, 2, 'Ola', 'Wojownik (Fighter)', 'Champion', 5);
+        INSERT INTO game_members (id, game_id, character_id, status) VALUES (1, 1, 1, 'accepted');
+        INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
+        INSERT INTO session_participants VALUES (1, 1, 1)`);
+      const stats = emptyStatistics();
+      Object.assign(stats.values, { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 10, hp: 30, maxHp: 30, tempHp: 0, speed: 30 });
+      db.prepare('INSERT INTO character_statistics VALUES (2, ?)').run(JSON.stringify({ ...stats, levelFeats: [{ name: 'Sentinel', level: 4 }] }));
+      stats.traits = { ...stats.traits, maneuvers };
+      db.prepare('INSERT INTO character_statistics VALUES (1, ?)').run(JSON.stringify(stats));
+    });
+    gm = (await login('mg', password)).cookie; player = (await login('ania', password)).cookie;
+    await ok(request, '/games/1/battle/start', gm, { sessionId: 1, version: 0, scene: true, fighters: [{ memberId: 1 }] });
+    assert.equal((await look(request)).scene, true);
+  });
+  await run(previous, rootId, async ({ request }) => {
+    // It does not know the maneuvers, so it refuses to save the sheet of a Battle Master, without losing anything.
+    assert.equal(await save(request, 1, 17), 400);
+    assert.equal(await save(request, 2, 17), 200);
+    const battle = await look(request);
+    await ok(request, '/games/1/battle/end', gm, { sessionId: 1, version: battle.version });
+  });
+  await run(current, rootId, async ({ request }) => {
+    assert.equal((await look(request)).active, false);
+    const sheet = async id => (await ok(request, `/characters/${id}/statistics`, player)).statistics;
+    assert.deepEqual((await sheet(1)).traits.maneuvers, maneuvers);
+    assert.deepEqual((await sheet(2)).levelFeats.map(feat => feat.name), ['Sentinel']);
+    assert.equal(await save(request, 1, 17), 200);
+  });
+});
