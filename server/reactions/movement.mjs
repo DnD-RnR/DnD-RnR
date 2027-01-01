@@ -9,7 +9,7 @@ import { confirmed, movedAway, other, sees, within } from './facts.mjs';
 import { ask, context, emit } from './flow.mjs';
 import { hasMark } from './marks.mjs';
 import { stop } from './place.mjs';
-import { askWhoseReach, triggerReady } from './ready-triggers.mjs';
+import { askWhoseReach, queued, settleReady, triggerReady } from './ready-triggers.mjs';
 import { several, text, tick } from './questions.mjs';
 import { alive, allies, byId, canReact, hasFeat, polearms, react } from './world.mjs';
 import { define, openWindow } from './window.mjs';
@@ -143,8 +143,12 @@ export function moveSpecially(f, { share = 1, name, provokes = true, except = nu
     if (mode === 'fly') f.aloft = true; else if (f.aloft) f.aloft = false;
     movedAway(b, f, { reported: true });
     say(`${f.name}: ${name}, ruch ${action.feet} stóp (${used} z ${limits[mode]}, bez zwykłego ruchu).`);
+    // Each stretch is a move of its own for those who wait for it.
+    const before = queued();
     enterReach(f, enters);
     if (stretch === 0) between?.();
+    const settled = settleReady(before);
+    if (!settled && !closed && moving(f)) { b.postponed.push({ type: 'special-move', actorId: f.id, move: { share, name, provokes, exceptId: except?.id ?? null, required, used } }); break; }
     if (closed) { say(`${f.name}: MG kończy ruch${reason ? ` — ${reason}` : ''}.`); break; }
   }
   return used;

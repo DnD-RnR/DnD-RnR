@@ -181,14 +181,7 @@ test('an ignored trigger keeps the readiness, and a refusal of the GM costs noth
   assert.ok(s.fighter('hero').ready && !s.fighter('hero').reaction);
 }));
 
-test('Ready recognises a spell, a move into reach and a teleport of an enemy', () => {
-  on({}, s => {
-    ready(s, { trigger: 'casting', response: 'move' });
-    s.answer(s.call('next', {}, s.player));
-    assert.deepEqual(s.play({ kind: 'monster-cast', actorId: s.ids.ogre, spellId: 'fireball', slot: 'action', level: 3, confirmedResources: true, usesSlot: false }).asked, [], 'first the spell itself');
-    const played = s.play({ kind: 'resolve', note: 'Nic nie trafiono.' }, { use: { hero: { ready: {} } }, forms: { move: () => ({ pass: true }) } });
-    assert.equal(windows(played)[0]?.title, 'Ready: Ogre rzuca czar');
-  });
+test('Ready recognises a move into reach and a teleport of an enemy', () => {
   on({}, s => {
     ready(s, { trigger: 'enter-reach', response: 'attack' });
     s.answer(s.call('next', {}, s.player));

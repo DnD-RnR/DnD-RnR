@@ -65,7 +65,7 @@ export function handleFighter({ db, b, body, canControl, activeMember, log }) {
       f.secondWindUses--;
       state.secondWindUses = f.secondWindUses;
     }
-    log(b, `${f.name}: Tactical Mind, wynik ${test.total}, ST ${test.dc} — ${test.success ? 'sukces; zużyto Second Wind' : 'porażka; zachowano Second Wind'}.`);
+    log(b, `${f.name}: Tactical Mind, wynik ${test.total}${test.secretDc ? '' : `, ST ${test.dc}`} — ${test.success ? 'sukces; zużyto Second Wind' : 'porażka; zachowano Second Wind'}.`);
   }
   saveResources(db, f.characterId, state);
   return true;

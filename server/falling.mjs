@@ -1,5 +1,6 @@
 import { check } from '../shared/errors.mjs';
 import { hasTimedModifier } from '../shared/timed-effects.mjs';
+import { movedAway } from './reactions/facts.mjs';
 import { emit } from './reactions/flow.mjs';
 import { noGuard } from './reactions/damage.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
@@ -16,6 +17,7 @@ export function handleFalling(context) {
     for (const f of targets) {
       f.falling = true; f.fallLiquid = body.liquid === true; f.fallWaterSuccess = false; delete f.slowFall;
       f.aloft = true; f.flightNeedsReview = false;
+      movedAway(b, f, { willing: false, reported: true });
       log(b, `${f.name}: MG deklaruje spadanie${f.fallLiquid ? ' w stronę cieczy' : ''}.`);
     }
     emit(b, { type: 'falling', ids: targets.map(f => f.id), liquid: body.liquid === true });
@@ -26,6 +28,7 @@ export function handleFalling(context) {
   check(gm, 'Zatrzymanie spadania i lądowanie rozstrzyga MG.');
   if (body.kind === 'fall-stop') {
     f.falling = false; f.fallLiquid = false; f.flightNeedsReview = false; delete f.slowFall;
+    movedAway(b, f, { willing: false });
     log(b, `${f.name}: MG zatrzymuje spadanie przed lądowaniem. Pozycję i źródło ratunku rozstrzyga MG.`);
     return true;
   }
@@ -48,6 +51,7 @@ export function handleFalling(context) {
     }
   }
   f.falling = false; f.fallLiquid = false; f.aloft = false; f.flightNeedsReview = false; delete f.slowFall;
+  movedAway(b, f, { willing: false });
   log(b, `${f.name}: lądowanie po ${body.feet} stopach, ${f.lastDamage.amount} obrażeń obuchowych${protectedFall ? '; Feather Fall kończy się tylko na tym stworzeniu' : ''}.`);
   return true;
 }

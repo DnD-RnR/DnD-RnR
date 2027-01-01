@@ -40,6 +40,12 @@ test('Shield: pytanie na telefonie, odświeżenie, czekający widzą tylko kto d
     await expect(panel(player).getByRole('heading', { name: 'Twoja decyzja' })).toBeVisible();
     await expect(panel(player).getByText('Shield').first()).toBeVisible();
     await expect(panel(player)).not.toContainText('Czekamy');
+    // The roll is known, so the sheet waits until the decision is made.
+    const { id } = (await read(gm, '/games/1/battle')).battle.fighters.map(f => ({ id: f.characterId, name: f.name })).find(f => f.name === name);
+    const refused = await player.request.post(`/api/characters/${id}/statistics`, { data: {}, headers: { Origin: new URL(player.url()).origin } });
+    expect([refused.status(), (await refused.json()).error]).toEqual([409, 'W walce trwa rozliczanie rzutu. Kartę postaci zmienisz zaraz po nim.']);
+    const foreign = await fighter.request.post(`/api/characters/${id}/statistics`, { data: {}, headers: { Origin: new URL(fighter.url()).origin } });
+    expect(foreign.status()).toBe(404);
     await fitsPhone(player);
     // Somebody else learns only whom the battle is waiting for.
     await expect(panel(fighter)).toContainText(`Decyduje: ${name}`);
@@ -299,7 +305,7 @@ test('Misty Escape na telefonie: efekt wybierany w tym samym oknie, a MG raz pod
     await gm.getByRole('button', { name: 'Otwórz scenę' }).click();
     await enter(player, name);
     await gm.getByRole('combobox', { name: 'Odległości i widoczność' }).selectOption('60');
-    await expect(gm.getByText('MG: wszyscy widzą się nawzajem i są w odległości do 60 stóp.').first()).toBeVisible();
+    await expect(gm.getByText('MG: wszyscy widzą się teraz nawzajem i są w odległości do 60 stóp.').first()).toBeVisible();
     await expect(player.getByRole('combobox', { name: 'Odległości i widoczność' })).toHaveCount(0);
     const { battle } = await read(gm, '/games/1/battle');
     await act(gm, { kind: 'event-report', event: 'harm', title: 'Pułapka', hits: [{ targetId: battle.fighters[0].id, parts: [{ amount: 5, type: 'ogień' }] }] });
@@ -313,4 +319,40 @@ test('Misty Escape na telefonie: efekt wybierany w tym samym oknie, a MG raz pod
     await expect(gm.getByText(`${name}: Disappearing Step — Invisible.`).first()).toBeVisible();
     await expect(panel(player)).toHaveCount(0);
   }, { build: { characterClass: 'Czarnoksiężnik (Warlock)', subclass: 'Archfey Patron', level: 6, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)' }, values: { cha: 16, maxHp: 40, hitDice: 6 }, traits: {}, spells: { cantrips: ['eldritch-blast', 'mage-hand', 'minor-illusion'], prepared: 'hex hellish-rebuke charm-person protection-from-evil-and-good unseen-servant darkness invisibility'.split(' ') } });
+});
+
+test('odległości po ruchu i Ready na rozpoczęcie czaru: MG potwierdza jednym kliknięciem, a gracz reaguje, zanim czar zadziała', async ({ browser }) => {
+  await withHero(browser, 'Czujna', 40, async ({ gm, player, name }) => {
+    await startBattle(gm, { [name]: 20, goblin: 10 });
+    await gm.goto('/?gmGame=1&battle=1');
+    await enter(player, name);
+    await gm.getByRole('combobox', { name: 'Odległości i widoczność' }).selectOption('30');
+    await expect(gm.getByText('MG: wszyscy widzą się teraz nawzajem i są w odległości do 30 stóp.').first()).toBeVisible();
+    await player.getByRole('button', { name: /^Akcja\s*Dostępna/ }).click();
+    await player.getByRole('button', { name: 'Ready', exact: true }).click();
+    await player.getByRole('combobox', { name: 'Wyzwalacz' }).selectOption('casting');
+    await expect(player.getByText('Reagujesz, zanim czar zadziała, tak jak przy Counterspell.')).toBeVisible();
+    await player.getByRole('combobox', { name: 'Reakcja', exact: true }).selectOption('move');
+    await fitsPhone(player);
+    await player.getByRole('button', { name: 'Przygotuj działanie' }).click();
+    await player.getByRole('button', { name: 'Zakończ turę' }).click();
+    await expect(gm.getByText('Tura: Goblin Boss')).toBeVisible();
+    // A move ends what was said about the goblin; one click says it again.
+    await gm.getByRole('button', { name: /^Ruch\s*Pozostało/ }).click();
+    await gm.getByRole('button', { name: '+5 stóp', exact: true }).click();
+    await gm.getByRole('button', { name: 'Wykonaj ruch' }).click();
+    const outdated = gm.getByText('Po ruchu albo zmianie widoczności nie obejmuje już: Goblin Boss.');
+    await expect(outdated).toBeVisible();
+    await gm.getByRole('button', { name: 'Nadal wszyscy blisko' }).click();
+    await expect(outdated).toHaveCount(0);
+    const { battle } = await read(gm, '/games/1/battle');
+    await act(gm, { kind: 'monster-cast', actorId: battle.fighters.find(f => f.name === 'Goblin Boss').id, spellId: 'fireball', slot: 'action', level: 3, confirmedResources: true, usesSlot: false });
+    await expect(panel(player).getByRole('heading', { name: 'Goblin Boss rzuca Fireball (3. krąg)' })).toBeVisible();
+    await player.getByRole('button', { name: /Użyj: Przygotowane działanie/ }).click();
+    await expect(player.getByText('Ruch specjalny: wykorzystano 0 stóp')).toBeVisible();
+    await player.getByRole('button', { name: 'Zostań na miejscu' }).click();
+    await expect(panel(player)).toHaveCount(0);
+    // Only now the GM settles the spell.
+    await expect(gm.getByText(/Fireball:/).first()).toBeVisible();
+  });
 });

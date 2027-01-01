@@ -1,13 +1,15 @@
 // How often a battle with reactions stops to ask somebody, on synthetic data and in
-// memory: node scripts/perf/reaction-questions.mjs [--battles=20] [--always] [--together]
+// memory: node scripts/perf/reaction-questions.mjs [--battles=20] [--always] [--together] [--every-round] [--still]
 // "always" asks about every legal reaction, also a useless one; with "together" the
-// GM has said once that everybody sees everybody within 30 feet. The dice and the
+// GM has said once that everybody sees everybody within 30 feet, with "every-round"
+// says it again at the start of each round. Everybody moves in every turn, which ends
+// what is known about them; with "still" nobody moves. The dice and the
 // choices come from a seed, so two versions of the code meet the same battles.
 import { battleFixture } from '../../server/test-fixtures/battle.mjs';
 import { damageDice } from '../../server/test-fixtures/reactions.mjs';
 
 const option = (name, fallback) => process.argv.find(argument => argument.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
-const battles = Number(option('battles', 20)), always = process.argv.includes('--always'), together = process.argv.includes('--together'), rounds = 5;
+const battles = Number(option('battles', 20)), always = process.argv.includes('--always'), everyRound = process.argv.includes('--every-round'), together = everyRound || process.argv.includes('--together'), still = process.argv.includes('--still'), rounds = 5;
 let seed = 1;
 // mulberry32
 const random = () => { let t = seed += 0x6D2B79F5; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -73,8 +75,9 @@ function play(number) {
   };
   const turns = raw().fighters.length * rounds;
   for (let i = 0; i < turns; i++) {
+    if (everyRound && i && i % raw().fighters.length === 0) need(call('act', { kind: 'close-together', feet: 30 }, gm));
     const b = raw(), f = b.fighters[b.turn], foes = b.fighters.filter(t => Boolean(t.characterId) !== Boolean(f.characterId)), target = one(foes), user = who(f);
-    act('ruch', { kind: 'move', feet: 10, leaves: random() < 0.2 ? [one(foes).id] : [] }, gm === user ? gm : user);
+    if (!still) act('ruch', { kind: 'move', feet: 10, leaves: random() < 0.2 ? [one(foes).id] : [] }, gm === user ? gm : user);
     const later = raw().rollsLater?.[f.id]?.includes('attack');
     const blow = { kind: 'attack', slot: 'action', targetId: target.id, attackRange: 'melee', ...(later ? { rollLater: true } : { roll: die(20), roll2: die(20) }) };
     if (f.name === 'Mage') act('czar potwora', { kind: 'monster-cast', actorId: f.id, spellId: 'fireball', slot: 'action', level: 3, confirmedResources: true, usesSlot: true }, gm);
@@ -89,6 +92,6 @@ function play(number) {
 }
 for (let number = 1; number <= battles; number++) play(number);
 const per = (key, whole) => Number(((counted[key] ?? 0) / whole).toFixed(2));
-console.log(JSON.stringify({ tryb: `${always ? 'pytaj zawsze' : 'domyślny'}${together ? ', wszyscy blisko siebie' : ''}`, walki: battles, rundy: rounds * battles, 'na rundę (8 uczestników)': Object.fromEntries(Object.values(names).map(name => [name, per(name, rounds * battles)])),
+console.log(JSON.stringify({ tryb: `${always ? 'pytaj zawsze' : 'domyślny'}${everyRound ? ', wszyscy blisko siebie co rundę' : together ? ', raz wszyscy blisko siebie' : ''}${still ? ', bez ruchu' : ''}`, walki: battles, rundy: rounds * battles, 'na rundę (8 uczestników)': Object.fromEntries(Object.values(names).map(name => [name, per(name, rounds * battles)])),
   'działania z co najmniej jednym pytaniem': Object.fromEntries(Object.keys(counted).filter(key => key.startsWith('działania: ')).map(key => [key.slice(11), `${Math.round(100 * (counted[`z pytaniem: ${key.slice(11)}`] ?? 0) / counted[key])}% z ${counted[key]}`])),
   'na rundę, o co': Object.fromEntries(Object.entries(counted).filter(([key]) => key.startsWith('o co: ')).sort(([, a], [, b]) => b - a).map(([key, n]) => [key.slice(6), Number((n / rounds / battles).toFixed(2))])) }, null, 2));

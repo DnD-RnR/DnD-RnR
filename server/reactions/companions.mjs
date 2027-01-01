@@ -181,7 +181,7 @@ onEvent('turn-start', ({ actorId }) => {
 onEvent('damaged', event => {
   for (const f of new Set(event.victims.filter(note => note.amount > 0).map(note => byId(note.targetId)))) {
     const effect = f && alive(f) && f.timedEffects?.find(effect => effect.modifiers.dominate);
-    if (!effect || !askSave(f, 'wis', effect.dc, { title: `${effect.name}: rzut po obrażeniach`, condition: 'charmed', spell: effect.spellId, casterId: effect.sourceFighterId }).success) continue;
+    if (!effect || !askSave(f, 'wis', effect.dc, { title: `${effect.name}: rzut po obrażeniach`, condition: 'charmed', spell: effect.spellId, casterId: effect.sourceFighterId, openDc: Boolean(effect.sourceCharacterId) }).success) continue;
     endTimedCondition(context().db, f, effect.id);
     delete f.order;
     const master = byId(effect.sourceFighterId);

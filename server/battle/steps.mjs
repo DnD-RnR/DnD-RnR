@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { check as requireValue, RuleError } from '../../shared/errors.mjs';
+import { isIncapacitated } from '../../shared/conditions.mjs';
 import { spareInspirationView } from '../inspiration.mjs';
 import { resourceState, saveResources } from '../spell-resources.mjs';
 import { log, saveBattleLog } from '../battle-log.mjs';
 import { usesPlayerChoice } from '../on-behalf.mjs';
-import { canWithdraw, emit, Question, Refusal, run, signature, takeDamageNotes } from '../reactions/flow.mjs';
+import { canWithdraw, emit, memory, Question, Refusal, run, signature, takeDamageNotes, takeThrown } from '../reactions/flow.mjs';
+import { diceOf, keepThrown } from '../reactions/dice.mjs';
 import { handleEvent } from '../reactions/events.mjs';
 import { readAnswer } from '../reactions/questions.mjs';
 import { rollsLater } from '../reactions/d20.mjs';
@@ -113,13 +115,13 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
     }
   }
 
-  function step(battle, unit, { answers = {}, skip = false, rolled = false } = {}) {
+  function step(battle, unit, { answers = {}, skip = false, ...kept } = {}) {
     const lines = battle ? (battle.logOffset ?? 0) + battle.log.length : 0;
     const context = contextFor(battle, unit);
     const work = () => unit.type === 'request' ? request(context, unit) : event(context);
     db.exec('SAVEPOINT battle_step');
     try {
-      if (reactionsEnabled) run({ answers, skip, rolled, context }, work); else work();
+      if (reactionsEnabled) run({ answers, skip, ...kept, context }, work); else work();
       db.exec('RELEASE battle_step');
       return context.b;
     } catch (error) {
@@ -133,7 +135,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
       if (!(error instanceof Question) || !context.b) throw error;
       const progress = context.b.log.slice(Math.max(0, lines - (context.b.logOffset ?? 0)));
       const untouched = readBattle(db, sessionId, reactionsEnabled);
-      untouched.flow = { id: randomUUID(), unit, answers, skip, questions: error.questions, log: progress, ...(error.rolled && { rolled: true }) };
+      untouched.flow = { id: randomUUID(), unit, answers, skip, questions: error.questions, log: progress, ...error.state };
       return untouched;
     }
   }
@@ -141,7 +143,16 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
   // started by a reaction, or a move that goes on after it.
   function takePostponed(battle) {
     if (!battle.active || battle.flow || battle.pending || battle.events?.length || !battle.postponed?.length) return;
-    const next = battle.postponed.shift(), there = id => battle.fighters.some(f => f.id === id && !(f.deathFailures >= 3));
+    // What has been started belongs to the trigger of a prepared action, so it goes first.
+    const index = Math.max(0, battle.postponed.findIndex(next => next.type === 'settle')), [next] = battle.postponed.splice(index, 1), there = id => battle.fighters.some(f => f.id === id && !(f.deathFailures >= 3));
+    const caster = next.casting && battle.fighters.find(f => f.id === next.pending.actorId);
+    if (next.casting && !(caster?.hp > 0 && !isIncapacitated(caster))) {
+      battle.postponed = battle.postponed.filter(other => !(other.triggerId === 'cast' && other.causeId === next.pending.actorId));
+      battle.slotCasters = (battle.slotCasters ?? []).filter(id => id !== next.pending.actorId);
+      log(battle, `${caster?.name ?? 'Rzucający'} nie może dokończyć czaru.`);
+      if (!battle.postponed.length) delete battle.postponed;
+      return takePostponed(battle);
+    }
     if (!battle.postponed.length) delete battle.postponed;
     if (next.type !== 'settle') battle.events = [next];
     else if (there(next.pending.actorId) && (next.pending.targets ?? []).every(target => there(target.id))) battle.pending = next.pending;
@@ -168,7 +179,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
     const f = question.to && battle.fighters.find(f => f.id === question.to);
     const mine = f ? controls(battle, f, user, gm) && takesPart(db, sessionId, f) : gm;
     requireValue(mine || gm, 'Na to pytanie odpowiada inna osoba.');
-    const value = readAnswer(question, body);
+    const value = readAnswer(question, keepThrown(question, body));
     if (!mine) {
       const present = takesPart(db, sessionId, f);
       requireValue(!present || body.confirmedTakeover === true, `${f.name}: gracz jest w sesji i może zdecydować sam. Potwierdź, że rozstrzygasz za niego.`);
@@ -177,6 +188,9 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
       value.note = `MG rozstrzyga za gracza${present ? ' obecnego w sesji' : ''}: ${f.name} — ${value.pass ? 'bez reakcji' : question.title}.`;
     }
     value.of = signature(question);
+    const threw = diceOf(question, value);
+    if (threw) value.threw = threw;
+    takeThrown(flow, question);
     flow.answers[question.key] = value;
     flow.questions = flow.questions.filter(q => q !== question);
     if (flow.questions.length) return battle;
@@ -191,15 +205,15 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
   }
   // Something changed while the question waited, for example the sheet, and the
   // action is not possible any more whatever the answer. Nobody may be stuck then.
-  function hindrance({ unit, answers, skip, rolled }) {
+  function hindrance({ unit, answers, skip, ...state }) {
     const same = readBattle(db, sessionId, reactionsEnabled);
     delete same.flow;
-    try { step(same, unit, { answers, skip, rolled }); return null; } catch (error) { if (error instanceof RuleError) return error.message; throw error; }
+    try { step(same, unit, { answers, skip, ...memory(state) }); return null; } catch (error) { if (error instanceof RuleError) return error.message; throw error; }
   }
   function resume(battle, change = {}) {
-    const { unit, answers, skip, rolled } = { ...battle.flow, ...change };
+    const { unit, answers, skip, ...state } = { ...battle.flow, ...change };
     delete battle.flow;
-    return step(battle, unit, { answers, skip, rolled });
+    return step(battle, unit, { answers, skip, ...memory(state) });
   }
 
   // The forms of these creatures ask for the dice of a d20 only after the declaration.

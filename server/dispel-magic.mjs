@@ -86,7 +86,7 @@ export function resolveDispel({ db, b, body, canControl, activeMember, log }) {
   const disadvantage = body.disadvantage || conditionCheckDisadvantage(caster, p.spellcastingAbility) || (caster.spellConditions ?? []).some(c => c.kind === 'enfeebled' && p.spellcastingAbility === 'str') || b.fighters.some(f => hexActive(f, caster) && f.hex.ability === p.spellcastingAbility);
   const thrown = rollD20(caster, body, { kind: 'check', ability: p.spellcastingAbility, title: `${caster.name}: test rozproszenia (${e.name}) — przed rzutem` }, body.advantage, disadvantage);
   const dc = 10 + e.level, modifier = p.ability + thrown.prepared.bonus - exhaustionPenalty(caster) + (caster.characterId ? luckBonus(db, caster.characterId, thrown.body.luckRoll) : 0);
-  const [{ total, success }] = reviewSaves([{ f: caster, ability: p.spellcastingAbility, dc, conditions: [], natural: thrown.natural, modifier, total: thrown.natural + modifier, success: thrown.natural + modifier >= dc }], { title: `${caster.name}: test rozproszenia`, check: true });
+  const [{ total, success }] = reviewSaves([{ f: caster, ability: p.spellcastingAbility, dc, conditions: [], natural: thrown.natural, modifier, total: thrown.natural + modifier, success: thrown.natural + modifier >= dc }], { title: `${caster.name}: test rozproszenia`, check: true, openDc: true });
   if (success) removeEffect(db, b, b.fighters.find(f => f.id === p.targetId), e);
   log(b, `Dispel Magic: ${e.name}, test ${total} przeciw ST ${10 + e.level} — ${success ? 'rozproszony' : 'trwa'}.`);
   p.effects.shift(); advance(db, b, log);

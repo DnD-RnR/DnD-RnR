@@ -1,4 +1,4 @@
-import { RollDice, rollsLater } from './DeclaredRoll';
+import { dcText, RollDice, rollsLater } from './DeclaredRoll';
 import { useState } from 'react';
 import type { useBattle } from './LiveBattle';
 import { TimedRollInputs } from './TimedEffectControls';
@@ -17,7 +17,7 @@ export function SanctuaryForm({ controller }: { controller: ReturnType<typeof us
   return <section className="card"><h2>Sanctuary — {actor.name}</h2><p>Cel chroniony: {b.fighters.find(f => f.id === p.targetId)?.name}.</p>
     <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', p.stage === 'save' ? { kind: 'sanctuary-save', rollLater: later, roll: Number(roll), roll2: Number(roll2), advantage, disadvantage, ...timed, luckRoll: luck ? Number(luck) : undefined, mindSliverRoll: Number(mind), ...ownDice } : { kind: 'sanctuary-choice', targetId, ...ownDice }); }}>
       {p.stage === 'save' ? <>
-        <p>WIS, ST {p.dc}. Przy porażce wybierzesz inny cel albo stracisz atak/czar.</p>
+        <p>WIS, {dcText(p.dc)}. Przy porażce wybierzesz inny cel albo stracisz atak/czar.</p>
         <RollDice later={later}><TimedRollInputs actor={actor} values={timed} onChange={setTimed} /><LuckInput actor={actor} value={luck} onChange={setLuck} />
         <label>WIS k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label><label>Drugi k20 przy ułatwieniu/utrudnieniu<input type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label></RollDice>
         <label><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie</label><label><input type="checkbox" checked={disadvantage} onChange={e => setDisadvantage(e.target.checked)} />Utrudnienie</label>

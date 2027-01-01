@@ -38,7 +38,7 @@ onEvent('damaged', event => {
 });
 export function concentrate(f) {
   if (!f.concentrationDC) return;
-  const { success } = askSave(f, 'con', f.concentrationDC, { title: `koncentracja: ${f.concentration}`, advantage: f.concentrationAdvantage === true });
+  const { success } = askSave(f, 'con', f.concentrationDC, { title: `koncentracja: ${f.concentration}`, advantage: f.concentrationAdvantage === true, openDc: true });
   if (!success) { endConcentration(context().db, f); return; }
   f.concentrationChecks = (f.concentrationChecks ?? [f.concentrationDC]).slice(1);
   f.concentrationDC = f.concentrationChecks[0] ?? null;

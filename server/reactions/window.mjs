@@ -4,6 +4,7 @@ import { askAll, context } from './flow.mjs';
 import { confirmed, decidedBy } from './facts.mjs';
 import { chanceAtLeast, chanceD20 } from './chance.mjs';
 import { masterIn } from '../battle/fighters.mjs';
+import { queued, settleReady } from './ready-triggers.mjs';
 import { byId, canReact, isParty, orderedBy } from './world.mjs';
 
 // The one place where creatures decide about reactions. A definition says when it
@@ -57,6 +58,13 @@ function judge(event, asked) {
   });
 }
 const percent = chance => chance == null ? undefined : Math.round(chance * 100);
+// Who and what the event concerns. Names can repeat, identifiers cannot, and an
+// answer given about one creature must not be used for another.
+function about(event) {
+  const known = new Set(context().b.fighters.map(f => f.id)), idOf = value => typeof value === 'string' ? value : value?.id ?? value?.f?.id ?? value?.targetId;
+  return Object.entries(Object.getOwnPropertyDescriptors(event)).filter(([, own]) => own.value && ['string', 'object'].includes(typeof own.value))
+    .map(([key, { value }]) => [key, [].concat(value).map(idOf).filter(id => known.has(id))]).filter(([, ids]) => ids.length);
+}
 const orderKey = f => `order:${f.id}`;
 // The card of a monster belongs to the GM, also when a player gives it orders.
 const fromCard = ({ definition, fields, useful, secret }) => ({ definition, fields, useful, secret: secret ?? true, cost: 'twoja reakcja i reakcja istoty', text: 'Szczegóły z karty istoty zna MG.' });
@@ -67,7 +75,7 @@ function question(f, event, options, by = null) {
   const best = Math.max(...options.map(option => option.chance ?? 0));
   const effective = options.filter(option => option.useful && (option.chance ?? 0) >= best - 0.001);
   const recommended = effective.sort((a, c) => (a.price ?? 1) - (c.price ?? 1))[0];
-  return { kind: 'choice', to: by?.id ?? f.id, ...(by && { about: `order:${f.id}` }), title: by ? `Dominate, rozkaz dla ${f.name} (twoja reakcja i jego): ${event.title}` : event.title, detail: event.detail?.(by ?? f), pass: true,
+  return { kind: 'choice', to: by?.id ?? f.id, ...(by && { about: `order:${f.id}` }), title: by ? `Dominate, rozkaz dla ${f.name} (twoja reakcja i jego): ${event.title}` : event.title, detail: event.detail?.(by ?? f), pass: true, subject: about(event),
     options: options.map(option => ({ id: option.definition.id, name: option.definition.name, cost: option.cost ?? 'reakcja', text: option.text,
       chance: percent(option.chance), recommended: options.length > 1 && option === recommended && !option.secret || undefined, helps: option.useful || option.secret ? undefined : false, fields: option.fields })) };
 }
@@ -105,6 +113,7 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
       const still = !over() && b.fighters.includes(f) && (!by || canReact(by)) && definition.offer(f, event);
       // The ones before may have done enough. What was useful then must still be useful now.
       if (!still || useful && !stillUseful(event, chosen.slice(index), still, values)) { log(b, `${f.name}: ${definition.name} — już niepotrzebne, bez kosztu.`); continue; }
+      const before = queued();
       const facts = typeof still.facts === 'function' ? still.facts(values) : still.facts;
       decidedBy(f, by, () => {
         if (!confirmed(f, facts, definition.name)) {
@@ -115,6 +124,8 @@ export function openWindow(moment, event, { over = () => false, only = null } = 
         if (by) order(by, f, definition, () => definition.use(f, event, values));
         else { delete f.orderedBy; definition.use(f, event, values); }
       });
+      // A prepared action may be waiting for exactly what has just been done.
+      settleReady(before);
     }
   }
 }

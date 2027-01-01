@@ -6,6 +6,7 @@ import { ask, context } from './flow.mjs';
 import { sees, within } from './facts.mjs';
 import { addMark } from './marks.mjs';
 import { rollFor, select } from './questions.mjs';
+import { isParty } from '../../shared/sides.mjs';
 import { allies, bardicDice, canReact, hasFeat, holdsFinesse, mod, pool, react, resources, spendBardic, spendPool } from './world.mjs';
 import { define } from './window.mjs';
 
@@ -23,7 +24,7 @@ define({
   use(f, event, values) {
     if (!shielded(f, values)) return;
     raiseArmor(event.r, 5);
-    say(`${f.name}: Shield, KP ${event.r.dc} — ${outcome(event)}.`);
+    say(`${f.name}: Shield${isParty(f) ? `, KP ${event.r.dc}` : ''} — ${outcome(event)}.`);
   },
 });
 export function shielded(f, values) {

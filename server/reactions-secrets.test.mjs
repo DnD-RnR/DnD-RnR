@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { publicCaster } from './spell-resources.mjs';
 import { scene } from './test-fixtures/scene.mjs';
 
 // What only the GM knows never reaches a player, not even in a question, in the
@@ -78,4 +79,75 @@ test('the GM rolls for an absent player, but does not spend their limited abilit
   const roll = { confirmedTakeover: true, action: { roll: 12, roll2: 12 } };
   assert.match(answer({ ...roll, action: { ...roll.action, luckRoll: 5 } }).error, /decyduje tylko gracz/);
   assert.equal(answer(roll).status, 200);
+}));
+
+// A DC is shown only when it certainly comes from the party.
+test('Counterspell of a monster: the caster rolls against a DC known to the GM', () => on({ hero: { classId: 'wizard', level: 5, values: { int: 16 }, spells: ['magic-missile'], feats: ['War Caster'] } }, s => {
+  s.edit((b, f) => Object.assign(f('ogre'), { counterspellDC: 777 }));
+  const safe = guard(s), asked = [];
+  const cast = s.call('act', { kind: 'cast', spellId: 'magic-missile', slot: 'action', source: 'slot', level: 1, targetIds: [s.ids.ogre, s.ids.ogre, s.ids.ogre] }, s.player);
+  assert.equal(cast.status, 200, cast.error);
+  safe.answer(cast, { use: { ogre: { counterspell: {} } }, forms: { save: question => { assert.equal(question.dc, 777, 'the GM sees it'); asked.push(...questions(s, s.player)); } } });
+  assert.deepEqual(asked.map(question => [question.kind, question.dc]), [['save', null]]);
+  assert.match(asked[0].title, /Counterspell/);
+}));
+
+test('Sanctuary: the DC of a monster stays with the GM, that of the party is shown', () => {
+  const ward = (source, extra = {}) => ({ id: 'ward', castingId: 'c', spellId: 'sanctuary', name: 'Sanctuary', dc: 776, modifiers: {}, sourceName: 'x', sourceFighterId: source, sourceInitiative: 1, expiresAt: Date.now() + 60_000, endRound: 20, ...extra });
+  const attack = s => ({ kind: 'attack', slot: 'action', targetId: s.ids.ogre, attackId: s.raw().fighters.find(f => f.id === s.ids.hero).attacks[0].id, rollLater: true, attackRange: 'melee' });
+  const pending = s => s.call('', {}, s.player).battle.pending;
+  for (const gone of [false, true]) on({ hero: fighter }, s => {
+    s.edit((b, f) => { f('ogre').timedEffects = [ward(gone ? 'left the battle' : s.ids.ogre)]; });
+    const safe = guard(s);
+    s.act(attack(s), s.player); safe.look(); seen(s);
+    assert.deepEqual([pending(s).kind, pending(s).dc], ['sanctuary', null]);
+    safe.play({ kind: 'sanctuary-save', roll: 2 }, {}, s.player);
+    assert.deepEqual([pending(s).stage, pending(s).dc], ['choice', null]);
+  });
+  on({ hero: fighter }, s => {
+    s.edit((b, f) => { f('ogre').timedEffects = [ward(s.ids.friend, { sourceCharacterId: 2, dc: 14 })]; });
+    s.act(attack(s), s.player);
+    assert.equal(pending(s).dc, 14);
+  });
+});
+
+test('an effect whose source has left the battle or is not known: its DC stays with the GM', () => on({}, s => {
+  const timed = { id: 't', castingId: 'c', spellId: 'hold-person', name: 'Hold Person', modifiers: { condition: 'paralyzed', repeatSave: 'wis' }, endRound: 20, expiresAt: Date.now() + 60_000 };
+  s.edit((b, f) => {
+    f('hero').barbarianFears = [{ id: 'fear', sourceId: 'gone', dc: 776, endRound: 20, expiresAt: Date.now() + 60_000, lastSave: null }];
+    f('hero').conditionSources = [{ id: 'fear', kind: 'frightened', sourceId: 'gone', sourceName: 'Ogr' }, { id: 'grip', kind: 'grappled', sourceId: 'gone', sourceName: 'Ogr', escapeDC: 775 }, { id: 'hold', kind: 'grappled', sourceId: s.ids.friend, sourceCharacterId: 2, sourceName: 'Other', escapeDC: 15 }];
+    f('hero').spellConditions = [{ kind: 'paralyzed', dc: 774, save: 'wis', expiresRound: 20, concentrationKey: 'x' }];
+    b.spellZones = [{ id: 'web', spellId: 'web', name: 'Web', sourceId: 'gone', dc: 773, memberIds: [], restrainedIds: [], spec: {}, triggered: {} }];
+  });
+  // The sheet keeps the effects as well, and the player reads it directly.
+  s.set('hero', state => { state.activeEffects = [{ ...timed, dc: 772, attack: 771, sourceFighterId: 'gone', sourceCharacterId: null }, { ...timed, id: 'own', castingId: 'own', dc: 13, sourceCharacterId: 2 }]; });
+  guard(s).look(); seen(s);
+  const hero = s.call('', {}, s.player).battle.fighters.find(f => f.id === s.ids.hero);
+  assert.deepEqual(hero.conditionSources.filter(entry => entry.kind === 'grappled').map(entry => entry.escapeDC), [null, 15]);
+  const sheet = publicCaster(s.db, 1);
+  assert.doesNotMatch(JSON.stringify(sheet.activeEffects), secret);
+  assert.ok(sheet.activeEffects.some(effect => effect.dc === 13), 'the DC of the party is shown');
+}));
+
+test('an escape from the grapple of a monster: no DC in the window, in the result or in the journal', () => on({ hero: { ...fighter, level: 5 } }, s => {
+  const hold = [{ id: 'grip', kind: 'grappled', sourceId: s.ids.ogre, sourceName: 'Ogre', escapeDC: 97 }];
+  s.edit((b, f) => { f('hero').conditionSources = hold; });
+  s.set('hero', state => { state.conditionSources = hold; });
+  const look = () => { for (const user of [s.player, s.other]) { const { id, startedAt, ...battle } = s.call('', {}, user).battle; assert.doesNotMatch(JSON.stringify(battle), /(?<![\w-])97(?![\w-])/); } };
+  look();
+  s.play({ kind: 'grapple-escape', actorId: s.ids.hero, effectId: 'grip', skill: 'athletics', roll: 5 }, {}, s.player); look();
+  assert.equal(s.call('', {}, s.gm).battle.fighters.find(f => f.id === s.ids.hero).lastAbilityCheck.dc, 97, 'the GM sees it');
+  s.play({ kind: 'tactical-mind', actorId: s.ids.hero, roll: 3 }, {}, s.player); look();
+  assert.match(s.call('', {}, s.player).battle.log.join('\n'), /Tactical Mind, wynik \d+ —/);
+}));
+
+test('Shield of a monster: the journal does not tell its AC', () => on({ hero: fighter, foe: 'srd521-mage' }, s => {
+  const { attacks: [attack] } = s.fighter('hero');
+  s.edit((b, f) => { f('ogre').ac = attack.bonus + 10; });
+  s.play({ kind: 'attack', slot: 'action', targetId: s.ids.ogre, attackId: attack.id, roll: 11, attackRange: 'melee' }, { use: { ogre: { shield: {} } } }, s.player);
+  for (const user of [s.player, s.other, s.gm]) {
+    const lines = s.call('', {}, user).battle.log.filter(line => /Shield/.test(line)).join('\n');
+    assert.match(lines, /atak chybia/);
+    assert.doesNotMatch(lines, /KP \d/);
+  }
 }));

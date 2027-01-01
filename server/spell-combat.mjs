@@ -116,7 +116,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
         modifier, advantage, disadvantage, message => log(b, message));
       Object.assign(result, { natural: roll, modifier, success: result.total >= effect.dc });
     }
-    const { success } = reviewSaves([result], { title: `${caster.name}: powtórny rzut przeciw ${timed?.name ?? effect.kind}`, ending: true, casterId: timed?.sourceFighterId ?? effect.sourceId })[0];
+    const { success } = reviewSaves([result], { title: `${caster.name}: powtórny rzut przeciw ${timed?.name ?? effect.kind}`, ending: true, casterId: timed?.sourceFighterId ?? effect.sourceId, openDc: Boolean(effect.sourceCharacterId) })[0];
     consumeBrutalSave(caster);
     caster.spellTurnEnded = b.round;
     effect.lastSaveRound = b.round;
@@ -343,7 +343,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   }
   if (body.kind === 'concentration') {
     check(controlled(caster) && caster.hp > 0 && caster.concentrationDC, 'Brak testu koncentracji do wykonania.');
-    const { success } = saveNow(caster, 'con', { ...body, advantage: Boolean(body.advantage || caster.concentrationAdvantage) }, caster.concentrationDC, { title: `${caster.name}: koncentracja`, concentration: true });
+    const { success } = saveNow(caster, 'con', { ...body, advantage: Boolean(body.advantage || caster.concentrationAdvantage) }, caster.concentrationDC, { title: `${caster.name}: koncentracja`, concentration: true, openDc: true });
     log(b, `${caster.name}: koncentracja — ${success ? 'utrzymana' : 'przerwana'}.`);
     if (!success) endConcentration(db, caster);
     else caster.concentrationChecks = (caster.concentrationChecks ?? [caster.concentrationDC]).slice(1);

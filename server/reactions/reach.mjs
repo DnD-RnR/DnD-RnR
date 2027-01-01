@@ -1,3 +1,4 @@
+import { openSource } from '../battle/secrets.mjs';
 import { automaticSaveFailure } from '../../shared/conditions.mjs';
 import { context } from './flow.mjs';
 import { askSave } from './d20.mjs';
@@ -71,8 +72,8 @@ define({
     react(f, 'Holy Star of Mystra');
     const [own] = event.results.filter(result => result.f === f), dc = p?.dc ?? event.spellReport?.dc ?? own.dc ?? monsterSpellDc(caster);
     say(`${f.name}: Holy Star of Mystra odbija ${p?.spellName ?? 'czar'} → ${caster.name}.`);
-    if (!p) { event.reflected = true; if (Number.isInteger(dc)) askSave(caster, own.ability, dc, { title: 'odbity czar' }); return; }
-    const target = { id: caster.id, saved: automaticSaveFailure(caster, p.spec.save) ? false : askSave(caster, p.spec.save, dc, { title: `odbity ${p.spellName}`, condition: own.conditions }).success };
+    if (!p) { event.reflected = true; if (Number.isInteger(dc)) askSave(caster, own.ability, dc, { title: 'odbity czar', dcFrom: caster.id }); return; }
+    const target = { id: caster.id, saved: automaticSaveFailure(caster, p.spec.save) ? false : askSave(caster, p.spec.save, dc, { title: `odbity ${p.spellName}`, condition: own.conditions, dcFrom: caster.id }).success };
     p.targets = [target];
   },
 });
@@ -80,8 +81,8 @@ define({
 // Some places and pains can spoil a spell before anybody counters it.
 beforeCasting((f, spell) => {
   const { b } = context(), storm = b.spellZones?.find(zone => zone.spellId === 'spellfire-storm' && zone.memberIds.includes(f.id) && !zone.excludedIds?.includes(f.id)), pain = timed(f, 'power-word-pain');
-  for (const [name, dc] of [...(storm ? [['Spellfire Storm', storm.dc]] : []), ...(pain?.modifiers.pain ? [['Power Word Pain', pain.dc]] : [])]) {
-    if (!Number.isInteger(dc) || askSave(f, 'con', dc, { title: `${name} przy rzucaniu ${spell.name}` }).success) continue;
+  for (const [name, dc, openDc] of [...(storm ? [['Spellfire Storm', storm.dc, openSource(b, storm)]] : []), ...(pain?.modifiers.pain ? [['Power Word Pain', pain.dc, openSource(b, { ...pain, sourceId: pain.sourceFighterId })]] : [])]) {
+    if (!Number.isInteger(dc) || askSave(f, 'con', dc, { title: `${name} przy rzucaniu ${spell.name}`, openDc }).success) continue;
     say(`${f.name}: ${name} — ${spell.name} rozprasza się bez efektu.`);
     return false;
   }

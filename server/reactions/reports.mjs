@@ -60,7 +60,8 @@ const rolls = {
     // The spell behind the save, for the reactions that depend on it.
     const { spell } = body;
     check(spell == null || save && typeof spell === 'object' && Number.isInteger(spell.level) && spell.level >= 0 && spell.level <= 9 && (spell.dc == null || whole(spell.dc, 60)), 'Podaj krąg czaru i ewentualne ST.');
-    reviewSaves(results, { title: save ? 'Rzuty obronne poza aplikacją' : 'Testy poza aplikacją', check: !save, reportedByGm: true,
+    // The form says that a DC written here shows; that of a monster's spell never does.
+    reviewSaves(results, { title: save ? 'Rzuty obronne poza aplikacją' : 'Testy poza aplikacją', check: !save, reportedByGm: true, openDc: !spell,
       ...(spell && { casterId: someone(spell.casterId, 'Wybierz, kto rzucił czar.').id, level: spell.level, spellReport: { level: spell.level, dc: spell.dc ?? null, onlyTarget: spell.onlyTarget === true } }) });
     for (const r of results) {
       if (r.success == null) r.success = ask({ kind: 'facts', about: r.f.id, title: `${r.f.name}: wynik zmienia się z ${r.reported} na ${r.total}`, facts: ['Nowy wynik wystarcza do sukcesu.'] }).yes;

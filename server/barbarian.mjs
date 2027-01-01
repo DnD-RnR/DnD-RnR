@@ -44,7 +44,7 @@ export function syncRage(db, b) {
     if (heavy || f.unconscious || (f.hp === 0 && !f.relentlessRagePending) || (!f.rageProfile.persistent && f.incapacitated)) endRage(f);
   }
 }
-export function handleBarbarian({ db, b, body, gm, canControl, activeMember, persistVitals, log }) {
+export function handleBarbarian({ db, b, body, gm, canControl, activeMember, persistVitals, log, openDc = !gm }) {
   if (!['wolf-aura', 'eagle-flight', 'rage', 'rage-extend', 'rage-end', 'rage-recover', 'relentless-rage', 'ability-check', 'saving-throw', 'condition', 'rage-force-save'].includes(body.kind)) return false;
   const f = b.fighters.find(f => f.id === (body.actorId ?? b.fighters[b.turn].id));
   check(f && activeMember(db, b.sessionId, f) && (canControl(f) || gm && ['condition', 'rage-force-save', 'wolf-aura'].includes(body.kind)), 'Nie możesz sterować tym uczestnikiem.');
@@ -84,7 +84,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
       f.rage.fanaticalUsed = true;
       total = barbarianSaveTotal(db, b, f, 'con', { roll: body.fanaticalRoll, roll2: body.fanaticalRoll2, advantage: capture.advantage, disadvantage: capture.disadvantage }, p.damage, capture.modifier);
     }
-    const success = reviewSaves([{ f, ability: 'con', dc, total, success: total >= dc, natural: capture.roll, modifier: total - capture.roll }], { title: `${f.name}: Relentless Rage` })[0].success;
+    const success = reviewSaves([{ f, ability: 'con', dc, total, success: total >= dc, natural: capture.roll, modifier: total - capture.roll }], { title: `${f.name}: Relentless Rage`, openDc: true })[0].success;
     if (body.decline !== true) { state.relentlessRageDC = dc + 5; f.relentlessRageDC = dc + 5; }
     f.relentlessRagePending = null;
     if (success) { f.hp = Math.min(f.maxHp, 2 * f.level); f.deathSuccesses = 0; f.deathFailures = 0; }
@@ -113,11 +113,11 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     const original = indomitableTotal(f, ability, rawTotal);
     const rolled = saving ? fighterIndomitable(db, f, body, original, body.dc, rawTotal - selectedRoll, prepared.advantage, prepared.disadvantage, message => log(b, message)) : original;
     const result = reviewSaves([{ f, ability, skill: skill?.id, dc: body.dc ?? null, total: rolled, success: body.dc == null ? null : rolled >= body.dc, natural: selectedRoll, modifier: rolled - selectedRoll, conditions: [body.condition].filter(Boolean) }],
-      { title: `${f.name}: ${label}`, check: !saving })[0], { total } = result;
+      { title: `${f.name}: ${label}`, check: !saving, openDc })[0], { total } = result;
     b.lastRoll = { kind: body.kind, actorId: f.id, targetId: f.id, total, dc: body.dc ?? null, condition: saving ? body.condition : undefined };
     if (saving) f.lastSavingThrow = { ability, total, modifier: rawTotal - selectedRoll, advantage: prepared.advantage, disadvantage: prepared.disadvantage, round: b.round, turn: b.turn };
     if (saving) consumeBrutalSave(f);
-    f.lastAbilityCheck = saving || body.dc == null ? null : { total, dc: body.dc, attempted: false };
+    f.lastAbilityCheck = saving || body.dc == null ? null : { total, dc: body.dc, ...(!openDc && { secretDc: true }), attempted: false };
     log(b, `${f.name}: ${label}${body.primal ? ' (Siła, Primal Knowledge)' : ''}: ${total}.`);
     return true;
   }

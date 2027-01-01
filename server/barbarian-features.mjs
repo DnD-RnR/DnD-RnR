@@ -167,7 +167,7 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
     f.rage.fanaticalUsed = true;
     const total = barbarianSaveTotal(db, b, f, last.ability, { ...body, advantage: last.advantage, disadvantage: last.disadvantage }, f.rageProfile.damage, last.modifier);
     f.lastSavingThrow = { ...last, total }; b.lastRoll = { kind: 'saving-throw', actorId: f.id, total, dc: body.dc };
-    log(b, `${f.name}: Fanatical Focus ${total}, ST ${body.dc}: ${total >= body.dc ? 'sukces' : 'porażka'}.`); return true;
+    log(b, `${f.name}: Fanatical Focus ${total}${gm ? '' : `, ST ${body.dc}`}: ${total >= body.dc ? 'sukces' : 'porażka'}.`); return true;
   }
   check(f.rageProfile?.max && f.hp > 0 && !isIncapacitated(f), 'Barbarzyńca nie może teraz działać.');
   const state = resourceState(db, f.characterId), profile = f.rageProfile;

@@ -82,6 +82,7 @@ export function MoveForm({ controller }: { controller: Controller }) {
       {b.reactionsEnabled && others.length > 0 && <details open={controller.response!.gm && ready.length > 0 || undefined}><summary>Czyj zasięg opuszczasz albo w czyj wchodzisz?</summary>
         <p>Zaznacz tylko istoty, które mogą na to zareagować. Atak okazyjny następuje, zanim opuścisz zasięg.{actor.disengaged && ' Po Wycofaniu opuszczenie zasięgu nie wywołuje ataków okazyjnych.'}</p>
         <CreatureChecks legend="Opuszczany zasięg" creatures={others} chosen={leaves} onChange={setLeaves} />
+        <p>Gdy wchodzisz w zasięg w połowie drogi, podziel ruch na dwa odcinki. Reakcja następuje zaraz po odcinku, który kończy się w zasięgu.</p>
         {controller.response!.gm && ready.length > 0 && <p>Na wejście w zasięg czeka (Ready): {ready.join(', ')}.</p>}
         <CreatureChecks legend="Wejście w zasięg" creatures={others} chosen={enters} onChange={setEnters} />
       </details>}

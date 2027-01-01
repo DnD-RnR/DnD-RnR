@@ -4,7 +4,7 @@ Zakres etapu 5 w zadaniu [#29](https://github.com/DnD-RnR/DnD-RnR/issues/29). Us
 
 ## Pokrycie R01–R71
 
-Ostatni pełny przegląd: 1 stycznia 2027, po niezależnym audycie. Każda z 70 pozycji (R13 jest wyłączona) ma regułę na serwerze, obsługę u gracza i MG oraz test, który tę zdolność naprawdę wybiera i sprawdza skutek oraz koszt. `server/reactions-register.test.mjs` pilnuje, żeby każdy wiersz wskazywał istniejący kod i istniejące testy.
+Ostatni pełny przegląd: 1 stycznia 2027, po niezależnym audycie. Po drugim audycie tego samego dnia poprawiono Ready, odległości, ukrywanie ST i nieaktualne odpowiedzi. Każda z 70 pozycji (R13 jest wyłączona) ma regułę na serwerze, obsługę u gracza i MG oraz test, który tę zdolność naprawdę wybiera i sprawdza skutek oraz koszt. `server/reactions-register.test.mjs` pilnuje, żeby każdy wiersz wskazywał istniejący kod i istniejące testy.
 
 Jak czytać tabelę:
 
@@ -41,7 +41,7 @@ Ograniczenia wspólne dla wszystkich pozycji:
 | R18 | Parry | znane obrażenia wręcz | reakcja, kość przewagi | `parry` (reduce) | okno | — | `maneuvers: Parry and Warding Maneuver`<br>`lasting: damage written down` | — |
 | R19 | Maneuvering Attack | własne trafienie | kość przewagi; reakcja sojusznika | `maneuvering-attack` (maneuvers) | okno obu graczy, licznik ruchu | sojusznik widzi albo słyszy | `maneuvers: Maneuvering Attack` | — |
 | R20 | Commander's Strike | własna akcja Atak | kość przewagi; reakcja sojusznika | `handleManeuver` (maneuvers) | „Manewry” w turze, okno sojusznika | sojusznik widzi albo słyszy | `maneuvers: Commander’s Strike` | — |
-| R21 | Ready | akcja we własnej turze | akcja, potem reakcja | `ready` (ready), rozpoznawane wyzwalacze (ready-triggers) | „Ready” w akcjach, lista czekających u MG, okno | wyzwalacze opisane słowami i „ktoś otwiera” | `ready: Ready: one attack after`<br>`ready: a known trigger is kept`<br>`ready: Ready recognises an attack`<br>`ready: Ready recognises a spell`<br>`ready: Ready: a spell pays`<br>`e2e: ruch na telefonie` | „Inną akcję” rozlicza MG. Pojawienie się wroga aplikacja rozpoznaje tylko przy istocie dodanej w trakcie walki |
+| R21 | Ready | akcja we własnej turze | akcja, potem reakcja | `ready` (ready), rozpoznawane wyzwalacze (ready-triggers) | „Ready” w akcjach, lista czekających u MG, okno | wyzwalacze opisane słowami i „ktoś otwiera” | `ready: Ready: one attack after`<br>`ready: a known trigger is kept`<br>`ready: Ready recognises an attack`<br>`ready: Ready recognises a move`<br>`moments: Ready on an attack: a prepared blow`<br>`moments: Ready tells the beginning`<br>`moments: Ready during a special move`<br>`ready: Ready: a spell pays`<br>`e2e: ruch na telefonie`<br>`e2e: odległości po ruchu` | „Inną akcję” rozlicza MG. Pojawienie się wroga aplikacja rozpoznaje tylko przy istocie dodanej w trakcie walki |
 | R22 | Warding Flare, Improved Warding Flare | przed rzutem ataku | reakcja, użycie | `warding-flare` (before-roll) | okno przed kośćmi, tymczasowe PW do odznaczenia | zasięg 30 stóp, widoczność | `rolls: before the roll: Warding Flare`<br>`order: dice sent with the declaration`<br>`e2e: deklaracja przed kośćmi` | — |
 | R23 | Guided Strike, War God's Blessing | pudło | Channel Divinity; reakcja przy cudzym ataku | `guided-strike` (rolls) | okno; błogosławieństwo w formularzu czaru | zasięg 30 stóp przy cudzym ataku | `rolls: Guided Strike adds 10`<br>`lasting: War God’s Blessing` | — |
 | R24 | Retaliation | po obrażeniach | reakcja | `retaliation` (retaliate) | okno, potem formularz ataku | odległość 5 stóp | `damage: Hellish Rebuke, Retaliation` | — |
@@ -117,11 +117,30 @@ Przejrzano 525 czarów, 12 klas, 48 podklas, 24 atuty Origin, 12 atutów epickic
 
 Nie ma limitu czasu na odpowiedź. Przy każdej poznanej reakcji gracz wybiera: pytaj, gdy pomoże (domyślnie), zawsze albo nigdy. „Zawsze” pokazuje także legalne użycie, które teraz nic nie zmieni.
 
-Gdy ktoś może zareagować przed rzutem, atak najpierw się deklaruje, a kości padają dopiero po decyzjach. Gracz nie zobaczy ukrytego ST, KP ani kości potwora. Przy takim rzucie okno nie podaje szansy ani nie oznacza żadnej możliwości jako skutecznej.
+Gdy ktoś może zareagować przed rzutem, atak najpierw się deklaruje, a kości padają dopiero po decyzjach. Gracz nie zobaczy ukrytego ST, KP ani kości potwora. Przy takim rzucie okno nie podaje szansy ani nie oznacza żadnej możliwości jako skutecznej. ST jest jawne tylko wtedy, gdy na pewno pochodzi od drużyny albo wprost z zasad. Gdy źródło opuściło walkę albo nie jest znane, ST widzi wyłącznie MG. Dwa wyjątki są celowe: dokładny wynik ataku w oknie Shield i nazwa czaru przy Counterspellu.
 
 **Scena poza walką** otwiera te same okna bez inicjatywy i tur, na przykład dla upadku albo pułapki. Czary i zdolności z karty działają w niej normalnie i przechodzą przez te same okna: można na nie odpowiedzieć Counterspellem, a czar będący reakcją zużywa reakcję. Ile czasu mija, mówi MG. Zegar komputera nie ma znaczenia.
 
-Kod: `server/reactions`. Krok walki jest przeliczany od początku po każdej odpowiedzi, a zapisana zostaje walka sprzed kroku i lista odpowiedzi (`battle.flow`). Każda odpowiedź pamięta treść swojego pytania. Gdy pytanie się zmieni, na przykład po zmianie na karcie, pada od nowa. Po rzucie kośćmi działania nie można wycofać.
+### Kiedy odpowiada Ready
+
+| Wyzwalacz | Chwila reakcji |
+|---|---|
+| Przeciwnik atakuje sojusznika | po jednym ataku razem z jego obrażeniami albo po pudle, przed następnym atakiem tej samej akcji |
+| Przeciwnik zaczyna rzucać czar | zanim czar zadziała, w tym samym oknie co Counterspell. Przerwany czar też się zaczął |
+| Przeciwnik kończy rzucać czar | po rozliczeniu całego czaru. Przerwany czar się nie liczy |
+| Przeciwnik wchodzi w zasięg | po odcinku ruchu, w którym to zgłoszono; potem ruch może trwać dalej. Kto wchodzi w zasięg w połowie drogi, dzieli ruch na dwa odcinki. Tak samo działa ruch z reakcji |
+| Pojawia się przeciwnik | zaraz po dodaniu istoty |
+| Własne słowa, drzwi | gdy ogłosi to MG albo potwierdzi zgłoszenie gracza |
+
+Przygotowany czar uwolniony w odpowiedzi na rozpoczęcie innego czaru jest rozliczany pierwszy. Jeśli powali albo obezwładni rzucającego, jego czar nie dochodzi do skutku. Czar z kilkoma promieniami to jedno rzucanie, więc wyzwalacze dotyczą całości, a nie promienia.
+
+### Odległości i widoczność
+
+Odpowiedź MG jest pamiętana dla pary istot, dopóki obie stoją w miejscu. Tak samo działa informacja o całej scenie. Ruch, teleportacja, pchnięcie, przeciągnięcie, lot i upadek kończą ją tylko dla przemieszczonej istoty. Widoczność wygasa także po oślepieniu, niewidzialności, ukryciu albo pojawieniu się nieprzejrzystej chmury lub ściany; odległość wtedy zostaje. MG widzi listę istot, których informacja już nie obejmuje, i jednym przyciskiem podaje ją na nowo.
+
+### Gdy sytuacja zmieni się przed odpowiedzią
+
+Kod: `server/reactions`. Krok walki jest przeliczany od początku po każdej odpowiedzi, a zapisana zostaje walka sprzed kroku i lista odpowiedzi (`battle.flow`). Każda odpowiedź pamięta całą treść swojego pytania: kogo dotyczy, możliwości i ich wartości, premie, ST, koszt i szanse. Gdy cokolwiek z tego się zmieni, decyzja przepada i pytanie pada od nowa z wyjaśnieniem. Kości, które już padły, zostają: formularz je pokazuje, a serwer używa ich bez względu na to, co ktoś wpisze. Od pierwszej rzuconej kości działania nie można wycofać, a karty postaci uczestnika zmienić, dopóki trwa okno.
 
 ## Pull Requesty
 
@@ -157,13 +176,13 @@ Aplikacja nie odpytuje serwera w pętli. Pytanie dociera tym samym kanałem co i
 
 `node scripts/perf/reaction-questions.mjs` rozgrywa 20 walk po 5 rund. Ośmiu uczestników, a w drużynie czarodziejka, bard, Battle Master i kapłan światła, czyli postacie o wyjątkowo wielu reakcjach. Zwykła drużyna zobaczy mniej pytań.
 
-| Na rundę | Domyślnie | MG podał odległości | Gracze wybrali „Pytaj zawsze” |
+| Na rundę | Wszyscy ruszają się w każdej turze | Nikt się nie rusza | Nikt się nie rusza, MG podał odległości |
 |---|---|---|---|
-| Decyzje o reakcji | 6,8 | 6,8 | 8,3 |
-| Potwierdzenia MG | 2,0 | 0 | 2,1 |
-| Kości po deklaracji | 1,3 | 1,3 | 2,9 |
+| Decyzje o reakcji | 6,8 | 5,3 | 5,3 |
+| Potwierdzenia MG | 2,0 | 1,1 | 0 |
+| Kości po deklaracji | 1,3 | 1,5 | 1,5 |
 
-MG może raz podać, że wszyscy się widzą i stoją w odległości do 30, 60 albo 120 stóp („Odległości i widoczność” w widoku walki). Potem potwierdza tylko to, czego ta informacja nie rozstrzyga, na przykład zasięg 5 stóp albo widoczność ukrytej istoty.
+Pierwsza kolumna to najgorszy przypadek. Informacja o całej scenie prawie wtedy nie pomaga (1,9 potwierdzenia), bo każdy ruch ją kończy. Kto powtórzy ją po ruchach jednym przyciskiem, nie dostaje pytań o odległości do następnego przemieszczenia.
 
 ## Znane luki
 

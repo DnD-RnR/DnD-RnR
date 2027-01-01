@@ -1,5 +1,5 @@
 import { check } from '../../shared/errors.mjs';
-import { canSeeConditionTarget, cannotHarm } from '../../shared/conditions.mjs';
+import { canSeeConditionTarget, cannotHarm, isIncapacitated } from '../../shared/conditions.mjs';
 import { warlockProfile } from '../../shared/warlock.mjs';
 import { spellById } from '../../shared/spellcasting.mjs';
 import { casterData, resourceState, saveResources, spendSpell } from '../spell-resources.mjs';
@@ -10,9 +10,9 @@ import { context } from './flow.mjs';
 import { select } from './questions.mjs';
 import { sees, within } from './facts.mjs';
 import { askSave } from './d20.mjs';
-import { triggerReady } from './ready-triggers.mjs';
+import { readyTriggers, triggerReady, waitingFor } from './ready-triggers.mjs';
 import { define, openWindow } from './window.mjs';
-import { allies, byId, canReact, canSpeakSpells, resources } from './world.mjs';
+import { alive, allies, byId, canReact, canSpeakSpells, resources } from './world.mjs';
 
 // Casting a spell as a reaction, and what others may do about any spell being cast.
 export const concentrates = spell => Boolean(spell.duration?.includes('Koncentracja'));
@@ -67,10 +67,22 @@ export const beforeCasting = passes => obstacles.push(passes);
 export function castingGoesOn(f, spell, level, components) {
   if (!context()) return true;
   if (!obstacles.every(passes => passes(f, spell))) return false;
-  triggerReady('casting', f);
-  const event = { type: 'casting', casterId: f.id, spell, level, components, stopped: false,
+  const able = () => alive(f) && !isIncapacitated(f), wasAble = able(), { concentrationDC, concentrationChecks } = f;
+  // Those who have prepared an action for this moment choose in the same window.
+  const waiting = components ? waitingFor('casting', f) : [], ready = { waiting, cause: f, facts: other => readyTriggers.casting.facts(other, f) };
+  const event = { type: 'casting', casterId: f.id, spell, level, components, stopped: false, ...ready,
     title: `${f.name} rzuca ${spell.name}${level ? ` (${level}. krąg)` : ''}`, detail: () => `Komponenty: ${components || 'niewidoczne'}.` };
-  openWindow('casting', event, { over: () => event.stopped, only: other => other.id !== f.id });
+  const interrupted = () => event.stopped || wasAble && !able();
+  openWindow('casting', event, { over: interrupted, only: other => other.id !== f.id });
+  // The casting has begun even when Counterspell has stopped it.
+  if (event.stopped) openWindow('ready', { type: 'ready', ...ready, title: `Ready: ${readyTriggers.casting.title(f)}`, detail: () => '' }, { only: other => waiting.includes(other) && !event.passed.casting.has(other.id) });
+  else if (interrupted()) {
+    event.stopped = true;
+    context().log(context().b, `${f.name}: ${spell.name} — rzucający nie może dokończyć czaru.`);
+  }
+  // Concentration begins with the effect, so what has happened before does not test it.
+  if (concentrates(spell)) Object.assign(f, { concentrationDC, concentrationChecks });
+  if (!event.stopped && components) triggerReady('cast', f);
   return !event.stopped;
 }
 // A stopped spell costs the action, but not the slot.
@@ -154,7 +166,7 @@ define({
   use(f, event, values) {
     const { b, log } = context(), c = castable(f, 'counterspell').cast(values);
     if (!c) return;
-    if (!askSave(byId(event.casterId), 'con', c.dc, { title: 'rzut przeciw Counterspell' }).success) event.stopped = true;
+    if (!askSave(byId(event.casterId), 'con', c.dc, { title: 'rzut przeciw Counterspell', dcFrom: f.id }).success) event.stopped = true;
     log(b, `Counterspell: ${event.spell.name} — ${event.stopped ? 'czar przerwany' : 'czar trwa'}.`);
   },
 });

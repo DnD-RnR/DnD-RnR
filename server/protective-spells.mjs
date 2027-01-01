@@ -75,7 +75,7 @@ export function interceptSanctuary({ db, b, body, canControl, activeMember, log 
       const adv = Boolean(body.advantage), dis = Boolean(body.disadvantage || hexDisadvantage(b, actor, 'wis'));
       const thrown = rollD20(actor, body, { kind: 'save', ability: 'wis', title: `${actor.name}: rzut obronny WIS (Sanctuary) — przed rzutem` }, adv, dis), dice = thrown.body;
       const modifier = actor.saves.wis + thrown.prepared.bonus - exhaustionPenalty(actor) + timedRollModifier(actor, dice) + (actor.characterId ? luckBonus(db, actor.characterId, dice.luckRoll) : 0) - consumeSavePenalty(actor, dice.mindSliverRoll);
-      const [{ success }] = reviewSaves([{ f: actor, ability: 'wis', dc: gate.dc, conditions: [], natural: thrown.natural, modifier, total: thrown.natural + modifier, success: thrown.natural + modifier >= gate.dc }], { title: `${actor.name}: Sanctuary`, casterId: gate.targetId });
+      const [{ success }] = reviewSaves([{ f: actor, ability: 'wis', dc: gate.dc, conditions: [], natural: thrown.natural, modifier, total: thrown.natural + modifier, success: thrown.natural + modifier >= gate.dc }], { title: `${actor.name}: Sanctuary`, dcFrom: gate.ward?.sourceId, openDc: Boolean(gate.ward?.sourceCharacterId) });
       log(b, `${actor.name}: WIS przeciw Sanctuary — ${success ? 'sukces' : 'wybierz inny cel albo strać atak/czar'}.`);
       if (!success) { gate.stage = 'choice'; return { waiting: true }; }
       b.pending = gate.originalPending;
@@ -99,6 +99,6 @@ export function interceptSanctuary({ db, b, body, canControl, activeMember, log 
   const actor = b.fighters.find(f => f.id === (body.actorId ?? (body.kind === 'spell-attack' ? b.pending?.actorId : null) ?? b.fighters[b.turn].id));
   check(actor && canControl(actor) && activeMember(db, b.sessionId, actor) && !isIncapacitated(actor), 'Nie możesz rozpocząć tego ataku.');
   check(ward.dc != null && actor.saves.wis != null, 'Uzupełnij ST Sanctuary i WIS atakującego.');
-  b.pending = { kind: 'sanctuary', actorId: actor.id, targetId: id, dc: ward.dc, stage: 'save', attempt: { ...withoutDice(body) }, originalPending: b.pending, approved, visited: [...visited, id] };
+  b.pending = { kind: 'sanctuary', actorId: actor.id, targetId: id, dc: ward.dc, ward: { sourceId: ward.sourceFighterId, sourceCharacterId: ward.sourceCharacterId }, stage: 'save', attempt: { ...withoutDice(body) }, originalPending: b.pending, approved, visited: [...visited, id] };
   return { waiting: true };
 }

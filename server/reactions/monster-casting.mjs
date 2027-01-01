@@ -38,6 +38,9 @@ export function handleMonsterCasting({ db, b, body, gm, log }) {
     return true;
   }
   const kept = [...spellReaches(f, spell, body.level, reached)].map(id => byId(id)?.name);
-  b.pending = { kind: 'request', actorId: f.id, slot: body.slot, spellId: spell.id, castingLevel: body.level, description: `${spell.name}: ${spell.description ?? ''}\n${kept.length ? `Czar nie działa na: ${kept.join(', ')}.\n` : ''}Efekty oraz zasoby potwora rozlicza MG.` };
+  const request = { kind: 'request', actorId: f.id, slot: body.slot, spellId: spell.id, castingLevel: body.level, description: `${spell.name}: ${spell.description ?? ''}\n${kept.length ? `Czar nie działa na: ${kept.join(', ')}.\n` : ''}Efekty oraz zasoby potwora rozlicza MG.` };
+  // A readied spell released at the beginning of this one is settled before it.
+  if (b.postponed?.some(next => next.type === 'settle')) b.postponed.push({ type: 'settle', pending: request, casting: true });
+  else b.pending = request;
   return true;
 }

@@ -8,7 +8,7 @@
 | `npm run test:engine` | silnik walki działa tak samo jak w wersji odniesienia: każde żądanie walki ze wszystkich testów wykonuje też kod z wcześniejszego wydania, a wynik, widok MG i graczy oraz zapisane dane muszą być identyczne | baza w pamięci |
 | `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii etapu 1, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia, przekazywanie złota, wytwarzanie, odpoczynek i pieśń po odpoczynku przez dwa serwery naraz, rekordy odtworzone z tym samym numerem, zgodność pamięci serwerów z bazą, automatyczne kopie danych, także przy kilku serwerach naraz i w trakcie walki, reakcje rozstrzygane przez dwa serwery naraz | emulator |
 | `npm run perf:emulator` | czas odpowiedzi, synchronizacja walki, odczyty i zapisy; opcje w `scripts/perf/measure.mjs`, w tym porównanie z wcześniejszym wydaniem (`--release=…`) | emulator |
-| `node scripts/perf/reaction-questions.mjs` | ile pytań o reakcje i potwierdzeń MG pada w przykładowej walce; `--always`, `--together`, `--battles=20` | – |
+| `node scripts/perf/reaction-questions.mjs` | ile pytań o reakcje i potwierdzeń MG pada w przykładowej walce; `--always`, `--together`, `--every-round`, `--still`, `--battles=20` | – |
 | `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota; na telefonie: odpoczynki z przerwaniem i wznowieniem, osiem właściwości broni, mistrzostwo broni, zdolność gatunku poza walką, Fast Crafting, ogłuszanie z pierwszą pomocą, obniżone maksimum PW, wybór puli tymczasowych PW, remis inicjatywy i zamiana z atutu Alert, reakcje (Shield, Feather Fall, atak okazyjny, Ready), licznik ruchu, scena poza walką i chowaniec | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.
@@ -37,6 +37,8 @@ Gałąź `master` jest chroniona, także dla administratorów: zmiana wchodzi do
 - Testy używają wyłącznie danych syntetycznych.
 - Walkę z reakcjami przygotuje `server/test-fixtures/scene.mjs`: `play` wysyła działanie i odpowiada na pytania według planu.
 - Nowa reakcja wymaga testu, który ją wybiera i sprawdza skutek oraz koszt, a w [REACTIONS.md](REACTIONS.md) wiersza z kodem i testem. Pilnuje tego `server/reactions-register.test.mjs`.
+- `server/reactions-moments.test.mjs` pilnuje chwili reakcji Ready, ważności odległości podanych przez MG i odpowiedzi, które przestały pasować do sytuacji.
+- `server/reactions-secrets.test.mjs` przeszukuje całe odpowiedzi API gracza, a nie tylko widoczny interfejs. Nowe ST, KP albo premia potwora wymaga tu przypadku.
 - `server/reactions-replay.test.mjs` rozgrywa tę samą scenę spokojnie i z powtórzonymi, spóźnionymi oraz cudzymi odpowiedziami. Wynik, zasoby i dziennik muszą być identyczne.
 - Zniekształcone dane mają dać 400 lub 409 z polskim komunikatem, nigdy 500. Pilnuje tego `server/errors.test.mjs`.
 - Nowy adres API dopisz do tabeli w `server/api-access.test.mjs`. Test sprawdza, że odmawia on pozostałym kontom.

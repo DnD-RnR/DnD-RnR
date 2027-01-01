@@ -8,7 +8,7 @@ import { onEvent } from './events.mjs';
 import { ask, context } from './flow.mjs';
 import { confirmed, other } from './facts.mjs';
 import { disengages, moveSpecially } from './movement.mjs';
-import { select } from './questions.mjs';
+import { select, tick } from './questions.mjs';
 import { readyTriggers } from './ready-triggers.mjs';
 import { alive, allies, byId, canReact, react } from './world.mjs';
 import { define, openWindow } from './window.mjs';
@@ -67,6 +67,7 @@ export function syncReady(b, log) {
   for (const f of b.fighters) if (f.ready?.concentrationKey && f.ready.concentrationKey !== f.concentrationKey) { delete f.ready; log(b, `${f.name}: przygotowany czar przepada razem z koncentracją.`); }
 }
 
+const settleFirst = pending => { const { b } = context(); b.postponed = [{ type: 'settle', pending }, ...(b.postponed ?? [])]; };
 // "causeId" and "triggerId" are missing when a person has announced the trigger.
 onEvent('ready', ({ ids, triggerId = null, causeId = null, ...details }) => {
   const cause = byId(causeId), waiting = ids.map(byId).filter(f => f?.ready && (!triggerId || f.ready.triggerId === triggerId));
@@ -74,7 +75,7 @@ onEvent('ready', ({ ids, triggerId = null, causeId = null, ...details }) => {
   openWindow('ready', { type: 'ready', waiting, cause, facts: f => triggerId ? readyTriggers[triggerId].facts(f, cause, details) : [], title: `Ready: ${triggerId ? readyTriggers[triggerId].title(cause, details) : waiting[0].ready.trigger}`, detail: () => '' }, { only: f => waiting.includes(f) });
 });
 define({
-  id: 'ready', rule: 'R21', name: 'Przygotowane działanie (Ready)', on: 'ready',
+  id: 'ready', rule: 'R21', name: 'Przygotowane działanie (Ready)', on: ['ready', 'casting'],
   offer(f, event) {
     if (!event.waiting.includes(f) || !f.ready || !canReact(f)) return null;
     const { b } = context(), { ready } = f, targets = b.fighters.filter(t => t !== f && alive(t));
@@ -94,12 +95,22 @@ define({
       const { action } = ask({ kind: 'cast', to: f.id, title: `Ready: ${spell.name}`, spells: [spellId], paid: { level, source } });
       if (spell.duration?.includes('Koncentracja')) startConcentration(db, f, spell, b); else endConcentration(db, f);
       line(f, `uwalnia przygotowany czar ${spell.name}.`);
+      // What has been interrupted waits until the released spell is settled.
+      const kept = b.pending;
+      b.pending = null;
       engine.release({ ...action, actorId: f.id, spellId, level, source }, { ...sheet, spell, castingLevel: level, ability: spell.ability, attack: spell.attack, dc: spell.dc });
+      if (b.pending) settleFirst(b.pending);
+      b.pending = kept;
       return;
     }
     if (ready.action === 'dodge') f.dodge = true;
     if (ready.action === 'disengage') { f.disengaged = true; disengages(b, f); }
     line(f, `Ready — ${describeReady(ready)}.`);
-    if (ready.action === 'other') b.pending = { kind: 'request', actorId: f.id, slot: 'reaction', description: ready.description };
+    if (ready.action !== 'other') return;
+    // At the beginning of a spell the GM settles it at once, because it can spoil the spell.
+    if (event.type === 'casting') {
+      const { values: { stops } } = ask({ kind: 'form', to: null, about: f.id, title: `${f.name}: Ready — ${ready.description}`, fields: [tick('stops', `Po tym działaniu ${event.cause.name} nie dokończy czaru`)] });
+      if (stops) event.stopped = true;
+    } else settleFirst({ kind: 'request', actorId: f.id, slot: 'reaction', description: ready.description });
   },
 });

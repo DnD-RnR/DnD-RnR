@@ -33,6 +33,7 @@ export function ReactionPanel({ controller }: { controller: Controller }) {
     <p className="eyebrow">Walka czeka na decyzję</p>
     <h2 id="reaction-heading">{mine.length ? 'Twoja decyzja' : 'Czekamy na reakcję'}</h2>
     <p role="status">{mine.length ? names ? `Czekamy też na: ${names}.` : '' : `Decyduje: ${names}. Walka ruszy dalej po odpowiedzi.`}</p>
+    {flow.again && mine.length > 0 && <p role="status">Sytuacja zmieniła się po wcześniejszej odpowiedzi, więc pytanie pada ponownie. Kości, które już padły, zostają.</p>}
     {flow.log.length > 0 && <details><summary>Co się właśnie dzieje</summary><ol className="battle-log">{flow.log.map((line, index) => <li key={index}>{line}</li>)}</ol></details>}
     {mine.map(question => <article className="reaction-question" key={question.key}><QuestionForm controller={controller} flow={flow} question={question} /></article>)}
     {response!.gm && others.map(question => <Takeover key={question.key} controller={controller} flow={flow} question={question} />)}
@@ -55,12 +56,14 @@ function Takeover({ controller, flow, question }: { controller: Controller; flow
   </details>;
 }
 
+const thrownText = (thrown: NonNullable<Question['thrown']>) => Object.values(thrown).flatMap(value => typeof value === 'object' && !Array.isArray(value) ? Object.values(value).flat() : value).join(', ');
 function QuestionForm({ controller, flow, question, takeover = false }: { controller: Controller; flow: Flow; question: Question; takeover?: boolean }) {
   const { pending } = controller, b = controller.response!.battle!, actor = b.fighters.find(f => f.id === question.to);
   const onAnswer = (answer: Answer) => controller.mutate('act', { kind: 'flow-answer', flowId: flow.id, key: question.key, ...(takeover && { confirmedTakeover: true }), ...answer });
   return <>
     <h3>{question.title}</h3>
     {question.detail && <p>{question.detail}</p>}
+    {question.thrown && <p role="status">Te kości już padły: {thrownText(question.thrown)}. Wpisz je ponownie; aplikacja i tak użyje tych wyników.</p>}
     {question.kind === 'choice' ? <ChoiceForm question={question} pending={pending} onAnswer={onAnswer} passOnly={takeover && !question.gmMay} />
       : question.kind === 'facts' ? <FactsForm question={question} pending={pending} onAnswer={onAnswer} />
       : question.kind === 'order' ? <OrderForm question={question} pending={pending} onAnswer={onAnswer} />

@@ -1,4 +1,4 @@
-import { RollDice, rollsLater } from './DeclaredRoll';
+import { dcText, RollDice, rollsLater } from './DeclaredRoll';
 import { useState } from 'react';
 import { conditionDefinitions, conditionsOf, conditionSpeedZero, hasCondition } from '../../../shared/conditions.mjs';
 import type { Combatant } from './battle-types';
@@ -31,7 +31,7 @@ function SourceConditions({ actor, controller }: { actor: Combatant; controller:
   const own = response.controlledIds.includes(actor.id) && b.fighters[b.turn].id === actor.id;
   return <>
     {(actor.exhaustion ?? 0) > 0 && <p>Exhaustion: {actor.exhaustion}; kara do testów d20: −{2 * actor.exhaustion!}.</p>}
-    {actor.conditionSources?.map(e => <div key={e.id}><p>{conditionDefinitions[e.kind]?.label}: {e.sourceName}{e.kind === 'frightened' ? e.visible === false ? ' (poza linią widzenia)' : ' (w linii widzenia)' : ''}{e.escapeDC ? `; ST ucieczki ${e.escapeDC}` : ''}</p>
+    {actor.conditionSources?.map(e => <div key={e.id}><p>{conditionDefinitions[e.kind]?.label}: {e.sourceName}{e.kind === 'frightened' ? e.visible === false ? ' (poza linią widzenia)' : ' (w linii widzenia)' : ''}{e.kind === 'grappled' ? `; ucieczka: ${dcText(e.escapeDC)}` : ''}</p>
       {response.gm && <button disabled={blocked} onClick={() => void controller.mutate('act', { kind: 'condition-source', actorId: actor.id, condition: e.kind, enabled: false, effectId: e.id })}>Usuń to źródło</button>}
       {own && e.kind === 'grappled' && <form className="stack-form" onSubmit={event => { event.preventDefault(); void controller.mutate('act', { kind: 'grapple-escape', actorId: actor.id, effectId: e.id, skill, rollLater: later, roll: Number(roll), roll2: Number(roll2) }); }}>
         <label>Ucieczka akcją<select value={skill} onChange={event => setSkill(event.target.value)}><option value="athletics">Athletics</option><option value="acrobatics">Acrobatics</option></select></label>

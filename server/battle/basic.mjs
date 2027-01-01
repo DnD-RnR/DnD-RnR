@@ -30,7 +30,7 @@ export function deathSave({ db, b, body, actor }) {
   let total = fighterIndomitable(db, actor, body, original, 10, modifier, Boolean(survivor), false, message => log(b, message), captured);
   body = { ...body, roll: captured.roll ?? body.roll };
   const certain = body.roll >= revivalRoll || body.roll === 1;
-  const [result] = reviewSaves([{ f: actor, ability: null, dc: 10, total, success: total >= 10, natural: body.roll, modifier: total - body.roll, settled: certain, conditions: [] }], { title: `${actor.name}: rzut przeciw śmierci` });
+  const [result] = reviewSaves([{ f: actor, ability: null, dc: 10, total, success: total >= 10, natural: body.roll, modifier: total - body.roll, settled: certain, conditions: [] }], { title: `${actor.name}: rzut przeciw śmierci`, openDc: true });
   if (!certain) { total = result.total; body = { ...body, roll: result.natural }; }
   if (body.roll >= revivalRoll) { actor.hp = 1; actor.deathSuccesses = 0; actor.deathFailures = 0; }
   else if (body.roll !== 1 && total >= 10) actor.deathSuccesses = Math.min(3, actor.deathSuccesses + 1);
@@ -86,6 +86,8 @@ export function move({ b, body, actor, gm }) {
   actor.aloft = mode === 'fly';
   actor.moved += cost;
   movedAway(b, actor, { reported: true });
+  // Whoever is dragged along stands somewhere else too.
+  for (const id of body.draggedIds ?? []) movedAway(b, b.fighters.find(f => f.id === id), { willing: false });
   log(b, `${actor.name}: ruch ${body.feet} stóp.`);
   arrive(actor, body, { known: gm });
 }

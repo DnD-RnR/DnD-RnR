@@ -82,7 +82,7 @@ export function handleFirstAid(context) {
   const stabilizing = dying(target);
   let total;
   if (actor.characterId) {
-    handleBarbarian({ ...context, body: { ...body, kind: 'ability-check', actorId: actor.id, skill: 'medicine', primal: false, dc: firstAidDC } });
+    handleBarbarian({ ...context, openDc: true, body: { ...body, kind: 'ability-check', actorId: actor.id, skill: 'medicine', primal: false, dc: firstAidDC } });
     check(actor.lastAbilityCheck, 'Nie udało się wykonać testu Medycyny.');
     actor.lastAbilityCheck.firstAidTargetId = target.id;
     total = actor.lastAbilityCheck.total;

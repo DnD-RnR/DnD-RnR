@@ -1,3 +1,4 @@
+import { openSource } from './battle/secrets.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
@@ -157,7 +158,7 @@ export function handleSpellZone(context) {
   }
   if (body.kind === 'zone-escape') {
     check(zone.spec.binding && zone.restrainedIds.includes(current.id) && current.characterId && canControl(current) && !current.action && !isIncapacitated(current), 'Uwolnienie wymaga własnej akcji Restrained postaci.');
-    handleBarbarian({ ...context, body: { ...body, kind: 'ability-check', actorId: current.id, skill: 'athletics', ability: 'str', dc: zone.dc } });
+    handleBarbarian({ ...context, openDc: openSource(b, zone), body: { ...body, kind: 'ability-check', actorId: current.id, skill: 'athletics', ability: 'str', dc: zone.dc } });
     current.action = 'Uwolnienie z więzów';
     const success = current.lastAbilityCheck?.total >= zone.dc;
     if (success) zone.restrainedIds = zone.restrainedIds.filter(id => id !== current.id);

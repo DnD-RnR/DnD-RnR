@@ -1,4 +1,4 @@
-import { RollDice, rollsLater } from './DeclaredRoll';
+import { dcText, RollDice, rollsLater } from './DeclaredRoll';
 import { useState } from 'react';
 import type { useBattle } from './LiveBattle';
 import type { RepeatSpell } from './battle-types';
@@ -42,7 +42,7 @@ export function HeatMetalSaveForm({ controller }: { controller: Controller }) {
   const later = rollsLater(b, fighter, 'save');
   if (!target || !fighter) return <p>Heat Metal: oczekiwanie na CON celu trzymającego lub noszącego przedmiot.</p>;
   return <form className="stack-form" onSubmit={event => { event.preventDefault(); void controller.mutate('act', { kind: 'heat-save', targetId: target.id, rollLater: later, roll: Number(roll), roll2: Number(roll2), advantage, disadvantage, dropObject, ...timed, luckRoll: luck ? Number(luck) : undefined, mindSliverRoll: Number(mind) }); }}>
-    <p>{fighter.name}: obrażenia już rozliczone. CON ST {p.dc} nie zmniejsza obrażeń; decyduje o upuszczeniu przedmiotu.</p>
+    <p>{fighter.name}: obrażenia już rozliczone. CON, {dcText(p.dc)}: rzut nie zmniejsza obrażeń; decyduje o upuszczeniu przedmiotu.</p>
     <RollDice later={later}><TimedRollInputs actor={fighter} values={timed} onChange={setTimed} /><LuckInput actor={fighter} value={luck} onChange={setLuck} />
     <label>k20<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
     <label>Drugi k20 przy ułatwieniu / utrudnieniu<input type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label></RollDice>

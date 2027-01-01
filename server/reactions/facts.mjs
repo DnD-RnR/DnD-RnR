@@ -14,23 +14,42 @@ export const sees = (viewer, target) => ({ kind: 'sees', pair: [viewer.id, targe
 export const hears = (listener, speaker) => ({ kind: 'senses', pair: [listener.id, speaker.id], text: `${listener.name} widzi albo słyszy ${speaker.name}.` });
 export const other = text => ({ text });
 
-const place = id => context().b.fighters.find(f => f.id === id)?.place ?? 0;
-const senses = id => [...conditionsOf(context().b.fighters.find(f => f.id === id))].filter(kind => ['blinded', 'deafened', 'invisible', 'unconscious'].includes(kind)).join();
-const state = fact => [...fact.pair.map(place), ...(fact.kind === 'near' ? [] : fact.pair.map(senses))].join('|');
+const fighter = (b, id) => b.fighters.find(f => f.id === id);
+const place = (b, id) => fighter(b, id)?.place ?? 0;
+// Areas that block the sight, and on which side of them the creature stands.
+const opaque = new Set(['cloudkill', 'incendiary-cloud', 'wall-of-fire']);
+const curtains = (b, id) => (b.spellZones ?? []).filter(zone => opaque.has(zone.spellId)).map(zone => `${zone.id}${zone.memberIds?.includes(id) ? '+' : '-'}`).sort().join();
+const senses = (b, id, others) => {
+  const f = fighter(b, id);
+  return [...[...conditionsOf(f)].filter(kind => ['blinded', 'deafened', 'invisible', 'unconscious'].includes(kind)).sort(), ...(f?.hidden ? ['hidden'] : []), ...(f?.seenInvisibleIds ?? []).filter(seen => others.includes(seen)), curtains(b, id)].join();
+};
+const state = fact => { const { b } = context(); return [...fact.pair.map(id => place(b, id)), ...(fact.kind === 'near' ? [] : fact.pair.map(id => senses(b, id, fact.pair)))].join('|'); };
 const key = fact => `${fact.kind}:${fact.pair.join(':')}`;
+
+// The GM has said about everybody at once how far apart they are and that they see
+// each other. It describes where they stand at that moment, so it holds between two
+// creatures until one of them moves, and the sight also until a curtain appears or
+// falls between them. Somebody who comes later is not covered.
+export const stateTogether = (b, feet) => ({ feet, stands: Object.fromEntries(b.fighters.map(f => [f.id, { place: place(b, f.id), curtains: curtains(b, f.id) }])) });
+const stands = (b, id) => { const then = b.closeTogether?.stands?.[id]; return Boolean(then) && then.place === place(b, id); };
+const behind = (b, id) => b.closeTogether.stands[id].curtains !== curtains(b, id);
+export const togetherView = b => b.closeTogether && { feet: b.closeTogether.feet, moved: b.fighters.filter(f => !stands(b, f.id) || behind(b, f.id)).map(f => f.id) };
+function together(fact) {
+  const { b } = context();
+  return Boolean(b.closeTogether) && fact.pair.every(id => stands(b, id)) && (fact.kind === 'near' ? b.closeTogether.feet <= fact.feet : !fact.pair.some(id => behind(b, id)) && apparent(...fact.pair));
+}
 
 export function isKnown(fact) {
   if (!fact.pair) return false;
   if (fact.pair[0] === fact.pair[1]) return true;
-  const { closeTogether } = context().b;
-  if (closeTogether && (fact.kind === 'near' ? closeTogether <= fact.feet : apparent(...fact.pair))) return true;
+  if (together(fact)) return true;
   const known = context().b.facts?.[key(fact)];
   return Boolean(known && known.state === state(fact) && (fact.feet == null || known.feet <= fact.feet))
     || fact.kind === 'senses' && isKnown({ ...fact, kind: 'sees' });
 }
 // Nothing that the application knows of hides one from the other.
 function apparent(viewer, target) {
-  const [f, other] = [viewer, target].map(id => context().b.fighters.find(f => f.id === id));
+  const [f, other] = [viewer, target].map(id => fighter(context().b, id));
   return Boolean(f && other && !other.hidden && canSeeConditionTarget(f, other));
 }
 export function remember(fact) {
@@ -39,7 +58,8 @@ export function remember(fact) {
   const feet = fact.feet == null ? undefined : known?.state === now ? Math.min(known.feet, fact.feet) : fact.feet;
   b.facts = { ...b.facts, [key(fact)]: { state: now, ...(feet != null && { feet }) } };
 }
-// After a move, a teleport or a push nothing is known about this creature.
+// After a move, a teleport or a push nothing is known about this creature. What is
+// known about the others stays.
 // "willing" is false when somebody else has moved it. Tortoise Shell cares: its
 // bonus drops after a move made with the creature's own action, Bonus Action,
 // reaction or movement, so its own teleport counts and a push does not.
@@ -74,7 +94,7 @@ export const gmDecides = f => { const { deciding } = context(); return !isParty(
 export function confirmed(f, facts, title, { byGm = gmDecides(f) } = {}) {
   const unknown = (facts ?? []).filter(fact => fact && !isKnown(fact));
   if (!unknown.length) return true;
-  if (!byGm && !ask({ kind: 'facts', about: f.id, title: `${f.name}: ${title}`, facts: unknown.map(fact => fact.text) }).yes) return false;
+  if (!byGm && !ask({ kind: 'facts', about: f.id, title: `${f.name}: ${title}`, facts: unknown.map(fact => fact.text), subject: unknown.map(fact => fact.pair ?? null) }).yes) return false;
   unknown.forEach(remember);
   return true;
 }

@@ -31,11 +31,11 @@ function comparable(db, body) {
 }
 // Fields that exist on one side only: new ones, and the empty ones of the removed way of asking for a reaction.
 const oneSided = new Set(['reactionList', 'vow', 'reactionSettings', 'offered', 'facts', 'spellId', 'castingLevel', 'askAlways', 'mutedReactions', 'place', 'pools', 'arcaneWard', 'cosmicOmen', 'hpDebts', 'stolenSpells', 'lostSpells', 'companions', 'invocations', 'maneuvers', 'mantle', 'combat', 'featureCast', 'poleStrike',
-  'conditionImmunities', 'hypervigilant', 'concentrationAdvantage', 'charmImmune', 'mindWard', 'castTurn', 'ability', 'attack', 'rollsLater', 'rolled', 'alwaysReactions', 'always', 'orderedBy', 'protectors', 'triggerId', 'closeTogether', 'natural', 'melee', 'lastAbilityCheck', 'lastSavingThrow',
+  'conditionImmunities', 'hypervigilant', 'concentrationAdvantage', 'charmImmune', 'mindWard', 'castTurn', 'ability', 'attack', 'rollsLater', 'rolled', 'alwaysReactions', 'always', 'orderedBy', 'protectors', 'triggerId', 'closeTogether', 'ward', 'secretDc', 'thrown', 'declared', 'again', 'natural', 'melee', 'lastAbilityCheck', 'lastSavingThrow',
   'reactionDeferred', 'protectionAvailable', 'fallWaterTried', 'aloft', 'rerollModifier', 'rerollDisadvantage', 'rerollAdvantage', 'bardRoll', 'suspendedAction', 'speciesReduction', 'speciesDamageEvent', 'barbarianDamageEvent']);
 // What a player no longer sees: the rolls and the defences of targets, and the DC of a monster.
 const hiddenOfTarget = new Set(['total', 'defenses', 'conditionImmune', 'shapeShifted', 'heatHolder', 'heatDamaged', 'canDrop']);
-const hides = (a, e, name, parent) => name === 'dc' ? a.dc === null && typeof e.dc === 'number' : parent === 'targets' && hiddenOfTarget.has(name) && a[name] === undefined;
+const hides = (a, e, name, parent) => ['dc', 'escapeDC'].includes(name) ? a[name] === null && typeof e[name] === 'number' : parent === 'targets' && hiddenOfTarget.has(name) && a[name] === undefined;
 // Counted anew: who has moved away, and the speeds from the cards of monsters.
 const recounted = new Set(['place', 'swimSpeed', 'climbSpeed', 'flySpeed']);
 // Sentences that were changed on purpose.

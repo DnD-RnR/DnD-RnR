@@ -1,4 +1,4 @@
-import { RollDice, rollsLater } from './DeclaredRoll';
+import { dcText, RollDice, rollsLater } from './DeclaredRoll';
 import { useState } from 'react';
 import type { SpellZone } from './battle-types';
 import type { useBattle } from './LiveBattle';
@@ -11,7 +11,7 @@ export function BindingZoneControls({ zone, controller }: { zone: SpellZone; con
   if (!zone.spec.binding) return null;
   const blocked = controller.pending || Boolean(b.pending), owned = r.controlledIds.includes(current.id);
   return <>
-    <p>Restrained: {zone.restrainedIds?.map(id => b.fighters.find(f => f.id === id)?.name).join(', ') || 'brak'}. ST Athletics: {zone.dc}.</p>
+    <p>Restrained: {zone.restrainedIds?.map(id => b.fighters.find(f => f.id === id)?.name).join(', ') || 'brak'}. Athletics, {dcText(zone.dc)}.</p>
     {!zone.needsPlacement && (r.gm || owned) && zone.spec.binding === 'web' && <>
       {zone.startMemberIds?.includes(current.id) && zone.memberIds.includes(current.id) && zone.triggered[`${current.id}:start`] !== token && <button disabled={blocked} onClick={() => void controller.mutate('act', { kind: 'zone-start', zoneId: zone.id })}>Początek tury: DEX w Web</button>}
       {zone.startFireEligible && zone.fireTriggered !== token && <button disabled={blocked} onClick={() => void controller.mutate('act', { kind: 'zone-start', zoneId: zone.id, fire: true })}>Początek tury: 2k4 Fire płonących sieci</button>}
