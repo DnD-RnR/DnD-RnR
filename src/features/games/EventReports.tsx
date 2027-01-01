@@ -181,14 +181,15 @@ function PlayerReports({ controller, own, send }: { controller: Controller; own:
 }
 
 const ends: Record<string, string> = { start: 'do początku tury', end: 'do końca tury', gm: 'do decyzji MG' };
-const unnamed: Record<string, string> = { 'no-reactions': 'Bez reakcji', 'speed-zero': 'Szybkość 0', taunted: 'Utrudnienie ataków na innych', unhindered: 'Ruch bez ataków okazyjnych' };
+const unnamed: Record<string, string> = { 'no-reactions': 'Bez reakcji', 'speed-zero': 'Szybkość 0', 'half-speed': 'Połowa szybkości', 'open-to-attack': 'Następny atak przeciw celowi z ułatwieniem', taunted: 'Utrudnienie ataków na innych', unhindered: 'Ruch bez ataków okazyjnych' };
 // Short effects of reactions, a prepared action and orders, for everybody at the table.
 export function ReactionNotes({ fighter: f, fighters }: { fighter: Combatant; fighters: Combatant[] }) {
   const notes = [
     ...(f.ready ? [`Ready: ${f.ready.trigger}`] : []), ...(f.order ? [`Rozkaz (Dominate): ${f.order}`] : []),
+    ...(f.auraSave ? [`Aura of Protection (${f.auraSave.name}): +${f.auraSave.bonus} do rzutów obronnych`] : []), ...(f.auraCourage ? ['Aura of Courage: Frightened nie działa'] : []),
     ...(f.marks ?? []).filter(mark => mark.name || unnamed[mark.kind]).map(mark => {
       const owner = fighters.find(other => other.id === mark.ownerId);
-      return `${mark.name ?? unnamed[mark.kind]}${mark.ac ? ` (+${mark.ac} KP)` : ''}${mark.until && ends[mark.until] ? ` · ${ends[mark.until]}${mark.until !== 'gm' && owner ? `: ${owner.name}` : ''}` : ''}`;
+      return `${mark.name ?? unnamed[mark.kind]}${mark.name && ['half-speed', 'open-to-attack'].includes(mark.kind) ? `: ${unnamed[mark.kind].toLowerCase()}` : ''}${mark.ac ? ` (+${mark.ac} KP)` : ''}${mark.until && ends[mark.until] ? ` · ${ends[mark.until]}${mark.until !== 'gm' && owner ? `: ${owner.name}` : ''}` : ''}`;
     }),
   ];
   return notes.length ? <ul className="reaction-notes" aria-label={`Krótkie efekty: ${f.name}`}>{notes.map((note, index) => <li key={index}>{note}</li>)}</ul> : null;

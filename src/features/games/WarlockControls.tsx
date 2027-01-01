@@ -3,7 +3,6 @@ import { LuckInput } from './LuckInput';
 import { useState } from 'react';
 import type { Combatant } from './battle-types';
 import type { useBattle } from './LiveBattle';
-import { CheckForm } from './BarbarianControls';
 import { warlockDescriptions } from '../../../shared/warlock.mjs';
 
 type Controller = ReturnType<typeof useBattle>;
@@ -41,7 +40,6 @@ function WarlockFighter({ controller, f }: { controller: Controller; f: Combatan
       {p.greatOldOne && <button disabled={disabled || !ownTurn || Boolean(f.bonus) || !targetId || !confirmed || combatant && !p.clairvoyantAvailable}>Awakened Mind (akcja dodatkowa)</button>}
       {f.hex && <button type="button" disabled={disabled || !ownTurn || Boolean(f.bonus) || !targetId || !confirmed} onClick={() => void controller.mutate('act', { kind: 'hex-transfer', actorId: f.id, targetId, confirmed })}>Przenieś Hex po pokonaniu celu</button>}
     </form>}
-    <CheckForm f={f} controller={controller} />
   </section>;
 }
 function FiendBlessings({ controller }: { controller: Controller }) {

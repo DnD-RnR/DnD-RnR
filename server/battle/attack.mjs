@@ -165,7 +165,7 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   const master = masteryAttackFlags(actor, target);
   let disadvantage = Boolean(master.disadvantage || conditionModifiers.disadvantage || spellDisadvantage(actor, attack.ability) || attack.disadvantage || bondAdvantage(target, actor) || dodgeAttackDisadvantage(target, actor) || target.attackDisadvantage || body.disadvantage || lionDisadvantage(b, actor, target) || actor.mockery);
   endProtectiveSpell(db, actor, 'sanctuary');
-  recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
+  recordAttackRoll(b, actor, target, body, log);
   let advantage = Boolean(master.advantage || studiedAdvantage(actor, target) || actor.id === current.id && actor.moonlightStepAdvantage || conditionModifiers.advantage || body.advantage || hasSpellCondition(target, 'guiding-bolt') || hasSpellCondition(target, 'paralyzed') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target, attack.ability) || wolfAttackAdvantage(b, actor, target));
   if (body.brutal) { requireValue(actor.rageProfile?.brutalDice && actor.recklessActive && attack.ability === 'str' && actor.id === current.id && !actor.brutalStrikeUsed && advantage && !disadvantage, 'Brutal Strike wymaga Reckless Attack, ataku STR z ułatwieniem, bez utrudnienia; raz na turę.'); advantage = false; actor.brutalStrikeUsed = true; }
   const melee = attackRange === 'melee' || attackRange !== 'ranged' && attack.melee === true;
@@ -182,6 +182,8 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'guiding-bolt');
   const sundering = target.brutalEffects?.find(e => e.kind === 'sundering' && e.sourceId !== actor.id);
   afterDice(actor, body, prepared);
+  // Hiding ends right after the attack roll, so nobody who needs to see reacts before it.
+  endSpeciesHide(db, actor);
   const attackModifier = timedRollModifier(actor, body) + (sundering ? 5 : 0) + prepared.bonus;
   if (sundering) target.brutalEffects = target.brutalEffects.filter(e => e !== sundering);
   const critThreshold = attack.id === 'unarmed' || !attack.id?.startsWith('beast:') ? actor.fighter?.criticalThreshold ?? 20 : 20;

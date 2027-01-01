@@ -114,5 +114,5 @@ export function AbilityControls({ controller, actor }: { controller: Controller;
       <button type="button" className="text-button" disabled={pending || !pool.remaining} onClick={() => void send({ kind: 'pool-change', actorId: actor.id, pool: pool.id, spent: 1 })}>Zużyj 1</button>
       <button type="button" className="text-button" disabled={pending || pool.remaining >= pool.max} onClick={() => void send({ kind: 'pool-change', actorId: actor.id, pool: pool.id, spent: -1 })}>Zwróć 1</button></div>),
   ].filter(Boolean);
-  return sections.length ? <section className="card ability-controls" aria-label={`Zdolności: ${actor.name}`}><h2>Zdolności postaci</h2>{sections}</section> : null;
+  return sections.length ? <div className="ability-controls">{sections}</div> : null;
 }

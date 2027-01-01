@@ -195,8 +195,7 @@ test('positions of the whole scene: a push, a fall, a flight and a teleport end 
 test('positions of the whole scene: a condition or an opaque cloud takes the sight away, not the distance', () => on({ friend: flare, first: 'ogre' }, s => {
   together(s);
   s.edit((b, f) => { f('ogre').conditionSources = [{ id: 'hide', kind: 'invisible', sourceId: s.ids.ogre, sourceName: 'Hide', speciesHide: true, dc: 15 }]; });
-  const hidden = askedAbout(s);
-  assert.deepEqual(hidden, [], 'nobody reacts to a creature in hiding that has to be seen');
+  assert.throws(() => askedAbout(s), /the reaction was offered/, 'nobody reacts to a creature in hiding that has to be seen');
   s.edit((b, f) => { f('ogre').conditionSources = []; });
   assert.deepEqual(askedAbout(s), []);
   s.edit((b, f) => { Object.assign(f('hero'), { concentration: 'Cloudkill', concentrationKey: 'c' }); b.spellZones = [{ concentrationKey: 'c', id: 'cloud', spellId: 'cloudkill', name: 'Cloudkill', sourceId: s.ids.hero, sourceName: 'Hero', dc: 15, memberIds: [s.ids.ogre], spec: {}, triggered: {} }]; });

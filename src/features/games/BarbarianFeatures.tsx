@@ -9,7 +9,7 @@ import { HalflingLuck, halflingFields } from './HalflingLuck';
 type Controller = ReturnType<typeof useBattle>;
 export function BarbarianFeatures({ controller }: { controller: Controller }) {
   const b = controller.response!.battle!;
-  return <>{b.fighters.filter(f => controller.response!.controlledIds.includes(f.id) && (f.rageProfile?.max || f.barbarianFears?.length || f.epicBoons?.length) || controller.response!.gm && (f.rage?.animal === 'wolf' || f.rage?.power === 'lion')).map(f => <FeatureForm key={f.id} actor={f} controller={controller} />)}</>;
+  return <>{b.fighters.filter(f => controller.response!.controlledIds.includes(f.id) && (f.rageProfile?.max || f.barbarianFears?.length || f.epicBoons?.length) || controller.response!.gm && f.rage?.power === 'lion').map(f => <FeatureForm key={f.id} actor={f} controller={controller} />)}</>;
 }
 export const PendingBarbarianSave = ({ actor, controller }: { actor: Combatant; controller: Controller }) =>
   <FeatureForm actor={actor} controller={controller} pendingOnly />;
@@ -46,7 +46,6 @@ function FeatureForm({ actor: f, controller, pendingOnly = false }: { actor: Com
     if (b.pending?.kind === 'spell' && b.pending.fanaticalTargetId === f.id) options.unshift(['barb-fanatical', 'Fanatical Focus — przerzut nieudanego rzutu']);
     if (f.barbarianFears?.length) options.unshift(['barb-fear-save', 'Intimidating Presence — powtórz WIS na koniec tury']);
   }
-  if (!pendingOnly && controller.response!.gm && f.rage?.animal === 'wolf') options.push(['barb-wolf-targets', 'MG: wrogowie w zasięgu Wilka (5 stóp)']);
   if (!pendingOnly && controller.response!.gm && f.rage?.power === 'lion') options.push(['barb-lion-targets', 'MG: wrogowie w zasięgu Lwa (5 stóp)']);
   if (!options.length) return null;
   const selected = options.some(([id]) => id === kind) ? kind : options[0][0];
@@ -56,7 +55,7 @@ function FeatureForm({ actor: f, controller, pendingOnly = false }: { actor: Com
   }}>
     <label>Zdolność<select value={selected} onChange={e => setKind(e.target.value)}>{options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
     {selected === 'barb-life-gift' ? <label>Cel<select required value={targetId} onChange={e => setTargetId(e.target.value)}><option value="">Wybierz...</option>{b.fighters.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label> : null}
-    {['barb-intimidating', 'barb-zealous', 'barb-travel', 'barb-lion-targets', 'barb-wolf-targets'].includes(selected) && <fieldset><legend>Cele (zasięg, widoczność i zgodę pasażerów potwierdza MG)</legend>{b.fighters.filter(t => t.id !== f.id).map(t => <label key={t.id}><input type="checkbox" checked={targetIds.includes(t.id)} onChange={e => setTargetIds(previous => e.target.checked ? [...previous, t.id] : previous.filter(id => id !== t.id))} />{t.name}</label>)}</fieldset>}
+    {['barb-intimidating', 'barb-zealous', 'barb-travel', 'barb-lion-targets'].includes(selected) && <fieldset><legend>Cele (zasięg, widoczność i zgodę pasażerów potwierdza MG)</legend>{b.fighters.filter(t => t.id !== f.id).map(t => <label key={t.id}><input type="checkbox" checked={targetIds.includes(t.id)} onChange={e => setTargetIds(previous => e.target.checked ? [...previous, t.id] : previous.filter(id => id !== t.id))} />{t.name}</label>)}</fieldset>}
     {['barb-life-gift', 'barb-heal', 'epic-fate-manual'].includes(selected) && <label>{selected.startsWith('epic-fate') ? 'Wyniki dwóch k4' : selected === 'barb-heal' ? 'Wyniki wydawanych k12' : 'Wyniki k6 (liczba = premia obrażeń Szału)'}<input required value={rolls} onChange={e => setRolls(e.target.value)} placeholder="3 4" /></label>}
     {selected === 'epic-fate-manual' && <label>Potwierdzony wynik pierwotnego testu (skutek po modyfikacji rozstrzyga MG)<input required type="number" value={originalTotal} onChange={e => setOriginalTotal(e.target.value)} /></label>}
     {selected.startsWith('epic-fate') && <label>Modyfikator<select value={sign} onChange={e => setSign(Number(e.target.value))}><option value={1}>Dodaj 2k4</option><option value={-1}>Odejmij 2k4</option></select></label>}

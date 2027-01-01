@@ -431,7 +431,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const conditions = conditionAttackModifiers(actor, target, body);
     const master = masteryAttackFlags(actor, target);
     endProtectiveSpell(db, actor, 'sanctuary');
-    recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
+    recordAttackRoll(b, actor, target, body, log);
     const advantage = Boolean(body.advantage || master.advantage || studiedAdvantage(actor, target) || actor.id === b.fighters[b.turn].id && actor.moonlightStepAdvantage || conditions.advantage || hasSpellCondition(target, 'guiding-bolt') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target));
     const disadvantage = Boolean(body.disadvantage || master.disadvantage || conditions.disadvantage || spellDisadvantage(actor) || bondAdvantage(target, actor) || dodgeAttackDisadvantage(target, actor) || target.attackDisadvantage || lionDisadvantage(b, actor, target) || Boolean(actor.mockery));
     const melee = body.attackRange === 'melee' || body.attackRange !== 'ranged' && meleeAttackSpells.includes(p.spellId);
@@ -439,6 +439,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     body = throwDice(actor, body, prepared);
     const roll = d20({ ...body, speciesSubject: actor, advantage: prepared.advantage, disadvantage: prepared.disadvantage });
     afterDice(actor, body, prepared);
+    endSpeciesHide(db, actor);
     if (actor.id === b.fighters[b.turn].id) actor.moonlightStepAdvantage = false;
     target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'guiding-bolt');
     consumeSpellAttack(actor);

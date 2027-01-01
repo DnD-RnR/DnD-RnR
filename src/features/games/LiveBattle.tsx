@@ -1,9 +1,8 @@
-import { fighterClassLevel } from '../../../shared/class-levels.mjs';
 import { RollDice, rollsLater } from './DeclaredRoll';
 import { InitiativeOrder } from './InitiativeOrder';
-import { BarbarianFeatures, BarbarianDamageInputs, type BarbarianDamage } from './BarbarianFeatures';
+import { BarbarianDamageInputs, type BarbarianDamage } from './BarbarianFeatures';
 import { HalflingLuck, halflingFields } from './HalflingLuck';
-import { SpeciesControls, SpeciesDamageInputs, type SpeciesDamageChoice } from './SpeciesControls';
+import { SpeciesDamageInputs, type SpeciesDamageChoice } from './SpeciesControls';
 import { MonsterCastingControls } from './CastingControls';
 import { MoveForm, movementBudgets } from './MovementForms';
 import { ReactionPanel } from './ReactionPanel';
@@ -11,7 +10,10 @@ import { DiceInputs } from './QuestionFields';
 import { SpellResources } from '../game/SpellResources';
 import { EventReports, ReactionNotes, ReactionSettings } from './EventReports';
 import { ReadyForm, ReadyTriggers } from './ReadyControls';
-import { AbilityControls, VowControls } from './AbilityControls';
+import { VowControls } from './AbilityControls';
+import { AbilityPanel } from './AbilityPanel';
+import { HitRiders, ridersBody, type ChosenRiders } from './HitRiders';
+import { noStealthChoice, stealthBody, StealthFields } from './StealthForms';
 import { CompanionControls } from './CompanionControls';
 import { FallingControls } from './FallingControls';
 import { SanctuaryForm } from './SanctuaryForm';
@@ -29,10 +31,7 @@ import { TimedEffectControls, TimedRollInputs } from './TimedEffectControls';
 import { DelayedSpellControls, SpellConditionControls } from './CombatSpellForms';
 import { LuckInput } from './LuckInput';
 import { watchData } from '../../lib/live-sync';
-import { WarlockControls } from './WarlockControls';
 import { bondAdvantage, hexActive } from '../../../shared/warlock.mjs';
-import { PsiWarriorControls } from './PsiWarriorControls';
-import { BarbarianControls } from './BarbarianControls';
 import { barbarianAttackAdvantage } from '../../../shared/barbarian.mjs';
 import { AbsentPlayerRolls } from './AbsentPlayerRolls';
 import { useCallback, useEffect, useState } from 'react';
@@ -42,7 +41,7 @@ import { MonsterStatBlock } from './MonsterStatBlock';
 import { MonsterUsageControls } from './MonsterUsageControls';
 import { draconicOriginDamageTypes, hasDraconicOrigin } from '../../../shared/monster-usage.mjs';
 import { CombatEquipmentFields, CombatEquipmentForm, equipmentActions, type EquipmentChange } from './CombatEquipment';
-import type { Attack, AttackQuestion, Combatant, CombatResponse } from './battle-types';
+import type { Attack, AttackQuestion, CombatResponse } from './battle-types';
 import { canKnockOut } from '../../../shared/knockout.mjs';
 import { FirstAidForm, KnockOutChoice } from './KnockoutControls';
 import { GrazeForm, MasteryChoice, MasteryResultInputs, MasteryStatus, masteryBody, noMasteryResult } from './MasteryControls';
@@ -140,8 +139,6 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     <RepeatSpellControls controller={controller} />
     <SpellZoneControls controller={controller} />
     <DelayedSpellControls controller={controller} />
-    <PsiWarriorControls controller={controller} />
-    <SpeciesControls controller={controller} /><BarbarianControls controller={controller} /><BarbarianFeatures controller={controller} /><WarlockControls controller={controller} />
     {battle.pending?.kind === 'request' && !battle.pending.warlockBond && <Card title="Rozstrzygnięcie GM"><p>{battle.fighters.find(f => f.id === battle.pending?.actorId)?.name}: {battle.pending.description}</p>{battle.pending.roll && <p>Wynik k20: {battle.pending.roll}</p>}{response.gm ? <ResolveForm controller={controller} /> : <p>GM rozstrzyga działanie.</p>}</Card>}
     {controls && actor.knockedOut && <p role="status">{actor.name} jest bez przytomności i pomija turę. Zakończ turę, aby przejść dalej.</p>}
     <GrazeForm key={`graze-${battle.version}`} controller={controller} />
@@ -152,7 +149,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     {/* Stays mounted while a question waits, so that the chosen kind of action is still open afterwards. */}
     {canShowTurn && (actor.hp > 0 ? <TurnForm key={`${actor.id}-${battle.round}`} controller={controller} blocked={turnBlocked} /> : !turnBlocked && (actor.characterId && actor.deathFailures < 3 && actor.deathSuccesses < 3 && !actor.action ? <DeathForm controller={controller} /> : <p>Uczestnik jest {actor.deathFailures >= 3 ? 'martwy' : actor.deathSuccesses >= 3 ? 'ustabilizowany' : 'niezdolny do działania'}. Możesz zakończyć turę.</p>))}
     {!flow && <>
-    {canShowTurn && !turnBlocked && actor.hp > 0 && <AbilityControls key={actor.id} controller={controller} actor={actor} />}
+    <AbilityPanel controller={controller} turn={canShowTurn && !turnBlocked && actor.hp > 0} />
     <CompanionControls controller={controller} />
     {response.gm && !battle.pending && <details><summary>Rozstrzygnięcie GM: obrażenia lub leczenie</summary><ResolveForm controller={controller} /></details>}
     {scene && battle.fighters.filter(f => f.characterId && response.controlledIds.includes(f.id)).map(f => <Card key={`sheet-${f.characterId}`} title={`Czary i zdolności: ${f.name}`}><p>Działają jak na karcie postaci. Gdy ktoś w scenie może zareagować na czar, aplikacja najpierw go zapyta.</p><SpellResources characterId={f.characterId!} /></Card>)}
@@ -259,6 +256,13 @@ function TurnForm({ controller, blocked }: { controller: Controller; blocked: bo
   const b = controller.response!.battle!, actor = b.fighters[b.turn];
   const [selected, setSelected] = useState<TurnSlot | 'move' | 'equipment' | 'surge' | null>(null);
   const [multiattackCount, setMultiattackCount] = useState('');
+  // An ability of the panel has just given an additional action or attacks: open them.
+  const given = `${actor.surgeAction != null}|${Boolean(actor.monkBonusAttacksLeft)}`, [seen, setSeen] = useState(given);
+  if (given !== seen) {
+    setSeen(given);
+    if (actor.surgeAction != null && seen.startsWith('false')) setSelected('surge');
+    else if (actor.monkBonusAttacksLeft && seen.endsWith('false')) setSelected('bonus');
+  }
   if (blocked) return null;
 
   const slow = hasTimedModifier(actor, 'slow');
@@ -295,18 +299,6 @@ function TurnForm({ controller, blocked }: { controller: Controller; blocked: bo
         <button type="submit" disabled={controller.pending}>Rozpocznij multiatak</button>
       </form>
     </details>}
-    {Boolean(actor.actionSurgeUses) && !actor.actionSurgeUsedThisTurn && !slow && <button type="button" disabled={controller.pending} onClick={async () => {
-      if (await controller.mutate('act', { kind: 'action-surge' })) setSelected('surge');
-    }}>Action Surge ({actor.actionSurgeUses})</button>}
-    {!actor.bonus && !bonusBlocked && !actor.wildShape && actor.attacks.some(attack => attack.id === 'unarmed') && (actor.monkMartialArts || Boolean(actor.monkFocus)) && <div className="battle-toolbar">
-      {actor.monkMartialArts && <button type="button" disabled={controller.pending} onClick={async () => {
-        if (await controller.mutate('act', { kind: 'monk-bonus-attacks', slot: 'bonus', mode: 'martial-arts' })) setSelected('bonus');
-      }}>Cios bez broni (akcja dodatkowa)</button>}
-      {Boolean(actor.monkFocus) && <button type="button" disabled={controller.pending} onClick={async () => {
-        if (await controller.mutate('act', { kind: 'monk-bonus-attacks', slot: 'bonus', mode: 'flurry' })) setSelected('bonus');
-      }}>Grad ciosów ({actor.monkFlurryAttacks} ciosy, {actor.monkFocus}/{actor.monkFocusMax} pkt. skupienia)</button>}
-    </div>}
-    {actor.canBondPact && !actor.bonus && !bonusBlocked && !actor.wildShape && <PactWeaponForm controller={controller} actor={actor} />}
     {cleave && <details><summary>Cleave · atak na drugi cel</summary>
       <TurnActionForm key={cleave.targetId} controller={controller} slot="action" cleave={cleave} />
     </details>}
@@ -319,26 +311,6 @@ function TurnForm({ controller, blocked }: { controller: Controller; blocked: bo
       {id === 'move' ? <MoveForm controller={controller} /> : id === 'equipment' ? selected === id && <CombatEquipmentForm actor={actor} controller={controller} /> : <TurnActionForm controller={controller} slot={id === 'surge' ? 'action' : id} useActionSurge={id === 'surge'} />}
     </div>)}
   </Card>;
-}
-
-function PactWeaponForm({ controller, actor }: { controller: Controller; actor: Combatant }) {
-  const [chosen, setChosen] = useState('');
-  const eligible = actor.attacks.filter(attack => attack.pactEligible && !attack.pact);
-  if (!eligible.length) return null;
-  const attackId = eligible.some(attack => attack.id === chosen) ? chosen : eligible[0].id;
-  return <details>
-    <summary>Zwiąż broń paktu (akcja dodatkowa)</summary>
-    <form className="stack-form" onSubmit={event => {
-      event.preventDefault();
-      void controller.mutate('act', { kind: 'pact-weapon', slot: 'bonus', attackId, confirmedPact: true });
-    }}>
-      <label>Broń<select value={attackId} onChange={event => setChosen(event.target.value)}>
-        {eligible.map(attack => <option key={attack.id} value={attack.id}>{attack.name}</option>)}
-      </select></label>
-      <label><input type="checkbox" required />Potwierdzam z MG, że to przywołana broń wręcz albo broń magiczna, którą mogę związać.</label>
-      <button type="submit" disabled={controller.pending}>Zwiąż broń</button>
-    </form>
-  </details>;
 }
 
 // "reaction" is a question of the server: one attack on a given target, made as a
@@ -395,7 +367,7 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
   const [brutal, setBrutal] = useState(false);
   const [manualDisadvantage, setManualDisadvantage] = useState(false);
   const [chosenVow, setVow] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(''), [stealth, setStealth] = useState(noStealthChoice);
   const [sizeWeaponConfirmed, setSizeWeaponConfirmed] = useState(false);
   const [within5Feet, setWithin5Feet] = useState(false), [attackRange, setAttackRange] = useState(actor.characterId ? 'auto' : '');
   const [timedRolls, setTimedRolls] = useState<Record<string, number>>({});
@@ -431,14 +403,12 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
   const choices = [
     ...(canAttack ? [{ id: 'attack', label: 'Atak' }] : []),
     ...(slot === 'action' ? [{ id: 'dash', label: 'Zryw' }, { id: 'dodge', label: 'Unik' }, { id: 'disengage', label: 'Wycofanie' }, { id: 'help', label: 'Pomoc' }] : []),
+    ...(slot === 'action' && b.reactionsEnabled ? [{ id: 'hide', label: 'Ukrycie' }, { id: 'search', label: 'Szukanie' }] : []),
     ...(slot === 'action' && b.reactionsEnabled && !useActionSurge && !actor.action ? [{ id: 'ready', label: 'Ready' }] : []),
     ...(slot === 'action' && actor.breathWeaponMax && !onlyNick && !actor.pactAttackOnly ? [{ id: 'breath-weapon', label: 'Broń Oddechowa' }] : []),
     ...(!useActionSurge && !actor.rage && actor.spellcasting?.spells.some(s => s.action === slot) ? [{ id: 'spell', label: 'Rzuć czar' }] : []),
     ...(slot === 'action' && actor.spellcasting?.spells.some(spell => canReplaceAttackWithSpell(actor, spell)) ? [{ id: 'replace-spell', label: 'Zastąp atak czarem' }] : []),
     ...(slot === 'action' && actor.multiattack && actor.multiattack.manual > 0 && actor.attacksLeft > 0 ? [{ id: 'monster-multiattack-step', label: 'Rozlicz składnik ręcznie' }] : []),
-    ...(slot === 'bonus' && actor.secondWindMax ? [{ id: 'second-wind', label: 'Drugi oddech' }] : []),
-    ...(slot === 'bonus' && actor.adrenalineRushMax ? [{ id: 'adrenaline-rush', label: 'Adrenaline Rush' }] : []),
-    ...(slot === 'bonus' && actor.draconicFlightAvailable ? [{ id: 'draconic-flight', label: 'Lot Smoka' }] : []),
     { id: 'request', label: 'Zdolność / inne' },
   ];
   const continuingAttack = slot === 'action' && actor.action === 'Atak';
@@ -458,8 +428,8 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
       replaceAttack={kind === 'replace-spell'} useActionSurge={useActionSurge} /> : kind && <form className="stack-form" onSubmit={async e => {
     e.preventDefault();
     if (kind === 'attack' && previewKey && !currentPreview?.attacks) return;
-    const ok = await mutate('act', { kind, slot, useActionSurge, cleave: Boolean(cleave), confirmedCleave, attackId, brutal, useNick, ...(kind === 'attack' && vowTargetId && { vowTargetId }), ...(poleStrike && { poleStrike }), ...(replacedMastery && { mastery: replacedMastery }), ...halflingFields(e.currentTarget), reckless: !reaction && kind === 'attack' && selectedReckless, ...(useStrength && attack?.finesse ? { ability: 'str' } : {}), targetId, attackRange: cleave ? 'melee' : attackRange, within5Feet, ...timedRolls, ...(later && { rollLater: true }), roll: roll ? Number(roll) : null, roll2: roll2 ? Number(roll2) : null, advantage, disadvantage: manualDisadvantage, description, sizeWeaponConfirmed, ...(kind === 'attack' && !actor.characterId && !monsterPreset ? { attack: monsterAttack } : {}), ...(kind === 'attack' && slot === 'action' && weaponPickerOpen && weaponChange ? { weaponChange: { ...weaponChange, timing: weaponTiming } } : {}) });
-    if (ok) { setRoll(''); setRoll2(''); setMastery(''); setVow(''); setDescription(''); setWeaponChange(null); setWeaponPickerOpen(false); }
+    const ok = await mutate('act', { kind, slot, useActionSurge, cleave: Boolean(cleave), confirmedCleave, attackId, brutal, useNick, ...(kind === 'attack' && vowTargetId && { vowTargetId }), ...(poleStrike && { poleStrike }), ...(replacedMastery && { mastery: replacedMastery }), ...halflingFields(e.currentTarget), reckless: !reaction && kind === 'attack' && selectedReckless, ...(useStrength && attack?.finesse ? { ability: 'str' } : {}), targetId, attackRange: cleave ? 'melee' : attackRange, within5Feet, ...timedRolls, ...(later && { rollLater: true }), roll: roll ? Number(roll) : null, roll2: roll2 ? Number(roll2) : null, advantage, disadvantage: manualDisadvantage, description, sizeWeaponConfirmed, ...(kind === 'attack' && !actor.characterId && !monsterPreset ? { attack: monsterAttack } : {}), ...(kind === 'attack' && slot === 'action' && weaponPickerOpen && weaponChange ? { weaponChange: { ...weaponChange, timing: weaponTiming } } : {}), ...(['hide', 'search'].includes(kind) && stealthBody(kind, stealth)) });
+    if (ok) { setRoll(''); setRoll2(''); setMastery(''); setVow(''); setDescription(''); setStealth(noStealthChoice); setWeaponChange(null); setWeaponPickerOpen(false); }
   }}>
     {kind === 'attack' && <>
       {slot === 'action' && actor.characterId && !actor.wildShape && !cleave && <>
@@ -520,10 +490,8 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
       {disadvantage && effectiveAdvantage && <p>Ułatwienie i utrudnienie znoszą się. Użyj jednego k20.</p>}
       {!later && disadvantage !== effectiveAdvantage && <label>Drugi k20 · {disadvantage ? 'utrudnienie' : 'ułatwienie'}<input required type="number" min={1} max={20} value={roll2} onChange={e => setRoll2(e.target.value)} /></label>}
     </>}
-    {kind === 'second-wind' && <><p>Odzyskujesz 1k10 + {fighterClassLevel(actor, 'Fighter')} PW. Pozostałe użycia: {actor.secondWindUses ?? 0} / {actor.secondWindMax}.</p><label>Wynik k10<input required type="number" min={1} max={10} value={roll} onChange={e => setRoll(e.target.value)} /></label></>}
-    {kind === 'adrenaline-rush' && <p>Wykonujesz Zryw i zyskujesz tymczasowe PW równe premii z biegłości. Pozostałe użycia: {actor.adrenalineRushUses ?? 0} / {actor.adrenalineRushMax}.</p>}
+    {(kind === 'hide' || kind === 'search') && <StealthFields kind={kind} b={b} actor={actor} value={stealth} onChange={setStealth} />}
     {kind === 'breath-weapon' && <p>Obrażenia: {actor.breathWeaponDamage}k10 ({actor.breathWeaponType}), ST rzutu: {actor.breathWeaponDC ?? '—'}. Pozostałe użycia: {actor.breathWeaponUses ?? 0} / {actor.breathWeaponMax}. GM rozstrzygnie obszar i rzuty obronne.</p>}
-    {kind === 'draconic-flight' && <p>Zyskujesz szybkość lotu {actor.speed} stóp na 10 minut. Możesz użyć tej cechy raz na długi odpoczynek.</p>}
     {kind === 'attack' && showAttackRange && !cleave && <label>Typ ataku dla osłon<select required value={attackRange} onChange={e => setAttackRange(e.target.value)}><option value="">MG: wybierz typ</option>{actor.characterId && <option value="auto">Według broni</option>}<option value="melee">Atak wręcz (potwierdza MG)</option><option value="ranged">Atak dystansowy / rzut bronią</option></select></label>}{kind === 'attack' && weaponSizeModifier(actor) !== 0 && <label className="battle-check"><input type="checkbox" checked={sizeWeaponConfirmed} onChange={e => setSizeWeaponConfirmed(e.target.checked)} />MG potwierdza powiększoną/pomniejszoną broń lub Unarmed Strike (dla bestii i potworów).</label>}{(kind === 'request' || kind === 'monster-multiattack-step') && <><label>Opis czaru / zdolności, cel i oczekiwany efekt<textarea required maxLength={1000} value={description} onChange={e => setDescription(e.target.value)} /></label><label>Wynik k20 (jeśli GM wymaga rzutu)<input type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label></>}
     {slot === 'bonus' && <p>Akcja bonusowa wymaga odpowiedniej zdolności. Atak inną lekką bronią jest dostępny po ataku lekką bronią w tej turze.</p>}
     <div className="battle-toolbar"><button className="primary-button" disabled={pending || (kind === 'attack' && (!attack || Boolean(previewKey && !currentPreview?.attacks)))}>{later ? 'Zadeklaruj atak' : 'Użyj wybranej opcji'}</button>{!cleave && (continuingAttack && !onlyNick || monkBonus) && <button type="button" className="text-button" disabled={pending} onClick={() => void mutate('act', { kind: 'skip', slot, useActionSurge })}>Zakończ pozostałe ataki</button>}</div>
@@ -546,7 +514,7 @@ export function DamageForm({ controller }: { controller: Controller }) {
   const [psiRoll, setPsiRoll] = useState('');
   const [psiConfirmed, setPsiConfirmed] = useState(false);
   const [knockOut, setKnockOut] = useState(false);
-  const [mastery, setMastery] = useState(noMasteryResult), [bonusRolls, setBonusRolls] = useState<Record<string, string[]>>({});
+  const [mastery, setMastery] = useState(noMasteryResult), [bonusRolls, setBonusRolls] = useState<Record<string, string[]>>({}), [riders, setRiders] = useState<ChosenRiders>({});
   const b = controller.response!.battle!;
   if (p.kind !== 'damage') return null;
   const actor = b.fighters.find(f => f.id === p.actorId)!;
@@ -565,6 +533,7 @@ export function DamageForm({ controller }: { controller: Controller }) {
       rolls: Array.from({ length: count }, (_, i) => Number(rolls[i])),
       ...(extraDamage && { extraDamageRolls: Array.from({ length: extraCount }, (_, i) => Number(extraDamageRolls[i])) }),
       ...(bonusDice.length && { bonusDice: Object.fromEntries(bonusDice.map(bonus => [bonus.id, (bonusRolls[bonus.id] ?? []).map(Number)])) }),
+      ...ridersBody(p.riders, riders, p.critical),
       ...(sneakEnabled && { sneakAttackAllyId: sneakAllyId, sneakAttackRolls: Array.from({ length: sneakCount }, (_, i) => Number(sneakRolls[i])) }),
     });
   }}>
@@ -596,6 +565,7 @@ export function DamageForm({ controller }: { controller: Controller }) {
       <div className="battle-fields">{Array.from({ length: extraCount }, (_, i) => <label key={i}>Kość {i + 1} (k{extraDamage.sides})<input required type="number" min={1} max={extraDamage.sides} value={extraDamageRolls[i] ?? ''} onChange={e => setExtraDamageRolls(previous => { const next = [...previous]; next[i] = e.target.value; return next; })} /></label>)}</div>
     </fieldset>}
     {bonusDice.map(bonus => <DiceInputs key={bonus.id} label={bonus.label} count={bonus.count} sides={bonus.sides} values={bonusRolls[bonus.id] ?? []} onChange={values => setBonusRolls({ ...bonusRolls, [bonus.id]: values })} />)}
+    <HitRiders riders={p.riders} critical={p.critical} chosen={riders} onChange={setRiders} />
     <MasteryResultInputs mastery={p.attack.mastery} value={mastery} onChange={setMastery} />
     {canKnockOut(p) && <KnockOutChoice value={knockOut} onChange={setKnockOut} />}
     <button className="primary-button" disabled={controller.pending}>Zastosuj obrażenia</button>
