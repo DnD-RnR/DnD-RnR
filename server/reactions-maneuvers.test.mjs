@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { scene } from './test-fixtures/scene.mjs';
+import { handleStatistics } from './statistics.mjs';
 
 const kinds = asked => asked.map(question => question.kind);
 const names = options => options.map(option => `${option.by}:${option.id}`);
@@ -178,4 +179,13 @@ test('Polearm Master: Pole Strike needs the Attack action with such a weapon and
 
 test('War Caster: advantage when concentration is saved', () => on({ hero: { classId: 'wizard', level: 9, values: { int: 18 }, spells: ['bless'], feats: ['War Caster'] }, first: 'ogre' }, s => {
   assert.equal(s.fighter('hero').concentrationAdvantage, true);
+}));
+
+test('known maneuvers are not exchanged during a battle', () => on({ hero: master(['parry', 'riposte', 'trip-attack', 'rally', 'ambush']) }, s => {
+  const ask = (method, body = {}) => { let reply; handleStatistics(s.db, { ...s.player, role: 'player' }, '/api/characters/1/statistics', method, body, (status, data) => { reply = { status, ...data }; }); return reply; };
+  const save = () => { const { statistics, revision } = ask('GET'); statistics.traits.maneuvers = ['parry', 'riposte', 'trip-attack', 'rally', 'feinting-attack']; return ask('POST', { ...statistics, expectedRevision: revision }); };
+  const refused = save();
+  assert.equal(refused.status, 409, refused.error);
+  assert.match(refused.error, /manewrów/);
+  assert.ok(JSON.parse(s.db.prepare('SELECT data FROM character_statistics WHERE character_id = 1').get().data).traits.maneuvers.includes('ambush'));
 }));

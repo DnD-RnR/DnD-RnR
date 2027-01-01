@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { act, join, login, openPages, read, send, startBattle } from './helpers.mjs';
-import { fitsPhone, withHero } from './hero.mjs';
+import { fitsPhone, withAlly, withHero } from './hero.mjs';
 
 // A missing button is reported at once and by its line, not when the whole scenario runs out of time.
 test.use({ actionTimeout: 10_000 });
@@ -176,4 +176,29 @@ test('chowaniec: przywołanie na karcie, własna inicjatywa, sterowanie przez gr
     await gm.getByRole('button', { name: 'Zakończ walkę' }).click();
     await expect(player.getByRole('heading', { name: 'Podsumowanie walki' })).toBeVisible();
   }, wizard({ book: ['find-familiar', 'shield'], prepared: ['shield'] }));
+});
+
+test('dwoje graczy pytanych naraz: jedno traci połączenie, po powrocie widzi to samo pytanie, a odpowiedzi się nie blokują', async ({ browser }) => {
+  await withHero(browser, 'Spadająca', 10, async ({ gm, player, admin, name }) => withAlly({ browser, gm, admin }, 'Spadający', async ({ ally, friend }) => {
+    const { battle } = await startBattle(gm, { [name]: 15, [ally.name]: 10, goblin: 20 });
+    await gm.goto('/?gmGame=1&battle=1');
+    await enter(player, name);
+    await enter(friend, ally.name);
+    const use = page => page.getByRole('button', { name: /Użyj: Feather Fall/ });
+    for (const page of [player, friend]) await expect(page.getByText('Tura: Goblin Boss')).toBeVisible();
+    await player.context().setOffline(true);
+    await act(gm, { kind: 'fall-start', targetIds: battle.fighters.filter(f => f.characterId).map(f => f.id) });
+    await expect(use(friend)).toBeVisible();
+    await expect(gm.getByText(`Decyduje: ${name}, ${ally.name}.`)).toBeVisible();
+    await player.context().setOffline(false);
+    await expect(use(player)).toBeVisible();
+    // The choice of one person does not spoil the choice that the other is just making.
+    await friend.getByRole('button', { name: 'Bez reakcji' }).click();
+    await expect(panel(friend)).toContainText(`Decyduje: ${name}`);
+    await use(player).click();
+    await panel(gm).getByRole('button', { name: 'Zatwierdź' }).click();
+    for (const page of [gm, player, friend]) await expect(panel(page)).toHaveCount(0);
+    const { battle: after } = await read(gm, '/games/1/battle'), reactions = Object.fromEntries(after.fighters.filter(f => f.characterId).map(f => [f.name, f.reaction]));
+    expect(reactions).toEqual({ [name]: 'Czar: Feather Fall', [ally.name]: '' });
+  }, { username: 'test-gracz1', spells: { prepared: ['feather-fall'] } }), wizard({ book: ['feather-fall', 'shield'], prepared: ['feather-fall', 'shield'] }));
 });

@@ -242,3 +242,20 @@ test('Call of the Void: the Voidwalker gets Resistance from a reaction of its ow
   assert.equal(s.fighter('void').hp, 30 - 6);
   assert.equal(s.fighter('hero').reaction, 'Shadow Shield');
 });
+
+test('Flyby: a flying owl leaves a reach without an Opportunity Attack, a walking one does not', () => {
+  for (const [movementMode, asked] of [['fly', false], ['walk', true]]) {
+    const s = scene({ hero: wizard(['find-familiar']) });
+    end(s);
+    const made = sheet(s, { kind: 'cast-outside-combat', spellId: 'find-familiar', source: 'ritual', level: 1, confirmed: true, companion: { form: 'owl', spirit: 'Fey' } });
+    assert.equal(made.status, 200, made.error);
+    assert.equal(start(s, made.spellcasting.companions[0], { initiativeRoll: 20 }).status, 200);
+    while (!s.raw().fighters[s.raw().turn].summon) assert.equal(s.call('next').status, 200);
+    const b = s.raw(), owl = b.fighters[b.turn], ogre = b.fighters.find(f => f.name === 'Ogre');
+    const moved = s.call('act', { kind: 'move', feet: 5, movementMode, leaves: [ogre.id] }, s.player);
+    assert.equal(moved.status, 200, moved.error);
+    assert.equal(Boolean(s.raw().flow), asked, movementMode);
+    if (!asked) assert.equal(called(s, 'familiar').moved, 5);
+    assert.equal(owl.summon.ownerId, b.fighters.find(f => f.characterId === 1).id);
+  }
+});

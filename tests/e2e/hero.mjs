@@ -76,15 +76,16 @@ export async function withHero(browser, name, hp, play, { build = {}, values = {
   }
 }
 
-// A second character of player 2 in the same session, an Orc without inspiration.
-export async function withAlly({ browser, gm, admin }, name, play, { hp = 9 } = {}) {
+// A second character in the same session, an Orc without inspiration, of player 2 unless told otherwise.
+export async function withAlly({ browser, gm, admin }, name, play, { hp = 9, spells = null, username = 'test-gracz2' } = {}) {
   const [friend] = await openPages(browser, 1);
-  await login(friend, 'test-gracz2');
+  await login(friend, username);
   const ally = { name, characterClass: 'Bard', level: 1, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)', subclass: '' };
   ally.id = (await send(friend, '/characters', ally)).id;
   try {
     const { statistics, revision } = await read(friend, `/characters/${ally.id}/statistics`);
     Object.assign(statistics.values, { str: 10, dex: 12, con: 12, int: 10, wis: 10, cha: 14, hp, maxHp: 9, tempHp: 0, speed: 30, hitDice: 1 });
+    if (spells) statistics.spells.selections = { ...statistics.spells.selections, ...spells };
     await send(friend, `/characters/${ally.id}/statistics`, { ...statistics, expectedRevision: revision });
     await send(gm, '/games/1/invitations', { characterId: ally.id });
     await send(friend, `/invitations/${(await read(friend, '/invitations')).invitations[0].id}/accept`, {});

@@ -6,9 +6,9 @@
 | `npm run typecheck` | typy interfejsu | — |
 | `npm run build` | kompilacja produkcyjna | — |
 | `npm run test:engine` | silnik walki działa tak samo jak w wersji odniesienia: każde żądanie walki ze wszystkich testów wykonuje też kod z wcześniejszego wydania, a wynik, widok MG i graczy oraz zapisane dane muszą być identyczne | baza w pamięci |
-| `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii etapu 1, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia, przekazywanie złota, wytwarzanie, odpoczynek i pieśń po odpoczynku przez dwa serwery naraz, rekordy odtworzone z tym samym numerem, zgodność pamięci serwerów z bazą, automatyczne kopie danych, także przy kilku serwerach naraz i w trakcie walki | emulator |
+| `npm run test:emulator` | szyfrowanie, kopia i odtworzenie danych, także z kopii etapu 1, izolacja podglądów, odmowa w nieznanym środowisku Vercela, wspólny limit logowania, wycofanie wdrożenia, przekazywanie złota, wytwarzanie, odpoczynek i pieśń po odpoczynku przez dwa serwery naraz, rekordy odtworzone z tym samym numerem, zgodność pamięci serwerów z bazą, automatyczne kopie danych, także przy kilku serwerach naraz i w trakcie walki, reakcje rozstrzygane przez dwa serwery naraz | emulator |
 | `npm run perf:emulator` | czas odpowiedzi, synchronizacja walki, odczyty i zapisy; opcje w `scripts/perf/measure.mjs`, w tym porównanie z wcześniejszym wydaniem (`--release=…`) | emulator |
-| `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota; na telefonie: odpoczynki z przerwaniem i wznowieniem, osiem właściwości broni, mistrzostwo broni, zdolność gatunku poza walką, Fast Crafting, ogłuszanie z pierwszą pomocą, obniżone maksimum PW, wybór puli tymczasowych PW, remis inicjatywy i zamiana z atutu Alert | emulator |
+| `npm run test:e2e` | logowanie, sesja, nagłówki bezpieczeństwa, walka MG i dwojga graczy, utrata połączenia, nieobecny gracz, przekazanie przedmiotu i złota; na telefonie: odpoczynki z przerwaniem i wznowieniem, osiem właściwości broni, mistrzostwo broni, zdolność gatunku poza walką, Fast Crafting, ogłuszanie z pierwszą pomocą, obniżone maksimum PW, wybór puli tymczasowych PW, remis inicjatywy i zamiana z atutu Alert, reakcje (Shield, Feather Fall, atak okazyjny, Ready), licznik ruchu, scena poza walką i chowaniec | emulator |
 
 Testy emulatora i E2E wymagają Javy 21. Emulator pobiera się przy pierwszym uruchomieniu.
 
@@ -55,4 +55,4 @@ Gałąź `master` jest chroniona, także dla administratorów: zmiana wchodzi do
 
 ## Porównanie silnika walki
 
-`npm run test:engine` służy do przebudowy kodu bez zmiany zachowania. Punktem odniesienia jest commit w `tests/engine/run.mjs`. Gdy mechanika walki zmienia się celowo, w tym samym Pull Requeście przesuń go na commit tuż po tej zmianie i opisz ją w CHANGELOG. Przy pracy nad jednym obszarem podaj wybrane pliki, np. `npm run test:engine -- server/knockout.test.mjs`.
+`npm run test:engine` służy do przebudowy kodu bez zmiany zachowania. Punktem odniesienia jest commit w `tests/engine/run.mjs`. Gdy mechanika walki zmienia się celowo, w tym samym Pull Requeście przesuń go na commit tuż po tej zmianie i opisz ją w CHANGELOG. Od etapu 5 oba silniki liczą to samo żądanie przy wyłączonych reakcjach, na boku, a zamierzone różnice wymienia z nazwy `tests/engine/both.mjs`. Przy pracy nad jednym obszarem podaj wybrane pliki, np. `npm run test:engine -- server/knockout.test.mjs`.
