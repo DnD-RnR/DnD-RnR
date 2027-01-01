@@ -31,7 +31,7 @@ Pod spodem:
 
 - Poziom w klasie jest oddzielony od poziomu postaci. Dalsze klasy mają osobną tabelę, więc istniejące postacie się nie zmieniają, a starsza wersja aplikacji nie nadpisze poziomów klas.
 - Liczniki zdolności klas mają jeden rejestr zużycia i odnawiania.
-- Test wycofania wdrożenia porównuje się z wersją z 1 stycznia 2027 (etap 5).
+- Test wycofania wdrożenia porównuje się z wersją z 1 stycznia 2027 (etap 5). Obejmuje postacie z kilkoma klasami, trwający Polymorph i przywołanego ducha.
 - `npm run test:engine` porównuje silnik walki z etapem 5, obejmuje wszystkie żądania i wymienia świadome zmiany.
 
 ## 1 stycznia 2027 – Etap 5: reakcje, ruch i przywołane istoty

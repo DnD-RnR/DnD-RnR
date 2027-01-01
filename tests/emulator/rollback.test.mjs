@@ -562,3 +562,58 @@ test('the previous version neither loses nor changes the further classes of a ch
     assert.equal((await request('/characters/1/statistics', player)).data.statistics.values.hp, 40);
   });
 });
+
+// Spells of the new version that still work when it is withdrawn: the previous one
+// must show the sheet and the battle, go on and end them.
+test('the previous version can carry on with a character changed into a beast and a called spirit', async () => {
+  const rootId = `preview-rollback-effects-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  const spells = { 1: ['summon-beast', 'polymorph'], 2: ['summon-beast', 'polymorph'] };
+  let gm, player;
+  const fine = ({ status, data }, what) => { assert.ok(status < 400, `${what}: ${status} ${data.error}`); return data; };
+  const battle = async request => fine(await request('/games/1/battle', gm), 'walka').battle;
+  const act = async (request, cookie, body, action = 'act') => { const { version, sessionId } = await battle(request); return fine(await request(`/games/1/battle/${action}`, cookie, { version, sessionId, ...body }), `${action} ${body.kind ?? ''}`).battle; };
+
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => { for (const [name, role] of [['mg', 'gm'], ['ania', 'player']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(name, name, hashed, role); });
+    gm = (await login('mg', password)).cookie; player = (await login('ania', password)).cookie;
+    fine(await request('/games', gm, { name: 'Kampania' }), 'kampania');
+    await db.run(() => {
+      for (const id of [1, 2]) {
+        db.prepare("INSERT INTO characters (id, user_id, name, class, level, species, background, subclass) VALUES (?, 2, ?, 'Druid', 9, 'Ork (Orc)', 'Żołnierz (Soldier)', '')").run(id, `Postać ${id}`);
+        const stats = emptyStatistics();
+        Object.assign(stats.values, { str: 10, dex: 14, con: 14, int: 10, wis: 18, cha: 10, hp: 40, maxHp: 60, tempHp: 0, speed: 30, hitDice: 9 });
+        Object.assign(stats.spells, { choices: { order: 'martial', elementalFury: 'strike' }, selections: { cantrips: [], prepared: spells[id] } });
+        db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(stats));
+        db.prepare("INSERT INTO game_members (id, game_id, character_id, status) VALUES (?, 1, ?, 'accepted')").run(id, id);
+      }
+      db.exec('INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1); INSERT INTO session_participants VALUES (1, 1, 1), (1, 2, 1)');
+    });
+    fine(await request('/games/1/battle/start', gm, { sessionId: 1, version: 0, fighters: [{ memberId: 1, initiative: 20 }, { memberId: 2, initiative: 15 }, { enemyId: 'srd521-ogre', enemySource: 'srd', initiative: 5 }] }), 'start');
+    const cast = { kind: 'cast', slot: 'action', source: 'slot', confirmed: true, targetIds: [] };
+    await act(request, player, { ...cast, spellId: 'summon-beast', level: 3, form: 'land', name: 'Burza' });
+    while ((await battle(request)).fighters[(await battle(request)).turn].name !== 'Postać 2') await act(request, gm, {}, 'next');
+    const beast = (await battle(request)).fighters.find(f => f.name === 'Postać 2');
+    const changed = await act(request, player, { ...cast, spellId: 'polymorph', level: 4, targetIds: [beast.id], effectChoice: 'brown-bear', willing: true });
+    assert.equal(changed.fighters.find(f => f.name === 'Postać 2').form.name, 'Brown Bear');
+  });
+
+  await run(previous, rootId, async ({ request }) => {
+    for (const id of [1, 2]) fine(await request(`/characters/${id}/spell-resources`, player), `karta ${id}`);
+    for (const cookie of [gm, player]) fine(await request('/games/1/battle', cookie), 'widok walki');
+    for (let turn = 0; turn < 4; turn++) await act(request, gm, {}, 'next');
+    await act(request, gm, { discardUnresolved: true }, 'end');
+    for (const id of [1, 2]) fine(await request(`/characters/${id}/spell-resources`, player), `karta ${id} po walce`);
+    const rested = await longRest(request, gm);
+    assert.equal(rested.status, 200, rested.data.error);
+  });
+
+  await run(current, rootId, async ({ request }) => {
+    for (const id of [1, 2]) {
+      const { spellcasting } = fine(await request(`/characters/${id}/spell-resources`, player), `karta ${id}`);
+      assert.deepEqual([spellcasting.effectiveStats.hp, spellcasting.companions ?? [], spellcasting.activeEffects ?? []], [60, [], []]);
+    }
+  });
+});

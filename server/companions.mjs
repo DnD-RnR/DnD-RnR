@@ -10,7 +10,13 @@ import { casterData, proficiencyBonus, resourceState, saveResources } from './sp
 // controlled by the owner of the character.
 
 // A spirit tied to concentration is gone together with it.
-export const companionsOf = state => (state.companions ?? []).filter(entry => !entry.concentrationKey || entry.concentrationKey === state.concentrationKey && state.concentration);
+export const companionsOf = state => [...state.companions ?? [], ...state.spirits ?? []].filter(entry => !entry.concentrationKey || entry.concentrationKey === state.concentrationKey && state.concentration);
+// A version from before the spirits cannot read one and would not open the sheet. They
+// have their own list, which that version neither reads nor changes when it comes back.
+function storeCompanions(state, list) {
+  for (const [key, own] of [['companions', list.filter(entry => entry.kind !== 'spirit')], ['spirits', list.filter(entry => entry.kind === 'spirit')]])
+    if (own.length) state[key] = own; else delete state[key];
+}
 const invocations = c => c.stats.traits?.invocations ?? [];
 const damagePart = (dice, sides, modifier, type) => ({ dice_count: dice, dice_type: sides, modifier, damage_type: type });
 const abilityBlock = (str, dex, con, int, wis, cha) => ({ str, dex, con, int, wis, cha });
@@ -108,14 +114,14 @@ export function callCompanion(db, characterId, { via, form, spirit = 'Fey', name
   entry.maxHp = companionCard(c, entry).hp;
   entry.hp = entry.maxHp;
   if (previous?.damageType && boon === 'chain') entry.damageType = previous.damageType;
-  state.companions = [...companionsOf(state).filter(entry => entry !== previous), entry];
+  storeCompanions(state, [...companionsOf(state).filter(entry => entry !== previous), entry]);
   saveResources(db, characterId, state);
   return { entry, replaced: previous ?? null };
 }
 export function changeCompanion(db, characterId, companionId, change) {
   const state = resourceState(db, characterId, { persistDefault: false }), entry = companionsOf(state).find(entry => entry.id === companionId);
   check(entry, 'Ta istota nie jest już przywołana.');
-  state.companions = companionsOf(state).filter(other => other !== entry || change(entry) !== false);
+  storeCompanions(state, companionsOf(state).filter(other => other !== entry || change(entry) !== false));
   saveResources(db, characterId, state);
   return entry;
 }
@@ -146,10 +152,9 @@ export function useCompanion(db, characterId, body, payWildCompanion) {
 }
 // A Long Rest heals them; a familiar of Wild Companion disappears.
 export function restCompanions(state, kind) {
-  if (!state.companions) return;
-  state.companions = companionsOf(state).filter(entry => kind !== 'long' || entry.via !== 'wild-companion' && !entry.concentrationKey);
-  if (kind === 'long') for (const entry of state.companions) Object.assign(entry, { hp: entry.maxHp, tempHp: 0 });
-  if (!state.companions.length) delete state.companions;
+  const kept = companionsOf(state).filter(entry => kind !== 'long' || entry.via !== 'wild-companion' && !entry.concentrationKey);
+  if (kind === 'long') for (const entry of kept) Object.assign(entry, { hp: entry.maxHp, tempHp: 0 });
+  storeCompanions(state, kept);
 }
 // What the player and the GM see on the sheet.
 export const publicCompanions = c => companionsOf(c.state).map(({ card, ...entry }) => { const { hp, ac, speed, statBlock } = companionCard(c, { ...entry, card }); return { ...entry, maxHp: hp, ac, speed, movement: statBlock?.movement ?? { walk: speed }, statBlock: statBlock ?? null }; });
