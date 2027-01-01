@@ -40,7 +40,10 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
   db.exec('SAVEPOINT battle_action');
   try {
     requireValue(body.sessionId === session.id, 'Sesja zmieniła się. Odśwież widok.');
-    requireValue(body.version === (battle?.version ?? 0), 'Walka została zaktualizowana. Odświeżono widok; powtórz wybór.');
+    // People asked at the same time do not wait for each other: the number of the
+    // question set tells whether an answer is still current.
+    const answering = action === 'act' && body.kind === 'flow-answer' && battle?.flow && body.flowId === battle.flow.id;
+    requireValue(answering || body.version === (battle?.version ?? 0), 'Walka została zaktualizowana. Odświeżono widok; powtórz wybór.');
     requireValue(action !== 'act' || typeof body.kind === 'string', 'Wybierz działanie.');
     requireValue([body.damageType, body.attack?.id].every(value => value == null || typeof value === 'string')
       && (body.excludedIds == null || Array.isArray(body.excludedIds)), 'Niepoprawne dane działania.');

@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { twoServers } from './two-servers.mjs';
+const { emptyStatistics } = await import('../../server/statistics.mjs');
+const { resourceState } = await import('../../server/spell-resources.mjs');
+
+// Reactions through two servers, as in production: every cost is paid once and
+// every effect happens once, whatever the order in which the answers arrive.
+test('reactions decided through two servers at once cost once and act once', async t => {
+  const { request, login, restart, db } = await twoServers(t, 'reactions', db => {
+    db.exec(`INSERT INTO characters (id, user_id, name, class, level) VALUES (1, 2, 'Ania', 'Czarodziej (Wizard)', 9), (2, 3, 'Olek', 'Czarodziej (Wizard)', 9);
+      INSERT INTO games (id, gm_id, name) VALUES (1, 1, 'Gra');
+      INSERT INTO game_members (id, game_id, character_id, status) VALUES (1, 1, 1, 'accepted'), (2, 1, 2, 'accepted');
+      INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1);
+      INSERT INTO session_participants VALUES (1, 1, 1), (1, 2, 1);`);
+    for (const id of [1, 2]) {
+      const stats = emptyStatistics();
+      Object.assign(stats.values, { str: 10, dex: 14, con: 14, int: 18, wis: 10, cha: 10, hp: 50, maxHp: 50, tempHp: 0, speed: 30 });
+      stats.spells.selections = { cantrips: ['fire-bolt'], book: ['shield', 'counterspell', 'fireball'], prepared: ['shield', 'counterspell', 'fireball'] };
+      db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(stats));
+    }
+  });
+  const [gm, ania, olek] = await Promise.all(['mg', 'ania', 'olek'].map(name => login(0, name)));
+  const look = async (server, cookie = gm) => (await request(server, '/games/1/battle', cookie)).data.battle;
+  const act = async (server, cookie, body, action = 'act') => request(server, `/games/1/battle/${action}`, cookie, { sessionId: 1, version: (await look(server))?.version ?? 0, ...body });
+  const ok = async promise => { const { status, data } = await promise; assert.equal(status, 200, data.error); return data.battle; };
+  const spent = async (id, level) => (await db.run(() => resourceState(db, id))).spent[level - 1] ?? 0;
+  const answer = (battle, name, body) => { const to = battle.fighters.find(f => f.name === name).id; return { kind: 'flow-answer', flowId: battle.flow.id, key: battle.flow.questions.find(question => question.to === to).key, version: battle.version, ...body }; };
+  const begin = async initiatives => {
+    const battle = await look(0);
+    if (battle?.active) await ok(act(0, gm, { discardUnresolved: true }, 'end'));
+    return ok(act(0, gm, { fighters: [{ memberId: 1, initiative: initiatives[0] }, { memberId: 2, initiative: initiatives[1] }, { enemyId: 'srd521-goblin-boss', enemySource: 'srd', initiative: initiatives[2] }] }, 'start'));
+  };
+  const fireball = battle => ({ kind: 'monster-cast', actorId: battle.fighters.find(f => f.name.startsWith('Goblin')).id, spellId: 'fireball', slot: 'action', level: 3, confirmedResources: true, usesSlot: true });
+
+  await t.test('two players answer the same moment on different servers', async () => {
+    const asked = await ok(act(0, gm, fireball(await begin([10, 5, 20]))));
+    assert.equal(asked.flow.questions.length, 2);
+    const results = await Promise.all([request(0, '/games/1/battle/act', ania, { sessionId: 1, ...answer(asked, 'Ania', { pass: true }) }), request(1, '/games/1/battle/act', olek, { sessionId: 1, ...answer(asked, 'Olek', { pass: true }) })]);
+    assert.deepEqual(results.map(result => result.status), [200, 200], results.map(result => result.data.error).join());
+    for (const server of [0, 1]) { const battle = await look(server); assert.deepEqual([battle.flow, battle.pending.spellId], [undefined, 'fireball']); }
+  });
+
+  await t.test('one answer sent several times, also through both servers, pays once', async () => {
+    const battle = await begin([10, 5, 20]), goblin = battle.fighters.find(f => f.name.startsWith('Goblin')), target = battle.fighters.find(f => f.name === 'Ania');
+    const before = await spent(1, 1);
+    const asked = await ok(act(1, gm, { kind: 'attack', slot: 'action', actorId: goblin.id, targetId: target.id, roll: 10, attackRange: 'melee', attack: { id: 'monster', name: 'Cios', bonus: target.ac - 10, dice: 1, sides: 6, damageBonus: 2, type: 'obuchowe' } }));
+    assert.ok(asked.flow.questions[0].options.some(option => option.id === 'shield'));
+    const body = { sessionId: 1, ...answer(asked, 'Ania', { option: 'shield', values: { payment: 'slot:1' } }) };
+    const results = await Promise.all([0, 1, 0, 1].map(server => request(server, '/games/1/battle/act', ania, body)));
+    assert.deepEqual(results.map(result => result.status).sort(), [200, 409, 409, 409]);
+    assert.equal(await spent(1, 1), before + 1);
+    assert.equal((await look(1)).fighters.find(f => f.name === 'Ania').hp, 50, 'Shield turned the hit into a miss');
+  });
+
+  await t.test('a question outlives a restart, and a nested Counterspell is settled on the other server', async () => {
+    const battle = await begin([20, 5, 10]), goblin = battle.fighters.find(f => f.name.startsWith('Goblin'));
+    for (const [id, cookie] of [[1, ania], [2, olek]]) await ok(act(0, cookie, { kind: 'reaction-settings', actorId: battle.fighters.find(f => f.name === (id === 1 ? 'Ania' : 'Olek')).id, always: true, muted: [] }));
+    const before = [await spent(1, 3), await spent(2, 3)];
+    await ok(act(0, ania, { kind: 'cast', slot: 'action', spellId: 'fire-bolt', source: 'cantrip', level: 0, targetIds: [goblin.id] }));
+    const asked = await look(1, olek);
+    await restart(1);
+    assert.deepEqual((await look(1, olek)).flow, asked.flow, 'the same question after the restart');
+    // Whoever is asked first answers; then the GM settles the facts and the saves.
+    let steps = 0;
+    for (let now = await look(1); now.flow; now = await look(steps % 2)) {
+      assert.ok(steps++ < 20, 'the questions end');
+      const question = now.flow.questions[0], who = now.fighters.find(f => f.id === question.to)?.name, cookie = who === 'Ania' ? ania : who === 'Olek' ? olek : gm;
+      const reply = question.kind === 'facts' ? { yes: true } : question.kind === 'save' ? { action: { roll: 1, roll2: 1 } } : question.kind === 'choice' && question.options.some(option => option.id === 'counterspell') ? { option: 'counterspell', values: { payment: 'slot:3' } } : { pass: true };
+      await ok(request(steps % 2, '/games/1/battle/act', cookie, { sessionId: 1, version: now.version, kind: 'flow-answer', flowId: now.flow.id, key: question.key, ...reply }));
+    }
+    const settled = await look(0);
+    assert.equal(settled.pending?.spellId, 'fire-bolt', 'the countered Counterspell did not stop the spell');
+    // The interrupted Counterspell gives its slot back, and the answer to it was paid once.
+    assert.deepEqual([await spent(1, 3), await spent(2, 3)], [before[0] + 1, before[1]]);
+  });
+});

@@ -43,9 +43,21 @@ test('two answers sent at the same time: the second is refused and pays nothing'
   hit(s);
   const { version } = s.raw(), { id, questions } = flowOf(s), body = { kind: 'flow-answer', flowId: id, key: questions[0].key, option: 'shield', values: { payment: 'slot:1' }, version };
   assert.equal(s.call('act', body, s.player).status, 200);
-  assert.equal(s.call('act', body, s.player).status, 409, 'an old version');
-  assert.equal(s.call('act', { ...body, version: undefined }, s.player).status, 409);
+  assert.equal(s.call('act', body, s.player).status, 409, 'the same answer again');
+  assert.equal(s.call('act', { ...body, version: s.raw().version }, s.player).status, 409, 'also with the current version');
   assert.equal(s.resources('hero').spent[0], 1);
+}));
+
+test('two people asked together answer together: nobody has to repeat the choice', () => on({ hero: { ...wizard(['counterspell']), level: 9 }, friend: { ...wizard(['counterspell']), level: 9 }, first: 'ogre' }, s => {
+  s.act({ kind: 'monster-cast', actorId: s.ids.ogre, spellId: 'fireball', slot: 'action', level: 3, confirmedResources: true, usesSlot: true });
+  const { version, flow } = s.raw(), questionOf = who => flow.questions.find(question => question.to === s.ids[who]);
+  assert.equal(flow.questions.length, 2);
+  for (const [who, user] of [['hero', s.player], ['friend', s.other]]) {
+    const answered = s.call('act', { kind: 'flow-answer', flowId: flow.id, key: questionOf(who).key, pass: true, version }, user);
+    assert.equal(answered.status, 200, answered.error);
+  }
+  assert.equal(s.raw().flow, undefined);
+  assert.equal(s.raw().pending.spellId, 'fireball');
 }));
 
 test('the GM skips what is left; a present player decides about resources alone', () => on({ hero: wizard(['shield']), friend: wizard(['shield']), first: 'ogre' }, s => {
