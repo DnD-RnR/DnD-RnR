@@ -13,6 +13,8 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 - Chowańce i przywołane istoty zostają z postacią, mają własną turę i słuchają gracza. MG może przekazać graczowi dowolną istotę.
 - 13 kolejnych czarów ma automatyczny efekt, między innymi Magic Missile, Confusion i Dominate.
 - Potwory z bestiariusza SRD używają reakcji ze swoich kart.
+- Paladyn składa Vow of Enmity przy ataku i przenosi przysięgę po śmierci celu. Wcześniej interfejs nie miał tej zdolności.
+- Osoby pytane jednocześnie odpowiadają niezależnie, bez komunikatu o konflikcie.
 - Atak będący reakcją wręcz nie pyta już o „wręcz czy dystans”, także przy potworze wpisanym ręcznie.
 
 ## 31 grudnia 2026 – Etap 4: modernizacja silnika walki

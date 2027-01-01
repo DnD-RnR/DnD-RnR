@@ -275,6 +275,27 @@ test('the attacker who dies from a reaction still deals the damage of the hit', 
   assert.equal(s.fighter('ogre'), undefined);
 }));
 
+test('Vow of Enmity: declared with the attack, answered by Soul of Vengeance with advantage, moved for free', () => on({ hero: caster('paladin', 15, [], { subclass: 'Oath of Vengeance' }), foes: 2 }, s => {
+  assert.equal(publicCaster(s.db, 1).paladin.vow, true);
+  assert.equal(publicCaster(s.db, 2).paladin.vow, false);
+  const before = publicCaster(s.db, 1).paladin.channelDivinityRemaining;
+  s.play({ kind: 'attack', slot: 'action', attackId: '1', targetId: s.ids.ogre, vowTargetId: s.ids.ogre, roll: 2, roll2: 3 }, {}, s.player);
+  assert.equal(publicCaster(s.db, 1).paladin.channelDivinityRemaining, before - 1);
+  refused(s, { kind: 'vow-of-enmity-transfer', actorId: s.ids.hero, targetId: s.ids.ogre2 }, s.player, /spaść do 0 PW/);
+  assert.equal(s.call('next', { skipPending: true }).status, 200);
+  // The ogre misses somebody else; the vow needs no second use of Channel Divinity.
+  s.edit((b, f) => { f('ogre').hp = 1; });
+  const answered = s.strike('friend', { use: { hero: { 'soul-of-vengeance': {} } }, forms: { attack: q => ({ action: { attackId: q.attackIds[0], roll: 2, roll2: 19, attackRange: 'melee' } }) } }, { roll: 2 });
+  assert.ok(answered.asked.some(q => q.kind === 'attack' && q.hint?.advantage));
+  assert.equal(s.fighter('hero').reaction, 'Soul of Vengeance');
+  assert.equal(s.fighter('ogre'), undefined);
+  assert.equal(s.fighter('hero').vowOfEnmity.transferAvailable, true);
+  refused(s, { kind: 'vow-of-enmity-transfer', actorId: s.ids.hero, targetId: s.ids.ogre2 }, s.other);
+  s.act({ kind: 'vow-of-enmity-transfer', actorId: s.ids.hero, targetId: s.ids.ogre2 }, s.player);
+  assert.deepEqual([s.fighter('hero').vowOfEnmity.targetId, s.fighter('hero').vowOfEnmity.transferAvailable], [s.ids.ogre2, false]);
+  assert.equal(publicCaster(s.db, 1).paladin.channelDivinityRemaining, before - 1);
+}));
+
 test('damage written down by the GM as a melee attack can be parried', () => on({ hero: { subclass: 'Battle Master', level: 7, traits: { maneuvers: ['parry'] }, values: { str: 16 } } }, s => {
   const hit = attackKind => s.play({ kind: 'resolve', targetId: s.ids.hero, sourceId: s.ids.ogre, effect: 'damage', amount: 12, damageType: 'cięte', note: 'Atak z legendarnej akcji', ...(attackKind && { attackKind }) }).options.map(option => option.id);
   assert.deepEqual(hit(), []);

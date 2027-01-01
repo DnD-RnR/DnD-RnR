@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import type { useBattle } from './LiveBattle';
-import type { Combatant } from './battle-types';
+import type { Combat, Combatant } from './battle-types';
 import { CreatureChecks } from './MovementForms';
 import { hasTimedModifier, strongestEffects } from '../../../shared/timed-effects.mjs';
 import { maneuverById } from '../../../shared/maneuvers.mjs';
@@ -71,6 +71,21 @@ function OrderForm({ target, pending, send }: { target: Combatant; pending: bool
   const [order, setOrder] = useState(target.order ?? '');
   return <details><summary>Rozkaz: {target.name}</summary><form className="stack-form" onSubmit={submit(() => void send({ kind: 'dominate-order', targetId: target.id, order }))}><p>Rozkaz nie zużywa akcji. MG prowadzi istotę zgodnie z nim.</p>
     <label>Co ma zrobić<input required maxLength={300} value={order} onChange={e => setOrder(e.target.value)} /></label><button className="primary-button" disabled={pending}>Wydaj rozkaz</button></form></details>;
+}
+
+// The vow moves for free when its target drops, also outside the paladin's turn.
+export function VowControls({ controller }: { controller: Controller }) {
+  const { response, pending } = controller, b = response!.battle!;
+  return b.fighters.filter(f => f.vowOfEnmity && response!.controlledIds.includes(f.id)).map(f => <VowForm key={f.id} actor={f} b={b} pending={pending} send={body => controller.mutate('act', body)} />);
+}
+function VowForm({ actor, b, pending, send }: { actor: Combatant; b: Combat; pending: boolean; send: Send }) {
+  const [targetId, setTargetId] = useState('');
+  const vow = actor.vowOfEnmity!, old = [...b.fighters, ...(b.defeatedMonsters ?? [])].find(f => f.id === vow.targetId)?.name ?? 'Cel przysięgi';
+  if (!vow.transferAvailable) return <p role="status">Vow of Enmity ({actor.name}): ułatwienie ataków przeciw: <strong>{old}</strong>, do rundy {vow.expiresRound}.</p>;
+  return <form className="stack-form" aria-label={`Vow of Enmity: ${actor.name}`} onSubmit={submit(() => void send({ kind: 'vow-of-enmity-transfer', actorId: actor.id, targetId }))}>
+    <p>Vow of Enmity: {old} nie ma już PW. Możesz bez akcji przenieść przysięgę na istotę do 30 stóp.</p>
+    <TargetSelect label="Nowy cel przysięgi" value={targetId} onChange={setTargetId} creatures={b.fighters.filter(f => f.id !== actor.id && f.id !== vow.targetId && (f.hidden || f.hp > 0))} />
+    <button className="primary-button" disabled={pending}>Przenieś przysięgę</button></form>;
 }
 
 // What a character can do on its own turn besides the ordinary options: maneuvers,

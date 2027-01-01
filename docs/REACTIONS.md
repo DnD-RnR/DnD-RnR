@@ -58,7 +58,7 @@ Kolumna „Testy” podaje pliki `server/reactions-….test.mjs` (bez wspólnego
 | R40 | Beguiling Defenses | trafienie | reakcja, użycie | automat; MG: widoczność atakującego | attack | #29, #30 |
 | R41 | Glorious Defense | trafienie | reakcja, użycie | automat; MG: zasięg 10 stóp, widoczność | attack | #29, #30 |
 | R42 | Living Legend | nieudany rzut obronny | reakcja | automat | flow, lasting | #29, #30 |
-| R43 | Soul of Vengeance | atak istoty pod przysięgą | reakcja | automat; MG: odległość 5 stóp | lasting | #29, #30 |
+| R43 | Soul of Vengeance | atak istoty pod przysięgą (Vow of Enmity składa się przy ataku, a po śmierci celu przenosi bez akcji) | reakcja | automat; MG: odległość 5 stóp | lasting, e2e | #29, #30 |
 | R44 | Relentless Avenger | trafiony atak okazyjny | — | automat | movement | #29, #30 |
 | R45 | Cosmic Omen | przed rzutem k20 | reakcja, użycie | automat; MG: zasięg 30 stóp, widoczność | flow, rolls | #29, #30 |
 | R46 | Entropic Embrace | dwie jednakowe kości | reakcja, miejsce 1+ | automat; MG: cel dodatkowych obrażeń albo leczenia | lasting, rolls | #29, #31 |

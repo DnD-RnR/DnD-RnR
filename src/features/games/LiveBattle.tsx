@@ -8,7 +8,7 @@ import { ReactionPanel } from './ReactionPanel';
 import { DiceInputs } from './QuestionFields';
 import { EventReports, ReactionNotes, ReactionSettings } from './EventReports';
 import { ReadyForm, ReadyTriggers } from './ReadyControls';
-import { AbilityControls } from './AbilityControls';
+import { AbilityControls, VowControls } from './AbilityControls';
 import { CompanionControls } from './CompanionControls';
 import { FallingControls } from './FallingControls';
 import { SanctuaryForm } from './SanctuaryForm';
@@ -140,6 +140,7 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     {controls && actor.knockedOut && <p role="status">{actor.name} jest bez przytomności i pomija turę. Zakończ turę, aby przejść dalej.</p>}
     <GrazeForm key={`graze-${battle.version}`} controller={controller} />
     <ReadyTriggers controller={controller} />
+    <VowControls controller={controller} />
     {canShowTurn && !turnBlocked && <FirstAidForm controller={controller} />}
     </>}
     {/* Stays mounted while a question waits, so that the chosen kind of action is still open afterwards. */}
@@ -379,6 +380,7 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
   const [reckless, setReckless] = useState(false);
   const [brutal, setBrutal] = useState(false);
   const [manualDisadvantage, setManualDisadvantage] = useState(false);
+  const [chosenVow, setVow] = useState('');
   const [description, setDescription] = useState('');
   const [sizeWeaponConfirmed, setSizeWeaponConfirmed] = useState(false);
   const [within5Feet, setWithin5Feet] = useState(false), [attackRange, setAttackRange] = useState(actor.characterId ? 'auto' : '');
@@ -404,7 +406,12 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
   const automaticAdvantage = barbarianAttackAdvantage({ ...actor, recklessActive: actor.recklessActive || selectedReckless }, target, effectiveAbility);
   const conditionModifiers = conditionAttackModifiers(actor, target, { within5Feet });
   const hint = reaction ? { advantage: reaction.advantage || Boolean(reaction.hint?.advantage), disadvantage: Boolean(reaction.hint?.disadvantage) } : b.attackHints?.[targetId];
-  const effectiveAdvantage = !brutal && (hint?.advantage || conditionModifiers.advantage || target?.spellConditions?.some(e => ['paralyzed', 'guiding-bolt'].includes(e.kind)) || advantage || automaticAdvantage || bondAdvantage(actor, target));
+  // Declared with the first attack of the Attack action, so it already helps that attack.
+  const paladin = actor.spellcasting?.paladin;
+  const canVow = Boolean(paladin?.vow && paladin.channelDivinityRemaining > 0 && slot === 'action' && !reaction && !cleave && !useActionSurge && !actor.action && !actor.usedWeapons.length);
+  const vowTargetId = canVow ? chosenVow : '';
+  const vowAdvantage = Boolean(vowTargetId && vowTargetId === targetId);
+  const effectiveAdvantage = !brutal && (vowAdvantage || hint?.advantage || conditionModifiers.advantage || target?.spellConditions?.some(e => ['paralyzed', 'guiding-bolt'].includes(e.kind)) || advantage || automaticAdvantage || bondAdvantage(actor, target));
   const dodged = Boolean(target?.dodge && canSeeConditionTarget(target, actor));
   const disadvantage = Boolean(hint?.disadvantage || conditionModifiers.disadvantage || actor.spellConditions?.some(e => ['poisoned', 'enfeebled-miss'].includes(e.kind) || e.kind === 'enfeebled' && effectiveAbility === 'str') || attack?.disadvantage || bondAdvantage(target, actor) || dodged || target?.attackDisadvantage || manualDisadvantage || actor.mockery);
   const choices = [
@@ -436,8 +443,8 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
       replaceAttack={kind === 'replace-spell'} useActionSurge={useActionSurge} /> : kind && <form className="stack-form" onSubmit={async e => {
     e.preventDefault();
     if (kind === 'attack' && previewKey && !currentPreview?.attacks) return;
-    const ok = await mutate('act', { kind, slot, useActionSurge, cleave: Boolean(cleave), confirmedCleave, attackId, brutal, useNick, ...(poleStrike && { poleStrike }), ...(replacedMastery && { mastery: replacedMastery }), ...halflingFields(e.currentTarget), reckless: !reaction && kind === 'attack' && selectedReckless, ...(useStrength && attack?.finesse ? { ability: 'str' } : {}), targetId, attackRange: cleave ? 'melee' : attackRange, within5Feet, ...timedRolls, roll: roll ? Number(roll) : null, roll2: roll2 ? Number(roll2) : null, advantage, disadvantage: manualDisadvantage, description, sizeWeaponConfirmed, ...(kind === 'attack' && !actor.characterId && !monsterPreset ? { attack: monsterAttack } : {}), ...(kind === 'attack' && slot === 'action' && weaponPickerOpen && weaponChange ? { weaponChange: { ...weaponChange, timing: weaponTiming } } : {}) });
-    if (ok) { setRoll(''); setRoll2(''); setMastery(''); setDescription(''); setWeaponChange(null); setWeaponPickerOpen(false); }
+    const ok = await mutate('act', { kind, slot, useActionSurge, cleave: Boolean(cleave), confirmedCleave, attackId, brutal, useNick, ...(kind === 'attack' && vowTargetId && { vowTargetId }), ...(poleStrike && { poleStrike }), ...(replacedMastery && { mastery: replacedMastery }), ...halflingFields(e.currentTarget), reckless: !reaction && kind === 'attack' && selectedReckless, ...(useStrength && attack?.finesse ? { ability: 'str' } : {}), targetId, attackRange: cleave ? 'melee' : attackRange, within5Feet, ...timedRolls, roll: roll ? Number(roll) : null, roll2: roll2 ? Number(roll2) : null, advantage, disadvantage: manualDisadvantage, description, sizeWeaponConfirmed, ...(kind === 'attack' && !actor.characterId && !monsterPreset ? { attack: monsterAttack } : {}), ...(kind === 'attack' && slot === 'action' && weaponPickerOpen && weaponChange ? { weaponChange: { ...weaponChange, timing: weaponTiming } } : {}) });
+    if (ok) { setRoll(''); setRoll2(''); setMastery(''); setVow(''); setDescription(''); setWeaponChange(null); setWeaponPickerOpen(false); }
   }}>
     {kind === 'attack' && <>
       {slot === 'action' && actor.characterId && !actor.wildShape && !cleave && <>
@@ -487,6 +494,8 @@ export function TurnActionForm({ controller, slot, reaction, useActionSurge = fa
       {reaction ? <p>Cel: <strong>{target?.name}</strong></p>
         : <label>Cel<select required value={targetId} onChange={e => setTargetId(e.target.value)}><option value="">Wybierz cel</option>{b.fighters.filter(f => f.id !== actor.id && f.id !== cleave?.targetId && (f.hidden || f.deathFailures < 3)).map(f => <option key={f.id} value={f.id}>{f.name}{f.ac == null ? '' : ` · KP ${f.ac}`}</option>)}</select></label>}
       {cleave && <label className="battle-check"><input type="checkbox" required checked={confirmedCleave} onChange={e => setConfirmedCleave(e.target.checked)} />Drugi cel jest w zasięgu broni i do 5 stóp od pierwszego celu (potwierdzone z MG).</label>}
+      {canVow && <label>Vow of Enmity (Channel Divinity {paladin!.channelDivinityRemaining}/{paladin!.channelDivinityMax}, widoczny cel do 30 stóp)<select value={chosenVow} onChange={e => setVow(e.target.value)}><option value="">Nie składam przysięgi</option>{b.fighters.filter(f => f.id !== actor.id && (f.hidden || f.hp > 0)).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
+      {vowAdvantage && <p>Vow of Enmity: ułatwienie ataków przeciw temu celowi przez minutę.</p>}
       <label>Wynik k20 (bez premii)<input required type="number" min={1} max={20} value={roll} onChange={e => setRoll(e.target.value)} /></label>
       <label className="battle-check"><input type="checkbox" checked={advantage} onChange={e => setAdvantage(e.target.checked)} />Ułatwienie (ustalone z GM)</label>
       <label className="battle-check"><input type="checkbox" checked={manualDisadvantage} onChange={e => setManualDisadvantage(e.target.checked)} />Utrudnienie sytuacyjne (ustalone z GM)</label>

@@ -202,3 +202,37 @@ test('dwoje graczy pytanych naraz: jedno traci połączenie, po powrocie widzi t
     expect(reactions).toEqual({ [name]: 'Czar: Feather Fall', [ally.name]: '' });
   }, { username: 'test-gracz1', spells: { prepared: ['feather-fall'] } }), wizard({ book: ['feather-fall', 'shield'], prepared: ['feather-fall', 'shield'] }));
 });
+
+test('Vow of Enmity na telefonie: przysięga przy ataku, Soul of Vengeance i przeniesienie po śmierci celu', async ({ browser }) => {
+  await withHero(browser, 'Mścicielka', 60, async ({ gm, player, name }) => withFighter({ browser }, async () => {
+    await startBattle(gm, { [name]: 20, goblin: 10, 'Testowy Wojownik': 5 });
+    await gm.goto('/?gmGame=1&battle=1');
+    await enter(player, name);
+    await player.getByRole('button', { name: /^Akcja\s*Dostępna/ }).click();
+    await choose(player.getByRole('combobox', { name: 'Cel', exact: true }), 'Goblin Boss');
+    await expect(player.getByRole('spinbutton', { name: /^Drugi k20/ })).toHaveCount(0);
+    await choose(player.getByRole('combobox', { name: /^Vow of Enmity \(Channel Divinity 3\/3/ }), 'Goblin Boss');
+    await fitsPhone(player);
+    await player.getByRole('spinbutton', { name: 'Wynik k20 (bez premii)' }).fill('2');
+    await player.getByRole('spinbutton', { name: /^Drugi k20 · ułatwienie/ }).fill('3');
+    await player.getByRole('button', { name: 'Użyj wybranej opcji' }).click();
+    await expect(player.getByText(/Vow of Enmity \(Mścicielka\): ułatwienie ataków przeciw: Goblin Boss/)).toBeVisible();
+    await player.getByRole('button', { name: 'Zakończ turę' }).click();
+
+    await expect(gm.getByText('Tura: Goblin Boss')).toBeVisible();
+    await monsterAttack(gm, 'Testowy Wojownik', 2);
+    await player.getByRole('button', { name: /Użyj: Soul of Vengeance/ }).click();
+    await player.getByRole('spinbutton', { name: 'Wynik k20 (bez premii)' }).fill('2');
+    await player.getByRole('spinbutton', { name: /^Drugi k20 · ułatwienie/ }).fill('3');
+    await player.getByRole('button', { name: 'Użyj wybranej opcji' }).click();
+    await expect(panel(player)).toHaveCount(0);
+
+    // The GM writes down enough damage for the target to fall.
+    const { battle } = await read(gm, '/games/1/battle'), goblin = battle.fighters.find(f => f.name === 'Goblin Boss');
+    await act(gm, { kind: 'resolve', targetId: goblin.id, effect: 'damage', amount: 200, damageType: 'cięte', note: 'Pułapka' });
+    await choose(player.getByRole('combobox', { name: 'Nowy cel przysięgi' }), 'Testowy Wojownik');
+    await fitsPhone(player);
+    await player.getByRole('button', { name: 'Przenieś przysięgę' }).click();
+    await expect(player.getByText(/ułatwienie ataków przeciw: Testowy Wojownik/)).toBeVisible();
+  }), { build: { characterClass: 'Paladyn (Paladin)', subclass: 'Oath of Vengeance', level: 15, species: 'Ork (Orc)', background: 'Żołnierz (Soldier)' }, values: { str: 18, cha: 16, maxHp: 60, hitDice: 15 }, traits: {}, spells: { prepared: 'bless command compelled-duel cure-wounds detect-evil-and-good detect-magic detect-poison-and-disease divine-favor heroism protection-from-evil-and-good purify-food-and-drink searing-smite'.split(' ') } });
+});
