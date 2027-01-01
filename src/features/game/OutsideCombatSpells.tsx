@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../../api';
-import { effectOptionLabel } from '../../../shared/timed-effects.mjs';
+import { effectOptionLabel, formsUpTo } from '../../../shared/timed-effects.mjs';
 import { interventionPayment, InterventionSpells, WishRests } from './InterventionSpells';
 import type { SpellcastingState, SpellChoice } from '../games/battle-types';
 import { featureNames } from '../games/CombatSpellForms';
@@ -35,13 +35,14 @@ function OutsideSpellForm({ characterId, state, onChange, intervention }: Props 
   const selected = options.some(o => o.key === resource) ? resource : options[0]?.key ?? '';
   const [source, level] = selected.split(':');
   const calls = spell && companionSources[spell.id], forms = calls ? companionForms(spell.id, state.invocations) : [], chosenForm = forms.some(entry => entry.id === form) ? form : forms[0]?.id;
+  const effectOptions = spell?.effect?.choice === 'form' ? formsUpTo(state.level ?? 1) : spell?.effect?.effectOptions;
   const travels = calls?.kind === 'familiar' && state.invocations?.includes('investment-of-the-chain-master');
   const onlyPactResource = options.length === 1 && (source === 'pact' || Boolean(intervention));
   const fields = <form className="stack-form" onSubmit={async e => {
     e.preventDefault(); if (pending || !spell || !selected) return;
     setPending(true); setError(''); setMessage('');
     try {
-      const data = await api<{ spellcasting: SpellcastingState; cast?: { level: number; resolution: string }; waiting?: boolean }>(`/characters/${characterId}/spell-resources`, { kind: 'cast-outside-combat', version: state.resourceVersion, spellId: id, source, ...(intervention && id === 'wish' && { interventionRolls: wishRests.map(Number) }), level: source === 'pact' ? undefined : Number(level), confirmed, ...(calls && { companion: { form: chosenForm, name: companionName, ...(calls.kind === 'familiar' && { spirit }), ...(travels && { travel }) } }), effectChoice: effectChoice || spell.effect?.effectOptions?.[0] });
+      const data = await api<{ spellcasting: SpellcastingState; cast?: { level: number; resolution: string }; waiting?: boolean }>(`/characters/${characterId}/spell-resources`, { kind: 'cast-outside-combat', version: state.resourceVersion, spellId: id, source, ...(intervention && id === 'wish' && { interventionRolls: wishRests.map(Number) }), level: source === 'pact' ? undefined : Number(level), confirmed, ...(calls && { companion: { form: chosenForm, name: companionName, ...(calls.kind === 'familiar' && { spirit }), ...(travels && { travel }) } }), effectChoice: effectChoice || effectOptions?.[0] });
       onChange(data.spellcasting);
       if (data.waiting || !data.cast) setMessage(`${spell.name}: ktoś w scenie może zareagować. Czar zadziała po jego decyzji, a do tego czasu nic nie jest zużyte.`);
       else setMessage(`Zapisano rzucenie ${spell.name}${data.cast.level ? ` z ${data.cast.level}. kręgu` : ''}. ${data.cast.resolution}`);
@@ -61,7 +62,7 @@ function OutsideSpellForm({ characterId, state, onChange, intervention }: Props 
       <label><input required type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />Potwierdzam z MG pełny czas rzucania, komponenty i warunki czaru. Efekty poza walką rozstrzyga MG.</label>
       <button disabled={pending || !selected}>Zapisz rzucenie czaru</button>
     </>}
-    {spell?.effect?.effectOptions && <label>Wariant efektu<select value={effectChoice || spell.effect.effectOptions[0]} onChange={e => setEffectChoice(e.target.value)}>{spell.effect.effectOptions.map(choice => <option key={choice} value={choice}>{effectOptionLabel(choice)}</option>)}</select></label>}
+    {spell && effectOptions && <label>{spell.effect?.choice === 'form' ? 'Postać bestii' : 'Wariant efektu'}<select value={effectChoice || effectOptions[0]} onChange={e => setEffectChoice(e.target.value)}>{effectOptions.map(choice => <option key={choice} value={choice}>{effectOptionLabel(choice)}</option>)}</select></label>}
     {error && <p role="alert">{error}</p>}{message && <p role="status">{message}</p>}
   </form>;
   return intervention ? fields : <details><summary>Rzuć czar poza walką / wykonaj rytuał</summary>{fields}</details>;

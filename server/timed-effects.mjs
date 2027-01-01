@@ -5,7 +5,7 @@ import { activeBattleForCharacter } from './active-battle.mjs';
 import { takeDeathWard } from './death-ward.mjs';
 import { damageTypeName } from '../shared/warlock.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
-import { timedDefinition, timedHpBonus, timedSeconds } from '../shared/timed-effects.mjs';
+import { beastHp, timedDefinition, timedHpBonus, timedSeconds } from '../shared/timed-effects.mjs';
 import { endConcentration } from './concentration.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 
@@ -38,12 +38,20 @@ export function effectActive(db, effect, b = null) {
   const state = resourceState(db, effect.sourceCharacterId);
   return Boolean(state.concentration && state.concentrationKey === effect.concentrationKey);
 }
+const statisticsOf = (db, id) => JSON.parse(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)?.data ?? 'null');
 export function characterTimedEffects(db, id, b = null) {
   const state = resourceState(db, id, { persistDefault: false });
   if (!state.activeEffects?.length && !state.activeHpBonus) return [];
   if (!b) b = activeBattleForCharacter(db, id);
   const wearingArmor = (state.activeEffects ?? []).some(e => e.modifiers.mageArmor) && Boolean(db.prepare("SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id WHERE i.character_id = ? AND i.equipped = 1 AND a.category != 'shield'").get(id));
-  const effects = (state.activeEffects ?? []).filter(e => !(wearingArmor && e.modifiers.mageArmor) && effectActive(db, e, b));
+  // In a battle server/transformations.mjs looks after the Temporary Hit Points of a form.
+  const changed = !b && (state.activeEffects ?? []).find(e => e.modifiers.form), pool = changed && statisticsOf(db, id)?.values.tempHp;
+  const effects = (state.activeEffects ?? []).filter(e => !(wearingArmor && e.modifiers.mageArmor) && effectActive(db, e, b) && !(e === changed && !(pool > 0)));
+  if (changed && pool > 0 && !effects.includes(changed) && pool <= beastHp(changed.modifiers.form)) {
+    const stats = statisticsOf(db, id);
+    stats.values.tempHp = 0;
+    db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), id);
+  }
   if (state.activeEffects?.some(e => e.spellId === 'haste') && !effects.some(e => e.spellId === 'haste')) {
     if (state.hasteLethargySeconds !== 0) effects.push(hasteLethargy(b, b?.fighters.find(f => f.characterId === id) ?? { characterId: id }, state.hasteLethargySeconds ?? 6));
     delete state.hasteLethargySeconds;
@@ -85,6 +93,14 @@ export function bindTimedEffects(db, b) {
     if (f.concentration && state.concentrationRemainingSeconds != null) f.concentrationExpiresRound = b.round + Math.max(1, Math.ceil(state.concentrationRemainingSeconds / 6));
   }
 }
+// Temporary Hit Points that come with a spell, also outside a battle.
+function spellTempHp(db, target, amount) {
+  const row = target.characterId ? db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(target.characterId) : null;
+  const stats = row ? JSON.parse(row.data) : null;
+  target.tempHp ??= stats?.values.tempHp ?? 0;
+  gainTempHp(target, amount);
+  if (stats) { stats.values.tempHp = target.tempHp; db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), target.characterId); }
+}
 export function applyTimedEffect(db, b, source, target, spell, level, castingId, options = {}) {
   const definition = options.withoutConcentration ? { ...timedDefinition(spell.id), concentration: false, seconds: 60, tied: true } : timedDefinition(spell.id);
   if (definition.concentration && (!source.concentration || !source.concentrationKey)) return false;
@@ -95,11 +111,7 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
   }
   if (definition.armorOfAgathys) {
     modifiers.retaliationAmount = 5 * level; modifiers.retaliationType = options.damageType ?? 'Cold';
-    const row = target.characterId ? db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(target.characterId) : null;
-    const stats = row ? JSON.parse(row.data) : null;
-    target.tempHp ??= stats?.values.tempHp ?? 0;
-    gainTempHp(target, 5 * level);
-    if (stats) { stats.values.tempHp = target.tempHp; db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), target.characterId); }
+    spellTempHp(db, target, 5 * level);
   }
   if (definition.fireShield) {
     if (!definition.effectOptions.includes(options.effectChoice)) throw new RuleError('Wybierz ciepłą albo zimną tarczę.');
@@ -115,6 +127,8 @@ export function applyTimedEffect(db, b, source, target, spell, level, castingId,
     const choice = options.effectChoices?.[target.id] ?? options.effectChoice;
     if (!definition.effectOptions.includes(choice)) throw new RuleError('Wybierz umiejętność albo cechę, której dotyczy czar.');
     modifiers[definition.choice] = choice;
+    delete modifiers.effectOptions;
+    if (modifiers.form) spellTempHp(db, target, beastHp(modifiers.form));
   }
   if (definition.conditionOptions) modifiers.condition = options.condition;
   let seconds = timedSeconds(definition, level), endPhase = definition.endPhase;

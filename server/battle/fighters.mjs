@@ -11,6 +11,7 @@ import { characterTimedEffects } from '../timed-effects.mjs';
 import { warlockProfile } from '../../shared/warlock.mjs';
 import { psiResources } from '../psi-warrior.mjs';
 import { applyWildShape, wildShapeUses } from '../druid.mjs';
+import { formOf, wear } from '../transformations.mjs';
 import { druidProfile, druidForms, eligibleDruidForms, landWard } from '../../shared/druid.mjs';
 import { fighterProfile } from '../fighter.mjs';
 import { rageProfile } from '../../shared/barbarian.mjs';
@@ -154,7 +155,9 @@ export function characterFighter(db, sessionId, memberId, known = null) {
     deathSuccesses: s.deathSuccesses ?? 0, deathFailures: s.deathFailures ?? 0 });
   const form = druidForms.find(form => form.id === resources.wildShape?.formId);
   if (druidProfile(c).max && form && eligibleDruidForms(c).some(f => f.id === form.id) && resources.wildShape.expiresAt > Date.now()) applyWildShape(fighter, form, c, stats, resources.wildShape);
-  return { fighter, initiativeModifier: s.initiative };
+  const changed = fighter.tempHp > 0 && formOf(fighter);
+  if (changed) wear({}, fighter, changed);
+  return { fighter, initiativeModifier: changed ? fighter.dexModifier : s.initiative };
 }
 
 // Blindsight or Truesight in feet: such a creature sees through Blur.
@@ -172,7 +175,7 @@ const sheetValues = ['attacks', 'saves', 'dexModifier', 'constitutionModifier', 
   'speciesCon', 'speciesCha', 'psiInt', 'breathWeaponDC', 'epicOffenseScore', 'carryingCapacity', 'bard', 'maxHp'];
 export function changeReducedValues(db, b, f, body) {
   requireValue(f?.characterId && f.deathFailures < 3, 'Wybierz żywą postać gracza.');
-  requireValue(!f.wildShape, 'Cechy zmienisz po zakończeniu Wild Shape.');
+  requireValue(!f.wildShape && !f.form, 'Cechy zmienisz po powrocie do własnej postaci.');
   const { note } = changeReductions(db, f.characterId, body);
   const { fighter } = characterFighter(db, b.sessionId, f.memberId);
   for (const key of sheetValues) f[key] = fighter[key];

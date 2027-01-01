@@ -137,6 +137,8 @@ export function abilitiesOf(db, b, f, data = null) {
   if (!b.active || b.scene || !f.characterId || f.hp <= 0 || !living(f) || isIncapacitated(f) || b.flow) return [];
   const own = b.fighters[b.turn]?.id === f.id && f.spellTurnEnded !== b.round && !b.pending && !b.legendaryWindow && !b.fighters.some(other => other.concentrationDC || other.relentlessRagePending);
   if (!own) return tacticalMind(f);
+  // In the shape of a beast the sheet does not work.
+  if (f.form) return isHiding(f) ? [endHiding(f)] : [];
   const c = data ?? casterData(db, f.characterId), context = { b, f, c };
   return [...tacticalMind(f), ...(isHiding(f) ? [endHiding(f)] : []), ...onTurn.flatMap(list => list(context)).filter(entry => !blocked(f, entry.cost))];
 }

@@ -95,7 +95,7 @@ export function move({ b, body, actor, gm }) {
 }
 
 export function equipment({ db, b, body, actor }) {
-  requireValue(actor.characterId && !actor.wildShape, 'Zmiana noszonego ekwipunku wymaga zwykłej postaci w jej turze.');
+  requireValue(actor.characterId && !actor.wildShape && !actor.form, 'Zmiana noszonego ekwipunku wymaga zwykłej postaci w jej turze.');
   const plan = planEquipmentChange(db, actor.characterId, { ...body, slot: body.equipmentSlot ?? body.slot }, { combat: true });
   if (body.mode === 'utilize') {
     requireValue(!actor.action, 'Zmiana wymaga dostępnej akcji Użycie (Utilize).');

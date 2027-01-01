@@ -6,7 +6,7 @@ import { HalflingLuck, halflingFields } from './HalflingLuck';
 import { hasTimedModifier } from '../../../shared/timed-effects.mjs';
 import { spellDamageDice } from '../../../shared/spell-damage.mjs';
 import { automaticSaveFailure, canSeeConditionTarget, conditionAttackModifiers, conditionDefinitions, conditionSaveDisadvantage, conditionSaveAdvantage } from '../../../shared/conditions.mjs';
-import { effectOptionLabel, strongestEffects } from '../../../shared/timed-effects.mjs';
+import { effectOptionLabel, formsUpTo, strongestEffects } from '../../../shared/timed-effects.mjs';
 import { TimedRollInputs } from './TimedEffectControls';
 import { LuckInput } from './LuckInput';
 import { bondAdvantage, hexDisadvantage } from '../../../shared/warlock.mjs';
@@ -17,6 +17,7 @@ import { companionForms, companionSources, touchReach } from '../../../shared/co
 import type { useBattle } from './LiveBattle';
 import { interventionPayment, WishRests } from '../game/InterventionSpells';
 import { isParty } from '../../../shared/sides.mjs';
+import { automationHelp, automationLabel, spellAutomation } from '../../../shared/spell-automation.mjs';
 import { canKnockOut } from '../../../shared/knockout.mjs';
 import { KnockOutChoice } from './KnockoutControls';
 type Controller = ReturnType<typeof useBattle>;
@@ -62,7 +63,7 @@ export function canReplaceAttackWithSpell(actor: Combatant, spell: SpellChoice) 
   const cost = spell.level ? 2 : 1;
   const available = actor.action === 'Atak' ? actor.attacksLeft : hasTimedModifier(actor, 'slow') ? 1 : actor.maxAttacks ?? 1;
   return spell.action === 'action' && actor.attackSpellLevel != null && spell.level <= actor.attackSpellLevel
-    && !actor.rage && !actor.wildShape && (!actor.action || actor.action === 'Atak') && available >= cost
+    && !actor.rage && !actor.wildShape && !actor.form && (!actor.action || actor.action === 'Atak') && available >= cost
     && !actor.attackSpellsUsed?.includes(cost) && (!actor.attackSpellWizard || spell.classes?.includes('wizard'));
 }
 
@@ -104,7 +105,7 @@ export function SpellCastForm({ controller, actor, slot, only, intervention, rep
   const [webAnchored, setWebAnchored] = useState(false);
   const [requiresSight, setRequiresSight] = useState(false), [slowRoll, setSlowRoll] = useState('');
   const [effectChoice, setEffectChoice] = useState('enlarge'), [effectChoices, setEffectChoices] = useState<Record<string, string>>({}), [willing, setWilling] = useState(true), [objectTarget, setObjectTarget] = useState(false), [confirmedUnwornUncarried, setConfirmedUnwornUncarried] = useState(false);
-  const [objectName, setObjectName] = useState(''), [confirmedMetal, setConfirmedMetal] = useState(false);
+  const [consent, setConsent] = useState<boolean | null>(null), [objectName, setObjectName] = useState(''), [confirmedMetal, setConfirmedMetal] = useState(false);
   const [conditionChoice, setConditionChoice] = useState('blinded');
   const [excludedIds, setExcludedIds] = useState<string[]>([]), [zoneMemberIds, setZoneMemberIds] = useState<string[]>([]);
   const [damageTypeChoice, setDamageTypeChoice] = useState('Radiant'), [wallShape, setWallShape] = useState('line'), [wallSide, setWallSide] = useState('front');
@@ -121,13 +122,16 @@ export function SpellCastForm({ controller, actor, slot, only, intervention, rep
   const couriers = spell && !only && /touch|dotyk/i.test(spell.range ?? '') ? b.fighters.filter(f => f.summon?.ownerId === actor.id && touchReach(f.summon.kind) && f.hp > 0 && !f.reaction && !f.incapacitated) : [];
   const fixedTargets = only?.targetId ? Array<string>(Math.max(1, projectileCount)).fill(only.targetId) : null;
   const targets = fixedTargets ?? targetIds;
+  // Polymorph: a character becomes a beast no stronger than its level; the Challenge Rating of a monster is checked by the server.
+  const changed = b.fighters.find(f => f.id === targets[0]), agrees = spell?.effect?.mayAgree ? consent ?? Boolean(changed && isParty(changed)) : willing;
+  const effectOptions = spell?.effect?.choice === 'form' && changed?.characterId && changed.level ? formsUpTo(changed.level) : spell?.effect?.effectOptions, effect = effectOptions?.includes(effectChoice) ? effectChoice : effectOptions?.[0] ?? effectChoice;
   return <form className="stack-form" onSubmit={e => {
     e.preventDefault();
-    void controller.mutate('act', { kind: 'cast', actorId: actor.id, slot, ...(intervention && spell?.id === 'wish' && { interventionRolls: wishRests.map(Number) }), replaceAttack, useActionSurge, spellId, source, level: source === 'pact' ? undefined : Number(level), targetIds: spell?.effect?.mode === 'dispel' && dispelZoneId ? [] : targets, ...(couriers.some(f => f.id === deliverBy) && { deliverBy }), ...(calls.length && { form: form || calls[0].id, ...(companionName.trim() && { name: companionName.trim() }) }), dispelZoneId: spell?.effect?.mode === 'dispel' ? dispelZoneId : undefined, psychic, hexAbility, confirmedHumanoid, conditionChoice, excludedIds, zoneMemberIds, damageTypeChoice, wallShape, wallSide, objectName, confirmedMetal, requiresSight, slowRoll: Number(slowRoll), effectChoice, ...(spell?.effect?.choicePerTarget && { effectChoices }), willing, objectTarget, confirmedUnwornUncarried, webAnchored });
+    void controller.mutate('act', { kind: 'cast', actorId: actor.id, slot, ...(intervention && spell?.id === 'wish' && { interventionRolls: wishRests.map(Number) }), replaceAttack, useActionSurge, spellId, source, level: source === 'pact' ? undefined : Number(level), targetIds: spell?.effect?.mode === 'dispel' && dispelZoneId ? [] : targets, ...(couriers.some(f => f.id === deliverBy) && { deliverBy }), ...(calls.length && { form: form || calls[0].id, ...(companionName.trim() && { name: companionName.trim() }) }), dispelZoneId: spell?.effect?.mode === 'dispel' ? dispelZoneId : undefined, psychic, hexAbility, confirmedHumanoid, conditionChoice, excludedIds, zoneMemberIds, damageTypeChoice, wallShape, wallSide, objectName, confirmedMetal, requiresSight, slowRoll: Number(slowRoll), effectChoice: effect, ...(spell?.effect?.choicePerTarget && { effectChoices }), willing: agrees, objectTarget, confirmedUnwornUncarried, webAnchored });
   }}>
     {!intervention && <p>Miejsca na czary: {c.slots.map(s => `${s.level}. krąg: ${s.remaining}/${s.total}${s.source === 'pact' ? ' (Pact)' : ''}`).join(' · ') || 'Brak'}</p>}
     {c.error && <p className="form-error" role="alert">{c.error}</p>}
-    <label>Dostępny czar<select required value={spellId} onChange={e => { setSpellId(e.target.value); setEffectChoice(spells.find(s => s.id === e.target.value)?.effect?.effectOptions?.[0] ?? 'enlarge'); setEffectChoices({}); setResource(''); setTargetIds([]); setConfirmed(false); }}><option value="">Wybierz czar</option>{spells.map(s => <option key={s.id} value={s.id}>{s.name} · {s.level ? `${s.level}. krąg` : 'sztuczka'}{s.effect ? '' : ' · efekty rozstrzyga GM'}</option>)}</select></label>
+    <label>Dostępny czar<select required value={spellId} onChange={e => { setSpellId(e.target.value); setEffectChoice(spells.find(s => s.id === e.target.value)?.effect?.effectOptions?.[0] ?? 'enlarge'); setEffectChoices({}); setConsent(null); setResource(''); setTargetIds([]); setConfirmed(false); }}><option value="">Wybierz czar</option>{spells.map(s => <option key={s.id} value={s.id}>{s.name} · {s.level ? `${s.level}. krąg` : 'sztuczka'} · {automationLabel(s.id)}</option>)}</select></label>
     {spell && <>
       {intervention && spell.id === 'wish' && <WishRests values={wishRests} onChange={setWishRests} />}
       {spell.effect?.willingOnly && <label><input required type="checkbox" checked={willing} onChange={e => setWilling(e.target.checked)} />MG potwierdza dobrowolność wszystkich wybranych celów.</label>}
@@ -137,7 +141,9 @@ export function SpellCastForm({ controller, actor, slot, only, intervention, rep
       {spell.effect?.mode === 'dispel' && <label>Rozpraszany efekt<select value={dispelZoneId} onChange={e => { setDispelZoneId(e.target.value); setTargetIds([]); }}><option value="">Czary na jednym stworzeniu — wybierz cel poniżej</option>{b.spellZones?.map(z => <option key={z.id} value={z.id}>{z.name} — {z.sourceName}</option>)}</select></label>}
       {spell.effect?.binding === 'web' && <label><input type="checkbox" checked={webAnchored} onChange={e => setWebAnchored(e.target.checked)} />MG potwierdza zakotwiczenie między solidnymi powierzchniami lub ułożenie na podłodze/ścianie/suficie. Bez tego Web skończy się na początku następnej tury rzucającego.</label>}
       {spell.effect?.effectOptions && <>
-        <label>Efekt<select value={effectChoice} onChange={e => setEffectChoice(e.target.value)}>{spell.effect.effectOptions.map(id => <option key={id} value={id}>{effectOptionLabel(id)}</option>)}</select></label>
+        <label>{spell.effect.choice === 'form' ? 'Postać bestii' : 'Efekt'}<select value={effect} onChange={e => setEffectChoice(e.target.value)}>{effectOptions!.map(id => <option key={id} value={id}>{effectOptionLabel(id)}</option>)}</select></label>
+        {spell.effect.choice === 'form' && <p>{changed?.characterId ? `Skala Wyzwania najwyżej równa poziomowi celu (${changed.level}).` : 'Najpierw wybierz cel. Bestia nie może mieć wyższej Skali Wyzwania niż cel; u potwora sprawdza to aplikacja.'}</p>}
+        {spell.effect.mayAgree && <label className="battle-check"><input type="checkbox" checked={agrees} onChange={e => setConsent(e.target.checked)} />Cel się zgadza i nie wykonuje rzutu obronnego</label>}
         {spell.effect.choicePerTarget && targetIds.length > 1 && targetIds.map(id => <label key={id}>Efekt: {b.fighters.find(f => f.id === id)?.name}<select value={effectChoices[id] ?? effectChoice} onChange={e => setEffectChoices({ ...effectChoices, [id]: e.target.value })}>{spell.effect!.effectOptions!.map(option => <option key={option} value={option}>{effectOptionLabel(option)}</option>)}</select></label>)}
         {spell.effect.optionalSave && <><label><input type="checkbox" checked={objectTarget} onChange={e => setObjectTarget(e.target.checked)} />Cel jest przedmiotem — zmiany przedmiotu rozstrzyga MG</label>
         {objectTarget ? <><label>Przedmiot<input required maxLength={120} value={objectName} onChange={e => setObjectName(e.target.value)} /></label><label><input required type="checkbox" checked={confirmedUnwornUncarried} onChange={e => setConfirmedUnwornUncarried(e.target.checked)} />MG potwierdza widoczny przedmiot, który nie jest noszony ani przenoszony.</label></> : <label><input type="checkbox" checked={willing} onChange={e => setWilling(e.target.checked)} />Dobrowolny cel (MG potwierdza); bez tego wymagany CON</label>}</>}
@@ -163,7 +169,7 @@ export function SpellCastForm({ controller, actor, slot, only, intervention, rep
       {spell.id === 'hex' && <label>Hex: cecha<select value={hexAbility} onChange={e => setHexAbility(e.target.value)}>{['str','dex','con','int','wis','cha'].map(a => <option key={a} value={a}>{a.toUpperCase()}</option>)}</select></label>}
       {spell.effect?.gmNote && <p>{spell.effect.gmNote}</p>}
       <p>{spell.range} · {spell.duration}</p><p className="item-description">{spell.description}</p>{!intervention && spell.upgrade && <p>{spell.upgrade}</p>}
-      {!spell.effect && <p>Ten czar zużyje właściwy zasób, a jego efekty i rzuty rozstrzygnie GM. Nie ma jeszcze pełnej automatyzacji tego efektu.</p>}
+      <p><strong>Czar {automationLabel(spell.id)}.</strong> {automationHelp[spellAutomation(spell.id)]}</p>
       {slotUsed && <p role="status">W tej turze wykorzystano już miejsce na czar. Dostępna może być sztuczka lub źródło niewymagające miejsca.</p>}
       {only?.targetId && <p>Cel: <strong>{b.fighters.find(f => f.id === only.targetId)?.name}</strong>. Czar nie może objąć nikogo innego.</p>}
       {!fixedTargets && projectileCount > 0 && <fieldset><legend>{darts ? 'Cele pocisków (każdy trafia, wszystkie jednocześnie)' : 'Cele promieni (osobny atak i obrażenia dla każdego)'}</legend>{Array.from({ length: projectileCount }, (_, i) => <label key={i}>{darts ? 'Pocisk' : 'Promień'} {i + 1}<select required value={targetIds[i] ?? ''} onChange={e => setTargetIds(Array.from({ length: projectileCount }, (_, n) => n === i ? e.target.value : targetIds[n] ?? ''))}><option value="">Wybierz cel</option>{b.fighters.filter(f => f.hidden || f.deathFailures < 3).map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>)}</fieldset>}

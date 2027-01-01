@@ -47,12 +47,13 @@ function completeActive(db, f) {
     const stats = statsFor(db, f.characterId);
     const sequence = attackSequenceProfile(character, stats, resourceState(db, f.characterId));
     const previousMax = f.maxAttacks;
-    if (f.wildShape) sequence.maxAttacks = previousMax;
+    if (f.wildShape || f.form) sequence.maxAttacks = previousMax;
     else if (isMonk(character) || sequence.canBondPact) refreshCombatGear(db, f);
     Object.assign(f, sequence);
     if (f.action === 'Atak' && sequence.maxAttacks > previousMax) f.attacksLeft += sequence.maxAttacks - previousMax;
   }
-  const wearer = f.wildShape?.original ?? f;
+  // Equipment belongs to the character under every shape.
+  const own = f.form?.original ?? f, wearer = own.wildShape?.original ?? own;
   const bonus = equipmentAcBonus(defensiveEquipment(db, f.characterId));
   const change = bonus - (wearer.equipmentAcBonus ?? 0);
   if (!change) return;

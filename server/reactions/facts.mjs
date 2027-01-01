@@ -93,7 +93,10 @@ export function decidedBy(f, by, work) {
 export const gmDecides = f => { const { deciding } = context(); return !isParty(deciding?.f === f ? deciding.by : f); };
 
 // Asks the GM only for what is not known yet.
-export function confirmed(f, facts, title, { byGm = gmDecides(f) } = {}) {
+export function confirmed(f, facts, title, { byGm } = {}) {
+  // A trial of a spell before anybody reacts asks nothing; the question comes with the real casting.
+  if (!context()) return true;
+  byGm ??= gmDecides(f);
   const unknown = (facts ?? []).filter(fact => fact && !isKnown(fact));
   if (!unknown.length) return true;
   if (!byGm && !ask({ kind: 'facts', about: f.id, title: `${f.name}: ${title}`, facts: unknown.map(fact => fact.text), subject: unknown.map(fact => fact.pair ?? null) }).yes) return false;

@@ -34,7 +34,7 @@ export function companionFighter(db, b, owner, entry) {
 // The reaction of the owner that gives the familiar Resistance.
 const shield = entry => entry.boon === 'chain' ? { shield: 'Investment of the Chain Master' } : entry.boon === 'void' && entry.form === 'voidwalker' ? { shield: 'Shadow Shield' } : {};
 // A familiar rolls its own Initiative; the others act right after their owner.
-export const followsOwner = f => ['homunculus', 'construct'].includes(f.summon?.kind);
+export const followsOwner = f => ['homunculus', 'construct', 'spirit'].includes(f.summon?.kind);
 
 function insert(b, f, index) {
   b.fighters.splice(index, 0, f);

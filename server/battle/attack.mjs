@@ -31,7 +31,9 @@ import { companionAttack } from './companions.mjs';
 import { isParty } from '../../shared/sides.mjs';
 
 // Attacks with weapons and the damage rolled after a hit.
-export const attacksOf = (battle, fighter) => fighter.characterId || fighter.ownAttacks ? fighter.attacks : catalogAttacks(battle, fighter);
+// A monster, a called creature and anybody in the shape of a beast attack from a card.
+export const fromCard = f => !f.characterId || Boolean(f.form);
+export const attacksOf = (battle, fighter) => fromCard(fighter) && !fighter.ownAttacks ? catalogAttacks(battle, fighter) : fighter.attacks;
 export function catalogAttacks(battle, fighter) {
   return monsterAttacks(battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
 }
@@ -47,8 +49,8 @@ function spendMonsterAttack(actor, attackId) {
 }
 
 export function monsterMultiattackAction({ b, body, gm, actor }) {
-  const profile = !actor.characterId && monsterMultiattack(b.monsterStatBlocks?.[actor.monsterStatBlockId]);
-  requireValue(gm && profile && !actor.action, 'Potwór potrzebuje Multiattack z karty i wolnej akcji.');
+  const profile = fromCard(actor) && monsterMultiattack(b.monsterStatBlocks?.[actor.monsterStatBlockId]);
+  requireValue((gm || actor.form) && profile && !actor.action, 'Potwór potrzebuje Multiattack z karty i wolnej akcji.');
   const count = profile.groups ? profile.groups.reduce((total, group) => total + group.count, 0) : body.count;
   requireValue(Number.isSafeInteger(count) && count > 0, 'Podaj liczbę ataków i użyć zdolności według karty.');
   actor.multiattack = { groups: profile.groups, manual: profile.groups ? profile.manual : count };
@@ -57,7 +59,7 @@ export function monsterMultiattackAction({ b, body, gm, actor }) {
   log(b, `${actor.name}: Multiattack (${actor.attacksLeft}).`);
 }
 export function monsterMultiattackStep({ b, body, gm, actor }) {
-  requireValue(gm && actor.multiattack?.manual > 0 && actor.attacksLeft > 0, 'Brak wolnego miejsca na ręczne rozliczenie Multiattack.');
+  requireValue((gm || actor.form) && actor.multiattack?.manual > 0 && actor.attacksLeft > 0, 'Brak wolnego miejsca na ręczne rozliczenie Multiattack.');
   requireValue(typeof body.description === 'string' && body.description.trim() && body.description.length <= 1000
     && (body.roll == null || int(body.roll, 1, 20)), 'Opisz atak lub zdolność z karty i podaj ewentualny wynik k20.');
   spendMonsterAttack(actor);
@@ -71,16 +73,16 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   requireValue(['action', 'bonus', 'reaction'].includes(slot), 'Wybierz akcję lub akcję bonusową.');
   const weaponChange = body.weaponChange;
   if (weaponChange != null) {
-    requireValue(actor.characterId && !actor.wildShape && slot === 'action' && ['before', 'after'].includes(weaponChange.timing), 'Jedną broń dobywasz lub chowasz przed albo po ataku w ramach akcji Atak.');
+    requireValue(actor.characterId && !actor.wildShape && !actor.form && slot === 'action' && ['before', 'after'].includes(weaponChange.timing), 'Jedną broń dobywasz lub chowasz przed albo po ataku w ramach akcji Atak.');
     const plan = planEquipmentChange(db, actor.characterId, weaponChange, { combat: true, weaponOnly: true });
     if (weaponChange.timing === 'before') changeCombatGear(db, b, actor, plan, 'przed atakiem');
     else b.weaponAfterAttack = { actorId: actor.id, plan };
   }
-  const catalogAttack = !actor.characterId && catalogAttacks(b, actor).find(a => a.id === body.attackId);
-  let attack = actor.characterId ? actor.attacks.find(a => a.id === body.attackId) : catalogAttack;
-  if (!actor.characterId && !attack) {
+  const catalogAttack = fromCard(actor) && catalogAttacks(b, actor).find(a => a.id === body.attackId);
+  let attack = fromCard(actor) ? catalogAttack : actor.attacks.find(a => a.id === body.attackId);
+  if (fromCard(actor) && !attack) {
     requireValue(typeof body.attackId !== 'string' || !body.attackId.startsWith('monster:'), 'Wybierz atak z karty tego potwora.');
-    requireValue((gm || actor.summon && !catalogAttacks(b, actor).length) && body.attack && typeof body.attack.name === 'string' && body.attack.name.trim() && body.attack.name.length <= 80 && int(body.attack.bonus, -30, 40)
+    requireValue((gm || (actor.summon || actor.form) && !catalogAttacks(b, actor).length) && body.attack && typeof body.attack.name === 'string' && body.attack.name.trim() && body.attack.name.length <= 80 && int(body.attack.bonus, -30, 40)
       && int(body.attack.dice, 0, 20) && int(body.attack.sides, 0, 100) && (body.attack.dice === 0 || body.attack.sides >= 2) && int(body.attack.damageBonus, -30, 100), 'Podaj parametry ataku potwora.');
     requireValue(body.attack.type == null || typeof body.attack.type === 'string' && body.attack.type.length <= 40, 'Podaj typ obrażeń.');
     attack = { ...body.attack, type: body.attack.type || 'wg opisu potwora', ability: null, light: false };
@@ -194,7 +196,7 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   if (frenzy) actor.frenzyUsed = true;
   const divineFury = hit && actor.rageProfile?.zealot && actor.rage && !actor.divineFuryUsed && actor.id === current.id;
   if (divineFury) actor.divineFuryUsed = true;
-  const attackPending = { epicOverwhelming: actor.epicOffense && roll === 20, brutal: body.brutal === true, divineFury: Boolean(divineFury), hit: { melee, within5Feet: body.within5Feet === true }, sizeModifier: weaponSizeModifier(actor) && (attack.id === 'unarmed' || actor.characterId && !attack.id.startsWith('beast:') || body.sizeWeaponConfirmed === true) ? weaponSizeModifier(actor) : 0, kind: 'damage', actorId: actor.id, targetId: target.id, attack, frenzyDice: frenzy, critical: naturalCritical || conditionModifiers.criticalOnHit, attackTotal: roll + attack.bonus + attackModifier - exhaustionPenalty(actor) };
+  const attackPending = { epicOverwhelming: actor.epicOffense && roll === 20, brutal: body.brutal === true, divineFury: Boolean(divineFury), hit: { melee, within5Feet: body.within5Feet === true }, sizeModifier: weaponSizeModifier(actor) && (attack.id === 'unarmed' || !fromCard(actor) && !attack.id.startsWith('beast:') || body.sizeWeaponConfirmed === true) ? weaponSizeModifier(actor) : 0, kind: 'damage', actorId: actor.id, targetId: target.id, attack, frenzyDice: frenzy, critical: naturalCritical || conditionModifiers.criticalOnHit, attackTotal: roll + attack.bonus + attackModifier - exhaustionPenalty(actor) };
   const sneakTurn = `${b.round}:${current.id}`, passive = passiveDice(actor, attackPending), offers = offerRiders(db, b, attackPending);
   if (passive.length) attackPending.bonusDice = passive;
   if (offers.length) attackPending.riders = offers;

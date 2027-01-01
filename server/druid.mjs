@@ -15,6 +15,7 @@ import { spellcastingProfile } from '../shared/spellcasting.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
 import { resourceState, saveResources, casterData } from './spell-resources.mjs';
+import { putOn, takeOff } from './shapes.mjs';
 
 export function druidChoiceUpdate(character, stats, stored, resources, explicitSpells, explicitTraits) {
   if (!isDruid(character)) return {};
@@ -63,24 +64,18 @@ export function druidChoiceUpdate(character, stats, stored, resources, explicitS
   return { history };
 }
 
-export function endWildShape(f) {
-  if (!f.wildShape) return;
-  Object.assign(f, f.wildShape.original);
-  f.wildShape = null;
-}
+export const endWildShape = f => takeOff(f, 'wildShape');
 export function applyWildShape(f, form, character, stats, shape) {
   endWildShape(f);
-  const original = Object.fromEntries(['ac', 'speed', 'saves', 'attacks', 'maxAttacks', 'notes', 'formSkills', 'formAbilities', 'size', 'climbSpeed', 'flySpeed', 'swimSpeed', 'darkvision', 'wearingArmor', 'wearingAnyArmor', 'equipmentShieldBonus', 'equipmentAcBonus', 'dexModifier', 'stealthDisadvantage', 'untrainedArmor'].map(k => [k, f[k] ?? null]));
   const traits = characterTraits(character, stats), pb = proficiencyBonus(character.level);
   const mod = ability => Math.floor(((form[ability] ?? stats.values[ability]) - 10) / 2);
   const formAbilities = Object.fromEntries(definitions.abilities.map(a => [a.id, mod(a.id)]));
-  f.saves = Object.fromEntries(definitions.abilities.map(a => [a.id, Math.max(mod(a.id) + (traits.effectiveSavingThrows.includes(a.id) || form.saves?.includes(a.id) ? pb : 0), mod(a.id) + (form.saves?.includes(a.id) ? 2 : 0))]));
-  if (isMoonDruid(character) && classLevel(character, 'Druid') >= 6) f.saves.con += mod('wis');
-  f.formSkills = Object.fromEntries(definitions.skills.map(s => [s.id, mod(s.ability) + Math.max(pb * Math.max(traits.effectiveSkills[s.id], form.skills?.[s.id] ? 1 : 0), 2 * (form.skills?.[s.id] ?? 0)) + (traits.skillBonuses[s.id] ?? 0)]));
-  Object.assign(f, { ac: isMoonDruid(character) ? Math.max(form.ac, 13 + mod('wis')) : form.ac, speed: form.speed, maxAttacks: 1, size: form.size, climbSpeed: form.climb ?? 0, flySpeed: form.fly ?? 0, swimSpeed: form.swim ?? 0,
+  const saves = Object.fromEntries(definitions.abilities.map(a => [a.id, Math.max(mod(a.id) + (traits.effectiveSavingThrows.includes(a.id) || form.saves?.includes(a.id) ? pb : 0), mod(a.id) + (form.saves?.includes(a.id) ? 2 : 0))]));
+  if (isMoonDruid(character) && classLevel(character, 'Druid') >= 6) saves.con += mod('wis');
+  const formSkills = Object.fromEntries(definitions.skills.map(s => [s.id, mod(s.ability) + Math.max(pb * Math.max(traits.effectiveSkills[s.id], form.skills?.[s.id] ? 1 : 0), 2 * (form.skills?.[s.id] ?? 0)) + (traits.skillBonuses[s.id] ?? 0)]));
+  putOn(f, 'wildShape', { saves, formSkills, ac: isMoonDruid(character) ? Math.max(form.ac, 13 + mod('wis')) : form.ac, speed: form.speed, maxAttacks: 1, size: form.size, climbSpeed: form.climb ?? 0, flySpeed: form.fly ?? 0, swimSpeed: form.swim ?? 0,
     wearingArmor: false, wearingAnyArmor: false, equipmentShieldBonus: 0, equipmentAcBonus: 0, stealthDisadvantage: false, untrainedArmor: false, dexModifier: formAbilities.dex, darkvision: form.darkvision ?? 0, formAbilities,
-    attacks: [{ ...form.attack, id: `beast:${form.id}`, ability: form.attack.ability ?? (['riding-horse', 'wolf', 'dire-wolf'].includes(form.id) ? 'str' : 'dex'), light: false, melee: true }], notes: form.notes ?? '',
-    wildShape: { ...shape, original } });
+    attacks: [{ ...form.attack, id: `beast:${form.id}`, ability: form.attack.ability ?? (['riding-horse', 'wolf', 'dire-wolf'].includes(form.id) ? 'str' : 'dex'), light: false, melee: true }], notes: form.notes ?? '' }, shape);
 }
 export function syncWildShapes(db, b) {
   for (const f of b.fighters) if (f.wildShape && (Date.now() >= f.wildShape.expiresAt || isIncapacitated(f) || f.deathFailures >= 3)) {

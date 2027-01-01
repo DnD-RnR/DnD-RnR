@@ -14,7 +14,7 @@ const moments: Record<string, string> = {
 export function ReadyForm({ controller, actor }: { controller: Controller; actor: Combatant }) {
   const [trigger, setTrigger] = useState('enter-reach'), [own, setOwn] = useState(''), [response, setResponse] = useState('attack');
   const [readyAction, setReadyAction] = useState('dodge'), [description, setDescription] = useState(''), [spellId, setSpellId] = useState(''), [payment, setPayment] = useState('');
-  const c = actor.spellcasting, spells = !actor.rage && !actor.wildShape ? c?.spells.filter(spell => spell.action === 'action' && !spell.ritualOnly) ?? [] : [];
+  const c = actor.spellcasting, spells = !actor.rage && !actor.wildShape && !actor.form ? c?.spells.filter(spell => spell.action === 'action' && !spell.ritualOnly) ?? [] : [];
   const spell = spells.find(entry => entry.id === spellId) ?? spells[0], payments = c ? spellPayments(c, spell) : [];
   const paid = payments.some(entry => entry.key === payment) ? payment : payments[0]?.key ?? '', [source, level] = paid.split(':');
   return <form className="stack-form" onSubmit={e => { e.preventDefault(); void controller.mutate('act', { kind: 'ready', trigger: trigger === 'own' ? own : trigger, response,

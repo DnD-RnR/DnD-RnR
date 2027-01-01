@@ -18,8 +18,9 @@ export const currentFighter = () => { const { b } = context(); return b.fighters
 export const alive = f => Boolean(f) && f.hp > 0 && !(f.deathFailures >= 3);
 
 // What reactions need from the character sheet. Read once per step.
+// In the shape of a beast nothing of it works.
 export function sheet(f) {
-  if (!f?.characterId) return null;
+  if (!f?.characterId || f.form) return null;
   const ctx = context();
   ctx.sheets ??= new Map();
   if (!ctx.sheets.has(f.characterId)) {
@@ -90,4 +91,4 @@ export function react(f, name) {
 
 export const reactionsBlocked = f => !alive(f) || Boolean(f.knockedOut) || isIncapacitated(f) || hasTimedModifier(f, 'slow') || hasTimedModifier(f, 'confusion') || hasSpellCondition(f, 'no-reactions') || hasMark(f, 'no-reactions');
 export const canReact = f => !f?.reaction && !reactionsBlocked(f);
-export const canSpeakSpells = f => !f.rage && !f.wildShape;
+export const canSpeakSpells = f => !f.rage && !f.wildShape && !f.form;

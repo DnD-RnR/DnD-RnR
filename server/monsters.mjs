@@ -16,21 +16,40 @@ const validId = id => /^[a-zA-Z0-9-]{1,80}$/.test(id);
 const clean = m => ({ id: m.id, name: m.name.trim(), hp: m.hp, ac: m.ac, speed: m.speed, notes: m.notes,
   saves: Object.fromEntries(['str', 'dex', 'con', 'int', 'wis', 'cha'].map(a => [a, m.saves[a]])) });
 
+// Damage in the text of a card: "18 (3d8 + 5) Bludgeoning damage plus 7 (2d6) Poison damage".
+const damageIn = text => [...text.matchAll(/(\d+)(?: \((\d+)d(\d+)(?: ([+-]) (\d+))?\))? (\w+) damage/g)].map(([, flat, count, sides, sign, modifier, type]) =>
+  ({ dice_count: count ? Number(count) : 0, dice_type: sides ? Number(sides) : 0, modifier: count ? Number(modifier ?? 0) * (sign === '-' ? -1 : 1) : Number(flat), damage_type: type.toLowerCase() }));
+const attackKinds = { Melee: 'melee_weapon_attack', Ranged: 'ranged_weapon_attack', 'Melee or Ranged': 'melee_or_ranged_weapon_attack' };
+// Some cards of the catalogue have an attack only as text, with "Hit:" in the wrong
+// place, or other damage under a condition ("or 2 (1d4) ... if the swarm is Bloodied").
+// The second case gives two attacks, and the one who attacks picks the right one.
+function attacksIn(action, index) {
+  const description = action.description.replace(/(Attack Roll: )Hit: ([+-]\d+, (?:reach|range) [^.]*ft\.) /, '$1$2 Hit: '), [head, hit = ''] = description.split('Hit: ');
+  const [, kind, bonus] = head.match(/^(Melee or Ranged|Melee|Ranged) Attack Roll: ([+-]\d+)/) ?? [], first = hit.split(/[.;]/, 1)[0];
+  const entry = { ...action, description, id: `monster:${index}` };
+  const other = first.match(/^(.*?damage)(?:,|—) ?or (.*?damage) if (?:the|it) [^—]*(?:—(plus .*damage))?$/);
+  if (other && kind) {
+    const [, base, changed, always = ''] = other, attack = action.attack ?? { type: attackKinds[kind], bonus: Number(bonus) };
+    return [{ ...entry, attack, damage: damageIn(`${base} ${always}`), clear: true }, { ...entry, attack, id: `${entry.id}:if`, name: `${action.name} (gdy warunek z opisu jest spełniony)`, damage: damageIn(`${changed} ${always}`), clear: true }];
+  }
+  if (action.attack || !kind || !damageIn(first).length) return [entry];
+  return [{ ...entry, attack: { type: attackKinds[kind], bonus: Number(bonus) }, damage: damageIn(first) }];
+}
 export function monsterAttacks(block) {
-  return (block?.actions ?? []).flatMap(({ name, description, attack, damage, recharge, uses_per_day }, index) => {
+  return (block?.actions ?? []).flatMap(attacksIn).flatMap(({ id, name, description, attack, damage, recharge, uses_per_day, clear }) => {
     if (!attack || !damage?.length || damage.length > 2 || recharge || uses_per_day) return [];
     const [attackText, hitText] = description.split('Hit: ');
     const hit = hitText?.split(/[.;]/, 1)[0] ?? '';
     // Some catalog damage entries describe alternatives or conditional riders.
     // Only prefill a second component if it is an unconditional part of the hit.
-    if (/\bdamage\W+or\b|\bdamage of the type\b|\binstead of dealing damage\b/i.test(description) ||
-        damage.length === 2 && (!/\bdamage plus\b/i.test(hit) || /\bif\b/i.test(hit))) return [];
+    if (!clear && /\bdamage\W+or\b|\bdamage of the type\b|\binstead of dealing damage\b/i.test(description) ||
+        !clear && damage.length === 2 && (!/\bdamage plus\b/i.test(hit) || /\bif\b/i.test(hit))) return [];
     const [base, extra] = damage;
     const damageType = ({ damage_type: type }) => damageTypeName(type[0].toUpperCase() + type.slice(1));
     const reach = attackText.match(/\breach (\d+)/i);
     const range = attackText.match(/\brange (\d+)(?:\/(\d+))?/i);
     return [{
-      id: `monster:${index}`, name, description, bonus: attack.bonus,
+      id, name, description, bonus: attack.bonus,
       melee: attack.type !== 'ranged_weapon_attack', reach: attack.reach ?? (reach && Number(reach[1])) ?? undefined,
       range: attack.range_normal ?? (range && Number(range[1])) ?? undefined,
       longRange: attack.range_long ?? (range?.[2] ? Number(range[2]) : undefined),
@@ -47,18 +66,18 @@ export function monsterMultiattack(block) {
   const feature = block?.actions?.find(action => /^Multiattack\b/i.test(action.name));
   if (!feature) return null;
   const profile = { description: feature.description, groups: null, manual: 0 };
-  const attacks = new Map(monsterAttacks(block).map(attack => [attack.name, attack.id]));
+  const known = monsterAttacks(block), idsOf = name => known.filter(attack => attack.name === name || attack.name.startsWith(`${name} (gdy `)).map(attack => attack.id);
   const sentence = feature.description.match(/^The .+? makes (.+?)\.(?: It can replace one attack with (.+)\.)?$/);
   if (!sentence) return profile;
   const combination = sentence[1].match(/^(\w+) attacks, using (.+) in any combination$/);
   const groups = combination
-    ? [{ count: attackCounts[combination[1]], ids: combination[2].split(/ (?:or|and) /).map(name => attacks.get(name)) }]
+    ? [{ count: attackCounts[combination[1]], ids: combination[2].split(/ (?:or|and) /).map(idsOf) }]
     : sentence[1].split(/, (?:and )?| and /).map(part => {
       const match = part.match(/^(\w+) (.+?) attacks?$/);
-      return match && { count: attackCounts[match[1]], ids: match[2].split(' or ').map(name => attacks.get(name)) };
+      return match && { count: attackCounts[match[1]], ids: match[2].split(' or ').map(idsOf) };
     });
-  if (groups.some(group => !group?.count || group.ids.some(id => !id))) return profile;
-  return { ...profile, groups, manual: sentence[2] ? 1 : 0 };
+  if (groups.some(group => !group?.count || group.ids.some(ids => !ids.length))) return profile;
+  return { ...profile, groups: groups.map(({ count, ids }) => ({ count, ids: ids.flat() })), manual: sentence[2] ? 1 : 0 };
 }
 
 export function srdMonster(id) {

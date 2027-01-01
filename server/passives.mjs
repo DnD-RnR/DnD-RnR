@@ -31,9 +31,9 @@ const auraWorks = f => Boolean(f.aura) && f.hp > 0 && !isIncapacitated(f);
 export function syncPassives(db, b) {
   for (const f of b.fighters) if (f.characterId) {
     const character = characterById(db, f.characterId);
-    for (const [key, read] of Object.entries(passives)) set(f, key, character ? read(character, f) : undefined);
+    for (const [key, read] of Object.entries(passives)) set(f, key, character && !f.form ? read(character, f) : undefined);
   }
-  for (const f of b.fighters) if (!f.characterId) set(f, 'keenSight', monsterSight(b.monsterStatBlocks?.[f.monsterStatBlockId]));
+  for (const f of b.fighters) if (!f.characterId || f.form) set(f, 'keenSight', monsterSight(b.monsterStatBlocks?.[f.monsterStatBlockId]));
   const sources = b.fighters.filter(auraWorks);
   for (const f of b.fighters) {
     const near = sources.filter(source => inAura(b, source, f));

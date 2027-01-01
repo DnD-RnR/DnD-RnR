@@ -181,7 +181,7 @@ const turnManeuvers = {
   'commanders-strike'({ f, body, spend }) {
     const ally = byId(body.targetId);
     check(ally && ally !== f && canReact(ally), 'Wybierz sojusznika z wolną reakcją.');
-    check(!f.wildShape && !f.pactAttackOnly && (!f.action || f.action === 'Atak' && f.attacksLeft > 0), 'Commander’s Strike zastępuje jeden atak akcji Atak.');
+    check(!f.wildShape && !f.form && !f.pactAttackOnly && (!f.action || f.action === 'Atak' && f.attacksLeft > 0), 'Commander’s Strike zastępuje jeden atak akcji Atak.');
     const targets = context().b.fighters.filter(t => t !== ally && alive(t));
     const { option: accepted, values } = ask({ kind: 'choice', to: ally.id, about: 'commander', title: `${f.name}: Commander’s Strike`, pass: true, options: [{ id: 'strike', name: 'Zaatakuj', cost: 'twoja reakcja', text: `Jeden atak bronią albo bez broni, +k${maneuverDice(f, 'commanders-strike').sides} do obrażeń.`,
       fields: [select('target', 'Cel', targets.map(option), (targets.find(t => !allies(ally, t)) ?? targets[0]).id)] }] });

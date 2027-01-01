@@ -3,6 +3,9 @@ export const timedSpellDefinitions: Record<string, { willingOnly?: boolean; self
 export function effectOptionLabel(id: string): string;
 export function effectNote(effect: { modifiers: TimedEffect['modifiers'] }): string;
 export function strongestEffects(effects?: TimedEffect[]): TimedEffect[];
+export function beastName(id: string): string;
+export function beastHp(id: string): number;
+export function formsUpTo(limit: number): string[];
 export function timedHpBonus(effects?: TimedEffect[]): number;
 export function timedAc(fighter: { ac: number | null; timedEffects?: TimedEffect[]; wearingArmor?: boolean; dexModifier?: number | null; equipmentShieldBonus?: number; equipmentAcBonus?: number; shieldAC?: number }): number | null;
 export function timedSpeedBonus(fighter: { timedEffects?: TimedEffect[] }): number;

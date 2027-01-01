@@ -38,6 +38,7 @@ import { handleRepeatSpell } from '../repeat-spells.mjs';
 import { log } from '../battle-log.mjs';
 import { persistVitals, takesPart } from './fighters.mjs';
 import { setAuraMembers } from '../passives.mjs';
+import { possibleInForm } from '../transformations.mjs';
 import { endHide, hide, search } from '../stealth.mjs';
 import { damage, spare } from './damage.mjs';
 import { rollDamage, monsterMultiattackAction, monsterMultiattackStep, attack, graze } from './attack.mjs';
@@ -116,6 +117,7 @@ export function performAction({ db, user, gm, b, body, before, owns, reactionsEn
   if (!automatic && !withoutActing.has(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
   if (kind === 'attack') requireValue(!cannotHarm(acting, b.fighters.find(f => f.id === body.targetId)), 'Charmed: nie możesz atakować sprawcy.');
   if (kind === 'move' && conditionSourcesOf(acting, 'frightened').length) requireValue(body.confirmedFearSafe === true, 'Frightened: MG musi potwierdzić, że dobrowolny ruch nie zbliża do żadnego źródła strachu.');
+  if (acting?.form && acting.characterId && !withoutActing.has(kind)) requireValue(possibleInForm(kind) && !(kind === 'ready' && body.response === 'spell'), `${acting.form.name}: w tej postaci nie mówisz, nie rzucasz czarów i nie używasz zdolności ani ekwipunku z karty.`);
   syncVows(b);
   if (!['tactical-mind', 'species-inspiration', 'award-inspiration', ...inspirationKinds].includes(kind)) b.fighters.forEach(f => { f.lastAbilityCheck = null; });
   if (acting && body.slot === 'reaction' && hasSpellCondition(acting, 'no-reactions')) throw new RuleError('Arms of Hadar: reakcje są zablokowane.');

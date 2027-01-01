@@ -28,7 +28,7 @@ const beast = ({ actor, p }) => Boolean(actor.wildShape) && p.attack.id?.startsW
 const level = (ctx, name) => classLevel(ctx.character, name);
 const types = entries => Object.entries(entries).map(([value, label]) => ({ value, label }));
 function sizeOf(b, target) {
-  return ((target.characterId ? timedSize(target) : b.monsterStatBlocks?.[target.monsterStatBlockId]?.size ?? target.size) ?? '').toLowerCase();
+  return ((target.characterId || target.form ? timedSize(target) : b.monsterStatBlocks?.[target.monsterStatBlockId]?.size ?? target.size) ?? '').toLowerCase();
 }
 const resources = ({ db, actor }, change) => { const state = resourceState(db, actor.characterId); change(state); saveResources(db, actor.characterId, state); };
 
@@ -74,7 +74,7 @@ function contextOf(db, b, p) {
 }
 export function offerRiders(db, b, p) {
   const ctx = contextOf(db, b, p);
-  if (!ctx.actor?.characterId) return [];
+  if (!ctx.actor?.characterId || ctx.actor.form) return [];
   return Object.entries(riders).flatMap(([id, rider]) => {
     const offer = !used(b, ctx.actor, rider.once) && rider.offer(ctx);
     return offer ? [{ id, label: rider.label, ...offer }] : [];
@@ -92,7 +92,7 @@ export function applyRiders(db, b, p, chosen) {
   const ids = Object.keys(chosen ?? {}).filter(id => chosen[id]), ctx = contextOf(db, b, p), parts = [], later = [];
   let attackType = p.attack.type;
   for (const id of ids) {
-    const rider = Object.hasOwn(riders, id) && riders[id], answer = chosen[id], offer = rider && ctx.actor?.characterId && !used(b, ctx.actor, rider.once) ? rider.offer(ctx) : null;
+    const rider = Object.hasOwn(riders, id) && riders[id], answer = chosen[id], offer = rider && ctx.actor?.characterId && !ctx.actor.form && !used(b, ctx.actor, rider.once) ? rider.offer(ctx) : null;
     check(offer, `${rider?.label ?? 'Dodatek do trafienia'}: to trafienie nie spełnia warunków albo zdolność wykorzystano już w tej turze.`);
     if (offer.dice) {
       const count = offer.dice[0] * (p.critical ? 2 : 1), type = offer.types ? answer.type : offer.type;

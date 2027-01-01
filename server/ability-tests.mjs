@@ -23,7 +23,7 @@ export function testBonus(db, f, body) {
   check(definitions.abilities.some(a => a.id === ability), 'Wybierz cechę.');
   if (body.primal) check(!save && f.rage && f.rageProfile?.primalKnowledge && primalSkills.includes(body.skill), 'Primal Knowledge jest niedostępne.');
   let bonus = save ? f.saves[ability] : skill ? s.skills[skill.id] : s.abilities[ability].modifier;
-  if (f.wildShape && !save) bonus = skill ? f.formSkills[skill.id] : f.formAbilities[ability];
+  if ((f.wildShape || f.form) && !save) bonus = skill ? f.formSkills[skill.id] : f.formAbilities[ability];
   if (body.primal) {
     const traits = characterTraits(c, stored), extra = traits.skillBonuses[skill.id];
     check(s.abilities.str.modifier != null && extra != null, 'Uzupełnij Siłę postaci.');

@@ -1,5 +1,5 @@
 import { fighterClassLevel } from '../../../shared/class-levels.mjs';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import type { useBattle } from './LiveBattle';
 import type { Combat, Combatant } from './battle-types';
 import { CreatureChecks } from './MovementForms';
@@ -91,6 +91,9 @@ function VowForm({ actor, b, pending, send }: { actor: Combatant; b: Combat; pen
     <button className="primary-button" disabled={pending}>Przenieś przysięgę</button></form>;
 }
 
+// What a spell cast earlier still gives in the shape of a beast.
+const lasting = ['blast', 'star', 'respite'];
+
 // What a character can do on its own turn besides the ordinary options: maneuvers,
 // abilities with their own resource and spells that last.
 export function AbilityControls({ controller, actor }: { controller: Controller; actor: Combatant }) {
@@ -103,7 +106,7 @@ export function AbilityControls({ controller, actor }: { controller: Controller;
   const freeStar = star && !star.struck && star.castTurn === `${b.round}:${b.fighters[b.turn].id}`;
   const slots = c.slots.filter(slot => slot.source === 'slot' && slot.remaining > 0), ward = c.arcaneWard, legend = c.pools?.find(pool => pool.id === 'living-legend');
   const dominated = b.fighters.filter(f => f.masterId === actor.id);
-  const sections: ReactNode[] = [
+  const sections = ([
     c.maneuvers?.length ? <ManeuverForm key="maneuver" {...props} /> : null,
     c.bard ? <BardForm key="bard" {...props} /> : null,
     spheres > 0 && !actor.bonus ? <StrikeForm key="blast" {...props} action="energy-blast" title={`Energy Blast: ${spheres} kul`} note="Akcja dodatkowa i jedna kula: atak czarem do 120 stóp, 3k6." types={[['Acid', 'Kwas'], ['Cold', 'Zimno'], ['Fire', 'Ogień'], ['Lightning', 'Błyskawice'], ['Thunder', 'Grom']]} /> : null,
@@ -116,6 +119,6 @@ export function AbilityControls({ controller, actor }: { controller: Controller;
       <button type="button" className="text-button" disabled={pending || !pool.remaining} onClick={() => void send({ kind: 'pool-change', actorId: actor.id, pool: pool.id, spent: 1 })}>Zużyj 1</button>
       <button type="button" className="text-button" disabled={pending || pool.remaining >= pool.max} onClick={() => void send({ kind: 'pool-change', actorId: actor.id, pool: pool.id, spent: -1 })}>Zwróć 1</button></div>),
     c.cleric?.interventionAvailable && !actor.action ? <InterventionSpells key="intervention" characterId={actor.characterId} state={c}>{spells => <SpellCastForm controller={controller} actor={actor} slot="action" intervention={spells} />}</InterventionSpells> : null,
-  ].filter(Boolean);
+  ] as ReactNode[]).filter((section): section is ReactElement => Boolean(section)).filter(section => !actor.form || lasting.includes(String(section.key)) || dominated.some(f => f.id === section.key));
   return sections.length ? <div className="ability-controls">{sections}</div> : null;
 }

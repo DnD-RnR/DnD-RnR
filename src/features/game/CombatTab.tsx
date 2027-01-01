@@ -8,6 +8,7 @@ import { Card } from '../../components/ui/Card';
 import { useEffect, useMemo, useState } from 'react';
 import { api, type Character, type CharacterStatistics, type InventoryItem } from '../../api';
 import { spellById, spellcastingProfile, type Spell } from '../../../shared/spellcasting.mjs';
+import { automationLabel } from '../../../shared/spell-automation.mjs';
 import { weaponDamage } from '../../lib/weapons';
 import { characterTraits } from '../../../shared/character-traits.mjs';
 import { masteryProperties } from '../../../shared/weapon-mastery.mjs';
@@ -28,7 +29,7 @@ function SpellList({ spells }: { spells: readonly Spell[] }) {
   return <ul className="combat-spell-list">
     {spells.map(spell => <li key={spell.id}>
       <a href={spell.url} target="_blank" rel="noreferrer">{spell.name} ↗</a>
-      <small>{spell.level === 0 ? 'Sztuczka' : `${spell.level}. krąg`} · {spell.castingTime}</small>
+      <small>{spell.level === 0 ? 'Sztuczka' : `${spell.level}. krąg`} · {spell.castingTime} · {automationLabel(spell.id)}</small>
     </li>)}
   </ul>;
 }

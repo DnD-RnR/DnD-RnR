@@ -1,5 +1,6 @@
 import { RuleError } from './errors.mjs';
 import definitions from './statistics.json' with { type: 'json' };
+import beasts from './beast-forms.json' with { type: 'json' };
 const dominate = { concentration: true, targets: 1, save: 'wis', condition: 'charmed', dominate: true, requiresSight: true, dismissible: true };
 // SRD 5.2 pp. 106, 179: different spells combine; strongest/latest same spell wins.
 export const timedSpellDefinitions = {
@@ -44,6 +45,8 @@ export const timedSpellDefinitions = {
   'pass-without-trace': { seconds: 3600, concentration: true, targets: 50, withCaster: true, skillBonus: { stealth: 10 } },
   'faerie-fire': { seconds: 60, concentration: true, targets: 50, save: 'dex', outlined: true },
   blur: { seconds: 60, concentration: true, self: true, targets: 1, blurred: true },
+  // A transformation: the target takes the card of the chosen Beast, see server/transformations.mjs.
+  polymorph: { seconds: 3600, concentration: true, targets: 1, save: 'wis', mayAgree: true, requiresSight: true, choice: 'form', effectOptions: beasts.map(beast => beast.id) },
   confusion: { seconds: 60, concentration: true, targets: 50, save: 'wis', repeatSave: 'wis', confusion: true },
 };
 // Effects of the same kind that are not a whole spell: an ability of a class, a
@@ -97,9 +100,15 @@ export function timedSize(fighter) {
 }
 export const timedResistance = (fighter, type) => strongestEffects(fighter.timedEffects).some(e => e.modifiers.resistances?.includes(type));
 // What a choice made with the spell means, for the list of effects.
-const labelOf = id => [...definitions.skills, ...definitions.abilities].find(entry => entry.id === id)?.label ?? id;
+const challengeNames = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
+const beastLabel = id => { const beast = beasts.find(beast => beast.id === id); return beast && `${beast.name} · SW ${challengeNames[beast.cr] ?? beast.cr} · ${beast.hp} PW`; };
+const labelOf = id => [...definitions.skills, ...definitions.abilities].find(entry => entry.id === id)?.label ?? beastLabel(id) ?? id;
 export const effectOptionLabel = labelOf;
-export const effectNote = ({ modifiers }) => modifiers.skill ? labelOf(modifiers.skill) : modifiers.checkAdvantage ? labelOf(modifiers.checkAdvantage) : modifiers.energyProtection ? modifiers.resistances?.join(', ') : '';
+export const beastName = id => beasts.find(beast => beast.id === id)?.name ?? id;
+export const beastHp = id => beasts.find(beast => beast.id === id)?.hp ?? 0;
+// Forms that a target of this Challenge Rating or level can take.
+export const formsUpTo = limit => beasts.filter(beast => beast.cr <= limit).map(beast => beast.id);
+export const effectNote = ({ modifiers }) => modifiers.form ? beastName(modifiers.form) : modifiers.skill ? labelOf(modifiers.skill) : modifiers.checkAdvantage ? labelOf(modifiers.checkAdvantage) : modifiers.energyProtection ? modifiers.resistances?.join(', ') : '';
 // Dice added to a check with the chosen skill.
 export const checkDieFor = (fighter, skill) => skill ? strongestEffects(fighter?.timedEffects).filter(e => e.modifiers.checkDie && e.modifiers.skill === skill).map(e => ({ name: e.name, die: e.modifiers.checkDie })) : [];
 export const timedSkillBonus = (fighter, skill) => strongestEffects(fighter?.timedEffects).reduce((n, e) => n + (e.modifiers.skillBonus?.[skill] ?? 0), 0);

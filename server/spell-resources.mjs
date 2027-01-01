@@ -2,7 +2,7 @@ import { classLevel, subclassLevel, proficiencyBonus } from '../shared/class-lev
 import { characterById } from './characters.mjs';
 import { poolLeft, poolMax, restPools } from '../shared/class-pools.mjs';
 import { abilityKinds, chargesWard, chargeWard, featureCast, isFeatureCast, passAbilityTime, poolsFor, restAbilities, spendFeatureCast, useAbility } from './class-abilities.mjs';
-import { RuleError, ruleMessage } from '../shared/errors.mjs';
+import { check, RuleError, ruleMessage } from '../shared/errors.mjs';
 import { Question } from './reactions/flow.mjs';
 import { inActiveCombat } from './active-battle.mjs';
 import { selectedFightingStyles, wizardCantrips } from '../shared/fighting-style.mjs';
@@ -14,7 +14,8 @@ import { advanceSpeciesTime } from './species.mjs';
 import { speciesOutside } from './species-outside.mjs';
 import { characterZoneConditions } from './spell-zones.mjs';
 import { endProtectiveSpell } from './protective-spells.mjs';
-import { timedSpeedMultiplier, timedFlySpeed, timedSize, timedDarkvision } from '../shared/timed-effects.mjs';
+import { formsUpTo, timedSpeedMultiplier, timedFlySpeed, timedSize, timedDarkvision } from '../shared/timed-effects.mjs';
+import { sheetForm } from './transformations.mjs';
 import { spellClimbSpeed } from './spell-conditions.mjs';
 import { conditionsOf, conditionSpeedZero, isIncapacitated } from '../shared/conditions.mjs';
 import { restWarlock, useWarlockFeature } from './warlock-features.mjs';
@@ -179,10 +180,10 @@ export function publicCaster(db, id) {
   const conditionSubject = { poisonConditionImmune: Boolean(landWard(c.character, c.stats.spells.choices)), speciesEffects, zoneConditions: characterZoneConditions(db, id), hp: summary.hp, knockedOut: c.state.knockedOut, conditionSources: c.state.conditionSources, exhaustion: c.state.exhaustion, manualConditions: c.state.manualConditions, timedEffects, prone: c.state.prone };
   if (isIncapacitated(conditionSubject)) delete speciesEffects.flight;
   const conditions = [...conditionsOf(conditionSubject)];
-  const form = c.state.wildShape?.expiresAt > Date.now() ? druidForms.find(f => f.id === c.state.wildShape.formId) : null;
+  const wild = c.state.wildShape?.expiresAt > Date.now() ? druidForms.find(f => f.id === c.state.wildShape.formId) : null, form = sheetForm(timedEffects) ?? wild;
   const traits = characterTraits(c.character, c.stats);
   const walk = form?.speed ?? summary.speed;
-  const baseAc = form && isMoonDruid(c.character) ? Math.max(form.ac, 13 + (summary.abilities.wis.modifier ?? 0)) : form?.ac ?? summary.ac;
+  const baseAc = form && form === wild && isMoonDruid(c.character) ? Math.max(form.ac, 13 + (summary.abilities.wis.modifier ?? 0)) : form?.ac ?? summary.ac;
   const effectiveStats = {
     hp: summary.hp,
     maxHp: summary.maxHp == null ? null : summary.maxHp + timedHpBonus(timedEffects),
@@ -200,7 +201,7 @@ export function publicCaster(db, id) {
   effectiveStats.swimSpeed = spellClimbSpeed({ ...conditionSubject, speed: walk ?? 0, climbSpeed: form ? form.swim ?? 0 : traits.swimSpeed == null ? 0 : walk ?? 0 });
   effectiveStats.climbSpeed = spellClimbSpeed({ ...conditionSubject, speed: form?.speed ?? summary.speed ?? 0, climbSpeed: form?.climb ?? (traits.climbSpeed == null ? 0 : summary.speed ?? 0) });
   const rest = restOf(db, id, c.state);
-  return { conditions, resting: rest && { kind: rest.kind, stopped: Boolean(rest.stopped) }, knockedOut: Boolean(storedKnockout(c.state, summary.hp)), effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), fastCraftOpen: c.state.fastCraftOpen === true, song: songView(db, c.character, c.stats, c.state), spareInspiration: spareInspirationView(db, id, c.state), inspiringMagic: inspiringMagicView(db, id, c.state), understandingOfDeath: understandingOfDeathReady(db, id, c.state), knowledgeFromTheDead: knowledgeFromTheDead(db, id), tireless: tirelessProfile(c.character, c.stats.values.wis, c.state), activeEffects: publicEffects(c.state.activeEffects), concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: classLevel(c.character, 'Druid') >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: subclassLevel(c.character, 'Circle of the Land') >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: subclassLevel(c.character, 'Circle of the Land') >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: poolLeft('moonlight-step', c.character, c.state, { wis: c.ability }), forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, pools: c.pools, arcaneWard: c.state.arcaneWard ?? null, cosmicOmen: c.state.cosmicOmen ?? null, hpDebts: c.state.hpDebts ?? [], stolenSpells: c.state.stolenSpells ?? [], lostSpells: c.state.lostSpells ?? [], reactionSettings: c.state.reactionSettings ?? null, companions: publicCompanions(c), invocations: c.stats.traits?.invocations ?? [], maneuvers: isBattleMaster(c.character) ? c.stats.traits?.maneuvers ?? [] : [], resourceVersion: c.state.version };
+  return { level: c.character.level, conditions, resting: rest && { kind: rest.kind, stopped: Boolean(rest.stopped) }, knockedOut: Boolean(storedKnockout(c.state, summary.hp)), effectiveStats, fighter: fighterProfile(c.character, c.state), cleric: clericResources(c.character, c.state, c.stats.spells.choices), bard: bardResources(c.character, c.ability, c.state), bardicInspiration: activeInspiration(c.state), hitDice: hitDiceStatus(c.character, c.stats, c.state), fastCraftOpen: c.state.fastCraftOpen === true, song: songView(db, c.character, c.stats, c.state), spareInspiration: spareInspirationView(db, id, c.state), inspiringMagic: inspiringMagicView(db, id, c.state), understandingOfDeath: understandingOfDeathReady(db, id, c.state), knowledgeFromTheDead: knowledgeFromTheDead(db, id), tireless: tirelessProfile(c.character, c.stats.values.wis, c.state), activeEffects: publicEffects(c.state.activeEffects), concentration: c.state.concentration ?? null, warlock: warlockProfile(c.character, c.stats.values.cha, c.state), psiWarrior: psiResources(c.character, c.state), paladin: { ...paladinResources(c.character, c.state), channelDivinityDc: c.dc }, druid: { ...druidProfile(c.character), uses: wildShapeUses(c.character, c.state), wildResurgenceSlotAvailable: classLevel(c.character, 'Druid') >= 5 && !c.state.wildResurgenceSlotUsed, natureMagicianAvailable: druidProfile(c.character).archdruid && !c.state.natureMagicianUsed, naturalRecoveryCastAvailable: subclassLevel(c.character, 'Circle of the Land') >= 6 && !c.state.naturalRecoveryCastUsed, naturalRecoverySlotsAvailable: subclassLevel(c.character, 'Circle of the Land') >= 6 && !c.state.naturalRecoverySlotsUsed, moonlightStepRemaining: poolLeft('moonlight-step', c.character, c.state, { wis: c.ability }), forms: c.stats.traits?.druidForms ?? [], wildShape: c.state.wildShape?.expiresAt > Date.now() ? c.state.wildShape : null, companion: c.state.wildCompanion ?? null }, slots: c.slots, spells: c.spells, ability: c.ability, attack: c.attack, dc: c.dc, error: c.error, species: c.species, barbarian: { ...rageProfile(c.character), uses: Math.min(rageProfile(c.character).max, c.state.rageUses ?? rageProfile(c.character).max), relentlessDC: c.state.relentlessRageDC ?? 10, recoveryAvailable: c.state.persistentRageAvailable !== false }, pools: c.pools, arcaneWard: c.state.arcaneWard ?? null, cosmicOmen: c.state.cosmicOmen ?? null, hpDebts: c.state.hpDebts ?? [], stolenSpells: c.state.stolenSpells ?? [], lostSpells: c.state.lostSpells ?? [], reactionSettings: c.state.reactionSettings ?? null, companions: publicCompanions(c), invocations: c.stats.traits?.invocations ?? [], maneuvers: isBattleMaster(c.character) ? c.stats.traits?.maneuvers ?? [] : [], resourceVersion: c.state.version };
 }
 // The DC of an effect that a monster has put on the character is known only to the GM, who sees it in the battle.
 const publicEffects = (effects = []) => effects.map(({ dc, attack, ...effect }) => effect.sourceCharacterId ? { ...effect, dc, attack } : effect);
@@ -226,6 +227,7 @@ function spendCasting(db, id, spellId, level, source, options = {}) {
     return { ...c, spell, castingLevel: level };
   }
   const spell = c.spells.find(s => s.id === spellId);
+  if (c.state.activeEffects?.some(effect => effect.modifiers.form)) throw new RuleError('Polymorph: w postaci bestii nie mówisz i nie rzucasz czarów.');
   if (c.state.wildShape?.expiresAt > Date.now() && !canCastInWildShape(c.character, spell)) throw new RuleError('Tego czaru nie można rzucić w Wild Shape.');
   if (c.error || !spell) throw new RuleError(c.error || 'Ten czar nie jest przygotowany ani dostępny dla postaci.');
   if (spell.ritualOnly && !options.ritual) throw new RuleError('Ten czar jest dostępny wyłącznie jako rytuał poza walką.');
@@ -439,14 +441,16 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
         latest.castHistory = [...(latest.castHistory ?? []), record].slice(-50);
         saveResources(db, id, latest);
         const definition = timedSpellDefinitions[cast.spell.id];
-        if (definition && !definition.save && !definition.hostile) {
+        // On oneself Polymorph needs no saving throw: the caster agrees.
+        if (definition?.mayAgree) check(formsUpTo(cast.character.level).includes(body.effectChoice), 'Ta bestia ma wyższą Skalę Wyzwania niż twój poziom.');
+        if (definition && (!definition.save || definition.mayAgree) && !definition.hostile) {
           if (definition.ward && cast.dc == null) throw new RuleError('Uzupełnij ST Sanctuary.');
           if (definition.mageArmor && (cast.stats.values.dex == null || cast.equipment.some(item => item.equipped && item.armorCategory && item.armorCategory !== 'shield'))) throw new RuleError('Mage Armor wymaga celu bez pancerza i znanego DEX.');
           applyTimedEffect(db, { round: 0, sessionId: null, startedAt: null }, source, source, cast.spell, cast.castingLevel, randomUUID(), { effectChoice: body.effectChoice, dc: cast.dc, attack: cast.attack, ability: cast.ability, withoutConcentration: cast.withoutConcentration });
           record.resolution = `${ward ? `${ward} ` : ''}Aktywny efekt zastosowany do własnej postaci.`;
         }
         if (companionSources[cast.spell.id]) {
-          const { entry } = callCompanion(db, id, { ...body.companion, via: cast.spell.id, level: cast.castingLevel, concentrationKey: cast.spell.id === 'summon-construct' ? source.concentrationKey : null });
+          const { entry } = callCompanion(db, id, { ...body.companion, via: cast.spell.id, level: cast.castingLevel, concentrationKey: companionSources[cast.spell.id].concentration ? source.concentrationKey : null });
           record.resolution = `${ward ? `${ward} ` : ''}Przywołano: ${entry.name}.`;
         }
         db.exec('RELEASE outside_spell');

@@ -12,6 +12,7 @@ import { isIncapacitated } from '../../shared/conditions.mjs';
 import { syncConditionConsequences } from '../conditions.mjs';
 import { releaseTimedEffects, syncTimedEffects } from '../timed-effects.mjs';
 import { syncSpellConditions } from '../spell-conditions.mjs';
+import { syncForms } from '../transformations.mjs';
 import { syncPassives } from '../passives.mjs';
 import { syncHex } from '../warlock-features.mjs';
 import { syncDivineSense, syncVows } from '../paladin.mjs';
@@ -60,6 +61,7 @@ export function synchronize({ db, b, action, body }) {
   syncSpellConditions(b, db);
   syncTimedEffects(db, b, persistVitals);
   if (syncConditionConsequences(db, b)) { syncSpellConditions(b, db); syncTimedEffects(db, b, persistVitals); }
+  syncForms(db, b, persistVitals, log);
   syncWildShapes(db, b);
   syncDivineSense(db, b);
   requireValue(!b.fighters.some(f => f.relentlessRagePending) || action === 'act' && body.kind === 'relentless-rage', 'Najpierw rozstrzygnij Relentless Rage.');
@@ -91,6 +93,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   syncSpellConditions(b, db);
   syncTimedEffects(db, b, persistVitals);
   if (syncConditionConsequences(db, b)) { syncSpellConditions(b, db); syncTimedEffects(db, b, persistVitals); }
+  syncForms(db, b, persistVitals, log);
   if (!b.active) { b.legendaryWindow = null; for (const f of b.fighters) { f.rage = null; f.divineForm = null; } syncBarbarianFeatures(db, b, persistVitals); releaseTimedEffects(db, b); releaseRepeatSpells(db, b); releaseSpecies(db, b); }
   syncTurnUndead(b);
   syncNatureSanctuary(b);
@@ -99,7 +102,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   if (!b.pending && b.weaponAfterAttack && !b.events?.length) {
     const { actorId, plan } = b.weaponAfterAttack;
     const actor = b.fighters.find(f => f.id === actorId);
-    if (actor?.hp > 0 && !isIncapacitated(actor) && !actor.wildShape) changeCombatGear(db, b, actor, plan, 'po ataku');
+    if (actor?.hp > 0 && !isIncapacitated(actor) && !actor.wildShape && !actor.form) changeCombatGear(db, b, actor, plan, 'po ataku');
     delete b.weaponAfterAttack;
   }
   const previousCurrent = b.fighters[b.turn]?.id;
