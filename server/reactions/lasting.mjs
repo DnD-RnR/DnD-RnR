@@ -87,6 +87,13 @@ const strikes = {
   'holy-star': { spell: 'holy-star-of-mystra', name: 'Holy Star of Mystra', dice: 4, sides: 10, types: ['Force', 'Radiant'], bonus: effect => effect.ability ?? 0 },
 };
 export function handleLasting({ b, db, body, gm, canControl, activeMember }) {
+  // In a small room the GM says it once for everybody, until something else is said.
+  if (body.kind === 'close-together') {
+    check(context() && gm && (body.feet === null || [30, 60, 120].includes(body.feet)), 'Odległość wszystkich istot podaje MG: 30, 60 albo 120 stóp.');
+    if (body.feet) b.closeTogether = body.feet; else delete b.closeTogether;
+    say(body.feet ? `MG: wszyscy widzą się nawzajem i są w odległości do ${body.feet} stóp.` : 'MG: odległości i widoczność znów potwierdzane osobno.');
+    return true;
+  }
   if (body.kind === 'block-reactions') {
     const f = b.fighters.find(f => f.id === body.fighterId);
     check(gm && f && typeof body.blocked === 'boolean', 'O braku reakcji spoza zasad aplikacji decyduje MG.');

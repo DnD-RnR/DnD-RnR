@@ -1,4 +1,4 @@
-import { conditionsOf, isUnhindered } from '../../shared/conditions.mjs';
+import { canSeeConditionTarget, conditionsOf, isUnhindered } from '../../shared/conditions.mjs';
 import { isParty } from '../../shared/sides.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { ask, context } from './flow.mjs';
@@ -22,9 +22,16 @@ const key = fact => `${fact.kind}:${fact.pair.join(':')}`;
 export function isKnown(fact) {
   if (!fact.pair) return false;
   if (fact.pair[0] === fact.pair[1]) return true;
+  const { closeTogether } = context().b;
+  if (closeTogether && (fact.kind === 'near' ? closeTogether <= fact.feet : apparent(...fact.pair))) return true;
   const known = context().b.facts?.[key(fact)];
   return Boolean(known && known.state === state(fact) && (fact.feet == null || known.feet <= fact.feet))
     || fact.kind === 'senses' && isKnown({ ...fact, kind: 'sees' });
+}
+// Nothing that the application knows of hides one from the other.
+function apparent(viewer, target) {
+  const [f, other] = [viewer, target].map(id => context().b.fighters.find(f => f.id === id));
+  return Boolean(f && other && !other.hidden && canSeeConditionTarget(f, other));
 }
 export function remember(fact) {
   if (!fact.pair || fact.pair[0] === fact.pair[1]) return;

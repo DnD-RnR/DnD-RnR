@@ -218,3 +218,18 @@ test('Dominate: two people who answer the same question at the same time', () =>
   s.answer(s.call(''), {});
   assert.deepEqual([Boolean(s.fighter('hero').reaction), Boolean(s.fighter('ogre').reaction)], [true, true]);
 }));
+
+test('the GM says once that everybody is close and visible; only what is still unknown is asked', () => on({ friend: { ...flare, values: { wis: 20 } }, first: 'ogre' }, s => {
+  for (const [feet, user] of [[30, s.player], [45, s.gm], [undefined, s.gm]]) assert.equal(s.call('act', { kind: 'close-together', feet }, user).status, 409);
+  s.act({ kind: 'close-together', feet: 60 });
+  const use = { use: { friend: { 'warding-flare': {} } } }, again = () => s.edit((b, f) => { delete b.facts; b.pending = null; f('friend').reaction = ''; f('ogre').action = ''; f('ogre').attacksLeft = 0; });
+  assert.ok(kinds(s.play(claw(s, 'hero', { rollLater: true }), use)).includes('facts'), '60 feet say nothing about 30');
+  again(); s.act({ kind: 'close-together', feet: 30 });
+  assert.deepEqual(kinds(s.play(claw(s, 'hero', { rollLater: true }), use)), ['choice', 'roll']);
+  // One that hides is not seen by everybody, so the GM is asked again.
+  again(); clawed(s, 'ogre', { hidden: true });
+  assert.ok(kinds(s.play(claw(s, 'hero', { rollLater: true }), use)).includes('facts'));
+  again(); clawed(s, 'ogre', { hidden: false });
+  s.act({ kind: 'close-together', feet: null });
+  assert.ok(kinds(s.play(claw(s, 'hero', { rollLater: true }), use)).includes('facts'));
+}));

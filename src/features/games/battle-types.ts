@@ -68,6 +68,8 @@ export type Combat = {
   reactionsEnabled?: boolean;
   // A scene outside a battle: no initiative and no turns.
   scene?: boolean;
+  // The GM has said that everybody sees everybody within so many feet.
+  closeTogether?: number;
   flow?: Flow;
   // Kinds of d20 rolls that somebody may want to change before the dice are thrown.
   rollsLater?: Record<string, ('attack' | 'save' | 'check')[]>;

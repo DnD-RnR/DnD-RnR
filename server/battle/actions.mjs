@@ -51,7 +51,7 @@ const withoutActing = new Set([
   'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn',
   'delayed-spell', 'condition-save', 'spell-save', 'dispel-check', 'concentration',
   'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-font', 'end-concentration',
-  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'restore-reaction', 'pool-change',
+  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change',
 ]);
 
 // Asked in this order. Each one recognises its own actions and returns true once

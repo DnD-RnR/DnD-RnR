@@ -116,6 +116,8 @@ export function LiveBattle({ controller, onReturnToExploration }: { controller: 
     <div className="battle-toolbar">
       {scene && response.gm && <SceneTime disabled={busy || Boolean(battle.pending)} onPass={seconds => void mutate('next', { seconds })} />}
       {!scene && !flow && (response.gm || controls && !battle.legendaryWindow) && <button className="primary-button" disabled={pending || Boolean(battle.pending && (battle.legendaryWindow || !response.gm || battle.pending.kind === 'spell' && (battle.pending.delayedDamageId || battle.pending.zoneId)))} onClick={() => { if (!battle.pending || window.confirm('Pominąć nierozstrzygnięte działanie i przejść dalej?')) void mutate('next'); }}>{battle.legendaryWindow ? 'Zamknij akcje legendarne i przejdź dalej' : response.gm ? 'Następna tura' : 'Zakończ turę'}</button>}
+      {response.gm && battle.reactionsEnabled && <label>Odległości i widoczność<select value={battle.closeTogether ?? ''} disabled={busy} onChange={e => void mutate('act', { kind: 'close-together', feet: Number(e.target.value) || null })}>
+        <option value="">Pytaj mnie, gdy to ważne dla reakcji</option>{[30, 60, 120].map(feet => <option key={feet} value={feet}>Wszyscy się widzą, do {feet} stóp od siebie</option>)}</select></label>}
       {response.gm && <button className="text-button danger-button" disabled={pending} onClick={() => { if (window.confirm(`${scene ? 'Zamknąć scenę' : 'Zakończyć walkę'}? Zapisane obrażenia pozostaną na kartach postaci.`)) void mutate('end'); }}>{scene ? 'Zamknij scenę' : 'Zakończ walkę'}</button>}
     </div>
     {battle.legendaryWindow && !response.gm && <p role="status">MG rozstrzyga akcje legendarne po zakończonej turze.</p>}
