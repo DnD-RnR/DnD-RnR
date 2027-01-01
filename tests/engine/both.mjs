@@ -31,22 +31,27 @@ function comparable(db, body) {
 }
 // Fields that exist on one side only: new ones, and the empty ones of the removed way of asking for a reaction.
 const oneSided = new Set(['reactionList', 'vow', 'reactionSettings', 'offered', 'facts', 'spellId', 'castingLevel', 'askAlways', 'mutedReactions', 'place', 'pools', 'arcaneWard', 'cosmicOmen', 'hpDebts', 'stolenSpells', 'lostSpells', 'companions', 'invocations', 'maneuvers', 'mantle', 'combat', 'featureCast', 'poleStrike',
-  'conditionImmunities', 'hypervigilant', 'concentrationAdvantage', 'charmImmune', 'mindWard', 'castTurn', 'ability', 'attack', 'natural', 'melee', 'lastAbilityCheck', 'lastSavingThrow',
+  'conditionImmunities', 'hypervigilant', 'concentrationAdvantage', 'charmImmune', 'mindWard', 'castTurn', 'ability', 'attack', 'rollsLater', 'rolled', 'alwaysReactions', 'always', 'orderedBy', 'protectors', 'triggerId', 'closeTogether', 'natural', 'melee', 'lastAbilityCheck', 'lastSavingThrow',
   'reactionDeferred', 'protectionAvailable', 'fallWaterTried', 'aloft', 'rerollModifier', 'rerollDisadvantage', 'rerollAdvantage', 'bardRoll', 'suspendedAction', 'speciesReduction', 'speciesDamageEvent', 'barbarianDamageEvent']);
+// What a player no longer sees: the rolls and the defences of targets, and the DC of a monster.
+const hiddenOfTarget = new Set(['total', 'defenses', 'conditionImmune', 'shapeShifted', 'heatHolder', 'heatDamaged', 'canDrop']);
+const hides = (a, e, name, parent) => name === 'dc' ? a.dc === null && typeof e.dc === 'number' : parent === 'targets' && hiddenOfTarget.has(name) && a[name] === undefined;
 // Counted anew: who has moved away, and the speeds from the cards of monsters.
 const recounted = new Set(['place', 'swimSpeed', 'climbSpeed', 'flySpeed']);
 // Sentences that were changed on purpose.
 const reworded = { move: /^(Podaj długość ruchu w stopach|MG musi określić liczbę stóp)/, 'epic-fate-manual': /^(Improve Fate: p|P)odaj potwierdzony przez MG wynik testu/,
   'condition-source': /^(Mindless Rage: niewrażliwość na Charmed i Frightened|Ta istota jest niewrażliwa na ten stan)\.$/ };
-const unspoken = (seen, kind) => JSON.parse(JSON.stringify(seen).replaceAll(' Przed lądowaniem można użyć Feather Fall.', ''), (key, value) => key === 'error' && reworded[kind]?.test(value) ? 'reworded' : value);
+// The same refusal in all rolls; the number of a monster's save left the log.
+const twoDice = /^(Podaj (wynik )?k20 i drugą kość przy ułatwieniu|Defy Death wymaga dwóch kości k20)/, rolledOpenly = /(Clairvoyant Combatant — \p{L}+) \(\d+\)/gu;
+const unspoken = (seen, kind) => JSON.parse(JSON.stringify(seen).replaceAll(' Przed lądowaniem można użyć Feather Fall.', '').replace(rolledOpenly, '$1'), (key, value) => key === 'error' && (reworded[kind]?.test(value) || twoDice.test(value)) ? 'reworded' : value);
 // Leaves in both only what the earlier engine knows.
-function align(a, e, key = '') {
+function align(a, e, key = '', parent = '') {
   if (!a || !e || typeof a !== 'object' || typeof e !== 'object') return;
   // A spell that has become automatic differs only in its description.
   if (key === 'spells') for (const list of [a, e]) if (Array.isArray(list)) for (const spell of list) if (spell?.id && !before5[spell.id]) delete spell.effect;
   for (const name of new Set([...Object.keys(a), ...Object.keys(e)])) {
-    if (recounted.has(name) || oneSided.has(name) && (a[name] === undefined || e[name] === undefined)) { delete a[name]; delete e[name]; }
-    else align(a[name], e[name], name);
+    if (hides(a, e, name, parent) || recounted.has(name) || oneSided.has(name) && (a[name] === undefined || e[name] === undefined)) { delete a[name]; delete e[name]; }
+    else align(a[name], e[name], name, Array.isArray(a) ? key : '');
   }
 }
 const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
