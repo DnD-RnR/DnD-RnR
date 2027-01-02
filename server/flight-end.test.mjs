@@ -62,3 +62,53 @@ test('Wild Shape zakończony pod Polymorph nie zgłasza lotu, którego i tak nie
   s.act({ kind: 'condition', actorId: s.ids.ogre, condition: 'prone', enabled: true });
   assert.deepEqual([s.fighter('friend').form.original.wildShape, review(s, 'friend')], [null, false]);
 }));
+
+// Wings last for minutes, so they often end between two actions. What the first
+// action after that finds is already without them.
+const ally = { classId: 'fighter', level: 5 };
+const wings = {
+  Dragonborn: { hero: { ...ally, species: 'Smokowiec (Dragonborn)', traits: { dragonbornAncestry: ['fire'] } }, effect: 'flight', open: { kind: 'species-flight', slot: 'bonus' } },
+  Aasimar: { hero: { ...ally, species: 'Aasimar', traits: { aasimarSize: ['medium'] } }, effect: 'revelation', open: { kind: 'species-revelation', form: 'wings' } },
+};
+const nextActions = {
+  'działanie MG': s => s.act({ kind: 'condition', actorId: s.ids.ogre, condition: 'prone', enabled: true }),
+  'działanie gracza': s => s.play({ kind: 'dodge', slot: 'action' }, {}, s.player),
+  'koniec tury': s => assert.equal(s.call('next', {}, s.gm).status, 200),
+};
+const left = (s, effect) => Boolean(s.fighter('hero').speciesEffects?.[effect]);
+for (const [species, { hero, effect, open }] of Object.entries(wings)) {
+  const spread = work => on({ hero }, s => { turnOf(s, 'hero'); s.play(open, {}, s.player); work(s); });
+  const expire = s => s.edit((b, of) => { of('hero').speciesEffects[effect].expiresAt = 1; });
+  for (const [name, act] of Object.entries(nextActions)) test(`${species}: skrzydła wygasły między działaniami, a następne to ${name}`, () => spread(s => {
+    up(s); act(s);
+    assert.deepEqual([left(s, effect), review(s)], [true, false], 'skrzydła działają');
+    turnOf(s, 'hero'); expire(s); act(s);
+    assert.deepEqual([left(s, effect), review(s)], [false, true]);
+    assert.equal(s.call('', {}, s.gm).battle.fighters.find(f => f.id === s.ids.hero).flightNeedsReview, true);
+    s.act({ kind: 'flight-state', actorId: s.ids.hero, aloft: false });
+    turnOf(s, 'hero'); act(s);
+    assert.equal(review(s), false, 'po lądowaniu powiadomienie nie wraca');
+  }));
+  test(`${species}: skrzydła kończą się z upływem rund`, () => spread(s => {
+    up(s);
+    s.edit((b, of) => { of('hero').speciesEffects[effect].endRound = b.round + 1; });
+    for (let turn = 0; turn < 2; turn++) { nextActions['koniec tury'](s); assert.equal(review(s), false); }
+    nextActions['koniec tury'](s);
+    assert.deepEqual([left(s, effect), review(s)], [false, true]);
+  }));
+  test(`${species}: odrzucone działanie nie gubi powiadomienia`, () => spread(s => {
+    up(s); expire(s);
+    assert.equal(s.call('act', { kind: 'dodge', slot: 'action' }, s.other).status >= 400, true);
+    nextActions['działanie MG'](s);
+    assert.equal(review(s), true);
+  }));
+  test(`${species}: na ziemi albo z czarem Fly wygasłe skrzydła niczego nie zgłaszają`, () => {
+    spread(s => { expire(s); nextActions['działanie MG'](s); assert.deepEqual([left(s, effect), review(s)], [false, false]); });
+    spread(s => {
+      flying(s); up(s); expire(s); nextActions['działanie MG'](s);
+      assert.deepEqual([left(s, effect), review(s)], [false, false]);
+      flying(s, false);
+      assert.equal(review(s), true, 'Fly było ostatnim źródłem lotu');
+    });
+  });
+}

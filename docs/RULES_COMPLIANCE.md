@@ -135,7 +135,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Mechanika | Status | Ustalenia |
 |---|---|---|
 | Potwory SRD 5.2.1, multiatak, akcje legendarne | NOT VERIFIED | katalog powstał ze SRD; działania nie porównano w całości |
-| Spadanie, latanie, zmiana rozmiaru | NOT VERIFIED | `server/flight-end.test.mjs`: MG dostaje powiadomienie, gdy w powietrzu kończy się ostatnie źródło lotu; zob. [falling.md](falling.md), [flight-and-size-spells.md](flight-and-size-spells.md) |
+| Spadanie, latanie, zmiana rozmiaru | NOT VERIFIED | `server/flight-end.test.mjs`: MG dostaje powiadomienie, gdy w powietrzu kończy się ostatnie źródło lotu, także między działaniami (skrzydła Dragonborna i Aasimara); zob. [falling.md](falling.md), [flight-and-size-spells.md](flight-and-size-spells.md) |
 | Efekty czasowe i strefy czarów | NOT VERIFIED | zob. [timed-effects.md](timed-effects.md), [spell-zones.md](spell-zones.md) |
 
 Identyfikatory w kolumnie „Zadanie” prowadzą do [Issues](https://github.com/DnD-RnR/DnD-RnR/issues) o tym samym oznaczeniu.

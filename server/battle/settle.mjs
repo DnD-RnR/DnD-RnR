@@ -39,6 +39,8 @@ import { removeDeadMonsters } from './turns.mjs';
 
 // What the later steps compare with, and what an action leaves behind for the next one.
 export function beginAction(db, b, action, body) {
+  // Who flies is asked first: wings that ran out since the last action end right after.
+  const flying = new Set((b?.fighters ?? []).filter(f => f.aloft && timedFlySpeed(f) > 0).map(f => f.id));
   if (b) syncSpecies(db, b);
   // An event continues the action that has caused it, so it clears nothing.
   const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change', 'aura-members', 'hide-end'].includes(body.kind);
@@ -48,7 +50,7 @@ export function beginAction(db, b, action, body) {
   const pending = b?.pending, fighters = b?.fighters ?? [];
   const damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? pending?.sourceId ?? pending?.actorId ?? null
     : body.kind === 'graze' ? b?.lastRoll?.actorId ?? null : null;
-  return { damageSourceId, pending, flying: new Set(fighters.filter(f => f.aloft && timedFlySpeed(f) > 0).map(f => f.id)), pendingStage: pending?.stage, temporal: b ? temporalSnapshot(b) : new Map(),
+  return { damageSourceId, pending, flying, pendingStage: pending?.stage, temporal: b ? temporalSnapshot(b) : new Map(),
     damage: new Map(fighters.map(f => [f.id, f.damageTaken ?? 0])), hp: new Map(fighters.map(f => [f.id, f.hp])),
     slots: new Map(fighters.map(f => [f.id, [f.action, f.bonus, f.reaction]])) };
 }

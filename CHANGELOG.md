@@ -31,7 +31,7 @@ Poprawki:
 - Divine Intervention pomija komponenty materialne.
 - Po końcu Polymorph nie wraca Wild Shape ani Szał, które w tym czasie się skończyły.
 - Polymorph zakończony poza walką od razu zabiera swoją pulę tymczasowych PW, także u innej postaci. Pule z innych źródeł zostają.
-- MG dostaje powiadomienie, gdy w powietrzu kończy się Wild Shape albo inne źródło lotu. Nie dostaje go, jeśli postać nadal ma czym latać.
+- MG dostaje powiadomienie, gdy w powietrzu kończy się Wild Shape albo inne źródło lotu, także gdy skrzydła Dragonborna albo Aasimara wygasną między działaniami. Nie dostaje go, jeśli postać nadal ma czym latać.
 - Moonlight Step liczy się jako zmiana miejsca. Repelling Blast i Thorn Whip przesuwają cel tylko wtedy, gdy gracz to wybierze.
 
 Pod spodem:
