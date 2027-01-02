@@ -1,3 +1,4 @@
+import { fighterClassLevel } from '../../../shared/class-levels.mjs';
 import { dcText, RollDice, rollsLater } from './DeclaredRoll';
 import { useState } from 'react';
 import type { useBattle } from './LiveBattle';
@@ -8,7 +9,7 @@ import { HalflingLuck, halflingFields } from './HalflingLuck';
 type Controller = ReturnType<typeof useBattle>;
 export function BarbarianFeatures({ controller }: { controller: Controller }) {
   const b = controller.response!.battle!;
-  return <>{b.fighters.filter(f => controller.response!.controlledIds.includes(f.id) && (f.rageProfile?.max || f.barbarianFears?.length || f.epicBoons?.length) || controller.response!.gm && (f.rage?.animal === 'wolf' || f.rage?.power === 'lion')).map(f => <FeatureForm key={f.id} actor={f} controller={controller} />)}</>;
+  return <>{b.fighters.filter(f => controller.response!.controlledIds.includes(f.id) && (f.rageProfile?.max || f.barbarianFears?.length || f.epicBoons?.length)).map(f => <FeatureForm key={f.id} actor={f} controller={controller} />)}</>;
 }
 export const PendingBarbarianSave = ({ actor, controller }: { actor: Combatant; controller: Controller }) =>
   <FeatureForm actor={actor} controller={controller} pendingOnly />;
@@ -24,7 +25,7 @@ function FeatureForm({ actor: f, controller, pendingOnly = false }: { actor: Com
   const [advantage, setAdvantage] = useState(false), [disadvantage, setDisadvantage] = useState(false);
   const [timed, setTimed] = useState<Record<string, number>>({});
   const options: [string, string][] = [];
-  const controlled = controller.response!.controlledIds.includes(f.id), level = f.level ?? 0;
+  const controlled = controller.response!.controlledIds.includes(f.id), level = fighterClassLevel(f, 'Barbarian');
   if (controlled && !pendingOnly) {
     if (f.epicBoons?.includes('Boon of Dimensional Travel')) options.push(['epic-blink', 'Blink Steps: teleportacja po akcji']);
     if (f.epicBoons?.includes('Boon of Fate')) options.push(['epic-fate-manual', 'Improve Fate: inny test rozstrzygany przez MG']);
@@ -45,8 +46,6 @@ function FeatureForm({ actor: f, controller, pendingOnly = false }: { actor: Com
     if (b.pending?.kind === 'spell' && b.pending.fanaticalTargetId === f.id) options.unshift(['barb-fanatical', 'Fanatical Focus — przerzut nieudanego rzutu']);
     if (f.barbarianFears?.length) options.unshift(['barb-fear-save', 'Intimidating Presence — powtórz WIS na koniec tury']);
   }
-  if (!pendingOnly && controller.response!.gm && f.rage?.animal === 'wolf') options.push(['barb-wolf-targets', 'MG: wrogowie w zasięgu Wilka (5 stóp)']);
-  if (!pendingOnly && controller.response!.gm && f.rage?.power === 'lion') options.push(['barb-lion-targets', 'MG: wrogowie w zasięgu Lwa (5 stóp)']);
   if (!options.length) return null;
   const selected = options.some(([id]) => id === kind) ? kind : options[0][0];
   const later = selected === 'barb-fear-save' && rollsLater(b, f, 'save');
@@ -55,7 +54,7 @@ function FeatureForm({ actor: f, controller, pendingOnly = false }: { actor: Com
   }}>
     <label>Zdolność<select value={selected} onChange={e => setKind(e.target.value)}>{options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
     {selected === 'barb-life-gift' ? <label>Cel<select required value={targetId} onChange={e => setTargetId(e.target.value)}><option value="">Wybierz...</option>{b.fighters.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label> : null}
-    {['barb-intimidating', 'barb-zealous', 'barb-travel', 'barb-lion-targets', 'barb-wolf-targets'].includes(selected) && <fieldset><legend>Cele (zasięg, widoczność i zgodę pasażerów potwierdza MG)</legend>{b.fighters.filter(t => t.id !== f.id).map(t => <label key={t.id}><input type="checkbox" checked={targetIds.includes(t.id)} onChange={e => setTargetIds(previous => e.target.checked ? [...previous, t.id] : previous.filter(id => id !== t.id))} />{t.name}</label>)}</fieldset>}
+    {['barb-intimidating', 'barb-zealous', 'barb-travel'].includes(selected) && <fieldset><legend>Cele (zasięg, widoczność i zgodę pasażerów potwierdza MG)</legend>{b.fighters.filter(t => t.id !== f.id).map(t => <label key={t.id}><input type="checkbox" checked={targetIds.includes(t.id)} onChange={e => setTargetIds(previous => e.target.checked ? [...previous, t.id] : previous.filter(id => id !== t.id))} />{t.name}</label>)}</fieldset>}
     {['barb-life-gift', 'barb-heal', 'epic-fate-manual'].includes(selected) && <label>{selected.startsWith('epic-fate') ? 'Wyniki dwóch k4' : selected === 'barb-heal' ? 'Wyniki wydawanych k12' : 'Wyniki k6 (liczba = premia obrażeń Szału)'}<input required value={rolls} onChange={e => setRolls(e.target.value)} placeholder="3 4" /></label>}
     {selected === 'epic-fate-manual' && <label>Potwierdzony wynik pierwotnego testu (skutek po modyfikacji rozstrzyga MG)<input required type="number" value={originalTotal} onChange={e => setOriginalTotal(e.target.value)} /></label>}
     {selected.startsWith('epic-fate') && <label>Modyfikator<select value={sign} onChange={e => setSign(Number(e.target.value))}><option value={1}>Dodaj 2k4</option><option value={-1}>Odejmij 2k4</option></select></label>}
@@ -77,10 +76,10 @@ export function BarbarianDamageInputs({ actor, p, value, onChange, savesAsked = 
   const multiplier = p.critical ? 2 : 1;
   return <>
     {!!p.frenzyDice && dice('frenzyRolls', p.frenzyDice * multiplier, 6, 'Frenzy')}
-    {p.brutal && <>{dice('brutalRolls', (actor.rageProfile?.brutalDice ?? 1) * multiplier, 10, 'Brutal Strike')}<fieldset><legend>Efekty Brutal Strike (maks. {actor.rageProfile?.brutalEffects})</legend>{['forceful', 'hamstring', ...((actor.level ?? 0) >= 13 ? ['staggering', 'sundering'] : [])].map(id => <label key={id}><input type="checkbox" checked={value.brutalEffects?.includes(id) ?? false} onChange={e => onChange({ ...value, brutalEffects: e.target.checked ? [...(value.brutalEffects ?? []), id] : value.brutalEffects?.filter(v => v !== id) })} />{id}</label>)}</fieldset>{value.brutalEffects?.includes('forceful') && <label>Ruch wprost do odepchniętego celu<input type="number" min={0} max={Math.floor(actor.speed / 2)} value={value.brutalFeet ?? 0} onChange={e => onChange({ ...value, brutalFeet: Number(e.target.value) })} /></label>}</>}
+    {p.brutal && <>{dice('brutalRolls', (actor.rageProfile?.brutalDice ?? 1) * multiplier, 10, 'Brutal Strike')}<fieldset><legend>Efekty Brutal Strike (maks. {actor.rageProfile?.brutalEffects})</legend>{['forceful', 'hamstring', ...(fighterClassLevel(actor, 'Barbarian') >= 13 ? ['staggering', 'sundering'] : [])].map(id => <label key={id}><input type="checkbox" checked={value.brutalEffects?.includes(id) ?? false} onChange={e => onChange({ ...value, brutalEffects: e.target.checked ? [...(value.brutalEffects ?? []), id] : value.brutalEffects?.filter(v => v !== id) })} />{id}</label>)}</fieldset>{value.brutalEffects?.includes('forceful') && <label>Ruch wprost do odepchniętego celu<input type="number" min={0} max={Math.floor(actor.speed / 2)} value={value.brutalFeet ?? 0} onChange={e => onChange({ ...value, brutalFeet: Number(e.target.value) })} /></label>}</>}
     {p.divineFury && <>{dice('divineRolls', multiplier, 6, 'Divine Fury')}<label>Typ obrażeń<select required value={value.divineType ?? ''} onChange={e => onChange({ ...value, divineType: e.target.value })}><option value="">Wybierz...</option><option value="nekrotyczne">Necrotic</option><option value="promieniste">Radiant</option></select></label></>}
     {actor.rage?.power === 'ram' && p.attack.melee && <label><input type="checkbox" checked={value.ram ?? false} onChange={e => onChange({ ...value, ram: e.target.checked })} />Ram — powal cel Large lub mniejszy</label>}
-    {actor.rageProfile?.worldTree && (actor.level ?? 0) >= 10 && p.attack.roots && <><label>Battering Roots<select value={value.roots ?? ''} onChange={e => onChange({ ...value, roots: e.target.value })}><option value="">Nie używaj</option><option value="push">Push do 10 stóp</option><option value="topple">Topple — rzut CON celu</option></select></label>{value.roots === 'topple' && savesAsked && <p>O rzut CON aplikacja zapyta osobę, która prowadzi cel.</p>}{value.roots === 'topple' && !savesAsked && <><label>CON celu: k20<input required type="number" min={1} max={20} value={value.rootSave?.roll ?? ''} onChange={e => onChange({ ...value, rootSave: { ...value.rootSave, roll: Number(e.target.value) } })} /></label><label>Druga k20, jeśli wymagana<input type="number" min={1} max={20} value={value.rootSave?.roll2 ?? ''} onChange={e => onChange({ ...value, rootSave: { ...value.rootSave, roll2: Number(e.target.value) } })} /></label></>}</>}
+    {actor.rageProfile?.worldTree && fighterClassLevel(actor, 'Barbarian') >= 10 && p.attack.roots && <><label>Battering Roots<select value={value.roots ?? ''} onChange={e => onChange({ ...value, roots: e.target.value })}><option value="">Nie używaj</option><option value="push">Push do 10 stóp</option><option value="topple">Topple — rzut CON celu</option></select></label>{value.roots === 'topple' && savesAsked && <p>O rzut CON aplikacja zapyta osobę, która prowadzi cel.</p>}{value.roots === 'topple' && !savesAsked && <><label>CON celu: k20<input required type="number" min={1} max={20} value={value.rootSave?.roll ?? ''} onChange={e => onChange({ ...value, rootSave: { ...value.rootSave, roll: Number(e.target.value) } })} /></label><label>Druga k20, jeśli wymagana<input type="number" min={1} max={20} value={value.rootSave?.roll2 ?? ''} onChange={e => onChange({ ...value, rootSave: { ...value.rootSave, roll2: Number(e.target.value) } })} /></label></>}</>}
     {(value.roots || value.brutalEffects?.includes('forceful')) && <label><input type="checkbox" checked={value.confirmed ?? false} onChange={e => onChange({ ...value, confirmed: e.target.checked })} />MG potwierdza zasięg, rozmiar celu i geometrię przesunięcia.</label>}
   </>;
 }

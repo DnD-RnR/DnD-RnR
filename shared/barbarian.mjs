@@ -1,13 +1,14 @@
+import { classLevel, subclassLevel, fighterClassLevel } from './class-levels.mjs';
 import { isParty } from './sides.mjs';
 import { isIncapacitated } from './conditions.mjs';
 
 export function rageProfile(character) {
-  const level = character?.class?.includes('Barbarian') ? character.level : 0;
+  const level = classLevel(character, 'Barbarian');
   return {
-    berserker: level >= 3 && character.subclass === 'Path of the Berserker',
-    wildHeart: level >= 3 && character.subclass === 'Path of the Wild Heart',
-    worldTree: level >= 3 && character.subclass === 'Path of the World Tree',
-    zealot: level >= 3 && character.subclass === 'Path of the Zealot',
+    berserker: subclassLevel(character, 'Path of the Berserker') >= 3,
+    wildHeart: subclassLevel(character, 'Path of the Wild Heart') >= 3,
+    worldTree: subclassLevel(character, 'Path of the World Tree') >= 3,
+    zealot: subclassLevel(character, 'Path of the Zealot') >= 3,
     fastMovement: level >= 5, feralInstinct: level >= 7,
     brutalDice: level >= 17 ? 2 : level >= 9 ? 1 : 0,
     brutalEffects: level >= 17 ? 2 : level >= 9 ? 1 : 0,
@@ -27,7 +28,7 @@ export function barbarianAttackAdvantage(actor, target, ability) {
   return Boolean(actor.barbarianPresence || target?.recklessActive || actor.recklessActive && ability === 'str');
 }
 export const indomitableTotal = (fighter, ability, total) => fighter.rageProfile?.indomitable && ability === 'str' ? Math.max(total, fighter.strengthScore ?? 0) : total;
-export const mindlessImmune = (fighter, condition) => Boolean(fighter.rage && fighter.rageProfile?.berserker && fighter.level >= 6 && ['charmed', 'frightened'].includes(condition));
+export const mindlessImmune = (fighter, condition) => Boolean(fighter.rage && fighter.rageProfile?.berserker && fighterClassLevel(fighter, 'Barbarian') >= 6 && ['charmed', 'frightened'].includes(condition));
 // Immunity to a condition: of a class or from the card of a creature.
 export const conditionImmune = (fighter, condition) => mindlessImmune(fighter, condition) || Boolean(fighter.charmImmune && condition === 'charmed')
   || Boolean(condition && fighter.conditionImmunities?.some(name => name.toLowerCase() === condition));

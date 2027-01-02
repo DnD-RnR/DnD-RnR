@@ -22,7 +22,7 @@ export function CompanionCallForm({ c, ways, pending, withLevel = false, label, 
     {forms.length > 1 && <label>Forma<select value={form} onChange={e => setForm(e.target.value)}>{forms.map(entry => <option key={entry.id} value={entry.id}>{entry.name}{entry.card ? ' (karta z bestiariusza MG)' : ''}</option>)}</select></label>}
     {source.kind === 'familiar' && !wild && <label>Rodzaj ducha<select value={spirit} onChange={e => setSpirit(e.target.value)}>{spiritTypes.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}
     {source.kind === 'familiar' && c.invocations?.includes('investment-of-the-chain-master') && <label>Szybkość 40 stóp<select value={travel} onChange={e => setTravel(e.target.value)}><option value="fly">Lot</option><option value="swim">Pływanie</option></select></label>}
-    {withLevel && source.kind !== 'familiar' && <label>Krąg rzucenia<input required type="number" min={1} max={9} value={level} onChange={e => setLevel(e.target.value)} /></label>}
+    {withLevel && source.kind !== 'familiar' && <label>Krąg rzucenia<input required type="number" min={source.minLevel ?? 1} max={9} value={level} onChange={e => setLevel(e.target.value)} /></label>}
     {wild && !withLevel && (payments.length ? <label>Koszt<select value={paid} onChange={e => setPayment(e.target.value)}>{payments.map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select></label> : <p>Brak użyć Wild Shape i miejsc na czary.</p>)}
     <label>Imię (opcjonalnie)<input maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>
     {source.kind === 'familiar' && c.companions?.some(entry => entry.kind === 'familiar') && <p>Nowy chowaniec zastąpi obecnego.</p>}
@@ -34,7 +34,7 @@ const attackTypes = [['', 'Bez zmiany'], ['normal', 'Zwykłe obrażenia'], ['Nec
 function FamiliarOrders({ owner, familiar, targets, pending, send }: { owner: Combatant; familiar: Combatant; targets: Combatant[]; pending: boolean; send: Send }) {
   const [targetId, setTargetId] = useState(''), [damageType, setDamageType] = useState('');
   const known = owner.spellcasting?.invocations ?? [], { boon } = familiar.summon!;
-  const instead = !familiar.reaction && !owner.pactAttackOnly && (!owner.action || owner.action === 'Atak' && owner.attacksLeft > 0) && chainWays.some(id => known.includes(id)), quick = Boolean(boon) && !owner.bonus;
+  const instead = !owner.form && !familiar.reaction && !owner.pactAttackOnly && (!owner.action || owner.action === 'Atak' && owner.attacksLeft > 0) && chainWays.some(id => known.includes(id)), quick = !owner.form && Boolean(boon) && !owner.bonus;
   const attack = (slot?: string) => void send({ kind: 'companion-attack', companionId: familiar.id, targetId, ...(slot && { slot }), ...(damageType && { damageType }) });
   return <>
     <h3>{familiar.name}: {familiar.hp}/{familiar.maxHp} PW</h3>
@@ -57,7 +57,7 @@ export function CompanionControls({ controller }: { controller: Controller }) {
   if (!b.reactionsEnabled || b.pending) return null;
   const send: Send = body => controller.mutate('act', body), c = owner.spellcasting;
   const mine = !b.scene && c && controlledIds.includes(owner.id) && owner.hp > 0 && !owner.incapacitated, familiar = b.fighters.find(f => f.summon?.ownerId === owner.id && f.summon.kind === 'familiar');
-  const away = mine ? c.companions?.filter(entry => entry.kind === 'familiar' && !b.fighters.some(f => f.summon?.companionId === entry.id)) ?? [] : [], ways = mine && !owner.action && !owner.rage && !owner.wildShape ? callingWays(c) : [];
+  const away = mine ? c.companions?.filter(entry => entry.kind === 'familiar' && !b.fighters.some(f => f.summon?.companionId === entry.id)) ?? [] : [], ways = mine && !owner.action && !owner.rage && !owner.wildShape && !owner.form ? callingWays(c) : [];
   return <>
     {mine && (familiar || away.length > 0 && !owner.action || ways.length > 0) && <section className="card ability-controls" aria-label={`Przywołane istoty: ${owner.name}`}><h2>Przywołane istoty</h2>
       {familiar && <FamiliarOrders key={familiar.id} owner={owner} familiar={familiar} targets={b.fighters.filter(f => f.id !== owner.id && (f.hidden || f.hp > 0))} pending={pending} send={send} />}
@@ -85,7 +85,7 @@ function GmCompanions({ controller, send }: { controller: Controller; send: Send
     </form>}
     <div className="stack-form"><h3>Przywołaj dla postaci</h3><p>Gdy istota przybyła przed walką albo jej rzucenie rozliczono przy stole. Aplikacja nie pobiera kosztu.</p>
       <label>Postać<select value={callerId} onChange={e => setCallerId(e.target.value)}><option value="">Wybierz</option>{characters.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label></div>
-    {caller?.spellcasting && <CompanionCallForm key={caller.id} c={caller.spellcasting} withLevel ways={['find-familiar', 'homunculus-servant', 'summon-construct', ...callingWays(caller.spellcasting)]} pending={controller.pending} label="Dodaj istotę" onSubmit={body => void send({ level: 1, ...body, kind: 'companion-call', ownerId: caller.id })} />}
+    {caller?.spellcasting && <CompanionCallForm key={caller.id} c={caller.spellcasting} withLevel ways={['find-familiar', 'homunculus-servant', 'summon-construct', 'summon-beast', ...callingWays(caller.spellcasting)]} pending={controller.pending} label="Dodaj istotę" onSubmit={body => void send({ level: 1, ...body, kind: 'companion-call', ownerId: caller.id })} />}
   </details>;
 }
 

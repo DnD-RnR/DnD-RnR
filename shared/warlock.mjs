@@ -1,15 +1,15 @@
+import { classLevel, subclassLevel } from './class-levels.mjs';
 export function fiendProfile(character, charisma) {
-  const enabled = Boolean(character?.class?.includes('(Warlock)') && character.subclass === 'Fiend Patron' && character.level >= 3);
-  return { enabled, temporaryHitPoints: enabled && Number.isFinite(charisma) ? Math.max(1, character.level + Math.floor((charisma - 10) / 2)) : null, nearbyFeet: 10 };
+  const enabled = subclassLevel(character, 'Fiend Patron') >= 3;
+  return { enabled, temporaryHitPoints: enabled && Number.isFinite(charisma) ? Math.max(1, classLevel(character, 'Warlock') + Math.floor((charisma - 10) / 2)) : null, nearbyFeet: 10 };
 }
 
 export const resilienceTypes = ['obuchowe', 'kłute', 'cięte', 'kwas', 'zimno', 'ogień', 'błyskawice', 'trucizna', 'nekrotyczne', 'promieniste', 'psychiczne', 'grom'];
 export function warlockProfile(character, charisma, state = {}) {
-  const enabled = Boolean(character?.class?.includes('(Warlock)'));
-  const level = enabled ? character.level : 0;
+  const level = classLevel(character, 'Warlock'), enabled = level > 0;
   const modifier = Number.isFinite(charisma) ? Math.floor((charisma - 10) / 2) : null;
   const fiend = fiendProfile(character, charisma);
-  const greatOldOne = enabled && character.subclass === 'Great Old One Patron' && level >= 3;
+  const greatOldOne = subclassLevel(character, 'Great Old One Patron') >= 3;
   const luckMax = fiend.enabled && level >= 6 && modifier !== null ? Math.max(1, modifier) : 0;
   return { enabled, level, fiend, greatOldOne,
     cunningAvailable: level >= 2 && !state.magicalCunningUsed,

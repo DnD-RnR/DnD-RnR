@@ -1,3 +1,4 @@
+import { classKey, characterClasses } from './class-levels.mjs';
 import data from './trait-data.json' with { type: 'json' };
 import weapons from './weapon-catalog.json' with { type: 'json' };
 
@@ -14,11 +15,13 @@ export const masteryProperties = {
 
 // These classes always know two kinds, so the source tables have no column for them.
 const fixedCounts = { 'Paladyn (Paladin)': 2, 'Łowca (Ranger)': 2, 'Łotrzyk (Rogue)': 2 };
-const classEntry = character => Object.values(data.classes).find(entry => entry.name === character.class);
+const classEntry = name => Object.values(data.classes).find(entry => entry.name === name);
 
-export function weaponMasteryCount(character) {
+// Every class with this feature adds its own kinds.
+export const weaponMasteryCount = character => characterClasses(character).reduce((sum, entry) => sum + countInClass(entry), 0);
+function countInClass(character) {
   if (Object.hasOwn(fixedCounts, character.class)) return character.level >= 1 ? fixedCounts[character.class] : 0;
-  const resource = classEntry(character)?.resources?.find(entry => entry.name === 'Weapon Mastery');
+  const resource = classEntry(character.class)?.resources?.find(entry => entry.name === 'Weapon Mastery');
   return Number(resource?.levels.find(entry => entry.level === character.level)?.value ?? 0);
 }
 
@@ -31,8 +34,8 @@ export function weaponProficient(proficiencies, weapon) {
 }
 
 export function weaponMasteryEligible(character, weapon) {
-  return weaponProficient([classEntry(character)?.core['Weapon Proficiencies'] ?? ''], weapon)
-    && (!character.class?.includes('Barbarian') || weapon.type !== 'dystansowa');
+  return characterClasses(character).filter(countInClass).some(entry => weaponProficient([classEntry(entry.class)?.core['Weapon Proficiencies'] ?? ''], weapon)
+    && (classKey(entry.class) !== 'Barbarian' || weapon.type !== 'dystansowa'));
 }
 
 // Barbarian and Fighter swap one kind per Long Rest; the others may change all of them.

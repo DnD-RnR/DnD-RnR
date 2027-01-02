@@ -1,3 +1,4 @@
+import { classLevel, subclassLevel, fighterClassLevel } from '../shared/class-levels.mjs';
 import { dodgeAttackDisadvantage, dodgeSaveAdvantage } from './dodge.mjs';
 import { gainTempHp } from '../shared/temp-hp.mjs';
 import { check } from '../shared/errors.mjs';
@@ -24,7 +25,7 @@ import { lossOf, noGuard, prepareDamage } from './reactions/damage.mjs';
 import { endProtectiveSpell, queueRetaliations } from './protective-spells.mjs';
 import { instantDeath } from './death-ward.mjs';
 import { beginDispel, resolveDispel } from './dispel-magic.mjs';
-import { hasTimedModifier, timedSaveModifier } from '../shared/timed-effects.mjs';
+import { hasTimedModifier, timedSaveModifier, timedSize } from '../shared/timed-effects.mjs';
 import { exhaustionPenalty, cannotHarm, canSeeConditionTarget } from '../shared/conditions.mjs';
 import { luckBonus, reflectThoughtShield } from './warlock-features.mjs';
 import { warlockProfile, bondAdvantage, hexDisadvantage, hexActive } from '../shared/warlock.mjs';
@@ -45,9 +46,13 @@ import { defenseFromMultiplier } from './damage-defenses.mjs';
 import { beginDelayedSpellDamage, scheduleSpellDamage } from './delayed-spells.mjs';
 import { beginZoneDamage, createSpellZone, syncSpellZones } from './spell-zones.mjs';
 import { endWildShape } from './druid.mjs';
+import { checkForm, endForm } from './transformations.mjs';
+import { companionSources } from '../shared/companions.mjs';
 import { canKnockOut, meleeAttackSpells } from '../shared/knockout.mjs';
 import { createRepeatSpell } from './repeat-spells.mjs';
 
+// What the caster may do with the place of a creature it has hit.
+const shifts = p => Boolean(p.spec.repelling || p.spec.rider === 'pull') && !p.missed && !p.targets[0].saved;
 const die = (n, sides = 20) => Number.isInteger(n) && n >= 1 && n <= sides;
 const d20 = (body, forcedDisadvantage = false) => {
   body = { ...body, roll: speciesD20(body.speciesSubject ?? {}, body.roll, body.halflingRoll), roll2: speciesD20(body.speciesSubject ?? {}, body.roll2, body.halflingRoll2) };
@@ -201,7 +206,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       return true;
     }
     if (c.spell.id === 'misty-step' && flowContext()) { emit(b, { type: 'misty-step', actorId: caster.id }); return true; }
-    if (c.spell.id === 'summon-construct') {
+    if (companionSources[c.spell.id]?.concentration) {
       const { entry } = callCompanion(db, caster.characterId, { via: c.spell.id, form: body.form, name: body.name, level: body.level, concentrationKey: caster.concentrationKey });
       joinBattle(db, b, caster, entry);
       return true;
@@ -219,7 +224,8 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       spec.type = body.damageTypeChoice;
     }
     if (spec.components) spec.components = spec.components.map(part => ({ ...part, dice: part.dice + (body.level - c.spell.level) * (part.perLevel ?? 0), type: body.psychic ? 'Psychic' : part.type }));
-    if (spec.effectOptions) check(spec.effectOptions.includes(body.effectChoice), 'Wybierz efekt tego czaru.');
+    const agreed = Boolean((spec.optionalSave || spec.mayAgree) && body.willing);
+    if (spec.effectOptions) check([...(spec.choicePerTarget ? Object.values(body.effectChoices ?? {}) : []), body.effectChoice].every(choice => spec.effectOptions.includes(choice)), 'Wybierz efekt tego czaru.');
     if (spec.optionalSave) check(typeof body.willing === 'boolean' || body.objectTarget === true, 'Potwierdź dobrowolność celu albo wybierz przedmiot.');
     if (spec.optionalSave && body.objectTarget === true) {
       check(body.confirmedUnwornUncarried === true && typeof body.objectName === 'string' && body.objectName.trim() && body.objectName.length <= 120, 'MG musi potwierdzić widoczny, nienoszony i nieprzenoszony przedmiot.');
@@ -234,8 +240,10 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       return true;
     }
     let targets = spec.self ? [caster] : Array.isArray(body.targetIds) ? body.targetIds.map(id => b.fighters.find(f => f.id === id)) : [];
+    // The aura of the caster always covers the caster.
+    if (spec.withCaster && !targets.includes(caster)) targets = [caster, ...targets];
     const projectiles = spec.cantripBeams ? c.character.level >= 17 ? 4 : c.character.level >= 11 ? 3 : c.character.level >= 5 ? 2 : 1 : spec.projectiles ? spec.projectiles + (body.level - c.spell.level) * (spec.projectilesPerLevel ?? 0) : 0;
-    const words = isBard(c.character) && c.character.level >= 20 && ['power-word-heal', 'power-word-kill'].includes(c.spell.id);
+    const words = classLevel(c.character, 'Bard') >= 20 && ['power-word-heal', 'power-word-kill'].includes(c.spell.id);
     if (words && targets.length === 2) check(body.confirmedSecondTarget === true, 'Words of Creation: potwierdź, że cele są w odległości do 10 stóp od siebie.');
     const maxTargets = words ? 2 : spec.maxTargets ? spec.maxTargets + (body.level - c.spell.level) * (spec.targetsPerLevel ?? 0) : spec.extraTargets ? body.level - 1 : spec.area ? 50 : 1;
     check(projectiles ? targets.length === projectiles && targets.every(Boolean) : (targets.length > 0 || spec.zone || spec.optionalTarget) && targets.length <= maxTargets && targets.every(Boolean) && new Set(targets.map(t => t.id)).size === targets.length, 'Wybierz właściwe cele czaru i cel dla każdego promienia.');
@@ -244,7 +252,9 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       check(body.confirmedFalling === true && targets.every(t => t.falling), 'Feather Fall: MG potwierdza do pięciu spadających stworzeń w 60 stopach.');
       check(caster.falling || b.fighters.some(t => t.falling && canSeeConditionTarget(caster, t)), 'Feather Fall wymaga własnego spadania albo widocznego spadającego stworzenia jako wyzwalacza.');
     }
-    if (!(spec.optionalSave && body.willing) && !['heal', 'temp-hp', 'timed', 'restore-condition'].includes(spec.mode)) check(targets.every(t => spec.aura && (t.id === caster.id || body.excludedIds?.includes(t.id)) || !cannotHarm(caster, t)), 'Charmed: nie możesz obejmować sprawcy szkodliwym czarem.');
+    if (spec.choice === 'form') for (const t of targets) checkForm(b, caster, t, body.effectChoice);
+    if (spec.mayAgree && agreed) for (const t of targets) if (isParty(t) !== isParty(caster)) agree(confirmed(caster, [other(`${t.name} zgadza się na ten czar i nie wykonuje rzutu obronnego.`)], c.spell.name), 'MG: cel nie zgadza się na czar.');
+    if (!agreed && !['heal', 'temp-hp', 'timed', 'restore-condition'].includes(spec.mode)) check(targets.every(t => spec.aura && (t.id === caster.id || body.excludedIds?.includes(t.id)) || !cannotHarm(caster, t)), 'Charmed: nie możesz obejmować sprawcy szkodliwym czarem.');
     if (body.requiresSight === true || spec.requiresSight) check(targets.every(t => canSeeConditionTarget(caster, t)), 'Invisible / Blinded: ten efekt wymaga widzianego celu; MG musi potwierdzić wyjątek widoczności.');
     if (spec.creature) for (const t of targets) agree(t.creatureType ? t.creatureType === spec.creature : confirmed(caster, [other(`${t.name} to ${spec.creature}.`)], c.spell.name), `${c.spell.name}: cel musi być typu ${spec.creature}.`);
     if (spec.humanoid) check(targets.every(t => t.creatureType === 'Humanoid' || !t.creatureType && body.confirmedHumanoid === true), 'Hold Person: cel musi być Humanoidem; nieznany typ potwierdza GM.');
@@ -272,9 +282,9 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (spec.repeatSave) check(c.dc != null && targets.every(t => t.saves[spec.repeatSave] != null), 'Uzupełnij ST czaru i powtórny rzut obronny celu.');
     if (timedSpellDefinitions[c.spell.id]?.mageArmor) check(targets.every(t => !t.wearingArmor && t.dexModifier != null), 'Mage Armor wymaga celu bez pancerza i znanego modyfikatora DEX.');
     if (spec.ward) check(c.dc != null, 'Uzupełnij ST Sanctuary.');
-    if (spec.mode === 'timed' || spec.optionalSave && body.willing) {
+    if (spec.mode === 'timed' || agreed) {
       const castingId = randomUUID();
-      for (const target of targets) applyTimedEffect(db, b, caster, target, c.spell, body.level, castingId, { effectChoice: body.effectChoice, dc: c.dc, attack: c.attack, ability: c.ability, castTurn: `${b.round}:${b.fighters[b.turn].id}`, withoutConcentration: c.withoutConcentration, damageType: body.psychic ? 'Psychic' : undefined });
+      for (const target of targets) applyTimedEffect(db, b, caster, target, c.spell, body.level, castingId, { effectChoice: body.effectChoice, effectChoices: body.effectChoices, dc: c.dc, attack: c.attack, ability: c.ability, castTurn: `${b.round}:${b.fighters[b.turn].id}`, withoutConcentration: c.withoutConcentration, damageType: body.psychic ? 'Psychic' : undefined });
       log(b, `${c.spell.name}: aktywny efekt na ${targets.map(t => t.name).join(', ')}.`); return true;
     }
     spec.dice += spec.cantrip ? (c.character.level >= 17 ? 3 : c.character.level >= 11 ? 2 : c.character.level >= 5 ? 1 : 0) : (body.level - c.spell.level) * (spec.perLevel ?? 0);
@@ -285,7 +295,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       check(cha != null, 'Agonizing Blast: uzupełnij Charyzmę.');
       spec.bonus += Math.floor((cha - 10) / 2);
     }
-    if (c.spell.druidCantrip && c.stats.spells?.choices?.elementalFury === 'potent' && c.character.level >= 7 && ['attack', 'save'].includes(spec.mode)) {
+    if (c.spell.druidCantrip && c.stats.spells?.choices?.elementalFury === 'potent' && classLevel(c.character, 'Druid') >= 7 && ['attack', 'save'].includes(spec.mode)) {
       check(c.ability != null, 'Potent Spellcasting: uzupełnij Mądrość.');
       spec.bonus += c.ability;
     }
@@ -295,13 +305,13 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     if (cleric?.strikes === 'potent' && damageCantrip) {
       check(c.ability != null, 'Potent Spellcasting wymaga Mądrości.');
       spec.bonus += c.ability;
-      if (c.character.level >= 14) spec.clericVitality = Math.max(0, 2 * c.ability);
+      if (classLevel(c.character, 'Cleric') >= 14) spec.clericVitality = Math.max(0, 2 * c.ability);
     }
     if (cleric && spec.mode === 'heal') {
       spec.supremeHealing = cleric.supremeHealing;
-      if (c.character.subclass === 'Life Domain' && body.source === 'slot') {
+      if (subclassLevel(c.character, 'Life Domain') && body.source === 'slot') {
         spec.bonus += 2 + body.level;
-        if (c.character.level >= 6) spec.blessedHealer = 2 + body.level;
+        if (subclassLevel(c.character, 'Life Domain') >= 6) spec.blessedHealer = 2 + body.level;
       }
     }
     if (spec.darts) { spec.dice = targets.length; spec.bonus = targets.length; }
@@ -408,7 +418,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       body = throwDice(target, body, prepared);
       afterDice(target, body, prepared);
       const roll = d20({ ...body, speciesSubject: target, advantage: t.rerollAdvantage, disadvantage: t.rerollDisadvantage });
-      t.rerollModifier = prepared.bonus - exhaustionPenalty(target) + target.saves[p.spec.save] + timedSaveModifier(target, p.spec.save) + timedRollModifier(target, body) + (target.characterId ? luckBonus(db, target.characterId, body.luckRoll) : 0) - consumeSavePenalty(target, body.mindSliverRoll);
+      t.rerollModifier = prepared.bonus - exhaustionPenalty(target) + target.saves[p.spec.save] + timedSaveModifier(target, p.spec.save) + timedRollModifier(target, body) + (target.characterId ? luckBonus(db, target, body.luckRoll) : 0) - consumeSavePenalty(target, body.mindSliverRoll);
       t.total = fighterIndomitable(db, target, body, indomitableTotal(target, p.spec.save, roll + t.rerollModifier),
         p.dc, t.rerollModifier, t.rerollAdvantage, t.rerollDisadvantage, message => log(b, message));
       t.saved = t.total >= p.dc;
@@ -416,7 +426,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       consumeBrutalSave(target);
     }
     b.lastRoll = { kind: 'spell-save', actorId: target.id, targetId: target.id, total: t.total ?? -Infinity, dc: p.dc, pending: structuredClone(p) };
-    if (!t.saved && target.rageProfile?.zealot && target.level >= 6 && target.rage && !target.rage.fanaticalUsed) { p.fanaticalTargetId = target.id; return true; }
+    if (!t.saved && target.rageProfile?.zealot && fighterClassLevel(target, 'Barbarian') >= 6 && target.rage && !target.rage.fanaticalUsed) { p.fanaticalTargetId = target.id; return true; }
     log(b, `${target.name}: rzut obronny przeciw ${p.spellName} — ${t.saved ? 'sukces' : 'porażka'}.`);
     finishSpellSaves(b, p);
     return true;
@@ -430,7 +440,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     const conditions = conditionAttackModifiers(actor, target, body);
     const master = masteryAttackFlags(actor, target);
     endProtectiveSpell(db, actor, 'sanctuary');
-    recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
+    recordAttackRoll(b, actor, target, body, log);
     const advantage = Boolean(body.advantage || master.advantage || studiedAdvantage(actor, target) || actor.id === b.fighters[b.turn].id && actor.moonlightStepAdvantage || conditions.advantage || hasSpellCondition(target, 'guiding-bolt') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target) || wolfAttackAdvantage(b, actor, target));
     const disadvantage = Boolean(body.disadvantage || master.disadvantage || conditions.disadvantage || spellDisadvantage(actor) || bondAdvantage(target, actor) || dodgeAttackDisadvantage(target, actor) || target.attackDisadvantage || lionDisadvantage(b, actor, target) || Boolean(actor.mockery));
     const melee = body.attackRange === 'melee' || body.attackRange !== 'ranged' && meleeAttackSpells.includes(p.spellId);
@@ -438,6 +448,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
     body = throwDice(actor, body, prepared);
     const roll = d20({ ...body, speciesSubject: actor, advantage: prepared.advantage, disadvantage: prepared.disadvantage });
     afterDice(actor, body, prepared);
+    endSpeciesHide(db, actor);
     if (actor.id === b.fighters[b.turn].id) actor.moonlightStepAdvantage = false;
     target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'guiding-bolt');
     consumeSpellAttack(actor);
@@ -465,6 +476,10 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   if (p.spec.supremeHealing) body = { ...body, rolls: dice.map(d => d.sides) };
   check(Array.isArray(body.rolls) && body.rolls.length === dice.length && body.rolls.every((n, i) => die(n, dice[i].sides)), 'Podaj wynik każdej kości czaru.');
   check(!p.hexDice || Array.isArray(body.hexRolls) && body.hexRolls.length === p.hexDice && body.hexRolls.every(n => die(n, 6)), 'Hex: podaj dodatkowe k6 (dwie przy trafieniu krytycznym).');
+  if (shifts(p) && body.shiftTarget === true) {
+    const size = timedSize(b.fighters.find(f => f.id === p.targets[0].id))?.toLowerCase();
+    check(!['huge', 'gargantuan'].includes(size) && (size || body.confirmedSize === true), 'Przemieszczenie działa na cel rozmiaru najwyżej Large.');
+  }
   const damageMode = ['attack', 'save'].includes(p.spec.mode);
   check(!damageMode || !hasSpellCondition(actor, 'enfeebled') || die(body.enfeeblementRoll, 8), 'Ray of Enfeeblement: podaj k8 odejmowane od obrażeń.');
   const total = Math.max(0, body.rolls.reduce((a, n) => a + n, 0) + p.spec.bonus - (damageMode && hasSpellCondition(actor, 'enfeebled') ? body.enfeeblementRoll : 0));
@@ -515,7 +530,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       if (!p.spec.barbarianFeature && !p.spec.speciesShroud && !t.conditionImmune && (!t.saved || p.spec.successRider)) addSpellCondition(b, target, actor, t.saved ? 'enfeebled-miss' : p.spec.rider, { spellId: p.spellId, level: p.castingLevel, castingId: p.castingId, ...(t.saved ? {} : { concentrationKey: actor.concentrationKey, expiresRound: b.round + 10, dc: p.dc, save: p.spec.save }) });
       log(b, `${target.name}: ${p.spellName} — ${t.conditionImmune ? 'odporność na stan' : t.saved ? 'udany rzut obronny' : p.spec.rider}.`);
     } else if (p.spec.mode === 'temp-hp') {
-      gainTempHp(target, total);
+      gainTempHp(target, total, null, { name: p.spellName });
       persistVitals(db, target); log(b, `${target.name}: ${target.tempHp} tymczasowych PW (nie sumują się).`);
     } else if (p.spec.mode === 'heal') {
       check(!healingBlocked(target), 'Cel nie może teraz odzyskiwać PW.');
@@ -537,12 +552,13 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       dealtDamage ||= target.lastDamage.amount > 0;
       if (body.speciesTargetId === target.id) speciesHit({ db, b, actor, target, body, damage, log, attackRoll: p.spec.mode === 'attack', critical: p.critical, dealt: amount });
       if (p.spec.heatMetal) t.heatDamaged = amount > 0 && t.heatHolder && target.deathFailures < 3 && (target.characterId || target.hp > 0);
-      if (p.spec.rider === 'moonbeam' && !t.saved && (target.wildShape || t.shapeShifted)) {
+      if (p.spec.rider === 'moonbeam' && !t.saved && (target.wildShape || target.form || t.shapeShifted)) {
+        endForm(db, b, target);
         endWildShape(target);
         if (target.characterId) { const state = resourceState(db, target.characterId); state.wildShape = null; saveResources(db, target.characterId, state); }
         const zone = b.spellZones?.find(z => z.id === p.zoneId);
         if (zone && !zone.shapeLockedIds.includes(target.id)) zone.shapeLockedIds.push(target.id);
-        log(b, `${target.name}: Moonbeam cofa przemianę; ponowna przemiana zablokowana do opuszczenia cylindra. Inne formy niż Wild Shape aktualizuje MG.`);
+        log(b, `${target.name}: Moonbeam cofa przemianę; ponowna przemiana zablokowana do opuszczenia cylindra. Inne formy niż Wild Shape i Polymorph aktualizuje MG.`);
       }
       scheduleSpellDamage(b, actor, target, p);
       if (p.spec.rider === 'power-word-pain' && target.lastDamage.hpBefore <= 100 && target.hp > 0 && !t.conditionImmune) applyTimedEffect(db, b, actor, target, { id: p.spellId, level: p.spellLevel, name: p.spellName }, p.castingLevel, p.castingId, { dc: p.dc });
@@ -560,8 +576,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
       }
       if (!t.saved && p.spec.rider === 'mockery') target.mockery = { expiresRound: b.round + (b.fighters.indexOf(target) < b.turn ? 1 : 0) };
       if (!t.saved && p.spec.rider === 'push') pushed(b, target, `${target.name}: odepchnięcie 10 stóp — położenie ustala GM.`, log);
-      if (!t.saved && p.spec.rider === 'pull') log(b, `${target.name}: Thorn Whip — można przyciągnąć do 10 stóp, jeśli cel jest Large lub mniejszy; potwierdza MG.`);
-      if (p.spec.repelling) log(b, `${target.name}: Repelling Blast — można odepchnąć do 10 stóp, jeśli cel jest Large lub mniejszy; potwierdza MG.`);
+      if (shifts(p) && body.shiftTarget === true) pushed(b, target, `${target.name}: ${p.spec.repelling ? 'Repelling Blast — odepchnięcie' : 'Thorn Whip — przyciągnięcie'} do 10 stóp.`, log);
       if (!t.saved && p.spec.rider === 'flee') emit(b, { type: 'flee', targetId: target.id, sourceId: actor.id, name: p.spellName });
       if (!t.saved && p.spec.rider === 'flee' && !flowContext() && b.reactionsEnabled !== false && !hasTimedModifier(target, 'slow') && !target.reaction && target.hp > 0) {
         target.reaction = 'Dissonant Whispers — ruch';
@@ -581,7 +596,7 @@ export function handleCombatSpell({ db, user, gm, b, body, canControl, activeMem
   if (healed.length && hasTimedModifier(actor, 'voidTouch')) emit(b, { type: 'healed', healerId: actor.id, targetIds: healed });
   if (healedOther && p.spec.blessedHealer) healTarget(db, actor, p.spec.blessedHealer, persistVitals);
   if (vitality && dealtDamage) {
-    gainTempHp(vitality, p.spec.clericVitality);
+    gainTempHp(vitality, p.spec.clericVitality, null, { name: 'Improved Potent Spellcasting' });
     persistVitals(db, vitality);
     log(b, `${vitality.name}: Improved Potent Spellcasting — ${vitality.tempHp} tymczasowych PW.`);
   }

@@ -1,3 +1,5 @@
+import { restPools } from '../shared/class-pools.mjs';
+import { characterById } from './characters.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pactMagicUpdate, invocationUpdate } from './warlock.mjs';
@@ -334,11 +336,11 @@ test('outside combat features enforce ownership, optimistic versions, resource l
     assert.equal(own({ kind: 'fiendish-resilience', damageType: 'zimno' }).status, 409);
     assert.equal(own({ kind: 'dark-ones-own-luck', rollId: 'wis-1', luckRoll: 10 }).status, 200);
     assert.equal(own({ kind: 'dark-ones-own-luck', rollId: 'wis-1', luckRoll: 10 }).status, 409);
-    let s = resourceState(db, 1); restWarlock(s, 'short'); saveResources(db, 1, s);
+    let s = resourceState(db, 1); restWarlock(s, 'short'); restPools(characterById(db, 1), s, 'short'); saveResources(db, 1, s);
     assert.equal(own({ kind: 'fiendish-resilience', damageType: 'zimno' }).status, 200);
     assert.equal(publicCaster(db, 1).warlock.luckRemaining, 2);
     assert.equal(publicCaster(db, 1).warlock.cunningAvailable, false);
-    s = resourceState(db, 1); restWarlock(s, 'long'); saveResources(db, 1, s);
+    s = resourceState(db, 1); restWarlock(s, 'long'); restPools(characterById(db, 1), s, 'long'); saveResources(db, 1, s);
     assert.equal(publicCaster(db, 1).warlock.luckRemaining, 3);
     assert.equal(publicCaster(db, 1).warlock.cunningAvailable, true);
     start(); assert.equal(own({ kind: 'contact-patron', confirmed: true }).status, 409);

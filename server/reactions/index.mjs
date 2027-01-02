@@ -2,6 +2,7 @@
 import './casting.mjs';
 import './attacks.mjs';
 import './before-roll.mjs';
+import './roll-effects.mjs';
 import './defense.mjs';
 import './reduce.mjs';
 import './rolls.mjs';

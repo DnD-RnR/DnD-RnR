@@ -1,7 +1,8 @@
 import { dodgeAttackDisadvantage } from '../dodge.mjs';
 import { canKnockOut } from '../../shared/knockout.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
-import { clericResources, validDice } from '../cleric.mjs';
+import { validDice } from '../cleric.mjs';
+import { applyRiders, offerRiders, passiveDice, ridersFrom } from '../riders.mjs';
 import { barbarianDamageParts, barbarianHit } from '../barbarian-features.mjs';
 import { lionDisadvantage, barbarianAttackAdvantage, wolfAttackAdvantage, frenzyDice } from '../../shared/barbarian.mjs';
 import { speciesHit, endSpeciesHide } from '../species.mjs';
@@ -15,12 +16,10 @@ import { reflectThoughtShield } from '../warlock-features.mjs';
 import { bondAdvantage, hexActive } from '../../shared/warlock.mjs';
 import { psionicStrike } from '../psi-warrior.mjs';
 import { activateVow, vowAttackAdvantage } from '../paladin.mjs';
-import { isDruid, isMoonDruid } from '../../shared/druid.mjs';
 import { fighterShift, studiedAdvantage, studiedResult, selectMastery, grazeOffer, openGraze, masteryAttackFlags, consumeMasteryAttack, applyWeaponMastery } from '../fighter.mjs';
 import { rageAttackDamage, recordAttackRoll } from '../barbarian.mjs';
 import { canMakeLightAttack } from '../../shared/light-attack.mjs';
 import { planEquipmentChange } from '../inventory-equipment.mjs';
-import { casterData } from '../spell-resources.mjs';
 import { log } from '../battle-log.mjs';
 import { weaponDamageContext } from '../damage-defenses.mjs';
 import { afterDice, beforeD20, throwDice } from '../reactions/d20.mjs';
@@ -32,7 +31,9 @@ import { companionAttack } from './companions.mjs';
 import { isParty } from '../../shared/sides.mjs';
 
 // Attacks with weapons and the damage rolled after a hit.
-export const attacksOf = (battle, fighter) => fighter.characterId || fighter.ownAttacks ? fighter.attacks : catalogAttacks(battle, fighter);
+// A monster, a called creature and anybody in the shape of a beast attack from a card.
+export const fromCard = f => !f.characterId || Boolean(f.form);
+export const attacksOf = (battle, fighter) => fromCard(fighter) && !fighter.ownAttacks ? catalogAttacks(battle, fighter) : fighter.attacks;
 export function catalogAttacks(battle, fighter) {
   return monsterAttacks(battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
 }
@@ -48,8 +49,8 @@ function spendMonsterAttack(actor, attackId) {
 }
 
 export function monsterMultiattackAction({ b, body, gm, actor }) {
-  const profile = !actor.characterId && monsterMultiattack(b.monsterStatBlocks?.[actor.monsterStatBlockId]);
-  requireValue(gm && profile && !actor.action, 'Potwór potrzebuje Multiattack z karty i wolnej akcji.');
+  const profile = fromCard(actor) && monsterMultiattack(b.monsterStatBlocks?.[actor.monsterStatBlockId]);
+  requireValue((gm || actor.form) && profile && !actor.action, 'Potwór potrzebuje Multiattack z karty i wolnej akcji.');
   const count = profile.groups ? profile.groups.reduce((total, group) => total + group.count, 0) : body.count;
   requireValue(Number.isSafeInteger(count) && count > 0, 'Podaj liczbę ataków i użyć zdolności według karty.');
   actor.multiattack = { groups: profile.groups, manual: profile.groups ? profile.manual : count };
@@ -58,7 +59,7 @@ export function monsterMultiattackAction({ b, body, gm, actor }) {
   log(b, `${actor.name}: Multiattack (${actor.attacksLeft}).`);
 }
 export function monsterMultiattackStep({ b, body, gm, actor }) {
-  requireValue(gm && actor.multiattack?.manual > 0 && actor.attacksLeft > 0, 'Brak wolnego miejsca na ręczne rozliczenie Multiattack.');
+  requireValue((gm || actor.form) && actor.multiattack?.manual > 0 && actor.attacksLeft > 0, 'Brak wolnego miejsca na ręczne rozliczenie Multiattack.');
   requireValue(typeof body.description === 'string' && body.description.trim() && body.description.length <= 1000
     && (body.roll == null || int(body.roll, 1, 20)), 'Opisz atak lub zdolność z karty i podaj ewentualny wynik k20.');
   spendMonsterAttack(actor);
@@ -72,16 +73,16 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   requireValue(['action', 'bonus', 'reaction'].includes(slot), 'Wybierz akcję lub akcję bonusową.');
   const weaponChange = body.weaponChange;
   if (weaponChange != null) {
-    requireValue(actor.characterId && !actor.wildShape && slot === 'action' && ['before', 'after'].includes(weaponChange.timing), 'Jedną broń dobywasz lub chowasz przed albo po ataku w ramach akcji Atak.');
+    requireValue(actor.characterId && !actor.wildShape && !actor.form && slot === 'action' && ['before', 'after'].includes(weaponChange.timing), 'Jedną broń dobywasz lub chowasz przed albo po ataku w ramach akcji Atak.');
     const plan = planEquipmentChange(db, actor.characterId, weaponChange, { combat: true, weaponOnly: true });
     if (weaponChange.timing === 'before') changeCombatGear(db, b, actor, plan, 'przed atakiem');
     else b.weaponAfterAttack = { actorId: actor.id, plan };
   }
-  const catalogAttack = !actor.characterId && catalogAttacks(b, actor).find(a => a.id === body.attackId);
-  let attack = actor.characterId ? actor.attacks.find(a => a.id === body.attackId) : catalogAttack;
-  if (!actor.characterId && !attack) {
+  const catalogAttack = fromCard(actor) && catalogAttacks(b, actor).find(a => a.id === body.attackId);
+  let attack = fromCard(actor) ? catalogAttack : actor.attacks.find(a => a.id === body.attackId);
+  if (fromCard(actor) && !attack) {
     requireValue(typeof body.attackId !== 'string' || !body.attackId.startsWith('monster:'), 'Wybierz atak z karty tego potwora.');
-    requireValue((gm || actor.summon && !catalogAttacks(b, actor).length) && body.attack && typeof body.attack.name === 'string' && body.attack.name.trim() && body.attack.name.length <= 80 && int(body.attack.bonus, -30, 40)
+    requireValue((gm || (actor.summon || actor.form) && !catalogAttacks(b, actor).length) && body.attack && typeof body.attack.name === 'string' && body.attack.name.trim() && body.attack.name.length <= 80 && int(body.attack.bonus, -30, 40)
       && int(body.attack.dice, 0, 20) && int(body.attack.sides, 0, 100) && (body.attack.dice === 0 || body.attack.sides >= 2) && int(body.attack.damageBonus, -30, 100), 'Podaj parametry ataku potwora.');
     requireValue(body.attack.type == null || typeof body.attack.type === 'string' && body.attack.type.length <= 40, 'Podaj typ obrażeń.');
     attack = { ...body.attack, type: body.attack.type || 'wg opisu potwora', ability: null, light: false };
@@ -155,7 +156,7 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   const target = b.fighters.find(f => f.id === body.targetId);
   requireValue(target && target.id !== actor.id && target.deathFailures < 3, 'Wybierz cel ataku.');
   if (body.vowTargetId != null) {
-    requireValue(slot === 'action' && actor.usedWeapons.length === 1, 'Vow of Enmity aktywuj przy rozpoczęciu akcji Atak.');
+    requireValue(!actor.form && slot === 'action' && actor.usedWeapons.length === 1, 'Vow of Enmity aktywuj przy rozpoczęciu akcji Atak.');
     activateVow(db, b, actor, body.vowTargetId);
     log(b, `${actor.name}: Vow of Enmity (1 minuta; zasięg i widoczność potwierdza GM).`);
   }
@@ -166,7 +167,7 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   const master = masteryAttackFlags(actor, target);
   let disadvantage = Boolean(master.disadvantage || conditionModifiers.disadvantage || spellDisadvantage(actor, attack.ability) || attack.disadvantage || bondAdvantage(target, actor) || dodgeAttackDisadvantage(target, actor) || target.attackDisadvantage || body.disadvantage || lionDisadvantage(b, actor, target) || actor.mockery);
   endProtectiveSpell(db, actor, 'sanctuary');
-  recordAttackRoll(b, actor, target, body, log); endSpeciesHide(db, actor);
+  recordAttackRoll(b, actor, target, body, log);
   let advantage = Boolean(master.advantage || studiedAdvantage(actor, target) || actor.id === current.id && actor.moonlightStepAdvantage || conditionModifiers.advantage || body.advantage || hasSpellCondition(target, 'guiding-bolt') || hasSpellCondition(target, 'paralyzed') || bondAdvantage(actor, target) || vowAttackAdvantage(actor, target) || barbarianAttackAdvantage(actor, target, attack.ability) || wolfAttackAdvantage(b, actor, target));
   if (body.brutal) { requireValue(actor.rageProfile?.brutalDice && actor.recklessActive && attack.ability === 'str' && actor.id === current.id && !actor.brutalStrikeUsed && advantage && !disadvantage, 'Brutal Strike wymaga Reckless Attack, ataku STR z ułatwieniem, bez utrudnienia; raz na turę.'); advantage = false; actor.brutalStrikeUsed = true; }
   const melee = attackRange === 'melee' || attackRange !== 'ranged' && attack.melee === true;
@@ -183,6 +184,8 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   target.spellConditions = (target.spellConditions ?? []).filter(e => e.kind !== 'guiding-bolt');
   const sundering = target.brutalEffects?.find(e => e.kind === 'sundering' && e.sourceId !== actor.id);
   afterDice(actor, body, prepared);
+  // Hiding ends right after the attack roll, so nobody who needs to see reacts before it.
+  endSpeciesHide(db, actor);
   const attackModifier = timedRollModifier(actor, body) + (sundering ? 5 : 0) + prepared.bonus;
   if (sundering) target.brutalEffects = target.brutalEffects.filter(e => e !== sundering);
   const critThreshold = attack.id === 'unarmed' || !attack.id?.startsWith('beast:') ? actor.fighter?.criticalThreshold ?? 20 : 20;
@@ -193,8 +196,10 @@ export function attack({ db, b, body, gm, current, actor, activeMember }) {
   if (frenzy) actor.frenzyUsed = true;
   const divineFury = hit && actor.rageProfile?.zealot && actor.rage && !actor.divineFuryUsed && actor.id === current.id;
   if (divineFury) actor.divineFuryUsed = true;
-  const attackPending = { epicOverwhelming: actor.epicOffense && roll === 20, brutal: body.brutal === true, divineFury: Boolean(divineFury), hit: { melee, within5Feet: body.within5Feet === true }, sizeModifier: weaponSizeModifier(actor) && (attack.id === 'unarmed' || actor.characterId && !attack.id.startsWith('beast:') || body.sizeWeaponConfirmed === true) ? weaponSizeModifier(actor) : 0, kind: 'damage', actorId: actor.id, targetId: target.id, attack, frenzyDice: frenzy, critical: naturalCritical || conditionModifiers.criticalOnHit, attackTotal: roll + attack.bonus + attackModifier - exhaustionPenalty(actor) };
-  const sneakTurn = `${b.round}:${current.id}`;
+  const attackPending = { epicOverwhelming: actor.epicOffense && roll === 20, brutal: body.brutal === true, divineFury: Boolean(divineFury), hit: { melee, within5Feet: body.within5Feet === true }, sizeModifier: weaponSizeModifier(actor) && (attack.id === 'unarmed' || !fromCard(actor) && !attack.id.startsWith('beast:') || body.sizeWeaponConfirmed === true) ? weaponSizeModifier(actor) : 0, kind: 'damage', actorId: actor.id, targetId: target.id, attack, frenzyDice: frenzy, critical: naturalCritical || conditionModifiers.criticalOnHit, attackTotal: roll + attack.bonus + attackModifier - exhaustionPenalty(actor) };
+  const sneakTurn = `${b.round}:${current.id}`, passive = passiveDice(actor, attackPending), offers = offerRiders(db, b, attackPending);
+  if (passive.length) attackPending.bonusDice = passive;
+  if (offers.length) attackPending.riders = offers;
   if (actor.sneakAttackDice && actor.sneakAttackTurn !== sneakTurn && (attack.finesse || attack.melee === false)) {
     const withAdvantage = advantage && !disadvantage;
     const allyIds = advantage === disadvantage ? b.fighters.filter(ally => ally.id !== actor.id && ally.id !== target.id &&
@@ -242,40 +247,8 @@ export function rollDamage({ db, b, body, current, actor }) {
     const itemDamageAmount = Math.max(0, body.extraDamageRolls.reduce((sum, roll) => sum + roll, itemDamage.modifier ?? 0));
     extraDamage.push({ amount: itemDamageAmount, type: itemDamage.type });
   }
-  if (body.divineStrikeRolls != null) {
-    const caster = actor.characterId && casterData(db, actor.characterId);
-    const profile = caster && clericResources(caster.character, caster.state, caster.stats.spells.choices);
-    const dice = (actor.level >= 14 ? 2 : 1) * (p.critical ? 2 : 1);
-    requireValue(profile?.strikes === 'strike' && actor.id === current.id && !actor.divineStrikeUsed &&
-      p.attack.id !== 'unarmed' && !p.attack.id.startsWith('beast:') && ['Necrotic', 'Radiant'].includes(body.divineStrikeType) &&
-      validDice(body.divineStrikeRolls, dice, 8), 'Divine Strike wymaga trafienia bronią we własnej turze, właściwych kości i typu obrażeń.');
-    actor.divineStrikeUsed = true;
-    extraDamage.push({ amount: body.divineStrikeRolls.reduce((sum, roll) => sum + roll, 0), type: body.divineStrikeType });
-  }
-  if (body.primalStrikeRolls != null) {
-    const caster = actor.characterId && casterData(db, actor.characterId);
-    const dice = (actor.level >= 15 ? 2 : 1) * (p.critical ? 2 : 1);
-    requireValue(isDruid(caster?.character) && actor.level >= 7 && caster.stats.spells.choices.elementalFury === 'strike' &&
-      actor.id === current.id && !actor.primalStrikeUsed && p.attack.id !== 'unarmed' &&
-      (!p.attack.id.startsWith('beast:') || actor.wildShape) && ['Cold', 'Fire', 'Lightning', 'Thunder'].includes(body.primalStrikeType) &&
-      validDice(body.primalStrikeRolls, dice, 8), 'Primal Strike wymaga trafienia bronią lub w Wild Shape w swojej turze oraz poprawnych kości.');
-    actor.primalStrikeUsed = true;
-    extraDamage.push({ amount: body.primalStrikeRolls.reduce((sum, roll) => sum + roll, 0), type: body.primalStrikeType });
-  }
-  let attackType = p.attack.type;
-  if (body.lunarRadiance === true || body.improvedLunarRolls != null) {
-    const character = actor.characterId && db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(actor.characterId);
-    requireValue(isMoonDruid(character) && actor.level >= 6 && actor.wildShape && p.attack.id.startsWith('beast:'),
-      'Lunar Radiance wymaga druida Circle of the Moon w Wild Shape.');
-    if (body.lunarRadiance === true) attackType = 'Radiant';
-    if (body.improvedLunarRolls != null) {
-      const turn = `${b.round}:${current.id}`;
-      requireValue(actor.level >= 14 && actor.improvedLunarTurn !== turn && validDice(body.improvedLunarRolls, p.critical ? 4 : 2, 10),
-        'Improved Lunar Radiance wymaga 14. poziomu i działa raz na turę.');
-      actor.improvedLunarTurn = turn;
-      extraDamage.push({ amount: body.improvedLunarRolls.reduce((sum, roll) => sum + roll, 0), type: 'Radiant' });
-    }
-  }
+  const riders = applyRiders(db, b, p, ridersFrom(body)), { attackType } = riders;
+  extraDamage.push(...riders.parts);
   // Dice added by reactions and maneuvers; a critical hit doubles them.
   for (const bonus of p.bonusDice ?? []) {
     const values = body.bonusDice?.[bonus.id], number = bonus.count * (p.critical ? 2 : 1);
@@ -300,6 +273,7 @@ export function rollDamage({ db, b, body, current, actor }) {
   const result = p.critical ? 'trafienie krytyczne' : 'trafienie';
   const attackRoll = p.attackTotal == null ? '' : ` · wynik ataku ${p.attackTotal}`;
   log(b, `${actor.name} → ${target.name}: ${result}, ${dealt} obrażeń${types ? ` (${types})` : ''}${attackRoll}.`);
+  riders.finish(log);
   const psychicDamage = damageParts.find(part => part.type === 'psychiczne')?.amount;
   if (psychicDamage) reflectThoughtShield(db, b, target, actor, 'psychiczne', psychicDamage, damage, log);
   barbarianHit({ db, b, actor, target, p, body, log });

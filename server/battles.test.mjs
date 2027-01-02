@@ -696,7 +696,7 @@ test('a dragon can replace one Rend in Multiattack and still resolve the other t
 test('Devouring Blade adds two attacks with the same bonded weapon and no other weapon', () => {
   const { db, call, start, player } = fixture({});
   try {
-    db.exec(`UPDATE characters SET class = 'Warlock', level = 12 WHERE id = 1;
+    db.exec(`UPDATE characters SET class = 'Czarnoksiężnik (Warlock)', level = 12 WHERE id = 1;
       UPDATE character_statistics SET data = json_set(data, '$.traits.invocations', json('["pact-of-the-blade","thirsting-blade","devouring-blade"]')) WHERE character_id = 1;`);
     const [actor, target] = start().battle.fighters;
     assert.equal(actor.pactAttackLimit, 3);

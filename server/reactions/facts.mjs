@@ -15,13 +15,13 @@ export const hears = (listener, speaker) => ({ kind: 'senses', pair: [listener.i
 export const other = text => ({ text });
 
 const fighter = (b, id) => b.fighters.find(f => f.id === id);
-const place = (b, id) => fighter(b, id)?.place ?? 0;
+export const place = (b, id) => fighter(b, id)?.place ?? 0;
 // Areas that block the sight, and on which side of them the creature stands.
 const opaque = new Set(['cloudkill', 'incendiary-cloud', 'wall-of-fire']);
 const curtains = (b, id) => (b.spellZones ?? []).filter(zone => opaque.has(zone.spellId)).map(zone => `${zone.id}${zone.memberIds?.includes(id) ? '+' : '-'}`).sort().join();
 const senses = (b, id, others) => {
   const f = fighter(b, id);
-  return [...[...conditionsOf(f)].filter(kind => ['blinded', 'deafened', 'invisible', 'unconscious'].includes(kind)).sort(), ...(f?.hidden ? ['hidden'] : []), ...(f?.seenInvisibleIds ?? []).filter(seen => others.includes(seen)), curtains(b, id)].join();
+  return [...[...conditionsOf(f)].filter(kind => ['blinded', 'deafened', 'invisible', 'unconscious'].includes(kind)).sort(), ...(f?.seenInvisibleIds ?? []).filter(seen => others.includes(seen)), curtains(b, id)].join();
 };
 const state = fact => { const { b } = context(); return [...fact.pair.map(id => place(b, id)), ...(fact.kind === 'near' ? [] : fact.pair.map(id => senses(b, id, fact.pair)))].join('|'); };
 const key = fact => `${fact.kind}:${fact.pair.join(':')}`;
@@ -34,6 +34,8 @@ export const stateTogether = (b, feet) => ({ feet, stands: Object.fromEntries(b.
 const stands = (b, id) => { const then = b.closeTogether?.stands?.[id]; return Boolean(then) && then.place === place(b, id); };
 const behind = (b, id) => b.closeTogether.stands[id].curtains !== curtains(b, id);
 export const togetherView = b => b.closeTogether && { feet: b.closeTogether.feet, moved: b.fighters.filter(f => !stands(b, f.id) || behind(b, f.id)).map(f => f.id) };
+// Whether the GM's statement about everybody covers these two creatures.
+export const standsTogether = (b, a, c, feet) => Boolean(b.closeTogether) && b.closeTogether.feet <= feet && stands(b, a.id) && stands(b, c.id);
 function together(fact) {
   const { b } = context();
   return Boolean(b.closeTogether) && fact.pair.every(id => stands(b, id)) && (fact.kind === 'near' ? b.closeTogether.feet <= fact.feet : !fact.pair.some(id => behind(b, id)) && apparent(...fact.pair));
@@ -50,7 +52,7 @@ export function isKnown(fact) {
 // Nothing that the application knows of hides one from the other.
 function apparent(viewer, target) {
   const [f, other] = [viewer, target].map(id => fighter(context().b, id));
-  return Boolean(f && other && !other.hidden && canSeeConditionTarget(f, other));
+  return Boolean(f && other && canSeeConditionTarget(f, other));
 }
 export function remember(fact) {
   if (!fact.pair || fact.pair[0] === fact.pair[1]) return;
@@ -91,7 +93,10 @@ export function decidedBy(f, by, work) {
 export const gmDecides = f => { const { deciding } = context(); return !isParty(deciding?.f === f ? deciding.by : f); };
 
 // Asks the GM only for what is not known yet.
-export function confirmed(f, facts, title, { byGm = gmDecides(f) } = {}) {
+export function confirmed(f, facts, title, { byGm } = {}) {
+  // A trial of a spell before anybody reacts asks nothing; the question comes with the real casting.
+  if (!context()) return true;
+  byGm ??= gmDecides(f);
   const unknown = (facts ?? []).filter(fact => fact && !isKnown(fact));
   if (!unknown.length) return true;
   if (!byGm && !ask({ kind: 'facts', about: f.id, title: `${f.name}: ${title}`, facts: unknown.map(fact => fact.text), subject: unknown.map(fact => fact.pair ?? null) }).yes) return false;

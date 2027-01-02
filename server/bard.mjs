@@ -1,21 +1,23 @@
+import { poolMax, poolLeft } from '../shared/class-pools.mjs';
+import { classLevel, subclassLevel, fighterClassLevel } from '../shared/class-levels.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 
-export const isBard = character => character?.class === 'Bard';
+export const isBard = character => classLevel(character, 'Bard') > 0;
 
 export function bardResources(character, charismaModifier, state) {
   if (!isBard(character)) return null;
-  const level = character.level;
-  const max = Math.max(1, charismaModifier ?? 0);
+  const level = classLevel(character, 'Bard');
+  const modifiers = { cha: charismaModifier };
   return {
-    max, remaining: Math.max(0, max - (state.bardicSpent ?? 0)),
+    max: poolMax('bardic-inspiration', character, modifiers), remaining: poolLeft('bardic-inspiration', character, state, modifiers),
     die: level >= 15 ? 12 : level >= 10 ? 10 : level >= 5 ? 8 : 6,
     font: level >= 5, countercharm: level >= 7,
-    cuttingWords: character.subclass === 'College of Lore' && level >= 3,
-    ...(character.subclass === 'College of Valor' && level >= 3 && { combat: true }),
-    mantle: character.subclass === 'College of Glamour' && level >= 3,
-    peerlessSkill: character.subclass === 'College of Lore' && level >= 14,
+    cuttingWords: subclassLevel(character, 'College of Lore') >= 3,
+    ...(subclassLevel(character, 'College of Valor') >= 3 && { combat: true }),
+    mantle: subclassLevel(character, 'College of Glamour') >= 3,
+    peerlessSkill: subclassLevel(character, 'College of Lore') >= 14,
   };
 }
 
@@ -24,7 +26,7 @@ export function activeInspiration(state, now = Date.now()) {
 }
 
 export function restoreInitiativeInspiration(fighter, state) {
-  if (fighter.level < 18 || !fighter.bard || fighter.bard.remaining >= 2) return;
+  if (fighterClassLevel(fighter, 'Bard') < 18 || !fighter.bard || fighter.bard.remaining >= 2) return;
   state.bardicSpent = Math.max(0, fighter.bard.max - 2);
 }
 

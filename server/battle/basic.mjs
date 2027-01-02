@@ -1,7 +1,9 @@
+import { fighterClassLevel } from '../../shared/class-levels.mjs';
 import { reviewSaves, rollD20 } from '../reactions/d20.mjs';
 import { gainTempHp } from '../../shared/temp-hp.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
-import { hasTimedModifier } from '../../shared/timed-effects.mjs';
+import { auraSaveBonus, hasTimedModifier, timedRollModifier } from '../../shared/timed-effects.mjs';
+import { actionSlot } from '../stealth.mjs';
 import { exhaustionPenalty, conditionSpeedZero, hasCondition } from '../../shared/conditions.mjs';
 import { endCondition } from '../conditions.mjs';
 import { spellSpeed, spellFlySpeed, spellClimbSpeed, healingBlocked } from '../spell-conditions.mjs';
@@ -23,7 +25,7 @@ export function deathSave({ db, b, body, actor }) {
   const survivor = actor.fighter?.survivor;
   const thrown = rollD20(actor, body, { kind: 'save', ability: null, death: true, title: `${actor.name}: rzut przeciw śmierci — przed rzutem` }, Boolean(survivor), false), { prepared } = thrown;
   body = { ...thrown.body, roll: thrown.natural };
-  const modifier = luckBonus(db, actor.characterId, body.luckRoll) - exhaustionPenalty(actor) + prepared.bonus;
+  const modifier = luckBonus(db, actor, body.luckRoll) - exhaustionPenalty(actor) + prepared.bonus + auraSaveBonus(actor) + timedRollModifier(actor, body);
   const revivalRoll = survivor ? 18 : 20;
   const captured = {};
   const original = body.roll >= revivalRoll ? Math.max(10, body.roll + modifier) : body.roll === 1 ? Math.min(9, body.roll + modifier) : body.roll + modifier;
@@ -93,7 +95,7 @@ export function move({ b, body, actor, gm }) {
 }
 
 export function equipment({ db, b, body, actor }) {
-  requireValue(actor.characterId && !actor.wildShape, 'Zmiana noszonego ekwipunku wymaga zwykłej postaci w jej turze.');
+  requireValue(actor.characterId && !actor.wildShape && !actor.form, 'Zmiana noszonego ekwipunku wymaga zwykłej postaci w jej turze.');
   const plan = planEquipmentChange(db, actor.characterId, { ...body, slot: body.equipmentSlot ?? body.slot }, { combat: true });
   if (body.mode === 'utilize') {
     requireValue(!actor.action, 'Zmiana wymaga dostępnej akcji Użycie (Utilize).');
@@ -121,7 +123,7 @@ export function secondWind({ db, b, body, actor }) {
     requireValue(actor.fighter?.tacticalShift && body.confirmedMovement === true, 'Tactical Shift wymaga 5. poziomu wojownika i potwierdzonego ruchu.');
     fighterShift(b, actor, body.shiftFeet, log, 'Tactical Shift');
   }
-  const healed = healingBlocked(actor) ? 0 : Math.min(actor.maxHp - actor.hp, body.roll + actor.level);
+  const healed = healingBlocked(actor) ? 0 : Math.min(actor.maxHp - actor.hp, body.roll + fighterClassLevel(actor, 'Fighter'));
   actor.hp += healed;
   actor.bonus = 'Drugi oddech';
   actor.secondWindUses--;
@@ -138,7 +140,7 @@ export function adrenalineRush({ db, b, body, actor }) {
   requireValue(actor.adrenalineRushUses > 0, 'Brak dostępnych użyć Adrenaline Rush.');
   actor.bonus = 'Adrenaline Rush';
   actor.extraMove += spellSpeed(actor); actor.extraFlyMove = (actor.extraFlyMove ?? 0) + spellFlySpeed(actor); actor.extraClimbMove = (actor.extraClimbMove ?? 0) + spellClimbSpeed(actor);
-  gainTempHp(actor, proficiencyBonus(actor.level));
+  gainTempHp(actor, proficiencyBonus(actor.level), null, { name: 'Adrenaline Rush' });
   actor.adrenalineRushUses--;
   const state = resourceState(db, actor.characterId);
   state.adrenalineRushUses = actor.adrenalineRushUses;
@@ -192,7 +194,7 @@ export function request({ b, body, actor, gm }) {
 export function simpleAction({ b, body, actor }) {
   const { kind } = body;
   requireValue(['skip', 'dash', 'dodge', 'disengage', 'help'].includes(kind), 'Nieznane działanie.');
-  const slot = kind === 'skip' ? body.slot : 'action';
+  const slot = kind === 'skip' ? body.slot : ['dash', 'disengage'].includes(kind) ? actionSlot(actor, body) : 'action';
   const skipAttacks = kind === 'skip' && (slot === 'action' && actor.action === 'Atak' && actor.attacksLeft > 0 || slot === 'bonus' && actor.monkBonusAttacksLeft > 0);
   requireValue(['action', 'bonus'].includes(slot) && (!actor[slot] || skipAttacks), 'Działanie zostało już wykorzystane.');
   const labels = { skip: 'Pominięto', dash: 'Zryw', dodge: 'Unik', disengage: 'Wycofanie', help: 'Pomoc' };

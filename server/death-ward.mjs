@@ -2,6 +2,7 @@ import { strongestEffects } from '../shared/timed-effects.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { endConcentration } from './concentration.mjs';
 import { endWildShape } from './druid.mjs';
+import { own } from './shapes.mjs';
 
 // Consume just the currently effective casting; suppressed castings remain.
 export function takeDeathWard(effects = []) {
@@ -27,7 +28,7 @@ export function instantDeath(db, target, persistVitals) {
   if (consumeDeathWard(db, target)) return false;
   target.damageTaken ??= Math.max(0, target.maxHp - target.hp);
   target.hp = 0; target.deathFailures = 3; target.deathSuccesses = 0;
-  target.dodge = false; target.rage = null; target.relentlessRagePending = null;
+  target.dodge = false; own(target).rage = null; target.relentlessRagePending = null;
   endConcentration(db, target); endWildShape(target);
   if (target.characterId) {
     const state = resourceState(db, target.characterId); state.wildShape = null; saveResources(db, target.characterId, state);

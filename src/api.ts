@@ -1,5 +1,7 @@
 export type User = { id: number; username: string; name: string; role: 'admin' | 'player' | 'gm'; mustChangePassword?: boolean };
-export type Character = { id: number; name: string; class: string; level: number; species: string; background: string; subclass: string; gameName?: string | null; activeSessionId?: number | null; participating?: number; weaponMastery?: string[]; pendingAdvancement?: number };
+import type { ClassEntry } from '../shared/class-levels.mjs';
+// "level" is the total; "classes" only for a character with more than one class.
+export type Character = { id: number; name: string; class: string; level: number; classes?: ClassEntry[]; species: string; background: string; subclass: string; gameName?: string | null; activeSessionId?: number | null; participating?: number; weaponMastery?: string[]; pendingAdvancement?: number };
 export type CharacterSession = { game: { id: number; name: string } | null; activeSession: { id: number; startedAt: number; participating: boolean } | null };
 export type InventoryItem = { id: number; name: string; description: string; quantity: number; quantityUnit?: string; slot: string; equipped: number; weight?: number | null; cost?: string; grip: 'one' | 'two' | 'none'; weapon?: Weapon | null; armor?: { id: string; category: 'light' | 'medium' | 'heavy' | 'shield' } | null };
 export type CatalogItem = { id: number; name: string; description: string; slot: string; quantityUnit?: string; weight?: number | null; cost?: string; armorId?: string | null; armorCategory?: 'light' | 'medium' | 'heavy' | 'shield' | null; weaponId?: string | null; rationUnits: number; contents?: { sourceId: string; quantity: number }[] };
@@ -27,6 +29,7 @@ export type StatisticsSummary = {
 export type CharacterStatistics = {
   levelFeats?: { name: string; level: number }[];
   armorClassBase?: 'standard' | 'class';
+  tempHpSource?: { name: string };
   proficiency: number;
   traits: import('../shared/character-traits.mjs').TraitSelection;
   spells: import('../shared/spellcasting.mjs').SpellSelection;

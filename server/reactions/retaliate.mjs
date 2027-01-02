@@ -59,7 +59,7 @@ define({
     if (!cast) return;
     const { success } = askSave(source, 'dex', cast.dc, { title: 'Hellish Rebuke', spell: 'hellish-rebuke', casterId: f.id });
     const rolled = rollFor(f, 'Hellish Rebuke: obrażenia ognia', 1 + cast.level, 10);
-    causedBy(f.id, () => context().damage(source, rolled, 'ogień', { saved: success, half: true }));
+    causedBy(f.id, () => context().damage(source, rolled, 'ogień', { saved: success, half: true, evasion: true }));
     say(`${f.name}: Hellish Rebuke → ${source.name}, ${source.lastDamage.amount} obrażeń.`);
   },
 });

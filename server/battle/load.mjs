@@ -1,6 +1,8 @@
+import { characterById } from '../characters.mjs';
 import { bardResources } from '../bard.mjs';
 import { defensiveEquipment, equipmentAcBonus } from '../armor-class.mjs';
 import { landWard } from '../../shared/druid.mjs';
+import { checkPools } from '../../shared/temp-hp.mjs';
 import { fighterProfile, clearMasterySource } from '../fighter.mjs';
 import { rageProfile } from '../../shared/barbarian.mjs';
 import { randomUUID } from 'node:crypto';
@@ -37,21 +39,22 @@ function removeDeletedCharacters(db, b) {
 // Fields added later, for a battle that started before they existed.
 function completeActive(db, f) {
   if (f.sneakAttackDice == null || f.fastHands == null) {
-    const character = db.prepare('SELECT class, subclass, level FROM characters WHERE id = ?').get(f.characterId);
+    const character = characterById(db, f.characterId);
     f.sneakAttackDice ??= rogueSneakDice(character);
     f.fastHands ??= fastHands(character);
   }
   if (!Object.hasOwn(f, 'attackSpellLevel')) {
-    const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId);
+    const character = characterById(db, f.characterId);
     const stats = statsFor(db, f.characterId);
     const sequence = attackSequenceProfile(character, stats, resourceState(db, f.characterId));
     const previousMax = f.maxAttacks;
-    if (f.wildShape) sequence.maxAttacks = previousMax;
+    if (f.wildShape || f.form) sequence.maxAttacks = previousMax;
     else if (isMonk(character) || sequence.canBondPact) refreshCombatGear(db, f);
     Object.assign(f, sequence);
     if (f.action === 'Atak' && sequence.maxAttacks > previousMax) f.attacksLeft += sequence.maxAttacks - previousMax;
   }
-  const wearer = f.wildShape?.original ?? f;
+  // Equipment belongs to the character under every shape.
+  const own = f.form?.original ?? f, wearer = own.wildShape?.original ?? own;
   const bonus = equipmentAcBonus(defensiveEquipment(db, f.characterId));
   const change = bonus - (wearer.equipmentAcBonus ?? 0);
   if (!change) return;
@@ -60,7 +63,7 @@ function completeActive(db, f) {
 }
 function completeOlder(db, f) {
   if (f.rageProfile?.worldTree !== undefined && Object.hasOwn(f, 'species') && Object.hasOwn(f, 'bard') && f.fighter) return;
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId);
+  const character = characterById(db, f.characterId);
   if (!character) return;
   const stats = statsFor(db, f.characterId);
   if (f.rageProfile?.worldTree === undefined) {
@@ -99,6 +102,7 @@ export function readBattle(db, sessionId, reactionsEnabled) {
   for (const fighter of battle.fighters) if (!fighter.characterId) {
     applyMonsterDefenses(fighter, battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
   }
+  checkPools(battle);
   const characters = battle.fighters.filter(f => f.characterId);
   if (battle.active) for (const f of characters) completeActive(db, f);
   for (const f of characters) completeOlder(db, f);

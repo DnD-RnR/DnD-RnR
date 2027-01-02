@@ -1,3 +1,4 @@
+import { classLevel, proficiencyBonus } from './class-levels.mjs';
 import catalog from './origin-feats.json' with { type: 'json' };
 import spells from './spell-catalog.json' with { type: 'json' };
 import data from './trait-data.json' with { type: 'json' };
@@ -15,7 +16,7 @@ export function selectedOriginFeats(character, traits = {}) {
   const background = Object.values(data.backgrounds).find(b => b.name === character.background);
   if (background) names.add(background.Feat);
   if (character.species === 'Człowiek (Human)') for (const name of traits.humanFeat ?? []) names.add(name);
-  if (character.class?.includes('(Warlock)') && character.level >= 2) for (const value of traits.invocations ?? []) {
+  if (classLevel(character, 'Warlock') >= 2) for (const value of traits.invocations ?? []) {
     if (value.startsWith('lessons-of-the-first-ones:')) names.add(value.split(':')[1]);
   }
   return eligibleOriginFeats(character).filter(f => names.has(f.name));
@@ -31,7 +32,7 @@ export function originSpellGrants(feats, traits = {}) {
 }
 
 export function originFeatSheet(names, character, stats) {
-  const proficiency = 2 + Math.floor((character.level - 1) / 4);
+  const proficiency = proficiencyBonus(character.level);
   return names.map(name => {
     const feat = originFeatForName(name);
     if (!feat) return null;

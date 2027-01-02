@@ -4,13 +4,19 @@ import { chainForms, companionForms, companionSources, familiarForms, spiritType
 import { gamesOf, monsterNamed, srdMonster } from './monsters.mjs';
 import { casterData, proficiencyBonus, resourceState, saveResources } from './spell-resources.mjs';
 
-// Creatures called by a character: a familiar, a homunculus and the spirit of
-// Summon Construct. Their record stays with the character between battles; in a
+// Creatures called by a character: a familiar, a homunculus and the spirits of
+// summoning spells. Their record stays with the character between battles; in a
 // battle each is a participant with its own Hit Points, actions and reaction,
 // controlled by the owner of the character.
 
 // A spirit tied to concentration is gone together with it.
-export const companionsOf = state => (state.companions ?? []).filter(entry => !entry.concentrationKey || entry.concentrationKey === state.concentrationKey && state.concentration);
+export const companionsOf = state => [...state.companions ?? [], ...state.spirits ?? []].filter(entry => !entry.concentrationKey || entry.concentrationKey === state.concentrationKey && state.concentration);
+// A version from before the spirits cannot read one and would not open the sheet. They
+// have their own list, which that version neither reads nor changes when it comes back.
+function storeCompanions(state, list) {
+  for (const [key, own] of [['companions', list.filter(entry => entry.kind !== 'spirit')], ['spirits', list.filter(entry => entry.kind === 'spirit')]])
+    if (own.length || state[key]) state[key] = own;
+}
 const invocations = c => c.stats.traits?.invocations ?? [];
 const damagePart = (dice, sides, modifier, type) => ({ dice_count: dice, dice_type: sides, modifier, damage_type: type });
 const abilityBlock = (str, dex, con, int, wis, cha) => ({ str, dex, con, int, wis, cha });
@@ -32,19 +38,37 @@ function homunculus(entry, { attack, proficiency }) {
       attack: { type: 'melee_or_ranged_weapon_attack', bonus: attack ?? 0, reach: 5, range_normal: 30 }, damage: [damagePart(1, 6, level, 'force')] }],
     bonusActions: [], reactions: [], legendaryActions: { description: '', actions: [] } } };
 }
-// Construct Spirit, Player's Handbook.
-const constructTraits = {
-  clay: { name: 'Berserk Lashing (reakcja)', description: 'Po obrażeniach od istoty: Slam przeciw niej, a gdy to niemożliwe, ruch do połowy szybkości w jej stronę bez ataków okazyjnych.' },
-  metal: { name: 'Heated Body', description: 'Kto trafi ducha atakiem wręcz albo zaczyna turę w chwycie z nim, otrzymuje 1k10 obrażeń od ognia.' },
-  stone: { name: 'Stony Lethargy', description: 'Istota zaczynająca turę do 10 stóp od ducha: WIS przeciw ST czaru; porażka to brak ataków okazyjnych i połowa szybkości do początku jej następnej tury.' },
+// Spirits of the summoning spells, Player's Handbook. One entry is one stat block;
+// everything that grows with the slot is counted in spiritCard.
+const spirits = {
+  'summon-construct': {
+    size: 'Medium', type: 'Construct', abilities: [18, 10, 18, 14, 11, 5], passivePerception: 10, ac: 13, level: 4, hp: () => 40, hpPerLevel: 15, movement: () => ({ walk: 30 }),
+    resistances: ['Poison'], conditionImmunities: ['Charmed', 'Exhaustion', 'Frightened', 'Paralyzed', 'Poisoned'], strike: { name: 'Slam', sides: 8, bonus: 4, type: 'Bludgeoning' },
+    traits: {
+      clay: [{ name: 'Berserk Lashing (reakcja)', description: 'Po obrażeniach od istoty: Slam przeciw niej, a gdy to niemożliwe, ruch do połowy szybkości w jej stronę bez ataków okazyjnych.' }],
+      metal: [{ name: 'Heated Body', description: 'Kto trafi ducha atakiem wręcz albo zaczyna turę w chwycie z nim, otrzymuje 1k10 obrażeń od ognia.' }],
+      stone: [{ name: 'Stony Lethargy', description: 'Istota zaczynająca turę do 10 stóp od ducha: WIS przeciw ST czaru; porażka to brak ataków okazyjnych i połowa szybkości do początku jej następnej tury.' }],
+    },
+  },
+  'summon-beast': {
+    size: 'Small', type: 'Beast', abilities: [18, 11, 16, 4, 14, 5], passivePerception: 12, ac: 11, level: 2, hp: form => form === 'air' ? 20 : 30, hpPerLevel: 5,
+    movement: form => ({ walk: 30, ...{ air: { fly: 60 }, land: { climb: 30 }, water: { swim: 30 } }[form] }),
+    resistances: [], conditionImmunities: [], strike: { name: 'Rend', sides: 8, bonus: 4, type: 'Piercing' },
+    traits: {
+      air: [{ name: 'Flyby', description: 'Wylatując z zasięgu wroga, duch nie prowokuje ataków okazyjnych.' }],
+      land: [packTactics()],
+      water: [packTactics(), { name: 'Water Breathing', description: 'Duch oddycha tylko pod wodą.' }],
+    },
+  },
 };
-function construct(entry, { attack, proficiency }) {
-  const abilities = abilityBlock(18, 10, 18, 14, 11, 5), { level } = entry;
-  return { name: entry.name, hp: 40 + 15 * (level - 4), ac: 13 + level, speed: 30, attacks: Math.floor(level / 2), saves: bonuses(abilities), statBlock: {
-    size: 'Medium', type: 'Construct', challengeRating: '—', xp: 0, profBonus: proficiency, abilities, initiativeModifier: 0, movement: { walk: 30 }, senses: { darkvision: 60 }, passivePerception: 10,
-    languages: ['Języki właściciela (rozumie)'], damageResistances: ['Poison'], damageImmunities: [], damageVulnerabilities: [], conditionImmunities: ['Charmed', 'Exhaustion', 'Frightened', 'Paralyzed', 'Poisoned'],
-    traits: [{ name: `Ataki: ${Math.floor(level / 2)}`, description: `Akcja Atak to ${Math.floor(level / 2)} × Slam.` }, constructTraits[entry.form]],
-    actions: [{ name: 'Slam', description: `Melee Attack Roll: +${attack}, reach 5 ft. Hit: 1d8 + ${4 + level} Bludgeoning damage.`, attack: { type: 'melee_weapon_attack', bonus: attack ?? 0, reach: 5 }, damage: [damagePart(1, 8, 4 + level, 'bludgeoning')] }],
+function packTactics() { return { name: 'Pack Tactics', description: 'Ułatwienie ataku przeciw istocie, przy której do 5 stóp stoi sojusznik ducha, który nie jest Incapacitated.' }; }
+function spiritCard(entry, { attack, proficiency }) {
+  const spec = spirits[entry.via], { level } = entry, abilities = abilityBlock(...spec.abilities), movement = spec.movement(entry.form), { strike } = spec, attacks = Math.floor(level / 2);
+  return { name: entry.name, hp: spec.hp(entry.form) + spec.hpPerLevel * (level - spec.level), ac: spec.ac + level, speed: movement.walk, attacks, saves: bonuses(abilities), statBlock: {
+    size: spec.size, type: spec.type, challengeRating: '—', xp: 0, profBonus: proficiency, abilities, initiativeModifier: 0, movement, senses: { darkvision: 60 }, passivePerception: spec.passivePerception,
+    languages: ['Języki właściciela (rozumie)'], damageResistances: spec.resistances, damageImmunities: [], damageVulnerabilities: [], conditionImmunities: spec.conditionImmunities,
+    traits: [{ name: `Ataki: ${attacks}`, description: `Akcja Atak to ${attacks} × ${strike.name}.` }, ...spec.traits[entry.form]],
+    actions: [{ name: strike.name, description: `Melee Attack Roll: +${attack}, reach 5 ft. Hit: 1d${strike.sides} + ${strike.bonus + level} ${strike.type} damage.`, attack: { type: 'melee_weapon_attack', bonus: attack ?? 0, reach: 5 }, damage: [damagePart(1, strike.sides, strike.bonus + level, strike.type.toLowerCase())] }],
     bonusActions: [], reactions: [], legendaryActions: { description: '', actions: [] } } };
 }
 function familiar(entry, { attack, dc }) {
@@ -61,7 +85,7 @@ function familiar(entry, { attack, dc }) {
 }
 export function companionCard(c, entry) {
   const numbers = numbersOf(c, entry.via);
-  return entry.kind === 'homunculus' ? homunculus(entry, numbers) : entry.kind === 'construct' ? construct(entry, numbers) : familiar(entry, numbers);
+  return entry.kind === 'homunculus' ? homunculus(entry, numbers) : spirits[entry.via] ? spiritCard(entry, numbers) : familiar(entry, numbers);
 }
 
 // The card of a form that SRD does not have, from the bestiary of the GM.
@@ -81,6 +105,7 @@ export function callCompanion(db, characterId, { via, form, spirit = 'Fey', name
   check(chosen, 'Wybierz formę dozwoloną przez ten czar albo inwokację.');
   check(via === 'wild-companion' || source.kind !== 'familiar' || spiritTypes.some(([id]) => id === spirit), 'Wybierz, czy chowaniec jest Celestial, Fey czy Fiend.');
   check(name == null || typeof name === 'string' && name.length <= 60, 'Imię istoty może mieć najwyżej 60 znaków.');
+  check(level >= (source.minLevel ?? 1), `${source.label} wymaga miejsca co najmniej ${source.minLevel}. kręgu.`);
   const boon = source.kind !== 'familiar' ? null : via === 'pact-of-the-legion' && own.includes('call-of-the-void') ? 'void' : own.includes('investment-of-the-chain-master') ? 'chain' : null;
   check(boon !== 'chain' || ['fly', 'swim'].includes(travel), 'Investment of the Chain Master: wybierz lot albo pływanie 40 stóp.');
   const { state } = c, previous = companionsOf(state).find(entry => entry.kind === source.kind);
@@ -89,14 +114,14 @@ export function callCompanion(db, characterId, { via, form, spirit = 'Fey', name
   entry.maxHp = companionCard(c, entry).hp;
   entry.hp = entry.maxHp;
   if (previous?.damageType && boon === 'chain') entry.damageType = previous.damageType;
-  state.companions = [...companionsOf(state).filter(entry => entry !== previous), entry];
+  storeCompanions(state, [...companionsOf(state).filter(entry => entry !== previous), entry]);
   saveResources(db, characterId, state);
   return { entry, replaced: previous ?? null };
 }
 export function changeCompanion(db, characterId, companionId, change) {
   const state = resourceState(db, characterId, { persistDefault: false }), entry = companionsOf(state).find(entry => entry.id === companionId);
   check(entry, 'Ta istota nie jest już przywołana.');
-  state.companions = companionsOf(state).filter(other => other !== entry || change(entry) !== false);
+  storeCompanions(state, companionsOf(state).filter(other => other !== entry || change(entry) !== false));
   saveResources(db, characterId, state);
   return entry;
 }
@@ -127,10 +152,10 @@ export function useCompanion(db, characterId, body, payWildCompanion) {
 }
 // A Long Rest heals them; a familiar of Wild Companion disappears.
 export function restCompanions(state, kind) {
-  if (!state.companions) return;
-  state.companions = companionsOf(state).filter(entry => kind !== 'long' || entry.via !== 'wild-companion' && !entry.concentrationKey);
-  if (kind === 'long') for (const entry of state.companions) Object.assign(entry, { hp: entry.maxHp, tempHp: 0 });
-  if (!state.companions.length) delete state.companions;
+  const kept = companionsOf(state).filter(entry => kind !== 'long' || entry.via !== 'wild-companion' && !entry.concentrationKey);
+  if (kind === 'long') for (const entry of kept) Object.assign(entry, { hp: entry.maxHp, tempHp: 0 });
+  storeCompanions(state, kept);
+  for (const key of ['companions', 'spirits']) if (!state[key]?.length) delete state[key];
 }
 // What the player and the GM see on the sheet.
 export const publicCompanions = c => companionsOf(c.state).map(({ card, ...entry }) => { const { hp, ac, speed, statBlock } = companionCard(c, { ...entry, card }); return { ...entry, maxHp: hp, ac, speed, movement: statBlock?.movement ?? { walk: speed }, statBlock: statBlock ?? null }; });

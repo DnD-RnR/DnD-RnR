@@ -1,3 +1,4 @@
+import { classLevel, asClass } from './class-levels.mjs';
 import catalog from './spell-catalog.json' with { type: 'json' };
 import options from './trait-options.json' with { type: 'json' };
 import subclassSpells from './subclass-spells.json' with { type: 'json' };
@@ -44,9 +45,10 @@ export const invocations = [
     ['pact-of-the-legion', 'Pact of the Legion', 1],
   ].map(([id, name, level, requires]) => entry(id, name, level, requires, '', 'World of Warcraft')),
 ];
-export const invocationCount = character => !character.class?.includes('(Warlock)') ? 0
-  : character.level >= 18 ? 10 : character.level >= 15 ? 9 : character.level >= 12 ? 8
-    : character.level >= 9 ? 7 : character.level >= 7 ? 6 : character.level >= 5 ? 5 : character.level >= 2 ? 3 : 1;
+export function invocationCount(character) {
+  const level = classLevel(character, 'Warlock');
+  return !level ? 0 : level >= 18 ? 10 : level >= 15 ? 9 : level >= 12 ? 8 : level >= 9 ? 7 : level >= 7 ? 6 : level >= 5 ? 5 : level >= 2 ? 3 : 1;
+}
 const attacks = ['chill-touch', 'eldritch-blast', 'poison-spray', 'true-strike', 'fire-bolt', 'ray-of-frost', 'shocking-grasp', 'thorn-whip', 'produce-flame', 'sorcerous-burst', 'starry-wisp'];
 const damaging = [...attacks, 'mind-sliver', 'thunderclap', 'toll-the-dead', 'acid-splash', 'sacred-flame', 'vicious-mockery', 'word-of-radiance'];
 
@@ -55,7 +57,7 @@ export function invocationOptions(character, stats) {
   const chosen = stats.traits?.invocations ?? [];
   const tome = chosen.includes('pact-of-the-tome') ? stats.traits?.tomeCantrips ?? [] : [];
   const known = new Set([...(stats.spells?.selections?.cantrips ?? []), ...tome]);
-  return invocations.filter(i => character.level >= i.level && (!i.requires || chosen.includes(i.requires))).flatMap(i => {
+  return invocations.filter(i => classLevel(character, 'Warlock') >= i.level && (!i.requires || chosen.includes(i.requires))).flatMap(i => {
     const label = `${i.name}${i.source === 'World of Warcraft' ? ' [World of Warcraft]' : ''}`;
     if (!i.target) return [{ id: i.id, label }];
     if (i.target === 'feat') return eligibleOriginFeats(character).map(feat => ({ id: `${i.id}:${feat.name}`, label: `${label} — ${feat.name}` }));
@@ -67,8 +69,8 @@ export function invocationOptions(character, stats) {
 }
 
 export function tomeOptions(character, stats) {
-  const prepared = new Set(Object.values(stats.spells?.selections ?? {}).flat());
-  for (const row of subclassSpells[character.subclass]?.variants?.[0] ?? []) if (character.level >= row.level) row.spells.forEach(id => prepared.add(id));
-  if (character.level >= 9) prepared.add('contact-other-plane');
+  const prepared = new Set(Object.values(stats.spells?.selections ?? {}).flat()), warlock = asClass(character, 'Warlock') ?? character;
+  for (const row of subclassSpells[warlock.subclass]?.variants?.[0] ?? []) if (warlock.level >= row.level) row.spells.forEach(id => prepared.add(id));
+  if (warlock.level >= 9) prepared.add('contact-other-plane');
   return catalog.spells.filter(s => !prepared.has(s.id) && (s.level === 0 || s.level === 1 && /or (?:R|Ritual)$/i.test(s.castingTime)));
 }

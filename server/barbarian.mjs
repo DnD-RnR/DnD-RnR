@@ -1,3 +1,4 @@
+import { fighterClassLevel } from '../shared/class-levels.mjs';
 import { isParty } from '../shared/sides.mjs';
 import { check } from '../shared/errors.mjs';
 import { fighterIndomitable } from './fighter.mjs';
@@ -16,6 +17,8 @@ import { consumeSavePenalty, spellSpeed, spellFlySpeed, spellClimbSpeed } from '
 import { luckBonus } from './warlock-features.mjs';
 import { wildHeartAnimals } from '../shared/barbarian.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
+import { own } from './shapes.mjs';
+import { nameNearRage } from './standing.mjs';
 
 export function recordAttackRoll(b, actor, target, body, log) {
   const ownTurn = b.fighters[b.turn].id === actor.id;
@@ -27,21 +30,29 @@ export function recordAttackRoll(b, actor, target, body, log) {
   if (ownTurn) actor.attackRollMade = true;
   if (rageEnemy(actor, target)) extendRage(b, actor);
 }
-export function endRage(f) { f.rage = null; }
+// The Rage goes on under the shape of a beast, without its benefits.
+export function endRage(f) { f.rage = null; own(f).rage = null; }
 export const rageEnemy = (actor, target) => target && isParty(actor) !== isParty(target);
 export const rageAttackDamage = (actor, ability) => actor?.rage && ability === 'str' ? actor.rageProfile.damage : 0;
 
 export function extendRage(b, f) {
-  if (!f.rage || f.rageProfile.persistent) return;
+  const { rage, rageProfile } = own(f);
+  if (!rage || rageProfile.persistent) return;
   const nextOwnTurn = b.round + Number(b.fighters.indexOf(f) <= b.turn);
-  f.rage.expiresRound = Math.max(f.rage.expiresRound, nextOwnTurn);
+  rage.expiresRound = Math.max(rage.expiresRound, nextOwnTurn);
+}
+// At the end of the barbarian's turn: a Rage that nothing has extended is over.
+export function rageRunsOut(b, f) {
+  const { rage, rageProfile } = own(f);
+  return Boolean(rage && !rageProfile.persistent && b.round >= rage.expiresRound);
 }
 export function syncRage(db, b) {
   for (const f of b.fighters) {
-    if (!f.rage) continue;
+    const { rage, rageProfile } = own(f);
+    if (!rage) continue;
     const heavy = db.prepare(`SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id
       WHERE i.character_id = ? AND i.equipped = 1 AND a.category = 'heavy'`).get(f.characterId);
-    if (heavy || f.unconscious || (f.hp === 0 && !f.relentlessRagePending) || (!f.rageProfile.persistent && f.incapacitated)) endRage(f);
+    if (heavy || f.unconscious || (f.hp === 0 && !f.relentlessRagePending) || (!rageProfile.persistent && f.incapacitated)) endRage(f);
   }
 }
 export function handleBarbarian({ db, b, body, gm, canControl, activeMember, persistVitals, log, openDc = !gm }) {
@@ -67,7 +78,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     f[body.condition] = body.enabled;
     if (body.condition === 'unconscious' && !body.enabled) f.knockedOut = null;
     persistConditionState(db, f);
-    if (isIncapacitated(f) && (hasCondition(f, 'unconscious') || !p?.persistent)) endRage(f);
+    if (isIncapacitated(f) && (hasCondition(f, 'unconscious') || !own(f).rageProfile?.persistent)) endRage(f);
     if (isIncapacitated(f)) {
       endConcentration(db, f);
     }
@@ -80,14 +91,14 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     const capture = {};
     let total = body.decline === true ? -Infinity : barbarianSaveTotal(db, b, f, 'con', body, 0, null, capture);
     if (total < dc && body.fanaticalRoll != null && body.decline !== true) {
-      check(p.zealot && f.level >= 6 && f.rage && !f.rage.fanaticalUsed, 'Fanatical Focus jest niedostępne.');
+      check(p.zealot && fighterClassLevel(f, 'Barbarian') >= 6 && f.rage && !f.rage.fanaticalUsed, 'Fanatical Focus jest niedostępne.');
       f.rage.fanaticalUsed = true;
       total = barbarianSaveTotal(db, b, f, 'con', { roll: body.fanaticalRoll, roll2: body.fanaticalRoll2, advantage: capture.advantage, disadvantage: capture.disadvantage }, p.damage, capture.modifier);
     }
     const success = reviewSaves([{ f, ability: 'con', dc, total, success: total >= dc, natural: capture.roll, modifier: total - capture.roll }], { title: `${f.name}: Relentless Rage`, openDc: true })[0].success;
     if (body.decline !== true) { state.relentlessRageDC = dc + 5; f.relentlessRageDC = dc + 5; }
     f.relentlessRagePending = null;
-    if (success) { f.hp = Math.min(f.maxHp, 2 * f.level); f.deathSuccesses = 0; f.deathFailures = 0; }
+    if (success) { f.hp = Math.min(f.maxHp, 2 * fighterClassLevel(f, 'Barbarian')); f.deathSuccesses = 0; f.deathFailures = 0; }
     else endRage(f);
     saveResources(db, f.characterId, state); persistVitals(db, f);
     log(b, `${f.name}: Relentless Rage, ST ${dc} — ${success ? `sukces, ${f.hp} PW` : '0 PW; Szał zakończony'}.`);
@@ -109,7 +120,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
     body = throwDice(f, { ...body, advantage: prepared.advantage, disadvantage: prepared.disadvantage }, prepared);
     afterDice(f, body, prepared);
     const selectedRoll = d20();
-    const rawTotal = selectedRoll - exhaustionPenalty(f) + (saving ? timedSaveModifier(f, ability) : 0) + bonus + (saving ? 0 : knowledgeBonus(db, f, skill, body.knowledgeRoll)) + prepared.bonus + luckBonus(db, f.characterId, body.luckRoll) + (saving ? timedRollModifier(f, body) - consumeSavePenalty(f, body.mindSliverRoll) : 0);
+    const rawTotal = selectedRoll - exhaustionPenalty(f) + (saving ? timedSaveModifier(f, ability) : 0) + bonus + (saving ? 0 : knowledgeBonus(db, f, skill, body.knowledgeRoll)) + prepared.bonus + luckBonus(db, f, body.luckRoll) + (saving ? timedRollModifier(f, body) - consumeSavePenalty(f, body.mindSliverRoll) : 0);
     const original = indomitableTotal(f, ability, rawTotal);
     const rolled = saving ? fighterIndomitable(db, f, body, original, body.dc, rawTotal - selectedRoll, prepared.advantage, prepared.disadvantage, message => log(b, message)) : original;
     const result = reviewSaves([{ f, ability, skill: skill?.id, dc: body.dc ?? null, total: rolled, success: body.dc == null ? null : rolled >= body.dc, natural: selectedRoll, modifier: rolled - selectedRoll, conditions: [body.condition].filter(Boolean) }],
@@ -126,7 +137,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
   if (body.kind === 'wolf-aura') {
     check(gm && f.rage?.animal === 'wolf' && !b.pending, 'Zasięg Wilka potwierdza GM podczas Szału.');
     check(Array.isArray(body.targetIds) && body.targetIds.every(id => b.fighters.some(t => t.id === id && isParty(t) !== isParty(f) && t.hp > 0)), 'Wybierz wrogów w odległości 5 stóp.');
-    f.rage.wolfTargets = [...new Set(body.targetIds)];
+    nameNearRage(b, f, 'wolfTargets', body.targetIds);
     log(b, `${f.name}: GM aktualizuje wrogów w zasięgu Wilka (5 stóp).`);
     return true;
   }

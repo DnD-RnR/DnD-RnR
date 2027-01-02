@@ -1,4 +1,6 @@
 import { RuleError } from './errors.mjs';
+import definitions from './statistics.json' with { type: 'json' };
+import beasts from './beast-forms.json' with { type: 'json' };
 const dominate = { concentration: true, targets: 1, save: 'wis', condition: 'charmed', dominate: true, requiresSight: true, dismissible: true };
 // SRD 5.2 pp. 106, 179: different spells combine; strongest/latest same spell wins.
 export const timedSpellDefinitions = {
@@ -37,6 +39,14 @@ export const timedSpellDefinitions = {
   'holy-star-of-mystra': { seconds: 60, concentration: true, self: true, targets: 1, cover: 5, holyStar: true },
   aid: { seconds: 28800, targets: 3, hpBonus: 5, hpPerLevel: 5 },
   'tortoise-shell': { seconds: 60, concentration: true, targets: 1, willingOnly: true, shell: true },
+  // Bonuses to tests: a die, a number, Advantage or Disadvantage. Each is one field here.
+  guidance: { seconds: 60, concentration: true, targets: 1, willingOnly: true, checkDie: 4, choice: 'skill', effectOptions: definitions.skills.map(skill => skill.id) },
+  'enhance-ability': { seconds: 3600, concentration: true, targets: 1, targetsPerLevel: 1, choice: 'checkAdvantage', effectOptions: ['str', 'dex', 'int', 'wis', 'cha'], choicePerTarget: true },
+  'pass-without-trace': { seconds: 3600, concentration: true, targets: 50, withCaster: true, skillBonus: { stealth: 10 } },
+  'faerie-fire': { seconds: 60, concentration: true, targets: 50, save: 'dex', outlined: true },
+  blur: { seconds: 60, concentration: true, self: true, targets: 1, blurred: true },
+  // A transformation: the target takes the card of the chosen Beast, see server/transformations.mjs.
+  polymorph: { seconds: 3600, concentration: true, targets: 1, save: 'wis', mayAgree: true, requiresSight: true, choice: 'form', effectOptions: beasts.map(beast => beast.id) },
   confusion: { seconds: 60, concentration: true, targets: 50, save: 'wis', repeatSave: 'wis', confusion: true },
 };
 // Effects of the same kind that are not a whole spell: an ability of a class, a
@@ -77,7 +87,9 @@ export const coverBonus = fighter => Math.max(fighter.natureSanctuaryCover ? 2 :
 export const timedSpeedBonus = fighter => (fighter.speciesEffects?.large ? 10 : 0) - (fighter.brutalEffects?.some(e => e.kind === 'hamstring') ? 15 : 0) - (fighter.speciesFrost ? 10 : 0) + strongestEffects(fighter.timedEffects).reduce((n, e) => n + (e.modifiers.speedBonus ?? 0), 0);
 export const timedSpeedMultiplier = fighter => strongestEffects(fighter.timedEffects).reduce((n, e) => n * (e.modifiers.speedMultiplier ?? 1), 1);
 export const hasTimedModifier = (fighter, key) => strongestEffects(fighter?.timedEffects).some(e => e.modifiers[key]);
-export const timedSaveModifier = (fighter, ability) => ability === 'dex' ? coverBonus(fighter) - (hasTimedModifier(fighter, 'slow') ? 2 : 0) : 0;
+export const timedSaveModifier = (fighter, ability) => auraSaveBonus(fighter) + (ability === 'dex' ? coverBonus(fighter) - (hasTimedModifier(fighter, 'slow') ? 2 : 0) : 0);
+// Aura of Protection; see server/passives.mjs.
+export const auraSaveBonus = fighter => fighter?.auraSave?.bonus ?? 0;
 export const timedFlySpeed = fighter => Math.max(fighter.divineForm || fighter.rage?.power === 'falcon' && !fighter.wearingAnyArmor ? fighter.speed ?? 0 : 0, fighter.speciesEffects?.flight || fighter.speciesEffects?.revelation?.form === 'wings' ? fighter.speed ?? 0 : 0, fighter.flySpeed ?? 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.flySpeed ?? 0));
 export const timedDarkvision = fighter => Math.max(fighter.darkvision ?? 0, ...strongestEffects(fighter.timedEffects).map(e => e.modifiers.darkvision ?? 0));
 export const weaponSizeModifier = fighter => strongestEffects(fighter?.timedEffects).find(e => e.modifiers.sizeDelta)?.modifiers.sizeDelta ?? 0;
@@ -87,6 +99,19 @@ export function timedSize(fighter) {
   return index < 0 ? null : sizes[Math.max(0, Math.min(5, index + weaponSizeModifier(fighter)))];
 }
 export const timedResistance = (fighter, type) => strongestEffects(fighter.timedEffects).some(e => e.modifiers.resistances?.includes(type));
+// What a choice made with the spell means, for the list of effects.
+const challengeNames = { 0.125: '1/8', 0.25: '1/4', 0.5: '1/2' };
+const beastLabel = id => { const beast = beasts.find(beast => beast.id === id); return beast && `${beast.name} · SW ${challengeNames[beast.cr] ?? beast.cr} · ${beast.hp} PW`; };
+const labelOf = id => [...definitions.skills, ...definitions.abilities].find(entry => entry.id === id)?.label ?? beastLabel(id) ?? id;
+export const effectOptionLabel = labelOf;
+export const beastName = id => beasts.find(beast => beast.id === id)?.name ?? id;
+export const beastHp = id => beasts.find(beast => beast.id === id)?.hp ?? 0;
+// Forms that a target of this Challenge Rating or level can take.
+export const formsUpTo = limit => beasts.filter(beast => beast.cr <= limit).map(beast => beast.id);
+export const effectNote = ({ modifiers }) => modifiers.form ? beastName(modifiers.form) : modifiers.skill ? labelOf(modifiers.skill) : modifiers.checkAdvantage ? labelOf(modifiers.checkAdvantage) : modifiers.energyProtection ? modifiers.resistances?.join(', ') : '';
+// Dice added to a check with the chosen skill.
+export const checkDieFor = (fighter, skill) => skill ? strongestEffects(fighter?.timedEffects).filter(e => e.modifiers.checkDie && e.modifiers.skill === skill).map(e => ({ name: e.name, die: e.modifiers.checkDie })) : [];
+export const timedSkillBonus = (fighter, skill) => strongestEffects(fighter?.timedEffects).reduce((n, e) => n + (e.modifiers.skillBonus?.[skill] ?? 0), 0);
 export function timedRollModifier(fighter, body) {
   let modifier = 0;
   const effects = strongestEffects(fighter.timedEffects);

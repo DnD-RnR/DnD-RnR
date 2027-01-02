@@ -1,3 +1,4 @@
+import { classLevel } from '../../../shared/class-levels.mjs';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, type Character, type CharacterStatistics } from '../../api';
 import { weaponMasteryCount, weaponMasteryEligible, weaponMasterySwapsOne, weaponsSortedByName } from '../../../shared/weapon-mastery.mjs';
@@ -103,7 +104,7 @@ export function ChoicesTab({ character, active }: { character: Character; active
       <fieldset disabled={pending} aria-label="Wybory postaci" className="choices-grid">
         {hasFightingStyle && <section className="card choices-card" aria-labelledby="choices-style-heading">
           <div className="choices-card-heading"><h3 id="choices-style-heading">Styl walki</h3>
-            {character.class.includes('Fighter') && <span className="choices-timing-advancement">Awans wojownika</span>}
+            {classLevel(character, 'Fighter') > 0 && <span className="choices-timing-advancement">Awans wojownika</span>}
           </div>
           <label>Fighting Style<select value={selected.fightingStyle} onChange={event => change({ fightingStyle: event.target.value })}>
             <option value="">Nie wybrano</option>

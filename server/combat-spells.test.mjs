@@ -3190,7 +3190,7 @@ function setup(classId = 'bard', level = 3) {
     INSERT INTO game_monster_entries VALUES (1,'enemy','Enemy',100,14,30,'','{"str":1,"dex":1,"con":1,"int":1,"wis":1,"cha":1}');`);
   db.prepare('UPDATE characters SET class = ?, level = ? WHERE id = 1').run(progression[classId].name, level);
   const s = emptyStatistics(); Object.assign(s.values, { str: 10, dex: 12, con: 14, int: 16, wis: 16, cha: 16, hp: 15, maxHp: 20, tempHp: 0, ac: 12, speed: 30 });
-  if (classId === 'bard') s.spells.selections = { cantrips: ['vicious-mockery', 'thunderclap'], prepared: ['cure-wounds', 'healing-word', 'thunderwave', 'faerie-fire', 'dissonant-whispers'] };
+  if (classId === 'bard') s.spells.selections = { cantrips: ['vicious-mockery', 'thunderclap'], prepared: ['cure-wounds', 'healing-word', 'thunderwave', 'silent-image', 'dissonant-whispers'] };
   if (classId === 'wizard') s.spells.selections = { cantrips: ['fire-bolt', 'poison-spray'], book: ['burning-hands', 'magic-missile', 'shield'], prepared: ['burning-hands', 'magic-missile', 'shield'] };
   if (classId === 'warlock') s.spells.selections = { cantrips: ['eldritch-blast'], prepared: ['hellish-rebuke'], ...(level >= 11 ? { arcanum6: ['circle-of-death'] } : {}) };
   db.prepare('INSERT INTO character_statistics VALUES (1, ?)').run(JSON.stringify(s));
@@ -3445,16 +3445,16 @@ test('concentration persists as a character resource, damage prompts a CON save 
   const { db, call, start, gm } = setup();
   try {
     const b = start().battle, self = b.fighters[0].id;
-    assert.equal(call('act', { kind: 'cast', slot: 'action', spellId: 'faerie-fire', source: 'slot', level: 1 }).status, 200);
-    call('act', { kind: 'resolve', note: 'Faerie Fire effects adjudicated' }, gm);
-    assert.equal(resourceState(db, 1).concentration, 'Faerie Fire');
+    assert.equal(call('act', { kind: 'cast', slot: 'action', spellId: 'silent-image', source: 'slot', level: 1 }).status, 200);
+    call('act', { kind: 'resolve', note: 'Silent Image effects adjudicated' }, gm);
+    assert.equal(resourceState(db, 1).concentration, 'Silent Image');
     call('act', { kind: 'resolve', note: 'Hit', targetId: self, effect: 'damage', amount: 2 }, gm);
     assert.equal(call().battle.fighters[0].concentrationDC, 10);
     assert.equal(call('next', {}, gm).status, 409);
     assert.equal(call('act', { kind: 'concentration', actorId: self, roll: 1 }).status, 200);
     assert.equal(resourceState(db, 1).concentration, null);
     call('end', {}, gm); const nextBattle = start().battle;
-    call('act', { kind: 'cast', slot: 'action', spellId: 'faerie-fire', source: 'slot', level: 1 });
+    call('act', { kind: 'cast', slot: 'action', spellId: 'silent-image', source: 'slot', level: 1 });
     call('act', { kind: 'resolve', note: 'Effect confirmed' }, gm);
     const lethal = call('act', { kind: 'resolve', note: 'Lethal hit', targetId: nextBattle.fighters[0].id, effect: 'damage', amount: 20 }, gm);
     assert.equal(lethal.status, 200);
@@ -3483,7 +3483,7 @@ test('multiple damage sources require separate concentration saves and Vicious M
   const { db, call, start, gm } = setup();
   try {
     const b = start().battle, self = b.fighters[0].id, enemy = b.fighters[1].id;
-    call('act', { kind: 'cast', slot: 'action', spellId: 'faerie-fire', source: 'slot', level: 1 });
+    call('act', { kind: 'cast', slot: 'action', spellId: 'silent-image', source: 'slot', level: 1 });
     call('act', { kind: 'resolve', note: 'Effect confirmed' }, gm);
     for (let i = 0; i < 2; i++) call('act', { kind: 'resolve', note: 'Damage source', targetId: self, effect: 'damage', amount: 1 }, gm);
     assert.equal(call().battle.fighters[0].concentrationChecks.length, 2);

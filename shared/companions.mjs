@@ -13,6 +13,7 @@ export const chainForms = [...[['imp', 'Imp'], ['pseudodragon', 'Pseudodragon'],
   ['sprite', 'Sprite'], ['venomous-snake', 'Venomous Snake']].map(([id, name]) => beast(id, name)), { id: 'slaad-tadpole', name: 'Slaad Tadpole', card: true }];
 const felImp = { id: 'fel-imp', name: 'Fel Imp', card: true }, voidwalker = { id: 'voidwalker', name: 'Voidwalker', card: true };
 export const spiritTypes = [['Celestial', 'Celestial'], ['Fey', 'Fey'], ['Fiend', 'Fiend']];
+export const beastSpirits = [{ id: 'air', name: 'Powietrze (Air)' }, { id: 'land', name: 'Ląd (Land)' }, { id: 'water', name: 'Woda (Water)' }];
 export const constructForms = [{ id: 'clay', name: 'Clay' }, { id: 'metal', name: 'Metal' }, { id: 'stone', name: 'Stone' }];
 
 // How a creature can be called, and with what. "action" is a Magic action
@@ -23,10 +24,12 @@ export const companionSources = {
   'pact-of-the-chain': { kind: 'familiar', label: 'Pact of the Chain', action: true },
   'pact-of-the-legion': { kind: 'familiar', label: 'Pact of the Legion', action: true },
   'homunculus-servant': { kind: 'homunculus', label: 'Homunculus Servant', spell: 'homunculus-servant' },
-  'summon-construct': { kind: 'construct', label: 'Summon Construct', spell: 'summon-construct' },
+  'summon-construct': { kind: 'construct', label: 'Summon Construct', spell: 'summon-construct', concentration: true, minLevel: 4 },
+  'summon-beast': { kind: 'spirit', label: 'Summon Beast', spell: 'summon-beast', concentration: true, minLevel: 2 },
 };
 export function companionForms(via, invocations = []) {
   if (via === 'summon-construct') return constructForms;
+  if (via === 'summon-beast') return beastSpirits;
   if (via === 'homunculus-servant') return [{ id: 'homunculus', name: 'Homunculus Servant' }];
   if (via === 'pact-of-the-legion') return invocations.includes('call-of-the-void') ? [felImp, voidwalker] : [felImp];
   if (via === 'pact-of-the-chain') return [...chainForms, ...familiarForms];

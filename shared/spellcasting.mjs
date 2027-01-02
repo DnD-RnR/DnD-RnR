@@ -1,3 +1,4 @@
+import { classKey, firstClass, proficiencyBonus } from './class-levels.mjs';
 import { RuleError } from './errors.mjs';
 import catalog from './spell-catalog.json' with { type: 'json' };
 import progression from './spell-progression.json' with { type: 'json' };
@@ -17,10 +18,11 @@ export function spellcastingStats(modifier, proficiency) {
 }
 
 export function spellcastingProfile(character, selection = emptySpellSelection(), traits = {}) {
-  const level = character.level;
-  const classId = Object.entries(progression).find(([id, value]) => !id.includes(' ') && value.name === character.class)?.[0] ?? '';
-  const thirdCaster = character.class === 'Wojownik (Fighter)' && character.subclass === 'Eldritch Knight' || character.class === 'Łotrzyk (Rogue)' && character.subclass === 'Arcane Trickster';
-  const caster = thirdCaster ? character.subclass : classId;
+  // The lists and slots of the first class; species follow the total level.
+  const { class: className, level, subclass: own } = firstClass(character), total = character.level;
+  const classId = Object.entries(progression).find(([id, value]) => !id.includes(' ') && value.name === className)?.[0] ?? '';
+  const thirdCaster = className === 'Wojownik (Fighter)' && own === 'Eldritch Knight' || className === 'Łotrzyk (Rogue)' && own === 'Arcane Trickster';
+  const caster = thirdCaster ? own : classId;
   const row = progression[caster]?.levels.find(entry => entry.level === level);
   const profile = { ability: abilities[caster] ?? '', source: progression[caster]?.url ?? catalog.source, groups: [], automatic: [], choices: [], slots: row?.slots ?? [], pactSlotLevel: row?.slotLevel ?? 0 };
   const chosen = selection?.selections ?? {};
@@ -39,11 +41,11 @@ export function spellcastingProfile(character, selection = emptySpellSelection()
     if (lineage) {
       const cantrip = lineage.id === 'high' ? traits.highElfCantrip?.[0] ?? 'prestidigitation' : lineage.spells[0];
       if (!spellById.get(cantrip) || spellById.get(cantrip).level !== 0 || lineage.id === 'high' && !spellById.get(cantrip).classes.includes('wizard')) throw new RuleError('Niepoprawna sztuczka High Elf.');
-      const ids = [cantrip, ...(level >= 3 ? [lineage.spells[1]] : []), ...(level >= 5 ? [lineage.spells[2]] : [])];
+      const ids = [cantrip, ...(total >= 3 ? [lineage.spells[1]] : []), ...(total >= 5 ? [lineage.spells[2]] : [])];
       speciesGrant(ids, 'Elven Lineage', traits.elfSpellAbility?.[0] ?? '', Object.fromEntries(lineage.spells.slice(1).map(id => [id, 1])));
     }
   }
-  if (character.species === 'Gnom (Gnome)' && traits.gnomeLineage?.[0] === 'forest') speciesGrant(['minor-illusion', 'speak-with-animals'], 'Gnomish Lineage (Forest Gnome)', traits.gnomeSpellAbility?.[0] ?? '', { 'speak-with-animals': 2 + Math.floor((level - 1) / 4) });
+  if (character.species === 'Gnom (Gnome)' && traits.gnomeLineage?.[0] === 'forest') speciesGrant(['minor-illusion', 'speak-with-animals'], 'Gnomish Lineage (Forest Gnome)', traits.gnomeSpellAbility?.[0] ?? '', { 'speak-with-animals': proficiencyBonus(total) });
   if (character.species === 'Gnom (Gnome)' && traits.gnomeLineage?.[0] === 'rock') {
     grant(['mending', 'prestidigitation'], 'Gnomish Lineage (Rock Gnome)');
     for (const id of ['mending', 'prestidigitation']) {
@@ -54,8 +56,8 @@ export function spellcastingProfile(character, selection = emptySpellSelection()
   const legacy = character.species === 'Diabelstwo (Tiefling)' ? tieflingLegacyProfile(traits.tieflingLegacy?.[0]) : null;
   if (legacy) {
     grant(['thaumaturgy', legacy.spells[0]], 'Fiendish Legacy — poziom 1');
-    if (level >= 3) grant([legacy.spells[1]], 'Fiendish Legacy — poziom 3');
-    if (level >= 5) grant([legacy.spells[2]], 'Fiendish Legacy — poziom 5');
+    if (total >= 3) grant([legacy.spells[1]], 'Fiendish Legacy — poziom 3');
+    if (total >= 5) grant([legacy.spells[2]], 'Fiendish Legacy — poziom 5');
     for (const id of ['thaumaturgy', ...legacy.spells]) {
       if (automatic.has(id)) automatic.set(id, { ...automatic.get(id), spellcastingAbility: traits.tieflingSpellAbility?.[0] ?? '' });
     }
@@ -66,8 +68,8 @@ export function spellcastingProfile(character, selection = emptySpellSelection()
   const fromLists = (lists, min, max) => catalog.spells.filter(spell => spell.level >= min && spell.level <= max && spell.classes.some(id => lists.includes(id)));
   const group = (id, label, limit, options, fromBook = false, hint = '') => profile.groups.push({ id, label, limit, options, fromBook, hint });
   if (!row) {
-    const subclass = character.subclass;
-    if (character.class?.includes('Barbarian') && level >= 3 && subclass === 'Path of the Wild Heart') {
+    const subclass = own;
+    if (classKey(className) === 'Barbarian' && level >= 3 && subclass === 'Path of the Wild Heart') {
       grant(['beast-sense', 'speak-with-animals'], 'Animal Speaker — tylko rytuały');
       if (level >= 10) grant(['commune-with-nature'], 'Nature Speaker — tylko rytuał');
       for (const id of ['beast-sense', 'speak-with-animals', ...(level >= 10 ? ['commune-with-nature'] : [])]) {
@@ -106,25 +108,25 @@ export function spellcastingProfile(character, selection = emptySpellSelection()
   if (classId === 'druid') grant(['speak-with-animals'], 'Druidic');
   if (classId === 'ranger') grant(['hunter-s-mark'], 'Favored Enemy');
   if (classId === 'paladin' && level >= 2) grant(['divine-smite'], 'Paladin’s Smite');
-  if (classId === 'warlock' && character.subclass === 'Great Old One Patron' && level >= 10) grant(['hex'], 'Eldritch Hex');
+  if (classId === 'warlock' && own === 'Great Old One Patron' && level >= 10) grant(['hex'], 'Eldritch Hex');
   if (classId === 'warlock' && level >= 9) grant(['contact-other-plane'], 'Contact Patron');
   if (classId === 'bard' && level >= 20) grant(['power-word-heal', 'power-word-kill'], 'Words of Creation');
-  const subclass = subclassSpells[character.subclass];
+  const subclass = subclassSpells[own];
   if (subclass && level >= 3) {
     let variant = 0;
-    if (character.subclass === 'Circle of the Land') {
+    if (own === 'Circle of the Land') {
       choice('land', 'Kraina po długim odpoczynku', [{ id: '', label: 'Wybierz krainę' }, { id: 'arid', label: 'Arid — sucha' }, { id: 'polar', label: 'Polar — polarna' }, { id: 'temperate', label: 'Temperate — umiarkowana' }, { id: 'tropical', label: 'Tropical — tropikalna' }]);
       variant = ['arid', 'polar', 'temperate', 'tropical'].indexOf(choices.land);
     }
-    for (const entry of subclass.variants[variant] ?? []) if (level >= entry.level) grant(entry.spells, character.subclass);
+    for (const entry of subclass.variants[variant] ?? []) if (level >= entry.level) grant(entry.spells, own);
   }
-  if (character.subclass === 'College of Glamour') {
+  if (own === 'College of Glamour') {
     if (level >= 3) grant(['charm-person', 'mirror-image'], 'Beguiling Magic');
     if (level >= 6) grant(['command'], 'Mantle of Majesty');
   }
-  if (character.subclass === 'Circle of the Stars' && level >= 3) grant(['guidance', 'guiding-bolt'], 'Star Map');
-  if (character.subclass === 'Illusionist' && level >= 3) grant(['minor-illusion'], 'Improved Illusions');
-  if (character.subclass === 'Illusionist' && level >= 6) grant(['summon-beast', 'summon-fey'], 'Phantasmal Creatures');
+  if (own === 'Circle of the Stars' && level >= 3) grant(['guidance', 'guiding-bolt'], 'Star Map');
+  if (own === 'Illusionist' && level >= 3) grant(['minor-illusion'], 'Improved Illusions');
+  if (own === 'Illusionist' && level >= 6) grant(['summon-beast', 'summon-fey'], 'Phantasmal Creatures');
   if (classId === 'wizard') {
     group('book', 'Księga czarów', null, fromLists(['wizard'], 1, maxLevel), false, 'Na 1. poziomie: 6 czarów; następnie 2 za każdy poziom. Kopiowanie znalezionych czarów nie ma limitu liczby wpisów.');
     if (level >= 18) {
@@ -135,7 +137,7 @@ export function spellcastingProfile(character, selection = emptySpellSelection()
     for (const id of ['mastery1', 'mastery2', 'signature']) grant((chosen[id] ?? []).filter(spellId => spellById.has(spellId)), 'Zawsze przygotowane — Wizard');
   }
   if (cantrips) group('cantrips', 'Sztuczki klasowe', cantrips, fromLists([list], 0, 0));
-  if (character.subclass === 'College of Lore' && level >= 6) group('lore', 'Magical Discoveries — dodatkowe czary', 2, fromLists(['cleric', 'druid', 'wizard'], 0, maxLevel));
+  if (own === 'College of Lore' && level >= 6) group('lore', 'Magical Discoveries — dodatkowe czary', 2, fromLists(['cleric', 'druid', 'wizard'], 0, maxLevel));
   const preparedLists = classId === 'bard' && level >= 10 ? ['bard', 'cleric', 'druid', 'wizard'] : [list];
   group('prepared', 'Czary przygotowane', row.prepared, fromLists(preparedLists, 1, maxLevel), classId === 'wizard', classId === 'wizard' ? 'Wybieraj spośród czarów zapisanych w księdze.' : 'Limit pochodzi z tabeli klasy, nie z liczby komórek czarów.');
   if (classId === 'warlock') for (const [requiredLevel, spellLevel] of [[11, 6], [13, 7], [15, 8], [17, 9]]) {

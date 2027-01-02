@@ -10,6 +10,8 @@ export const select = (id, label, options, value = options[0]?.value) => ({ id, 
 export const tick = (id, label, value = false) => ({ id, type: 'check', label, value });
 export const text = (id, label) => ({ id, type: 'text', label });
 export const number = (id, label, min, max) => ({ id, type: 'number', label, min, max });
+// A pool divided between several creatures: each option has its own "max".
+export const shares = (id, label, total, options) => ({ id, type: 'shares', label, total, options });
 export const several = (id, label, options, { min = 1, max = options.length, value = [] } = {}) => ({ id, type: 'targets', label, options, min, max, value });
 
 // Asks for the dice of an ability once its cost is certain, and gives their sum.
@@ -36,6 +38,11 @@ const readField = (field, value) => {
   if (field.type === 'number') {
     check(Number.isInteger(value) && value >= field.min && value <= field.max, `${field.label}: podaj liczbę od ${field.min} do ${field.max}.`);
     return value;
+  }
+  if (field.type === 'shares') {
+    const given = Object.entries(value ?? {}).filter(([, amount]) => amount !== 0);
+    check(given.every(([id, amount]) => Number.isInteger(amount) && amount > 0 && amount <= (field.options.find(option => option.value === id)?.max ?? 0)) && given.reduce((sum, [, amount]) => sum + amount, 0) <= field.total, `${field.label}: razem najwyżej ${field.total}.`);
+    return Object.fromEntries(given);
   }
   check(Array.isArray(value) && value.length >= field.min && value.length <= field.max && new Set(value).size === value.length
     && value.every(id => field.options.some(option => option.value === id)), `${field.label}: wybierz ${field.min === field.max ? field.min : `od ${field.min} do ${field.max}`}.`);

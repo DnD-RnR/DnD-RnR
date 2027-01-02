@@ -1,3 +1,4 @@
+import { classLevel } from '../../../shared/class-levels.mjs';
 import { combatOtherAbilities } from './combatOtherAbilities';
 import { psiResources } from '../../../shared/psi-warrior.mjs';
 import definitions from '../../../shared/statistics.json' with { type: 'json' };
@@ -7,6 +8,7 @@ import { Card } from '../../components/ui/Card';
 import { useEffect, useMemo, useState } from 'react';
 import { api, type Character, type CharacterStatistics, type InventoryItem } from '../../api';
 import { spellById, spellcastingProfile, type Spell } from '../../../shared/spellcasting.mjs';
+import { automationLabel } from '../../../shared/spell-automation.mjs';
 import { weaponDamage } from '../../lib/weapons';
 import { characterTraits } from '../../../shared/character-traits.mjs';
 import { masteryProperties } from '../../../shared/weapon-mastery.mjs';
@@ -27,7 +29,7 @@ function SpellList({ spells }: { spells: readonly Spell[] }) {
   return <ul className="combat-spell-list">
     {spells.map(spell => <li key={spell.id}>
       <a href={spell.url} target="_blank" rel="noreferrer">{spell.name} ↗</a>
-      <small>{spell.level === 0 ? 'Sztuczka' : `${spell.level}. krąg`} · {spell.castingTime}</small>
+      <small>{spell.level === 0 ? 'Sztuczka' : `${spell.level}. krąg`} · {spell.castingTime} · {automationLabel(spell.id)}</small>
     </li>)}
   </ul>;
 }
@@ -253,7 +255,7 @@ export function CombatTab({ character, active: isActive, equippedItems }: { char
         <Card title="Akcja bonusowa" eyebrow="TURA">
           <ActionList entries={[
             ...(rageProfile(character).max ? [['Szał', rageDescription(character)] as const] : []),
-            ...(character.class.includes('Fighter') ? [['Drugi oddech', 'Masz ograniczony zapas fizycznej i mentalnej wytrzymałości, z którego możesz czerpać. W ramach akcji bonusowej możesz go wykorzystać, aby odzyskać punkty życia (PW) w liczbie 1k10 + poziom wojownika.'] as const] : []),
+            ...(classLevel(character, 'Fighter') ? [['Drugi oddech', 'Masz ograniczony zapas fizycznej i mentalnej wytrzymałości, z którego możesz czerpać. W ramach akcji bonusowej możesz go wykorzystać, aby odzyskać punkty życia (PW) w liczbie 1k10 + poziom wojownika.'] as const] : []),
             ...(character.species === 'Ork (Orc)' ? [['Adrenaline Rush', `W ramach akcji bonusowej wykonujesz Zryw i zyskujesz tymczasowe PW równe premii z biegłości (${statistics?.proficiency ?? '—'}). Możesz użyć tej cechy ${statistics ? statistics.proficiency : 'premii z biegłości'} razy na krótki lub długi odpoczynek.`] as const] : []),
             ...(character.species === 'Smokowiec (Dragonborn)' && character.level >= 5 ? [['Draconic Flight', 'W ramach akcji bonusowej zyskujesz szybkość lotu równą szybkości chodzenia na 10 minut. Możesz użyć tej cechy raz na długi odpoczynek.'] as const] : []),
           ]} spells={combatSpells.bonus} />

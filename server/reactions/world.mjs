@@ -1,3 +1,5 @@
+import { characterById } from '../characters.mjs';
+import { classLevel, subclassLevel } from '../../shared/class-levels.mjs';
 import { characterTraits } from '../../shared/character-traits.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { check } from '../../shared/errors.mjs';
@@ -16,14 +18,15 @@ export const currentFighter = () => { const { b } = context(); return b.fighters
 export const alive = f => Boolean(f) && f.hp > 0 && !(f.deathFailures >= 3);
 
 // What reactions need from the character sheet. Read once per step.
+// In the shape of a beast nothing of it works.
 export function sheet(f) {
-  if (!f?.characterId) return null;
+  if (!f?.characterId || f.form) return null;
   const ctx = context();
   ctx.sheets ??= new Map();
   if (!ctx.sheets.has(f.characterId)) {
-    const c = ctx.db.prepare('SELECT * FROM characters WHERE id = ?').get(f.characterId);
+    const c = characterById(ctx.db, f.characterId);
     const stats = statsFor(ctx.db, f.characterId), traits = characterTraits(c, stats);
-    ctx.sheets.set(f.characterId, { character: c, class: c.class.match(/\((\w+)\)/)?.[1] ?? c.class, subclass: c.subclass, level: c.level, stats,
+    ctx.sheets.set(f.characterId, { character: c, level: c.level, stats,
       feats: traits.feats ?? [], invocations: stats.traits?.invocations ?? [], styles: selectedFightingStyles(stats.choices) });
   }
   return ctx.sheets.get(f.characterId);
@@ -41,7 +44,7 @@ export const holdsShield = f => !f.wildShape && f.equipmentShieldBonus > 0;
 export const polearms = f => held(f).filter(weapon => polearm({ id: weapon.weaponId, type: weapon.ranged ? 'dystansowa' : 'biała', properties: weapon.properties })).map(weapon => weapon.id);
 export function isClass(f, name, level = 1, subclass = null) {
   const own = sheet(f);
-  return Boolean(own && own.class === name && own.level >= level && (!subclass || own.subclass === subclass));
+  return Boolean(own && (subclass ? subclassLevel(own.character, subclass) : classLevel(own.character, name)) >= level);
 }
 export const hasFeat = (f, name) => Boolean(sheet(f)?.feats.includes(name));
 export const mod = (f, ability) => f.attackAbilityModifiers?.[ability] ?? 0;
@@ -88,4 +91,4 @@ export function react(f, name) {
 
 export const reactionsBlocked = f => !alive(f) || Boolean(f.knockedOut) || isIncapacitated(f) || hasTimedModifier(f, 'slow') || hasTimedModifier(f, 'confusion') || hasSpellCondition(f, 'no-reactions') || hasMark(f, 'no-reactions');
 export const canReact = f => !f?.reaction && !reactionsBlocked(f);
-export const canSpeakSpells = f => !f.rage && !f.wildShape;
+export const canSpeakSpells = f => !f.rage && !f.wildShape && !f.form;

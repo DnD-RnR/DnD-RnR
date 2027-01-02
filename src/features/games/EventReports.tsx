@@ -32,6 +32,16 @@ function MoveReport({ b, pending, send, event }: FormProps & { event: string }) 
   </form>;
 }
 
+function MovedReport({ b, pending, send }: FormProps) {
+  const [moverIds, setMoverIds] = useState<string[]>([]), [source, setSource] = useState('forced');
+  return <form className="stack-form" onSubmit={async e => { e.preventDefault(); if (await send('moved', { moverIds, source })) setMoverIds([]); }}>
+    <p>Przesunięcie, teleportacja albo ruch rozliczone przy stole, gdy nikt nie może na nie zareagować. Aplikacja zapomina, gdzie stały te istoty: zapyta o odległość i poprosi o potwierdzenie aury.</p>
+    <label>Rodzaj ruchu<select value={source} onChange={e => setSource(e.target.value)}><option value="forced">Przemieszczenie wbrew woli</option><option value="own">Własny ruch albo teleportacja</option></select></label>
+    <CreatureChecks legend="Kto zmienił miejsce" creatures={present(b)} chosen={moverIds} onChange={setMoverIds} />
+    <button className="primary-button" disabled={pending || !moverIds.length}>Zapisz zmianę miejsca</button>
+  </form>;
+}
+
 function AttackReport({ b, pending, send }: FormProps) {
   const [actorId, setActorId] = useState(''), [targetId, setTargetId] = useState(''), [reason, setReason] = useState(''), [reaction, setReaction] = useState(false);
   return <form className="stack-form" onSubmit={e => { e.preventDefault(); void send('attack', { actorId, targetId, reason, reaction }); }}>
@@ -142,7 +152,7 @@ function ReactionControl({ controller }: { controller: Controller }) {
   </div>;
 }
 
-const reports = { ...moveNames, attack: 'Atak poza turą', harm: 'Obrażenia rozliczone przy stole', 'before-roll': 'Rzut za chwilę: ułatwienie, utrudnienie, pomoc', result: 'Wynik rzutu wykonanego przy stole', 'same-dice': 'Dwie takie same kości k20', 'spell-reaches': 'Czar rozliczany przy stole', reactions: 'Zwróć albo zabierz reakcję' };
+const reports = { ...moveNames, moved: 'Ktoś zmienił miejsce, bez reakcji', attack: 'Atak poza turą', harm: 'Obrażenia rozliczone przy stole', 'before-roll': 'Rzut za chwilę: ułatwienie, utrudnienie, pomoc', result: 'Wynik rzutu wykonanego przy stole', 'same-dice': 'Dwie takie same kości k20', 'spell-reaches': 'Czar rozliczany przy stole', reactions: 'Zwróć albo zabierz reakcję' };
 // What the application cannot see by itself. Hidden in one closed menu, so that it
 // does not ask the GM about anything during an ordinary turn.
 export function EventReports({ controller }: { controller: Controller }) {
@@ -154,7 +164,7 @@ export function EventReports({ controller }: { controller: Controller }) {
   const form = { b: b!, pending: controller.pending, send };
   return <details className="event-reports"><summary>Zgłoś zdarzenie (MG)</summary>
     <div className="stack-form"><label>Co się dzieje<select value={event} onChange={e => setEvent(e.target.value)}>{Object.entries(reports).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label></div>
-    {event === 'attack' ? <AttackReport {...form} /> : event === 'harm' ? <HarmReport {...form} /> : event === 'before-roll' ? <BeforeRollReport {...form} /> : event === 'result' ? <ResultReport {...form} />
+    {event === 'moved' ? <MovedReport {...form} /> : event === 'attack' ? <AttackReport {...form} /> : event === 'harm' ? <HarmReport {...form} /> : event === 'before-roll' ? <BeforeRollReport {...form} /> : event === 'result' ? <ResultReport {...form} />
       : event === 'same-dice' ? <SameDiceReport {...form} /> : event === 'spell-reaches' ? <SpellReport {...form} /> : event === 'reactions' ? <ReactionControl controller={controller} /> : <MoveReport key={event} {...form} event={event} />}
   </details>;
 }
@@ -181,14 +191,15 @@ function PlayerReports({ controller, own, send }: { controller: Controller; own:
 }
 
 const ends: Record<string, string> = { start: 'do początku tury', end: 'do końca tury', gm: 'do decyzji MG' };
-const unnamed: Record<string, string> = { 'no-reactions': 'Bez reakcji', 'speed-zero': 'Szybkość 0', taunted: 'Utrudnienie ataków na innych', unhindered: 'Ruch bez ataków okazyjnych' };
+const unnamed: Record<string, string> = { 'no-reactions': 'Bez reakcji', 'speed-zero': 'Szybkość 0', 'half-speed': 'Połowa szybkości', 'open-to-attack': 'Następny atak przeciw celowi z ułatwieniem', taunted: 'Utrudnienie ataków na innych', unhindered: 'Ruch bez ataków okazyjnych' };
 // Short effects of reactions, a prepared action and orders, for everybody at the table.
 export function ReactionNotes({ fighter: f, fighters }: { fighter: Combatant; fighters: Combatant[] }) {
   const notes = [
     ...(f.ready ? [`Ready: ${f.ready.trigger}`] : []), ...(f.order ? [`Rozkaz (Dominate): ${f.order}`] : []),
+    ...(f.auraSave ? [`Aura of Protection (${f.auraSave.name}): +${f.auraSave.bonus} do rzutów obronnych`] : []), ...(f.auraCourage ? ['Aura of Courage: Frightened nie działa'] : []),
     ...(f.marks ?? []).filter(mark => mark.name || unnamed[mark.kind]).map(mark => {
       const owner = fighters.find(other => other.id === mark.ownerId);
-      return `${mark.name ?? unnamed[mark.kind]}${mark.ac ? ` (+${mark.ac} KP)` : ''}${mark.until && ends[mark.until] ? ` · ${ends[mark.until]}${mark.until !== 'gm' && owner ? `: ${owner.name}` : ''}` : ''}`;
+      return `${mark.name ?? unnamed[mark.kind]}${mark.name && ['half-speed', 'open-to-attack'].includes(mark.kind) ? `: ${unnamed[mark.kind].toLowerCase()}` : ''}${mark.ac ? ` (+${mark.ac} KP)` : ''}${mark.until && ends[mark.until] ? ` · ${ends[mark.until]}${mark.until !== 'gm' && owner ? `: ${owner.name}` : ''}` : ''}`;
     }),
   ];
   return notes.length ? <ul className="reaction-notes" aria-label={`Krótkie efekty: ${f.name}`}>{notes.map((note, index) => <li key={index}>{note}</li>)}</ul> : null;

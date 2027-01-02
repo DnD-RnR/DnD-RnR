@@ -1,3 +1,4 @@
+import definitions from '../../../shared/statistics.json' with { type: 'json' };
 import { useState } from 'react';
 import { TurnActionForm, DamageForm, type useBattle } from './LiveBattle';
 import { SpellCastForm } from './CombatSpellForms';
@@ -196,11 +197,11 @@ function RollForm({ actor, question, pending, onAnswer }: Omit<RollProps<RollQue
     <button className="primary-button" disabled={pending}>Zatwierdź kości</button>
   </form>;
 }
-const skillNames: Record<string, string> = { athletics: 'STR (Athletics)', acrobatics: 'DEX (Acrobatics)' };
+const skillName = (id: string) => definitions.skills.find(skill => skill.id === id)?.label ?? id;
 function CheckForm({ b, actor, question, pending, onAnswer }: RollProps<CheckQuestion>) {
   const later = rollsLater(b, actor, 'check'), { body, inputs } = useD20(question, later), [bonus, setBonus] = useState(''), [luck, setLuck] = useState('');
   return <form className="stack-form" onSubmit={e => { e.preventDefault(); onAnswer({ action: { ...body, ...halflingFields(e.currentTarget), ...(question.bonus == null && { bonus: Number(bonus) }), ...(luck && { luckRoll: Number(luck) }) } }); }}>
-    <p>{actor.name}: test {skillNames[question.skill] ?? question.skill}, {dcText(question.dc)}{question.bonus != null && `, premia ${question.bonus >= 0 ? '+' : ''}${question.bonus}`}.</p>
+    <p>{actor.name}: test {skillName(question.skill)}, {question.dc == null && actor.characterId == null ? 'wynik odczyta MG' : dcText(question.dc)}{question.bonus != null && `, premia ${question.bonus >= 0 ? '+' : ''}${question.bonus}`}.</p>
     {inputs}
     {question.bonus == null && <label>Modyfikator testu potwora<input required type="number" min={-40} max={40} value={bonus} onChange={e => setBonus(e.target.value)} /></label>}
     {!later && <><HalflingLuck species={actor.species} /><LuckInput actor={actor} value={luck} onChange={setLuck} /></>}

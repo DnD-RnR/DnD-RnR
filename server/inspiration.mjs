@@ -1,3 +1,4 @@
+import { characterById } from './characters.mjs';
 import { check } from '../shared/errors.mjs';
 import { characterTraits } from '../shared/character-traits.mjs';
 import { conditionsOf } from '../shared/conditions.mjs';
@@ -12,7 +13,7 @@ import { resourceState, saveResources } from './spell-resources.mjs';
 // be kept as a second inspiration for someone who spends theirs later.
 export const hasInspiration = (state, character) => Boolean(state.heroicInspirationAvailable ?? character.species === 'Człowiek (Human)');
 const read = (db, id) => resourceState(db, id, { persistDefault: false });
-const characterOf = (db, id) => db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+const characterOf = characterById;
 const statsOf = (db, id) => { const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id); return row && JSON.parse(row.data); };
 const hasFeat = (db, id, feat) => { const stats = statsOf(db, id); return Boolean(stats) && characterTraits(characterOf(db, id), stats).feats.includes(feat); };
 
@@ -116,8 +117,9 @@ export const inspiringMagicView = (db, id, state) => state.inspiringMagicOpen &&
   ? { allies: groupOf(db, id, ['blinded', 'unconscious', 'petrified'], 'nie widzi rzucającego').map(({ id, name, reason, inspired }) => ({ id, name, reason, inspired })) } : null;
 
 // Arcane Undertaker, Understanding of Death: the Help action to stabilize.
-export const understandingOfDeathReady = (db, id, state = read(db, id)) => !usedSince(state, 'understandingUsed') && hasFeat(db, id, 'Arcane Undertaker');
-export const knowledgeFromTheDead = (db, id) => hasFeat(db, id, 'Arcane Undertaker');
+export const understandingOfDeathReady = (db, id, state = read(db, id), feats = null) => !usedSince(state, 'understandingUsed') && knowledgeFromTheDead(db, id, feats);
+// The feats spare another reading of the sheet where the caller knows them.
+export const knowledgeFromTheDead = (db, id, feats = null) => feats ? feats.includes('Arcane Undertaker') : hasFeat(db, id, 'Arcane Undertaker');
 export function understandingOfDeath(db, id) {
   if (!understandingOfDeathReady(db, id)) return null;
   const state = resourceState(db, id);

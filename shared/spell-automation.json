@@ -1,0 +1,21 @@
+{
+  "auto": [
+    "acid-splash", "aid", "alustriel-s-mooncloak", "armor-of-agathys", "arms-of-hadar", "backlash", "bane", "barkskin", "bless", "blight",
+    "blindness-deafness", "blur", "burning-hands", "chain-lightning", "chill-touch", "circle-of-death", "color-spray", "cone-of-cold", "confusion",
+    "conjure-barrage", "conjure-volley", "counterspell", "cure-wounds", "darkvision", "death-ward", "dissonant-whispers", "divine-shield",
+    "dominate-beast", "dominate-monster", "dominate-person", "eldritch-blast", "elminster-s-effulgent-spheres", "enhance-ability", "enlarge-reduce",
+    "entangle", "entropic-embrace", "faerie-fire", "false-life", "feather-fall", "find-familiar", "fire-bolt", "fire-shield", "fire-storm", "fireball",
+    "flame-strike", "fly", "fount-of-moonlight", "guidance", "guided-prayer", "guiding-bolt", "haste", "heal", "healing-word", "hellish-rebuke", "hex",
+    "hold-monster", "hold-person", "holy-star-of-mystra", "homunculus-servant", "inflict-wounds", "lesser-restoration", "lightning-bolt", "longstrider",
+    "mage-armor", "magic-missile", "mass-cure-wounds", "mass-healing-word", "melfs-acid-arrow", "mind-sliver", "misty-step", "moment-of-prescience",
+    "pass-without-trace", "poison-spray", "polymorph", "power-word-heal", "power-word-kill", "power-word-pain", "power-word-stun",
+    "protection-from-energy", "ray-of-enfeeblement", "ray-of-frost", "ray-of-sickness", "reweave-fate", "sacred-flame", "sanctuary", "scorching-ray",
+    "shatter", "shield", "shield-of-faith", "shocking-grasp", "slow", "spellfire-storm", "spider-climb", "starry-wisp", "stoneskin", "summon-beast",
+    "summon-construct", "thorn-whip", "thunderclap", "thunderwave", "time-dilation", "toll-the-dead", "tortoise-shell", "vicious-mockery",
+    "vitriolic-sphere", "web", "word-of-radiance", "wrath"
+  ],
+  "partial": [
+    "cloudkill", "disintegrate", "dispel-magic", "finger-of-death", "flaming-sphere", "heat-metal", "ice-storm", "incendiary-cloud", "meteor-swarm",
+    "moonbeam", "spirit-guardians", "spiritual-weapon", "wall-of-fire", "witch-bolt"
+  ]
+}

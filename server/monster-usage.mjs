@@ -2,7 +2,8 @@ import { check } from '../shared/errors.mjs';
 import { isIncapacitated } from '../shared/conditions.mjs';
 import { legendaryMaximum, monsterFeatureRemaining, monsterFeatures } from '../shared/monster-usage.mjs';
 
-const blockFor = (b, f) => !f.characterId && b.monsterStatBlocks?.[f.monsterStatBlockId];
+// A character has a card only in the shape of a beast.
+const blockFor = (b, f) => b.monsterStatBlocks?.[f.monsterStatBlockId];
 
 export function openLegendaryWindow(b, current) {
   const eligible = b.fighters.some(f => {
@@ -17,7 +18,7 @@ export function openLegendaryWindow(b, current) {
 export function handleMonsterUsage(b, body, gm, log, canControl = () => false) {
   if (!['monster-feature', 'monster-recharge'].includes(body.kind)) return false;
   const actor = b.fighters.find(f => f.id === body.actorId);
-  check((gm || actor?.summon && canControl(actor)) && !b.pending, 'MG może użyć zdolności po rozstrzygnięciu bieżącego działania.');
+  check((gm || (actor?.summon || actor?.form) && canControl(actor)) && !b.pending, 'MG może użyć zdolności po rozstrzygnięciu bieżącego działania.');
   const block = actor && blockFor(b, actor);
   check(block && actor.hp > 0, 'Wybierz żywego potwora z kartą bestiariusza.');
   const feature = monsterFeatures(block).find(feature => feature.id === body.featureId);

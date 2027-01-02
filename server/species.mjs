@@ -7,17 +7,18 @@ import { isIncapacitated } from '../shared/conditions.mjs';
 import { healingBlocked, spellClimbSpeed, spellFlySpeed, spellSpeed } from './spell-conditions.mjs';
 import { persistConditionState } from './conditions.mjs';
 import { timedSize } from '../shared/timed-effects.mjs';
+import { own } from './shapes.mjs';
 
 const die = (n, sides) => Number.isInteger(n) && n >= 1 && n <= sides;
 const effectAlive = (b, f, e) => e && e.expiresAt > Date.now() && (e.battleId !== (b.startedAt ?? b.sessionId) || b.round < e.endRound || b.round === e.endRound && b.turn < b.fighters.indexOf(f));
 function persist(db, f) {
   const state = resourceState(db, f.characterId);
-  state.speciesEffects = f.speciesEffects; saveResources(db, f.characterId, state);
+  state.speciesEffects = own(f).speciesEffects; saveResources(db, f.characterId, state);
 }
 export function endSpeciesHide(db, f) {
   const sources = f.conditionSources ?? [];
   if (!sources.some(e => e.speciesHide)) return;
-  f.conditionSources = sources.filter(e => !e.speciesHide); f.hidden = false; persistConditionState(db, f);
+  f.conditionSources = sources.filter(e => !e.speciesHide); persistConditionState(db, f);
 }
 export function applySpeciesFear(db, b, source, target) {
   const id = `revelation:${source.id}`;
@@ -27,7 +28,7 @@ export function applySpeciesFear(db, b, source, target) {
 }
 export function bindSpecies(db, b) {
   for (const f of b.fighters.filter(f => f.characterId)) {
-    for (const e of Object.values(f.speciesEffects ?? {})) {
+    for (const e of Object.values(own(f).speciesEffects ?? {})) {
       e.battleId = b.startedAt; e.endRound = b.round + Math.max(0, Math.ceil((e.expiresAt - Date.now()) / 6000));
     }
     persist(db, f);
@@ -35,7 +36,7 @@ export function bindSpecies(db, b) {
 }
 export function releaseSpecies(db, b) {
   for (const f of b.fighters.filter(f => f.characterId)) {
-    for (const e of Object.values(f.speciesEffects ?? {})) if (e.battleId === b.startedAt) {
+    for (const e of Object.values(own(f).speciesEffects ?? {})) if (e.battleId === b.startedAt) {
       e.expiresAt = Math.min(e.expiresAt, Date.now() + Math.max(0, e.endRound - b.round) * 6000); e.battleId = null;
     }
     persist(db, f);
@@ -46,8 +47,8 @@ export function syncSpecies(db, b) {
     if (isIncapacitated(f)) endSpeciesHide(db, f);
     let changed = false;
     if (f.speciesFrost) { const source = b.fighters.find(t => t.id === f.speciesFrost.sourceId); if (!source || b.round > f.speciesFrost.endRound || b.round === f.speciesFrost.endRound && b.turn >= b.fighters.indexOf(source)) f.speciesFrost = null; }
-    for (const [key, e] of Object.entries(f.speciesEffects ?? {})) {
-      if (!effectAlive(b, f, e) || key === 'flight' && isIncapacitated(f)) { delete f.speciesEffects[key]; changed = true; }
+    for (const [key, e] of Object.entries(own(f).speciesEffects ?? {})) {
+      if (!effectAlive(b, f, e) || key === 'flight' && isIncapacitated(f)) { delete own(f).speciesEffects[key]; changed = true; }
     }
     if (changed && f.characterId) persist(db, f);
     if (f.speciesFear) {
@@ -155,12 +156,12 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
     check(tireless.bonus != null, 'Uzupełnij Mądrość w Statystykach.');
     check(die(body.roll, 8), 'Podaj wynik k8.');
     slot('action', 'Tireless'); state.tirelessSpent = (state.tirelessSpent ?? 0) + 1;
-    gainTempHp(f, Math.max(1, body.roll + tireless.bonus)); persistVitals(db, f);
+    gainTempHp(f, Math.max(1, body.roll + tireless.bonus), null, { name: 'Tireless' }); persistVitals(db, f);
   } else if (body.kind === 'species-adrenaline') {
     ownTurn(); check(f.species === 'Ork (Orc)' && (state.adrenalineRushUses ?? pb) > 0, 'Adrenaline Rush niedostępne.');
     slot('bonus', 'Adrenaline Rush'); state.adrenalineRushUses = (state.adrenalineRushUses ?? pb) - 1; f.adrenalineRushUses = state.adrenalineRushUses;
     f.extraMove = (f.extraMove ?? 0) + spellSpeed(f); f.extraFlyMove = (f.extraFlyMove ?? 0) + spellFlySpeed(f); f.extraClimbMove = (f.extraClimbMove ?? 0) + spellClimbSpeed(f);
-    gainTempHp(f, pb); persistVitals(db, f);
+    gainTempHp(f, pb, null, { name: 'Adrenaline Rush' }); persistVitals(db, f);
   } else if (body.kind === 'species-healing-hands') {
     ownTurn(); confirm(); check(f.species === 'Aasimar' && !state.healingHandsUsed, 'Healing Hands niedostępne.');
     const target = b.fighters.find(t => t.id === body.targetId);
@@ -194,14 +195,9 @@ export function handleSpecies({ db, b, body, gm, canControl, activeMember, damag
     movedAway(b, f);
     log(b, `${f.name}: teleportacja do 30 stóp na widziane wolne pole (bez kosztu ruchu).`);
   } else if (body.kind === 'species-hide') {
-    ownTurn(); confirm(); check(f.species === 'Niziołek (Halfling)', 'Naturally Stealthy wymaga Niziołka.');
-    check(Number.isInteger(body.total) && body.total >= -20 && body.total <= 100, 'Podaj rozstrzygnięty wynik testu Stealth.');
-    slot('action', 'Hide'); f.hidden = body.total >= 15; f.hideDC = body.total;
-    endSpeciesHide(db, f);
-    if (body.total >= 15) {
-      f.hidden = true;
-      f.conditionSources ??= []; f.conditionSources.push({ id: `species-hide:${f.characterId}`, kind: 'invisible', sourceId: f.id, sourceCharacterId: f.characterId, sourceName: 'Hide', speciesHide: true, dc: body.total }); persistConditionState(db, f);
-    }
+    // The separate Hide of a Halfling took a ready total. Only a page opened before
+    // the update still sends it.
+    throw new RuleError('Ukrywasz się teraz zwykłą akcją Ukrycie, a miejsce potwierdza MG. Odśwież stronę.');
   } else throw new RuleError('Nieznana zdolność gatunku.');
   state.conditionSources = f.conditionSources ?? state.conditionSources ?? [];
   saveResources(db, f.characterId, state); log(b, `${f.name}: ${body.kind}.`); return true;

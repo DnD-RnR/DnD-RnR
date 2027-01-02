@@ -13,7 +13,10 @@ function featureLabel(feature: MonsterFeature) {
   return usage ? `${feature.name} (${usage.uses}/Day${usage.uses_lair ? `, or ${usage.uses_lair}/Day in Lair` : ''})` : feature.name;
 }
 
-export function MonsterStatBlock({ monster, saves, walkingSpeed }: { monster: StatBlock; saves: Record<string, number | null>; walkingSpeed: number }) {
+// A creature made by a spell has a shorter card than a monster of the bestiary, also in battles saved before.
+const shortCard = { skills: {}, senses: {}, tags: [], languages: [], gear: '', hpDice: '', lairActions: [], xpInLair: null, traits: [], bonusActions: [], reactions: [] };
+export function MonsterStatBlock({ monster: card, saves, walkingSpeed }: { monster: Pick<StatBlock, 'size' | 'type' | 'abilities' | 'movement'> & Partial<StatBlock>; saves: Record<string, number | null>; walkingSpeed: number }) {
+  const monster = { ...shortCard, ...card } as StatBlock;
   const movement = monster.movementNote && walkingSpeed === (monster.movement.walk ?? 0)
     ? monster.movementNote
     : (Object.keys(movementModes) as Array<keyof typeof movementModes>).flatMap(mode => {
@@ -33,7 +36,7 @@ export function MonsterStatBlock({ monster, saves, walkingSpeed }: { monster: St
   ];
   const details = [
     ['Szybkość', movement || '0 stóp'],
-    ['Inicjatywa', `${signed(monster.initiativeModifier)} (${monster.initiativeScore})`],
+    ['Inicjatywa', `${signed(monster.initiativeModifier)} (${monster.initiativeScore ?? 10 + monster.initiativeModifier})`],
     ['Kości PW', monster.hpDice], ['Premia z biegłości', signed(monster.profBonus)],
     ['Umiejętności', Object.entries(monster.skills).map(([name, value]) => `${name.replaceAll('_', ' ')} ${signed(value)}`).join(', ')],
     ['Zmysły', [senses, `Pasywna Percepcja ${monster.passivePerception}`].filter(Boolean).join(' · ')],

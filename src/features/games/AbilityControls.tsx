@@ -1,8 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { fighterClassLevel } from '../../../shared/class-levels.mjs';
+import { useState, type FormEvent, type ReactElement, type ReactNode } from 'react';
 import type { useBattle } from './LiveBattle';
 import type { Combat, Combatant } from './battle-types';
 import { CreatureChecks } from './MovementForms';
 import { hasTimedModifier, strongestEffects } from '../../../shared/timed-effects.mjs';
+import { InterventionSpells } from '../game/InterventionSpells';
+import { SpellCastForm } from './CombatSpellForms';
 import { maneuverById } from '../../../shared/maneuvers.mjs';
 
 type Controller = ReturnType<typeof useBattle>;
@@ -17,7 +20,7 @@ function ManeuverForm({ actor, others, pending, send }: Props) {
   const c = actor.spellcasting!, known = (c.maneuvers ?? []).flatMap(id => maneuverById.get(id) ?? []);
   const usable = known.filter(entry => entry.when === 'bonus' && !actor.bonus || entry.when === 'turn' || entry.when === 'attack' && (!actor.action || actor.action === 'Atak' && actor.attacksLeft > 0));
   const [chosen, setChosen] = useState(''), [targetId, setTargetId] = useState(''), [targetIds, setTargetIds] = useState<string[]>([]), [shield, setShield] = useState('self'), [die, setDie] = useState('die');
-  const maneuver = usable.find(entry => entry.id === chosen) ?? usable[0], pool = c.pools?.find(entry => entry.id === 'superiority'), relentless = (actor.level ?? 0) >= 15;
+  const maneuver = usable.find(entry => entry.id === chosen) ?? usable[0], pool = c.pools?.find(entry => entry.id === 'superiority'), relentless = fighterClassLevel(actor, 'Fighter') >= 15;
   if (!known.length || !pool) return null;
   return <details><summary>Manewry: {pool.remaining}/{pool.max} × k{pool.die}</summary>
     <p>Manewry używane po trafieniu, pudle, w teście i jako reakcje aplikacja zaproponuje sama w odpowiednim momencie.</p>
@@ -88,6 +91,9 @@ function VowForm({ actor, b, pending, send }: { actor: Combatant; b: Combat; pen
     <button className="primary-button" disabled={pending}>Przenieś przysięgę</button></form>;
 }
 
+// What a spell cast earlier still gives in the shape of a beast.
+const lasting = ['blast', 'star', 'respite'];
+
 // What a character can do on its own turn besides the ordinary options: maneuvers,
 // abilities with their own resource and spells that last.
 export function AbilityControls({ controller, actor }: { controller: Controller; actor: Combatant }) {
@@ -100,7 +106,7 @@ export function AbilityControls({ controller, actor }: { controller: Controller;
   const freeStar = star && !star.struck && star.castTurn === `${b.round}:${b.fighters[b.turn].id}`;
   const slots = c.slots.filter(slot => slot.source === 'slot' && slot.remaining > 0), ward = c.arcaneWard, legend = c.pools?.find(pool => pool.id === 'living-legend');
   const dominated = b.fighters.filter(f => f.masterId === actor.id);
-  const sections: ReactNode[] = [
+  const sections = ([
     c.maneuvers?.length ? <ManeuverForm key="maneuver" {...props} /> : null,
     c.bard ? <BardForm key="bard" {...props} /> : null,
     spheres > 0 && !actor.bonus ? <StrikeForm key="blast" {...props} action="energy-blast" title={`Energy Blast: ${spheres} kul`} note="Akcja dodatkowa i jedna kula: atak czarem do 120 stóp, 3k6." types={[['Acid', 'Kwas'], ['Cold', 'Zimno'], ['Fire', 'Ogień'], ['Lightning', 'Błyskawice'], ['Thunder', 'Grom']]} /> : null,
@@ -112,6 +118,7 @@ export function AbilityControls({ controller, actor }: { controller: Controller;
     ...(c.pools ?? []).filter(pool => pool.manual).map(pool => <div className="battle-toolbar" key={pool.id}><p>{pool.label}: {pool.remaining}/{pool.max}</p>
       <button type="button" className="text-button" disabled={pending || !pool.remaining} onClick={() => void send({ kind: 'pool-change', actorId: actor.id, pool: pool.id, spent: 1 })}>Zużyj 1</button>
       <button type="button" className="text-button" disabled={pending || pool.remaining >= pool.max} onClick={() => void send({ kind: 'pool-change', actorId: actor.id, pool: pool.id, spent: -1 })}>Zwróć 1</button></div>),
-  ].filter(Boolean);
-  return sections.length ? <section className="card ability-controls" aria-label={`Zdolności: ${actor.name}`}><h2>Zdolności postaci</h2>{sections}</section> : null;
+    c.cleric?.interventionAvailable && !actor.action ? <InterventionSpells key="intervention" characterId={actor.characterId} state={c}>{spells => <SpellCastForm controller={controller} actor={actor} slot="action" intervention={spells} />}</InterventionSpells> : null,
+  ] as ReactNode[]).filter((section): section is ReactElement => Boolean(section)).filter(section => !actor.form || lasting.includes(String(section.key)) || dominated.some(f => f.id === section.key));
+  return sections.length ? <div className="ability-controls">{sections}</div> : null;
 }

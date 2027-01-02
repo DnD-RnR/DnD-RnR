@@ -1,9 +1,12 @@
+import { poolMax, poolLeft } from '../shared/class-pools.mjs';
+import { classLevel, subclassLevel } from '../shared/class-levels.mjs';
 import { movedAway, pushed } from './reactions/facts.mjs';
 import { grantInspiration, hasInspiration } from './inspiration.mjs';
 import { check } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { timedSize } from '../shared/timed-effects.mjs';
 import { automaticSaveFailure, isIncapacitated } from '../shared/conditions.mjs';
+import { settleCheck } from './stealth.mjs';
 import { healingBlocked, spellSpeed } from './spell-conditions.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 
@@ -14,7 +17,7 @@ export function prepareSurgeAction(b, body, canControl) {
   const f = b.fighters[b.turn];
   check(canControl(f) && !b.pending && f.surgeAction !== null && f.surgeAction !== undefined,
     'Najpierw aktywuj Action Surge w swojej turze.');
-  check(['attack', 'breath-weapon', 'dash', 'dodge', 'disengage', 'help', 'skip'].includes(body.kind)
+  check(['attack', 'breath-weapon', 'dash', 'dodge', 'disengage', 'help', 'hide', 'search', 'skip'].includes(body.kind)
     && (!['attack', 'breath-weapon', 'skip'].includes(body.kind) || body.slot === 'action')
     || body.kind === 'equipment' && body.mode === 'utilize' && body.slot === 'action'
     || body.kind === 'cast' && body.replaceAttack === true && body.slot === 'action',
@@ -64,23 +67,23 @@ export function handleFighter({ db, b, body, canControl, activeMember, log }) {
     if (test.success) {
       f.secondWindUses--;
       state.secondWindUses = f.secondWindUses;
+      saveResources(db, f.characterId, state);
     }
     log(b, `${f.name}: Tactical Mind, wynik ${test.total}${test.secretDc ? '' : `, ST ${test.dc}`} — ${test.success ? 'sukces; zużyto Second Wind' : 'porażka; zachowano Second Wind'}.`);
   }
-  saveResources(db, f.characterId, state);
+  if (body.kind === 'action-surge') saveResources(db, f.characterId, state);
+  else if (f.lastAbilityCheck.success) settleCheck({ db, b, log }, f, f.lastAbilityCheck);
   return true;
 }
 
-export const isFighter = character => character?.class?.includes('Fighter') === true;
+export const isFighter = character => classLevel(character, 'Fighter') > 0;
 
 export function fighterProfile(character, state = {}) {
-  const level = isFighter(character) ? character.level : 0;
-  const surgeMax = level >= 17 ? 2 : level >= 2 ? 1 : 0;
-  const indomitableMax = level >= 17 ? 3 : level >= 13 ? 2 : level >= 9 ? 1 : 0;
-  const champion = level >= 3 && character.subclass === 'Champion';
+  const level = classLevel(character, 'Fighter');
+  const champion = subclassLevel(character, 'Champion') >= 3;
   return {
-    level, surgeMax, surgeUses: Math.min(surgeMax, state.actionSurgeUses ?? surgeMax),
-    indomitableMax, indomitableRemaining: Math.max(0, indomitableMax - (state.fighterIndomitableSpent ?? 0)),
+    level, surgeMax: poolMax('action-surge', character), surgeUses: poolLeft('action-surge', character, state),
+    indomitableMax: poolMax('indomitable', character), indomitableRemaining: poolLeft('indomitable', character, state),
     tacticalShift: level >= 5, tacticalMaster: level >= 9, studiedAttacks: level >= 13,
     athlete: champion, criticalThreshold: champion ? level >= 15 ? 18 : 19 : 20,
     heroicWarrior: champion && level >= 10, survivor: champion && level >= 18,
@@ -105,7 +108,7 @@ export function fighterIndomitable(db, fighter, body, original, dc, modifier, ad
   return result;
 }
 
-export const studiedAdvantage = (actor, target) => (actor.studiedTargets?.[target.id] ?? 0) > (actor.completedTurns ?? 0);
+export const studiedAdvantage = (actor, target) => !actor.form && (actor.studiedTargets?.[target.id] ?? 0) > (actor.completedTurns ?? 0);
 
 export function studiedResult(b, actor, target, hit) {
   if (!actor.fighter?.studiedAttacks) return;

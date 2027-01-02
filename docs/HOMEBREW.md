@@ -51,6 +51,18 @@ Zatwierdził je Michał 31 grudnia 2026 razem ze specyfikacją etapu 5 ([#29](ht
 
 DEC-02 (ogłuszanie atakiem wręcz) wdrożono zgodnie ze SRD 5.2.1, więc nie jest zasadą domową.
 
+## Przemiany: Polymorph
+
+Zatwierdził: Michał, 1.01.2027, z doprecyzowaniami. Etap 5B.1 ([#114](https://github.com/DnD-RnR/DnD-RnR/issues/114)).
+
+| ID | Zasada | Rodzaj | Uzasadnienie |
+|---|---|---|---|
+| FORM-01 | Pod Polymorph nie działają zdolności klasy i gatunku, atuty ani korzyści z ekwipunku. Zostają PW, Kości Wytrzymałości, typ istoty, charakter i Heroiczna Inspiracja | interpretacja | Czar zastępuje statystyki kartą bestii i wymienia tylko to, co zostaje |
+| FORM-02 | Premie Szału są zawieszone, ale jego czas płynie. Podtrzymuje go atak bestii na wroga albo wymuszony na wrogu rzut obronny. Akcja dodatkowa, która przedłuża Szał, należy do klasy, więc w przemianie jej nie ma. Obezwładnienie i 0 PW kończą Szał także wtedy. Tak samo płynie czas innych zdolności, na przykład skrzydeł gatunku | interpretacja | Czar nie kończy trwających efektów, a tylko odbiera korzyści |
+| FORM-03 | Po Polymorph druid wraca do Wild Shape, jeśli ta przemiana nadal trwa. Wild Shape, które w tym czasie się skończyło, nie wraca | interpretacja | Wild Shape ma własny czas trwania |
+| FORM-04 | Zostaje większa pula tymczasowych PW, a aplikacja zapisuje jej źródło. Pule nigdy się nie sumują. Razem z czarem znika tylko pula, którą dał ten czar. Gdy po wycofaniu wersji aplikacji nie wiadomo, skąd pula pochodzi, zostaje | interpretacja | Tymczasowe PW się nie sumują, a o końcu puli decyduje jej źródło, nie liczba |
+| FORM-05 | Czar rzucony przed przemianą działa dalej, jeśli nie trzeba go rzucać ponownie, mówić ani robić czegoś, na co nie pozwala ciało bestii. MG potwierdza to raz dla czaru i postaci. Bez pytania działają Hex, rozkazy Dominate i więź z chowańcem, bo nie wymagają głosu ani rąk | interpretacja | Czar już trwa, a bestia nie może tylko mówić i rzucać czarów |
+
 ## Obecne zachowania wymagające decyzji
 
 Zachowania aplikacji, których nikt nie potwierdził jako celowej zasady domowej. Obecnie lista jest pusta.

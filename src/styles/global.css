@@ -482,8 +482,20 @@ body:has(.equipment-dialog[open]) { overflow: hidden; }
 .movement-steps button { min-width: 44px; min-height: 44px; }
 .movement-steps { margin-bottom: 0; }
 .event-reports { margin: 16px 0; }
-.ability-controls { display: grid; gap: 16px; margin-top: 16px; }
-.ability-controls > h2, .ability-controls > h3 { margin: 0; }
+.ability-controls { display: grid; gap: 16px; }
+/* One panel for everything a character can use; the parts inside are not cards of their own. */
+.ability-panel { display: grid; gap: 16px; margin-block: 16px; }
+.ability-panel:not(:has(> :not(h2))) { display: none; }
+.ability-panel > h2, .ability-panel h3 { margin: 0; }
+.ability-panel > section, .ability-panel > .ability-controls { display: grid; gap: 12px; min-width: 0; }
+.ability-panel .card { padding: 16px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; box-shadow: none; }
+.ability-panel details > summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
+.ability-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ability-list > li { min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--background); }
+.ability-list details > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; }
+.ability-list details[open] > summary { color: var(--accent); }
+.ability-list .stack-form { padding: 0 14px 14px; }
+.ability-due { margin: 0; padding: 0 14px 12px; }
 .battle-current > .card { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .battle-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
 .monster-bestiary { display: grid; gap: 20px; }

@@ -1,3 +1,5 @@
+import { classLevel } from '../shared/class-levels.mjs';
+import { characterById } from './characters.mjs';
 import { isParty } from '../shared/sides.mjs';
 import { check, RuleError } from '../shared/errors.mjs';
 import { exhaustionPenalty } from '../shared/conditions.mjs';
@@ -6,7 +8,7 @@ import { warlockProfile, resilienceTypes, hexDisadvantage, damageTypeName } from
 import { statisticsSummary } from './statistics-summary.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 export function warlockData(db, id) {
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(id);
+  const character = characterById(db, id);
   const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id);
   const stats = row ? JSON.parse(row.data) : {};
   const state = resourceState(db, id);
@@ -14,13 +16,13 @@ export function warlockData(db, id) {
 }
 export function restWarlock(state, rest) {
   state.fiendResilienceEpoch = (state.fiendResilienceEpoch ?? 0) + 1;
-  state.clairvoyantUsed = false; state.awakenedMind = null;
-  if (rest === 'long') { state.magicalCunningUsed = false; state.contactPatronUsed = false; state.darkLuckSpent = 0; state.darkLuckRolls = []; }
+  state.awakenedMind = null;
+  if (rest === 'long') state.darkLuckRolls = [];
 }
-export function luckBonus(db, id, roll) {
+export function luckBonus(db, f, roll) {
   if (roll == null) return 0;
-  const { state, profile } = warlockData(db, id);
-  check(profile.luckRemaining > 0 && Number.isInteger(roll) && roll >= 1 && roll <= 10, 'Dark One’s Own Luck: wymagane dostępne użycie i wynik k10 (1–10).');
+  const id = f.characterId, { state, profile } = warlockData(db, id);
+  check(!f.form && profile.luckRemaining > 0 && Number.isInteger(roll) && roll >= 1 && roll <= 10, 'Dark One’s Own Luck: wymagane dostępne użycie i wynik k10 (1–10).');
   state.darkLuckSpent = (state.darkLuckSpent ?? 0) + 1;
   saveResources(db, id, state);
   return roll;
@@ -35,7 +37,7 @@ export function useWarlockFeature(db, id, body) {
     state.darkLuckRolls = [...(state.darkLuckRolls ?? []), body.rollId].slice(-100);
   } else if (body.kind === 'magical-cunning') {
     check(p.cunningAvailable && state.pactSpent > 0, 'Magical Cunning niedostępne lub miejsca nie są zużyte.');
-    state.pactSpent = Math.max(0, state.pactSpent - (character.level >= 20 ? 4 : Math.ceil((character.level >= 17 ? 4 : character.level >= 11 ? 3 : character.level >= 2 ? 2 : 1) / 2)));
+    state.pactSpent = Math.max(0, state.pactSpent - (classLevel(character, 'Warlock') >= 20 ? 4 : Math.ceil((classLevel(character, 'Warlock') >= 17 ? 4 : classLevel(character, 'Warlock') >= 11 ? 3 : classLevel(character, 'Warlock') >= 2 ? 2 : 1) / 2)));
     state.magicalCunningUsed = true;
   } else if (body.kind === 'contact-patron') {
     check(p.contactPatronAvailable && body.confirmed === true, 'Contact Patron wymaga 9. poziomu, wolnego użycia i potwierdzenia czasu rzucania oraz komponentów.');
@@ -45,11 +47,11 @@ export function useWarlockFeature(db, id, body) {
     state.fiendResistance = body.damageType;
     state.fiendResilienceChosenAt = state.fiendResilienceEpoch ?? 0;
   } else if (body.kind === 'clairvoyant-recover') {
-    check(p.clairvoyantCombatant && !p.clairvoyantAvailable && state.pactSpent < (character.level >= 17 ? 4 : character.level >= 11 ? 3 : 2), 'Brak zużytego Clairvoyant Combatant lub wolnego miejsca paktu.');
+    check(p.clairvoyantCombatant && !p.clairvoyantAvailable && state.pactSpent < (classLevel(character, 'Warlock') >= 17 ? 4 : classLevel(character, 'Warlock') >= 11 ? 3 : 2), 'Brak zużytego Clairvoyant Combatant lub wolnego miejsca paktu.');
     state.pactSpent++; state.clairvoyantUsed = false;
   } else if (body.kind === 'awakened-mind') {
     check(p.greatOldOne && p.telepathyMiles !== null && body.confirmed === true && typeof body.targetName === 'string' && body.targetName.trim() && body.targetName.length <= 80, 'Potwierdź widoczny cel do 30 stóp i uzupełnij CHA.');
-    state.awakenedMind = { targetName: body.targetName.trim(), expiresAt: Date.now() + character.level * 60000 };
+    state.awakenedMind = { targetName: body.targetName.trim(), expiresAt: Date.now() + classLevel(character, 'Warlock') * 60000 };
   } else throw new RuleError('Nieznana zdolność Warlocka.');
   saveResources(db, id, state);
   return { rollBonus: body.kind === 'dark-ones-own-luck' ? body.luckRoll : undefined, contactPatron: body.kind === 'contact-patron' ? { automaticSaveSuccess: true, spellId: 'contact-other-plane', resolution: 'GM' } : undefined };
@@ -65,7 +67,7 @@ export function handleWarlock({ db, b, body, gm, canControl, activeMember, log }
     const adv = Boolean(body.advantage), dis = Boolean(body.disadvantage || hexDisadvantage(b, target, 'wis'));
     check(Number.isFinite(target.saves?.wis), 'Uzupełnij rzut obronny WIS celu.');
     const thrown = rollD20(target, body, { kind: 'save', ability: 'wis', title: `${target.name}: rzut obronny WIS (Clairvoyant Combatant) — przed rzutem` }, adv, dis);
-    const modifier = target.saves.wis + thrown.prepared.bonus - exhaustionPenalty(target) + (target.characterId ? luckBonus(db, target.characterId, thrown.body.luckRoll) : 0);
+    const modifier = target.saves.wis + thrown.prepared.bonus - exhaustionPenalty(target) + (target.characterId ? luckBonus(db, target, thrown.body.luckRoll) : 0);
     const [{ total, success }] = reviewSaves([{ f: target, ability: 'wis', dc: pending.dc, conditions: [], natural: thrown.natural, modifier, total: thrown.natural + modifier, success: thrown.natural + modifier >= pending.dc }], { title: `${target.name}: Clairvoyant Combatant`, casterId: actor.id });
     const failed = !success;
     if (actor.warlockBond?.targetId === target.id && actor.warlockBond.expiresAt > Date.now()) {
@@ -91,7 +93,7 @@ export function handleWarlock({ db, b, body, gm, canControl, activeMember, log }
     const row = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(f.characterId);
     const dc = statisticsSummary(character, row ? JSON.parse(row.data) : {}).spellDc;
     check(!body.combatant || p.clairvoyantAvailable && Number.isFinite(dc) && Number.isFinite(target.saves?.wis), 'Clairvoyant Combatant niedostępne lub brak WIS celu.');
-    f.warlockBond = { targetId: target.id, targetName: target.name, expiresAt: Date.now() + character.level * 60000, combat: false };
+    f.warlockBond = { targetId: target.id, targetName: target.name, expiresAt: Date.now() + classLevel(character, 'Warlock') * 60000, combat: false };
     state.awakenedMind = f.warlockBond; f.bonus = 'Awakened Mind';
     if (body.combatant) {
       state.clairvoyantUsed = true;

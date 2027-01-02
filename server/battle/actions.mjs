@@ -37,6 +37,9 @@ import { handleSpellZone } from '../spell-zones.mjs';
 import { handleRepeatSpell } from '../repeat-spells.mjs';
 import { log } from '../battle-log.mjs';
 import { persistVitals, takesPart } from './fighters.mjs';
+import { setAuraMembers } from '../passives.mjs';
+import { confirmSpellInForm, possibleInForm, refusedInForm, sheetDecisions, spellInForm } from '../transformations.mjs';
+import { endHide, hide, search } from '../stealth.mjs';
 import { damage, spare } from './damage.mjs';
 import { rollDamage, monsterMultiattackAction, monsterMultiattackStep, attack, graze } from './attack.mjs';
 import { deathSave, monkBonusAttacks, pactWeapon, standUp, move, equipment, secondWind, adrenalineRush, breathWeapon, draconicFlight, request, simpleAction } from './basic.mjs';
@@ -51,7 +54,7 @@ const withoutActing = new Set([
   'repeat-end', 'zone-update', 'zone-wall-enter', 'zone-wall-leave', 'zone-enter', 'zone-leave', 'zone-move', 'zone-place', 'zone-end', 'zone-end-turn',
   'delayed-spell', 'condition-save', 'spell-save', 'dispel-check', 'concentration',
   'saving-throw', 'condition', 'reduced-values', 'temp-hp-choice', 'resolve', 'spell-defense', 'death', 'bard-font', 'end-concentration',
-  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change',
+  'dismiss-effect', 'relentless-rage', 'event-report', 'companion-give', 'companion-call', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change', 'aura-members', 'hide-end',
 ]);
 
 // Asked in this order. Each one recognises its own actions and returns true once
@@ -63,11 +66,11 @@ const features = [
   handleReactionSettings, handleReport, handleReady, handleManeuver, handleCompanion, handleMantle, handleLasting, turn => handleClassAbility(turn, { saveResources, applyTimedEffect }), handleFalling, handleSourceConditions, handleFirstAid, handleRepeatSpell, handleSpellZone, handleWarlock, handleFiend, handlePsi, handleSpecies, handleFighter,
   handlePaladin, handleDruid, handleCleric, handleBard, handleEpicBoons, handleBarbarianFeatures, handleBarbarian, handleCombatSpell,
 ];
-const rulings = { 'monster-damage-origin': monsterDamageOrigin, 'reduced-values': reducedValues, 'award-inspiration': grantInspiration, 'temp-hp-choice': tempHpChoice,
+const rulings = { 'aura-members': setAuraMembers, 'hide-end': endHide, 'monster-damage-origin': monsterDamageOrigin, 'reduced-values': reducedValues, 'award-inspiration': grantInspiration, 'temp-hp-choice': tempHpChoice,
   ...Object.fromEntries(inspirationKinds.map(kind => [kind, inspirationChoice])) };
 // What a creature does on its turn, once nothing else is waiting for a decision.
 const ownTurn = {
-  attack, graze, move, equipment, request, 'stand-up': standUp, 'second-wind': secondWind, 'adrenaline-rush': adrenalineRush, 'breath-weapon': breathWeapon,
+  attack, graze, move, hide, search, equipment, request, 'stand-up': standUp, 'second-wind': secondWind, 'adrenaline-rush': adrenalineRush, 'breath-weapon': breathWeapon,
   'draconic-flight': draconicFlight, 'monk-bonus-attacks': monkBonusAttacks, 'pact-weapon': pactWeapon,
   'monster-multiattack': monsterMultiattackAction, 'monster-multiattack-step': monsterMultiattackStep,
 };
@@ -114,6 +117,14 @@ export function performAction({ db, user, gm, b, body, before, owns, reactionsEn
   if (!automatic && !withoutActing.has(kind)) requireValue(!acting || (!isIncapacitated(acting) || ['move', 'stand-up'].includes(kind)) && (acting.id !== current.id || acting.spellTurnEnded !== b.round), 'Paraliż lub zakończenie tury uniemożliwia działanie.');
   if (kind === 'attack') requireValue(!cannotHarm(acting, b.fighters.find(f => f.id === body.targetId)), 'Charmed: nie możesz atakować sprawcy.');
   if (kind === 'move' && conditionSourcesOf(acting, 'frightened').length) requireValue(body.confirmedFearSafe === true, 'Frightened: MG musi potwierdzić, że dobrowolny ruch nie zbliża do żadnego źródła strachu.');
+  // In the shape of a beast nothing of the sheet works. Every handler asks who controls
+  // the creature that really acts, so the same question stops it there: the sender
+  // cannot get around it by naming somebody else.
+  const inShape = f => requireValue(!f?.form || !f.characterId || (withoutActing.has(kind) ? !sheetDecisions.has(kind) : possibleInForm(body)), refusedInForm(f?.form?.name));
+  const controlled = canControl;
+  inShape(acting);
+  canControl = f => { inShape(f); return controlled(f); };
+  const spellGoesOn = spellInForm(b, current, body);
   syncVows(b);
   if (!['tactical-mind', 'species-inspiration', 'award-inspiration', ...inspirationKinds].includes(kind)) b.fighters.forEach(f => { f.lastAbilityCheck = null; });
   if (acting && body.slot === 'reaction' && hasSpellCondition(acting, 'no-reactions')) throw new RuleError('Arms of Hadar: reakcje są zablokowane.');
@@ -129,6 +140,8 @@ export function performAction({ db, user, gm, b, body, before, owns, reactionsEn
     // Performed by the module of a class, a species, a spell or a condition.
   } else if (kind === 'resolve') damageSourceId = resolve(turn) ?? damageSourceId;
   else takeTurn(turn);
+  // Asked last, so nobody is asked about something that the rules refuse anyway.
+  if (spellGoesOn) confirmSpellInForm(current, spellGoesOn);
   finishSurgeAction(current, surgeState);
   finishHasteAction(current, hasteState);
   return { body, activeMember, damageSourceId };

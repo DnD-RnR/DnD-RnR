@@ -10,7 +10,7 @@ import { ReductionControls, type Reduction } from './ReductionControls';
 import { Card } from '../../components/ui/Card';
 import { formatItemQuantity } from '../../../shared/equipment.mjs';
 
-export type GameMember = { id: number; name: string; playerName: string; status: 'pending' | 'accepted' | 'declined'; participating?: boolean; knockedOut?: boolean; heroicInspiration?: boolean; companions?: { id: string; name: string; kind: string }[]; ambushDie?: number; spareInspiration?: SpareInspiration | null; reductions?: Reduction[]; resourceVersion?: number; statistics?: StatisticsSummary; character?: Character; items?: InventoryItem[] };
+export type GameMember = { initiativeMode?: 'advantage' | 'disadvantage' | null; id: number; name: string; playerName: string; status: 'pending' | 'accepted' | 'declined'; participating?: boolean; knockedOut?: boolean; heroicInspiration?: boolean; companions?: { id: string; name: string; kind: string }[]; ambushDie?: number; spareInspiration?: SpareInspiration | null; reductions?: Reduction[]; resourceVersion?: number; statistics?: StatisticsSummary; character?: Character; items?: InventoryItem[] };
 
 export function GameMemberCard({ member: m, gameId, pending, onRemoved, onKick }: {
   member: GameMember; gameId: number; pending: boolean; onRemoved: () => Promise<void>; onKick?: () => void;

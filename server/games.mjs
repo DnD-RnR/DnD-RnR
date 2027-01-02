@@ -1,3 +1,7 @@
+import { initiativeMode } from './battle/initiative.mjs';
+import { rageProfile } from '../shared/barbarian.mjs';
+import { fighterProfile } from './fighter.mjs';
+import { withClasses, characterById } from './characters.mjs';
 import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
 import { itemDefinition, listEquipmentCatalog, removeItemQuantity } from './items.mjs';
@@ -207,7 +211,7 @@ export function handleGames(db, user, path, method, body, send) {
       const members = db.prepare(`SELECT m.id, m.status, c.id AS characterId, c.name, u.name AS playerName FROM game_members m JOIN characters c ON c.id = m.character_id JOIN users u ON u.id = c.user_id WHERE m.game_id = ? ORDER BY m.id`).all(game.id);
       for (const member of members) if (member.status === 'accepted') {
         member.participating = Boolean(activeSession && db.prepare('SELECT 1 FROM session_participants WHERE session_id = ? AND member_id = ?').get(activeSession.id, member.id));
-        member.character = db.prepare('SELECT id, name, class, level, species, background, subclass FROM characters WHERE id = ?').get(member.characterId);
+        member.character = withClasses(db, db.prepare('SELECT id, name, class, level, species, background, subclass FROM characters WHERE id = ?').get(member.characterId));
         const saved = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(member.characterId);
         const equipment = defensiveEquipment(db, member.characterId);
         const resources = resourceState(db, member.characterId, { persistDefault: false });
@@ -221,6 +225,7 @@ export function handleGames(db, user, path, method, body, send) {
           if (dice.remaining) member.ambushDie = dice.die;
         }
         member.statistics = statisticsSummary(member.character, saved ? JSON.parse(saved.data) : null, equipment);
+        member.initiativeMode = initiativeMode({ rageProfile: rageProfile(member.character), fighter: fighterProfile(member.character), hp: member.statistics.hp, untrainedArmor: member.statistics.untrainedArmor, conditionSources: resources.conditionSources, manualConditions: resources.manualConditions, timedEffects: resources.activeEffects, prone: resources.prone });
         member.items = db.prepare(`SELECT i.id, i.name, i.description, i.quantity, i.slot, i.equipped, i.weight, i.cost, i.armor_id AS armorId,
           COALESCE(i.source_id, c.source_id) AS sourceId FROM character_items i
           LEFT JOIN item_catalog c ON c.id = i.catalog_item_id WHERE i.character_id = ? ORDER BY i.id`).all(member.characterId)
@@ -235,7 +240,7 @@ export function handleGames(db, user, path, method, body, send) {
         longRest.incomplete = members.flatMap(member => {
           if (!member.participating) return [];
           const stored = db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(member.characterId);
-          const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(member.characterId);
+          const character = characterById(db, member.characterId);
           const missing = missingVitals(character, stored && JSON.parse(stored.data));
           return missing.length ? [{ characterId: member.characterId, name: member.name, missing }] : [];
         });

@@ -1,7 +1,9 @@
+import { withClasses } from './characters.mjs';
 import { RuleError, ruleMessage } from '../shared/errors.mjs';
 import { handleGames } from './games.mjs';
 import { handleAdvancement } from './advancement.mjs';
 import { handleSpellResources } from './spell-resources.mjs';
+import './outside-abilities.mjs';
 import { handleGmVitals } from './gm-vitals.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
 import { handleSceneSheet } from './scene-sheet.mjs';
@@ -218,7 +220,7 @@ export function createApp(db, origin = process.env.APP_ORIGIN || 'http://127.0.0
         LEFT JOIN games g ON g.id = m.game_id
         LEFT JOIN game_sessions s ON s.game_id = g.id AND s.ended_at IS NULL
         LEFT JOIN session_participants p ON p.session_id = s.id AND p.member_id = m.id
-        WHERE c.user_id = ?`).all(user.id).map(({ pendingAdvancement, ...character }) => pendingAdvancement ? { ...character, pendingAdvancement } : character) });
+        WHERE c.user_id = ?`).all(user.id).map(({ pendingAdvancement, ...character }) => withClasses(db, pendingAdvancement ? { ...character, pendingAdvancement } : character)) });
       const recipientsRoute = path.match(/^\/api\/characters\/([1-9]\d*)\/recipients$/);
       if (recipientsRoute && req.method === 'GET') {
         const characterId = Number(recipientsRoute[1]);

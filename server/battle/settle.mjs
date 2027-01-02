@@ -12,12 +12,14 @@ import { isIncapacitated } from '../../shared/conditions.mjs';
 import { syncConditionConsequences } from '../conditions.mjs';
 import { releaseTimedEffects, syncTimedEffects } from '../timed-effects.mjs';
 import { syncSpellConditions } from '../spell-conditions.mjs';
+import { syncForms } from '../transformations.mjs';
+import { syncPassives } from '../passives.mjs';
 import { syncHex } from '../warlock-features.mjs';
 import { syncDivineSense, syncVows } from '../paladin.mjs';
 import { syncWildShapes, syncNatureSanctuary } from '../druid.mjs';
 import { recordFiendDefeats } from '../warlock.mjs';
 import { startFighterTurn, clearMasterySource } from '../fighter.mjs';
-import { syncRage, extendRage, rageEnemy } from '../barbarian.mjs';
+import { endRage, syncRage, extendRage, rageEnemy } from '../barbarian.mjs';
 import { inspirationKinds } from '../inspiration.mjs';
 import { syncDelayedSpellDamage } from '../delayed-spells.mjs';
 import { syncSpellZones } from '../spell-zones.mjs';
@@ -28,6 +30,8 @@ import { changeCombatGear, persistVitals } from './fighters.mjs';
 import { finishSparing } from './damage.mjs';
 import { syncCompanions } from './companions.mjs';
 import { isParty } from '../../shared/sides.mjs';
+import { timedFlySpeed } from '../../shared/timed-effects.mjs';
+import { own } from '../shapes.mjs';
 import { removeDeadMonsters } from './turns.mjs';
 
 // Work done around every action, in a fixed order. The order matters: an effect
@@ -35,16 +39,18 @@ import { removeDeadMonsters } from './turns.mjs';
 
 // What the later steps compare with, and what an action leaves behind for the next one.
 export function beginAction(db, b, action, body) {
+  // Who flies is asked first: wings that ran out since the last action end right after.
+  const flying = new Set((b?.fighters ?? []).filter(f => f.aloft && timedFlySpeed(f) > 0).map(f => f.id));
   if (b) syncSpecies(db, b);
   // An event continues the action that has caused it, so it clears nothing.
-  const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change'].includes(body.kind);
+  const acts = b && action !== 'event' && !['event-report', 'ready-trigger', 'reaction-settings', 'block-reactions', 'close-together', 'restore-reaction', 'pool-change', 'aura-members', 'hide-end'].includes(body.kind);
   if (acts && !['graze', 'species-inspiration', 'award-inspiration', ...inspirationKinds].includes(body.kind)) b.lastRoll = null;
   if (acts && b.cleave && !(action === 'act' && (body.kind === 'attack' && body.cleave === true
     || ['concentration', 'spell-defense', 'spell-save', 'spell-effect'].includes(body.kind)))) b.cleave = null;
   const pending = b?.pending, fighters = b?.fighters ?? [];
   const damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? pending?.sourceId ?? pending?.actorId ?? null
     : body.kind === 'graze' ? b?.lastRoll?.actorId ?? null : null;
-  return { damageSourceId, pending, pendingStage: pending?.stage, temporal: b ? temporalSnapshot(b) : new Map(),
+  return { damageSourceId, pending, flying, pendingStage: pending?.stage, temporal: b ? temporalSnapshot(b) : new Map(),
     damage: new Map(fighters.map(f => [f.id, f.damageTaken ?? 0])), hp: new Map(fighters.map(f => [f.id, f.hp])),
     slots: new Map(fighters.map(f => [f.id, [f.action, f.bonus, f.reaction]])) };
 }
@@ -53,11 +59,13 @@ export function beginAction(db, b, action, body) {
 export function synchronize({ db, b, action, body }) {
   syncTurnUndead(b);
   syncNatureSanctuary(b);
+  syncPassives(db, b);
   syncSourceConditions(db, b);
   syncRage(db, b); syncBarbarianFeatures(db, b, persistVitals);
   syncSpellConditions(b, db);
   syncTimedEffects(db, b, persistVitals);
   if (syncConditionConsequences(db, b)) { syncSpellConditions(b, db); syncTimedEffects(db, b, persistVitals); }
+  syncForms(db, b, persistVitals, log);
   syncWildShapes(db, b);
   syncDivineSense(db, b);
   requireValue(!b.fighters.some(f => f.relentlessRagePending) || action === 'act' && body.kind === 'relentless-rage', 'Najpierw rozstrzygnij Relentless Rage.');
@@ -72,7 +80,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   const save = b.pending;
   if (save?.kind === 'spell' && save.stage === 'save' && (save !== before.pending || before.pendingStage !== 'save')) {
     const source = b.fighters.find(f => f.id === (save.sourceId ?? save.actorId));
-    if (source?.rage && save.targets.some(t => rageEnemy(source, b.fighters.find(f => f.id === t.id)))) extendRage(b, source);
+    if (source && save.targets.some(t => rageEnemy(source, b.fighters.find(f => f.id === t.id)))) extendRage(b, source);
   }
   finishSparing(b);
   syncSourceConditions(db, b);
@@ -89,14 +97,16 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   syncSpellConditions(b, db);
   syncTimedEffects(db, b, persistVitals);
   if (syncConditionConsequences(db, b)) { syncSpellConditions(b, db); syncTimedEffects(db, b, persistVitals); }
-  if (!b.active) { b.legendaryWindow = null; for (const f of b.fighters) { f.rage = null; f.divineForm = null; } syncBarbarianFeatures(db, b, persistVitals); releaseTimedEffects(db, b); releaseRepeatSpells(db, b); releaseSpecies(db, b); }
+  syncForms(db, b, persistVitals, log);
+  if (!b.active) { b.legendaryWindow = null; for (const f of b.fighters) { endRage(f); own(f).divineForm = null; } syncBarbarianFeatures(db, b, persistVitals); releaseTimedEffects(db, b); releaseRepeatSpells(db, b); releaseSpecies(db, b); }
   syncTurnUndead(b);
   syncNatureSanctuary(b);
+  syncPassives(db, b);
   advanceRetaliations(b);
   if (!b.pending && b.weaponAfterAttack && !b.events?.length) {
     const { actorId, plan } = b.weaponAfterAttack;
     const actor = b.fighters.find(f => f.id === actorId);
-    if (actor?.hp > 0 && !isIncapacitated(actor) && !actor.wildShape) changeCombatGear(db, b, actor, plan, 'po ataku');
+    if (actor?.hp > 0 && !isIncapacitated(actor) && !actor.wildShape && !actor.form) changeCombatGear(db, b, actor, plan, 'po ataku');
     delete b.weaponAfterAttack;
   }
   const previousCurrent = b.fighters[b.turn]?.id;
@@ -119,4 +129,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   };
   reconcileAttackMiss(b);
   syncKnockouts(db, b, log, persistVitals);
+  // A spell, a form or wings have ended in the air and nothing else gives a Fly Speed:
+  // the GM says what happens.
+  for (const f of b.fighters) if (f.aloft && before.flying.has(f.id) && !(timedFlySpeed(f) > 0)) f.flightNeedsReview = true;
 }

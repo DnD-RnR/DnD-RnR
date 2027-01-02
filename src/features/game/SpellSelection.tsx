@@ -1,6 +1,7 @@
 import { formatDice } from '../../lib/dice';
 import type { Character } from '../../api';
 import { emptySpellSelection, spellById, spellcastingProfile, validateSpellSelection, type SpellSelection as Selection } from '../../../shared/spellcasting.mjs';
+import { automationHelp, automationLabel, automationLabels } from '../../../shared/spell-automation.mjs';
 
 type Props = { character: Character; value: Selection; traits?: Record<string, string[]>; onChange?: (value: Selection) => void; legacyNotes?: string; compact?: boolean };
 
@@ -28,7 +29,7 @@ export function SpellSelection({ character, value, traits, onChange, legacyNotes
       <p className="statistics-help">Komórki wydajesz na rzucanie czarów. Ich liczba nie ogranicza liczby różnych czarów danego kręgu na liście przygotowanych.</p>
       {prepared.limit === 6 && profile.slots[0] === 4 && profile.slots[1] === 2 && profile.slots.slice(2).every(count => !count) && <p className="statistics-help">Przykład: możesz przygotować wszystkie 6 czarów z 2. kręgu. Dwie komórki 2. kręgu pozwolą rzucić czar z tego kręgu dwa razy przed odzyskaniem komórek.</p>}
     </div>}
-    {profile.automatic.length > 0 && <div className="spell-group"><h4>Przyznane przez zdolności / zawsze przygotowane</h4><ul className="chosen-spells">{profile.automatic.map(spell => <li key={spell.id}><div><a href={spell.url} target="_blank" rel="noreferrer">{spell.name} ↗</a><small>{spell.level === 0 ? 'Sztuczka' : `${spell.level}. krąg`} · {spell.reason}</small></div><span aria-label="Przyznany automatycznie">◆</span></li>)}</ul></div>}
+    {profile.automatic.length > 0 && <div className="spell-group"><h4>Przyznane przez zdolności / zawsze przygotowane</h4><ul className="chosen-spells">{profile.automatic.map(spell => <li key={spell.id}><div><a href={spell.url} target="_blank" rel="noreferrer">{spell.name} ↗</a><small>{spell.level === 0 ? 'Sztuczka' : `${spell.level}. krąg`} · {automationLabel(spell.id)} · {spell.reason}</small></div><span aria-label="Przyznany automatycznie">◆</span></li>)}</ul></div>}
     <div className="spell-groups">{profile.groups.map(group => {
       const selected = chosen[group.id] ?? [];
       const available = group.options.filter(spell => !selected.includes(spell.id) && (!group.fromBook || (chosen.book ?? []).includes(spell.id)));
@@ -37,14 +38,15 @@ export function SpellSelection({ character, value, traits, onChange, legacyNotes
         {group.hint && <p className="statistics-help">{group.hint}</p>}
         {selected.length ? <ul className="chosen-spells">{selected.map(id => {
           const spell = spellById.get(id);
-          return <li key={id}><div>{spell ? <a href={spell.url} target="_blank" rel="noreferrer">{spell.name} ↗</a> : id}<small>{spell?.level === 0 ? 'Sztuczka' : `${spell?.level ?? '?'}. krąg`}</small></div>{onChange && <button className="text-button" type="button" aria-label={`Usuń ${spell?.name ?? id} z ${group.label}`} onClick={() => remove(group.id, id)}>Usuń</button>}</li>;
+          return <li key={id}><div>{spell ? <a href={spell.url} target="_blank" rel="noreferrer">{spell.name} ↗</a> : id}<small>{spell?.level === 0 ? 'Sztuczka' : `${spell?.level ?? '?'}. krąg`}{spell && ` · ${automationLabel(spell.id)}`}</small></div>{onChange && <button className="text-button" type="button" aria-label={`Usuń ${spell?.name ?? id} z ${group.label}`} onClick={() => remove(group.id, id)}>Usuń</button>}</li>;
         })}</ul> : <p className="statistics-help">Nie wybrano czarów.</p>}
         {onChange && <label>Dodaj: {group.label.toLowerCase()}<select value="" disabled={atLimit || !available.length} onChange={event => { if (event.target.value) onChange({ ...value, selections: { ...chosen, [group.id]: [...selected, event.target.value] } }); }}><option value="">{atLimit ? 'Osiągnięto limit' : !available.length ? group.fromBook ? 'Najpierw dodaj pasujące czary do księgi' : 'Brak dostępnych czarów' : 'Wybierz czar…'}</option>{Array.from({ length: 10 }, (_, level) => {
           const options = available.filter(spell => spell.level === level);
-          return options.length ? <optgroup key={level} label={level ? `${level}. krąg` : 'Sztuczki'}>{options.map(spell => <option key={spell.id} value={spell.id}>{spell.name}</option>)}</optgroup> : null;
+          return options.length ? <optgroup key={level} label={level ? `${level}. krąg` : 'Sztuczki'}>{options.map(spell => <option key={spell.id} value={spell.id}>{spell.name} · {automationLabel(spell.id)}</option>)}</optgroup> : null;
         })}</select></label>}
       </div>;
     })}</div>
+    <details><summary>Co oznacza: automatyczny, częściowo automatyczny, opisowy</summary>{(['auto', 'partial', 'described'] as const).map(level => <p className="statistics-help" key={level}><strong>Czar {automationLabels[level]}.</strong> {automationHelp[level]}</p>)}</details>
     {!compact && <p className="statistics-help">Limity dotyczą wyboru, nie liczby rzuceń. Zmiany przygotowania i poznawania czarów wykonuj przy odpoczynku lub awansie zgodnie z zasadami klasy. Magia z gatunku, atutów, inwokacji i przedmiotów nie jest częścią tego wyboru klasowego.</p>}
     {legacyNotes && <details><summary>Poprzednie notatki o czarach</summary><p className="statistics-note">{formatDice(legacyNotes)}</p></details>}
   </section>;

@@ -26,7 +26,7 @@ export function handleBattles(db, user, path, method, body, send, { reactionsEna
   if (!action) return reply(200, view());
   if (action === 'equipment-preview') {
     const actor = battle?.fighters[battle.turn];
-    if (!battle?.active || !actor?.characterId || actor.wildShape || !owns(actor) || !takesPart(db, session.id, actor)) return reply(404, { error: 'Zmiana ekwipunku jest dostępna w turze twojej postaci.' });
+    if (!battle?.active || !actor?.characterId || actor.wildShape || actor.form || !owns(actor) || !takesPart(db, session.id, actor)) return reply(404, { error: 'Zmiana ekwipunku jest dostępna w turze twojej postaci.' });
     db.exec('SAVEPOINT preview_equipment');
     try {
       const plan = planEquipmentChange(db, actor.characterId, body, { combat: true, weaponOnly: true });

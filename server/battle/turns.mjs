@@ -1,3 +1,4 @@
+import { characterById } from '../characters.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
 import { restoreInitiativeInspiration } from '../bard.mjs';
 import { endSpeciesTurn, bindSpecies } from '../species.mjs';
@@ -8,7 +9,7 @@ import { bindTimedEffects } from '../timed-effects.mjs';
 import { endSpellTurn, startSpellTurn } from '../spell-conditions.mjs';
 import { restoreEvergreen, wildShapeUses } from '../druid.mjs';
 import { startFighterTurn, endFighterTurn, clearMasterySource } from '../fighter.mjs';
-import { endRage } from '../barbarian.mjs';
+import { endRage, rageRunsOut } from '../barbarian.mjs';
 import { closeOffers } from '../inspiration.mjs';
 import { isResting } from '../rests.mjs';
 import { randomInt, randomUUID } from 'node:crypto';
@@ -30,7 +31,7 @@ import { damage } from './damage.mjs';
 import { companionsOf } from '../companions.mjs';
 import { companionFighter, followsOwner, placeFollowers } from './companions.mjs';
 import { nextMoment } from './sheet.mjs';
-import { beginOrdering, isOrdering } from './initiative.mjs';
+import { beginOrdering, initiativeMode, isOrdering } from './initiative.mjs';
 import { beforeEnd, beforeNextTurn, isWaiting, requireSettled } from './waiting.mjs';
 
 export function removeDeadMonsters(b) {
@@ -172,7 +173,7 @@ export function openScene({ db, user, gm, gameId, sessionId, body, previous, rea
   for (const f of b.fighters.filter(f => f.characterId)) {
     const state = resourceState(db, f.characterId);
     useSettings(f, state.reactionSettings);
-    f.wildShapeUses = wildShapeUses(db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId), state);
+    f.wildShapeUses = wildShapeUses(characterById(db, f.characterId), state);
   }
   openBattle(db, b, { firstTurn: false });
   return b;
@@ -188,11 +189,11 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
     if (entry.initiativeRoll == null) requireValue(int(entry.initiative, -99, 99), 'Podaj inicjatywę każdego uczestnika.');
     const { f, initiativeModifier } = arrive(entry);
     if (entry.initiativeRoll != null) {
-      const advantage = f.rageProfile?.feralInstinct || f.fighter?.athlete;
+      const mode = initiativeMode(f);
       requireValue(int(entry.initiativeRoll, 1, 20), 'Podaj wynik k20 inicjatywy od 1 do 20.');
-      requireValue(!advantage || int(entry.initiativeRoll2, 1, 20), 'Przy ułatwieniu inicjatywy podaj wyniki obu k20.');
+      requireValue(!mode || int(entry.initiativeRoll2, 1, 20), `Przy ${mode === 'advantage' ? 'ułatwieniu' : 'utrudnieniu'} inicjatywy podaj wyniki obu k20.`);
       requireValue(initiativeModifier != null, `Uzupełnij Zręczność postaci ${f.name} na karcie postaci.`);
-      const first = advantage ? Math.max(entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll;
+      const first = mode ? Math[mode === 'advantage' ? 'max' : 'min'](entry.initiativeRoll, entry.initiativeRoll2) : entry.initiativeRoll;
       const roll = hypervigilance(f, first, opening), extra = entry.ambushRoll == null ? 0 : ambush(db, f, entry.ambushRoll, opening);
       return { ...f, initiative: roll + extra + initiativeModifier - exhaustionPenalty(f) };
     }
@@ -202,7 +203,7 @@ export function startBattle({ db, user, gm, gameId, sessionId, body, previous, r
   if (Object.keys(monsterStatBlocks).length) battle.monsterStatBlocks = monsterStatBlocks;
   for (const entry of creatures) bringCompanion(db, battle, entry);
   for (const f of battle.fighters.filter(f => f.characterId)) { const state = resourceState(db, f.characterId); state.epicFateUsed = false; delete state.hitDiceOpen; delete state.fastCraftOpen; closeOffers(state); restoreInitiativeInspiration(f, state); useSettings(f, state.reactionSettings);
-    const character = db.prepare('SELECT class, level, subclass FROM characters WHERE id = ?').get(f.characterId);
+    const character = characterById(db, f.characterId);
     restoreEvergreen(character, state);
     f.wildShapeUses = wildShapeUses(character, state);
     saveResources(db, f.characterId, state); }
@@ -266,7 +267,7 @@ export function nextTurn({ db, b, gm, user, activeMember, seconds }) {
       current.moonlightStepAdvantage = false;
       b.pending = null;
       if (current.mockery && current.mockery.expiresRound <= b.round) current.mockery = null;
-      if (current.rage && !current.rageProfile.persistent && b.round >= current.rage.expiresRound) { endRage(current); log(b, `${current.name}: Szał wygasł.`); }
+      if (rageRunsOut(b, current)) { endRage(current); log(b, `${current.name}: Szał wygasł.`); }
       current.rageRecoveryOffered = false;
       if (!openLegendaryWindow(b, current)) beginNextTurn(db, b);
     }

@@ -97,6 +97,14 @@ const rolls = {
       }
     });
   },
+  // Whatever has carried a creature elsewhere, when nobody's reach matters: a push, a
+  // pull, a teleport or a move on the table. What was known about its place is gone.
+  moved({ body }) {
+    const movers = Array.isArray(body.moverIds) ? [...new Set(body.moverIds)].map(id => someone(id, 'Wybierz, kto zmienił miejsce.')) : [];
+    check(movers.length, 'Wybierz, kto zmienił miejsce.');
+    for (const f of movers) movedAway(context().b, f, { willing: body.source === 'own' });
+    say(`Zmiana miejsca: ${movers.map(f => f.name).join(', ')}.`);
+  },
   // An attack that some other rule allows, for example a Legendary Action.
   attack({ body }) {
     const f = someone(body.actorId, 'Wybierz atakującego.'), target = someone(body.targetId, 'Wybierz cel ataku.');

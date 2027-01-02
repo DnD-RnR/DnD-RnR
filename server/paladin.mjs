@@ -1,13 +1,16 @@
+import { poolMax, poolLeft } from '../shared/class-pools.mjs';
+import { classLevel, subclassLevel } from '../shared/class-levels.mjs';
+import { characterById } from './characters.mjs';
 import { check } from '../shared/errors.mjs';
 import { healingBlocked } from './spell-conditions.mjs';
 import { endCondition } from './conditions.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
 
-export const vengeanceEnabled = character => character?.class === 'Paladyn (Paladin)' && character.level >= 3 && character.subclass === 'Oath of Vengeance';
+export const vengeanceEnabled = character => subclassLevel(character, 'Oath of Vengeance') >= 3;
 
 export function vowAttackAdvantage(actor, target) {
-  return Boolean(actor?.vowOfEnmity && actor.vowOfEnmity.targetId === target?.id && !actor.vowOfEnmity.transferAvailable);
+  return Boolean(actor?.vowOfEnmity && !actor.form && actor.vowOfEnmity.targetId === target?.id && !actor.vowOfEnmity.transferAvailable);
 }
 
 export function syncVows(battle) {
@@ -25,7 +28,7 @@ export function syncVows(battle) {
 
 // Called inside the battle transaction, only when taking the Attack action.
 export function activateVow(db, battle, actor, targetId) {
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(actor.characterId);
+  const character = characterById(db, actor.characterId);
   const state = resourceState(db, actor.characterId);
   check(vengeanceEnabled(character) && paladinResources(character, state).channelDivinityRemaining > 0, 'Vow of Enmity wymaga Oath of Vengeance i Channel Divinity.');
   const target = battle.fighters.find(f => f.id === targetId);
@@ -35,18 +38,11 @@ export function activateVow(db, battle, actor, targetId) {
   actor.vowOfEnmity = { targetId, expiresRound: battle.round + 10, radiusFeet: 30, transferAvailable: false };
 }
 export function paladinResources(character, state = {}) {
-  const enabled = character?.class === 'Paladyn (Paladin)' && character.level >= 1;
-  const max = enabled ? character.level * 5 : 0;
-  const channelDivinityMax = enabled && character.level >= 3 ? (character.level >= 11 ? 3 : 2) : 0;
-  return { enabled, layOnHandsMax: max, layOnHandsRemaining: Math.max(0, max - (state.layOnHandsSpent ?? 0)), smiteAvailable: enabled && character.level >= 2 && !state.paladinSmiteUsed,
-    channelDivinityMax, channelDivinityRemaining: Math.max(0, channelDivinityMax - (state.channelDivinitySpent ?? 0)),
+  const channelDivinityMax = poolMax('paladin-channel', character);
+  return { enabled: classLevel(character, 'Paladin') > 0, layOnHandsMax: poolMax('lay-on-hands', character), layOnHandsRemaining: poolLeft('lay-on-hands', character, state), smiteAvailable: poolLeft('paladin-smite', character, state) > 0,
+    channelDivinityMax, channelDivinityRemaining: poolLeft('paladin-channel', character, state),
     vow: vengeanceEnabled(character),
     divineSense: channelDivinityMax && state.divineSense?.expiresAt > Date.now() ? state.divineSense : null };
-}
-
-export function restPaladin(character, state, rest) {
-  const { channelDivinityMax } = paladinResources(character, state);
-  if (channelDivinityMax) state.channelDivinitySpent = rest === 'long' ? 0 : Math.max(0, (state.channelDivinitySpent ?? 0) - 1);
 }
 
 export function syncDivineSense(db, battle) {
@@ -57,16 +53,18 @@ export function syncDivineSense(db, battle) {
       state.divineSense = null;
       saveResources(db, fighter.characterId, state);
     }
-    fighter.divineSense = state.divineSense ?? null;
+    // In the shape of a beast it only runs out.
+    fighter.divineSense = fighter.form ? null : state.divineSense ?? null;
   }
 }
 
 export function paladinChoiceUpdate(character, spells, stored, resources) {
-  if (character.class !== 'Paladyn (Paladin)') return {};
+  const level = classLevel(character, 'Paladin');
+  if (!level) return {};
   const prior = stored?.paladinProgression;
-  const history = structuredClone(prior ?? { level: character.level, cantripSwaps: 0 });
-  if (character.level < history.level) return { error: 'Paladin: przywróć zapisany poziom.' };
-  history.cantripSwaps += character.level - history.level;
+  const history = structuredClone(prior ?? { level, cantripSwaps: 0 });
+  if (level < history.level) return { error: 'Paladin: przywróć zapisany poziom.' };
+  history.cantripSwaps += level - history.level;
   const profile = spellcastingProfile(character, spells);
   for (const group of profile.groups) {
     if ((spells.selections[group.id] ?? []).length !== group.limit) return { error: `Paladin: uzupełnij ${group.id}.` };
@@ -83,7 +81,7 @@ export function paladinChoiceUpdate(character, spells, stored, resources) {
   if (before?.choices?.style !== undefined && before.choices.style !== spells.choices.style) return { error: 'Paladin: Blessed Warrior jest stałym wyborem.' };
   if (removed('styleCantrips') > history.cantripSwaps) return { error: 'Paladin: wymień jedną sztuczkę na zdobyty poziom.' };
   history.cantripSwaps -= removed('styleCantrips');
-  history.level = character.level;
+  history.level = level;
   history.spells = structuredClone(spells);
   return { history };
 }
@@ -94,7 +92,7 @@ export function handlePaladin({ db, b, body, canControl, activeMember, persistVi
   check(actor?.characterId && canControl(actor) && activeMember(db, b.sessionId, actor), 'Nie możesz sterować tą postacią.');
   if (body.kind === 'vow-of-enmity-transfer') {
     syncVows(b);
-    const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(actor.characterId);
+    const character = characterById(db, actor.characterId);
     check(vengeanceEnabled(character) && actor.hp > 0 && !actor.incapacitated && !actor.unconscious && actor.deathFailures < 3, 'Vow of Enmity jest niedostępne.');
     check(actor.vowOfEnmity?.transferAvailable, 'Poprzedni cel musi spaść do 0 PW przed końcem przysięgi.');
     const target = b.fighters.find(f => f.id === body.targetId);
@@ -106,7 +104,7 @@ export function handlePaladin({ db, b, body, canControl, activeMember, persistVi
   }
   check(actor.id === b.fighters[b.turn]?.id && !b.pending && !b.fighters.some(f => f.concentrationDC || f.relentlessRagePending), 'Wymagana własna tura bez oczekujących działań.');
   check(actor.hp > 0 && actor.deathFailures < 3 && !actor.incapacitated && !actor.unconscious && !actor.bonus, 'Akcja dodatkowa jest niedostępna.');
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(actor.characterId);
+  const character = characterById(db, actor.characterId);
   const state = resourceState(db, actor.characterId);
   const profile = paladinResources(character, state);
   if (body.kind === 'divine-sense') {

@@ -1,3 +1,4 @@
+import { proficiencyBonus } from '../../../shared/class-levels.mjs';
 import { formatDice } from '../../lib/dice';
 import { watchData } from '../../lib/live-sync';
 import { TraitSelection } from './TraitSelection';
@@ -68,7 +69,7 @@ export function StatisticsTab({ character, active }: { character: Character; act
   const stats = draft ?? statistics;
   if (!stats) return error ? <p role="alert" className="form-error">{error}</p> : <p role="status">Wczytywanie statystyk…</p>;
   const traits = characterTraits(character, stats);
-  const proficiency = 2 + Math.floor((character.level - 1) / 4);
+  const proficiency = proficiencyBonus(character.level);
   const modifier = (id: string) => stats.values[id] == null ? null : Math.floor((stats.values[id]! - 10) / 2);
   const bonus = (ability: string, rank: number) => { const mod = modifier(ability); return mod === null ? null : mod + proficiency * rank; };
   const dex = modifier('dex');
@@ -114,7 +115,7 @@ export function StatisticsTab({ character, active }: { character: Character; act
       <div className="ability-grid">{definitions.abilities.map(ability => <section className="ability-card" key={ability.id} aria-label={ability.label}><span>{ability.label}</span><strong>{signed(modifier(ability.id))}</strong><small>{ability.short} <b>{display(stats.values[ability.id])}</b></small></section>)}</div>
       <section className="card statistics-combat"><h3>Walka i przetrwanie</h3><dl className="statistics-metrics">
         <div><dt>Punkty wytrzymałości</dt><dd>{display(snapshot?.effective?.hp ?? stats.values.hp)} / {display(snapshot?.effective?.maxHp ?? stats.values.maxHp ?? traits.firstLevelMaxHp)}</dd></div>
-        <div><dt>Tymczasowe PW</dt><dd>{display(stats.values.tempHp)}</dd></div>
+        <div><dt>Tymczasowe PW</dt><dd>{display(stats.values.tempHp)}{stats.values.tempHp && stats.tempHpSource ? ` (${stats.tempHpSource.name})` : ''}</dd></div>
         <div><dt>Klasa pancerza</dt><dd>{display(snapshot?.effective?.ac ?? stats.values.ac)}</dd></div>
         <div><dt>Inicjatywa</dt><dd>{signed(dex === null ? null : dex + traits.initiativeBonus)}</dd></div>
         <div><dt>Szybkość</dt><dd>{display(snapshot?.effective?.speed ?? stats.values.speed ?? traits.baseSpeed)} stóp</dd></div>

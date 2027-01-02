@@ -1,3 +1,4 @@
+import { classLevel } from '../shared/class-levels.mjs';
 import { selectedFightingStyles } from '../shared/fighting-style.mjs';
 import { itemDefinition } from './items.mjs';
 
@@ -24,8 +25,8 @@ export function armorClassFromEquipment(stats, equipment = [], character = {}) {
     ac += dex;
     // Alternative base calculations replace the standard base; they never stack.
     if (stats.armorClassBase !== 'standard') {
-      const ability = character.class?.includes('Barbarian') ? 'con'
-        : character.class?.includes('Monk') && !shield ? 'wis' : null;
+      const ability = classLevel(character, 'Barbarian') ? 'con'
+        : classLevel(character, 'Monk') && !shield ? 'wis' : null;
       if (ability) {
         if (stats.values[ability] == null) return null;
         ac += Math.floor((stats.values[ability] - 10) / 2);
@@ -46,7 +47,7 @@ export function armorSpeedPenalty(stats, equipment = []) {
 }
 
 export function speedFromEquipment(stats, equipment, baseSpeed, character = {}) {
-  const fastMovement = character.class?.includes('Barbarian') && character.level >= 5 && !equipment.some(i => i.equipped && i.armorCategory === 'heavy') ? 10 : 0;
+  const fastMovement = classLevel(character, 'Barbarian') >= 5 && !equipment.some(i => i.equipped && i.armorCategory === 'heavy') ? 10 : 0;
   return baseSpeed === null ? null : Math.max(0, baseSpeed + fastMovement - armorSpeedPenalty(stats, equipment));
 }
 

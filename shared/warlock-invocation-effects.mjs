@@ -1,3 +1,4 @@
+import { classLevel } from './class-levels.mjs';
 import catalog from './spell-catalog.json' with { type: 'json' };
 import { invocations, invocationOptions, invocationSource } from './warlock-invocations.mjs';
 
@@ -54,11 +55,11 @@ export function invocationSheet(character, stats) {
     const targetName = catalog.spells.find(s => s.id === target)?.name ?? target;
     const cha = stats.values?.cha == null ? null : Math.floor((stats.values.cha - 10) / 2);
     const details = [];
-    if (id === 'eldritch-spear') details.push(`Premia zasięgu: +${30 * character.level} stóp.`);
+    if (id === 'eldritch-spear') details.push(`Premia zasięgu: +${30 * classLevel(character, 'Warlock')} stóp.`);
     if (id === 'agonizing-blast' && cha !== null) details.push(`Modyfikator obrażeń: ${cha >= 0 ? '+' : ''}${cha}.`);
     if (id === 'gift-of-the-protectors' && cha !== null) details.push(`Limit imion: ${Math.max(1, cha)}.`);
-    if (id === 'expendable-minions' && cha !== null) details.push(`Leczenie: ${character.level + cha} PW.`);
-    if (id === 'eldritch-smite') details.push(`Pact Magic: ${(character.level >= 9 ? 5 : character.level >= 7 ? 4 : character.level >= 5 ? 3 : character.level >= 3 ? 2 : 1) + 1}k8 Force.`);
+    if (id === 'expendable-minions' && cha !== null) details.push(`Leczenie: ${classLevel(character, 'Warlock') + cha} PW.`);
+    if (id === 'eldritch-smite') details.push(`Pact Magic: ${Math.min(5, Math.ceil(classLevel(character, 'Warlock') / 2)) + 1}k8 Force.`);
     const ids = id === 'pact-of-the-tome' ? [...(stats.traits?.tomeCantrips ?? []), ...(stats.traits?.tomeRituals ?? [])] : grantedSpells[id] ?? [];
     return { id: value, name: invocation.name + (targetName ? ` — ${targetName}` : ''), source: invocation.source,
       url: invocationSource + '#' + invocation.name.replaceAll(' ', '-'),

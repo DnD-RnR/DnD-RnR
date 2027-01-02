@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paladinResources, paladinChoiceUpdate, handlePaladin, restPaladin, syncDivineSense, activateVow, syncVows, vowAttackAdvantage } from './paladin.mjs';
+import { paladinResources, paladinChoiceUpdate, handlePaladin, syncDivineSense, activateVow, syncVows, vowAttackAdvantage } from './paladin.mjs';
+import { restPools } from '../shared/class-pools.mjs';
 import { spellcastingProfile } from '../shared/spellcasting.mjs';
 import { fightingStyleChoicesValid } from '../shared/fighting-style.mjs';
 
@@ -55,11 +56,11 @@ test('Channel Divinity unlocks at 3, grows at 11 and recovers one use per short 
   }
   assert.equal(paladinResources({ class: 'Druid', level: 11 }).channelDivinityMax, 0);
   const state = { channelDivinitySpent: 2 };
-  restPaladin(hero(3), state, 'short');
+  restPools(hero(3), state, 'short');
   assert.equal(paladinResources(hero(3), state).channelDivinityRemaining, 1);
-  restPaladin(hero(3), state, 'long');
+  restPools(hero(3), state, 'long');
   assert.equal(paladinResources(hero(3), state).channelDivinityRemaining, 2);
-  restPaladin(hero(3), state, 'short');
+  restPools(hero(3), state, 'short');
   assert.equal(state.channelDivinitySpent, 0);
 });
 

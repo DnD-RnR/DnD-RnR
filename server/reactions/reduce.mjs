@@ -1,3 +1,4 @@
+import { classLevel } from '../../shared/class-levels.mjs';
 import { canSeeConditionTarget } from '../../shared/conditions.mjs';
 import { martialArtsDie } from '../attack-sequences.mjs';
 import { spendPsi } from '../psi-warrior.mjs';
@@ -43,11 +44,11 @@ define({
     if (event.target !== f || !canReact(f) || !isClass(f, 'Monk', 3)) return null;
     const energy = isClass(f, 'Monk', 13);
     if (!energy && !damageTypes(attackTypes(context().b.pending)).some(type => physical.includes(type))) return null;
-    const bonus = mod(f, 'dex') + sheet(f).level;
+    const bonus = mod(f, 'dex') + classLevel(sheet(f).character, 'Monk');
     return { useful: true, text: `Obrażenia mniejsze o k10 + ${bonus}. Gdy spadną do 0, za punkt Focus możesz przekierować atak.` };
   },
   use(f, event) {
-    const rolled = rollFor(f, `${f.name}: Deflect Attacks`, 1, 10), reduction = rolled + mod(f, 'dex') + sheet(f).level, guard = guardOf();
+    const rolled = rollFor(f, `${f.name}: Deflect Attacks`, 1, 10), reduction = rolled + mod(f, 'dex') + classLevel(sheet(f).character, 'Monk'), guard = guardOf();
     react(f, 'Deflect Attacks');
     guard.reduction += reduction;
     guard.after.push({ kind: 'deflect', ownerId: f.id, melee: event.melee });
@@ -60,7 +61,7 @@ const damageTypes = types => types.filter(Boolean).map(damageMark);
 onDamageDone('deflect', (entry, note) => {
   const { b, damage } = context(), f = byId(entry.ownerId);
   if (note.amount > 0 || !alive(f) || !(resources(f).monkFocusSpent < f.monkFocusMax || !resources(f).monkFocusSpent && f.monkFocusMax)) return;
-  const feet = entry.melee ? 5 : 60, die = martialArtsDie(sheet(f).level), type = note.mainType;
+  const feet = entry.melee ? 5 : 60, die = martialArtsDie(classLevel(sheet(f).character, 'Monk')), type = note.mainType;
   const targets = b.fighters.filter(t => t.id !== f.id && alive(t) && canSeeConditionTarget(f, t));
   if (!targets.length) return;
   const { option, values } = ask({ kind: 'choice', to: f.id, about: 'redirect', title: 'Deflect Attacks: obrażenia spadły do 0', pass: true, options: [{ id: 'redirect', name: 'Przekieruj atak', cost: '1 punkt Focus',

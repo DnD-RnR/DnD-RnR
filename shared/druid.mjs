@@ -1,3 +1,4 @@
+import { classLevel, subclassLevel } from './class-levels.mjs';
 import { damageTypeName } from './warlock.mjs';
 import subclassSpells from './subclass-spells.json' with { type: 'json' };
 
@@ -19,11 +20,11 @@ druidForms.push(
   { id: 'giant-boar', name: 'Giant Boar', cr: 2, size: 'large', ac: 13, speed: 40, str: 17, dex: 10, con: 16, saves: ['str'], attack: { name: 'Gore', bonus: 5, dice: 2, sides: 6, damageBonus: 3, type: 'kłute', ability: 'str' }, notes: 'Bloodied Fury i szarżę rozlicza MG.' },
 );
 
-export const isDruid = character => character?.class === 'Druid';
-export const isMoonDruid = character => isDruid(character) && character.level >= 3 && character.subclass === 'Circle of the Moon';
-export const moonSpells = character => isMoonDruid(character) ? subclassSpells['Circle of the Moon'].variants[0].flatMap(entry => character.level >= entry.level ? entry.spells : []) : [];
+export const isDruid = character => classLevel(character, 'Druid') > 0;
+export const isMoonDruid = character => subclassLevel(character, 'Circle of the Moon') >= 3;
+export const moonSpells = character => isMoonDruid(character) ? subclassSpells['Circle of the Moon'].variants[0].flatMap(entry => classLevel(character, 'Druid') >= entry.level ? entry.spells : []) : [];
 export const druidProfile = character => {
-  const enabled = isDruid(character), level = character?.level ?? 0;
+  const enabled = isDruid(character), level = enabled ? classLevel(character, 'Druid') : character?.level ?? 0;
   return { enabled, max: enabled && level >= 2 ? level >= 17 ? 4 : level >= 6 ? 3 : 2 : 0,
     knownForms: enabled && level >= 2 ? level >= 8 ? 8 : level >= 4 ? 6 : 4 : 0,
     maxCR: isMoonDruid(character) ? Math.floor(level / 3) : level >= 8 ? 1 : level >= 4 ? 0.5 : 0.25, flying: enabled && level >= 8, durationHours: level / 2,
@@ -39,19 +40,19 @@ export function eligibleDruidForms(character) {
 export function canCastInWildShape(character, spell) {
   if (!spell || !isDruid(character)) return false;
   if (moonSpells(character).includes(spell.id)) return true;
-  return character.level >= 18 && !/\bM\s*\(.*(?:\b(?:GP|SP|CP|PP|EP)\b|consum)/i.test(spell.components);
+  return classLevel(character, 'Druid') >= 18 && !/\bM\s*\(.*(?:\b(?:GP|SP|CP|PP|EP)\b|consum)/i.test(spell.components);
 }
 
 export function druidCantripRange(character, spell, choices) {
-  if (!isDruid(character) || character.level < 15 || choices?.elementalFury !== 'potent' || spell.level !== 0 ) return spell.range;
+  if (classLevel(character, 'Druid') < 15 || choices?.elementalFury !== 'potent' || spell.level !== 0 ) return spell.range;
   const match = /^(\d+) feet\b/i.exec(spell.range);
   return match && Number(match[1]) >= 10 ? spell.range.replace(match[0], `${Number(match[1]) + 300} feet`) : spell.range;
 }
 
-export const isLandDruid = character => isDruid(character) && character.subclass === 'Circle of the Land';
+export const isLandDruid = character => subclassLevel(character, 'Circle of the Land') >= 3;
 
 export function landWard(character, choices) {
-  if (!isLandDruid(character) || character.level < 10) return null;
+  if (!isLandDruid(character) || classLevel(character, 'Druid') < 10) return null;
   const type = ({ arid: 'Fire', polar: 'Cold', temperate: 'Lightning', tropical: 'Poison' })[choices?.land];
   return { resistance: type ? damageTypeName(type) : null };
 }

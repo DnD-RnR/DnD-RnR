@@ -1,3 +1,6 @@
+import { sheetSource, storeTempHp } from '../temp-hp-sheet.mjs';
+import { classLevel, subclassLevel, battleClassLevels } from '../../shared/class-levels.mjs';
+import { withClasses, characterById } from '../characters.mjs';
 import { storedKnockout } from '../knockout.mjs';
 import { check as requireValue } from '../../shared/errors.mjs';
 import { isParty } from '../../shared/sides.mjs';
@@ -9,6 +12,7 @@ import { characterTimedEffects } from '../timed-effects.mjs';
 import { warlockProfile } from '../../shared/warlock.mjs';
 import { psiResources } from '../psi-warrior.mjs';
 import { applyWildShape, wildShapeUses } from '../druid.mjs';
+import { formOf, wear } from '../transformations.mjs';
 import { druidProfile, druidForms, eligibleDruidForms, landWard } from '../../shared/druid.mjs';
 import { fighterProfile } from '../fighter.mjs';
 import { rageProfile } from '../../shared/barbarian.mjs';
@@ -34,10 +38,13 @@ export const fresh = f => {
   f.surgeAttackSpellsUsed = [];
   if (f.monsterStatBlockId) { f.monsterLegendarySpent = 0; f.monsterRechargeChecked = []; }
   if (f.shieldAC) { f.ac -= f.shieldAC; f.shieldAC = 0; }
+  // A new turn also clears what waits under a form, or it would come back stale.
+  const under = f.form?.original;
+  if (under) Object.assign(under, { monkBonusAttacksLeft: 0, multiattack: null, ...(under.monsterStatBlockId && { monsterLegendarySpent: 0, monsterRechargeChecked: [] }) });
   return Object.assign(f, { action: '', bonus: '', reaction: '', moved: 0, pounceMoved: 0, extraMove: 0, attacksLeft: 0, usedWeapons: [], usedLightWeapons: [], objectInteractionUsed: false, lightExtraUsed: false, dodge: false, attackRollMade: false, recklessActive: false, frenzyUsed: false, disengaged: false, psiStrikeUsed: false, psiReduction: 0, hasteActionUsed: false, extraFlyMove: 0, extraClimbMove: 0, actionSurgeUsedThisTurn: false, surgeAction: null, surgeAttacksLeft: 0, lastAbilityCheck: null, brutalStrikeUsed: false, divineFuryUsed: false, divineStrikeUsed: false, primalStrikeUsed: false, wildResurgenceUsed: false, epicProwessUsed: false });
 };
-export const rogueSneakDice = character => character?.class === 'Łotrzyk (Rogue)' ? Math.ceil(character.level / 2) : 0;
-export const fastHands = character => Boolean(rogueSneakDice(character) && character.level >= 3 && character.subclass === 'Thief');
+export const rogueSneakDice = character => Math.ceil(classLevel(character, 'Rogue') / 2);
+export const fastHands = character => subclassLevel(character, 'Thief') >= 3;
 export const decode = row => row ? JSON.parse(row.data) : null;
 export const statsFor = (db, id) => decode(db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(id)) ?? emptyStatistics();
 function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
@@ -79,11 +86,12 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
     const weaponDamageBonus = abilityModifier => abilityModifier + fixedDamage + fightingStyleDamageBonus(weaponDamageStyles, weapon, equippedWeapons, abilityModifier);
     const lightDamageBonus = abilityModifier => weaponDamageBonus(abilityModifier) - (twoWeaponFighting ? 0 : Math.max(0, abilityModifier));
     const extraDamage = itemDefinition(item.sourceId)?.extraDamage;
-    const martialDie = monkMartialArts && dice?.[1] === '1' ? Math.max(Number(dice[2]), martialArtsDie(c.level)) : Number(dice?.[2] ?? 0);
+    const martialDie = monkMartialArts && dice?.[1] === '1' ? Math.max(Number(dice[2]), martialArtsDie(classLevel(c, 'Monk'))) : Number(dice?.[2] ?? 0);
     attacks.push({ greatWeaponFighting, reach: properties.includes('zasięg') ? 10 : 5, roots: item.type !== 'dystansowa' && (properties.some(p => p.startsWith('ciężka')) || properties.some(p => p.startsWith('wszechstronna'))), melee: item.type !== 'dystansowa', ability, finesse: canUseDex || pact && item.type !== 'dystansowa', strengthBonus: strength == null ? null : strength + (proficient ? s.proficiency : 0) + fightingStyleAttackBonus(styles, weapon), strengthDamageBonus: weaponDamageBonus(strength ?? 0), strengthLightDamageBonus: lightDamageBonus(strength ?? 0), id: String(item.itemId), name: item.sourceId ? item.itemName : item.name, bonus: mod + (proficient ? s.proficiency : 0) + fightingStyleAttackBonus(styles, weapon), dice: dice ? Number(dice[1]) : 0,
       sides: martialDie, damageBonus: weaponDamageBonus(mod), lightDamageBonus: lightDamageBonus(mod), type: item.damage_type,
       ...(pactEligible && { pactEligible, pact }),
       ...(extraDamage && { extraDamage }),
+      ...(isMonk(c) && item.type !== 'dystansowa' && (item.category === 'simple' || properties.includes('lekka')) && { monk: true }),
       light: properties.includes('lekka'), offHand, mastery: (stats.choices?.weaponMastery ?? []).includes(item.id) ? item.mastery : null, nick: item.mastery === 'Nick' && (stats.choices?.weaponMastery ?? []).includes(item.id), disadvantage: Boolean(s.d20StrengthDexDisadvantage || (properties.includes('ciężka') && (stats.values[item.type === 'dystansowa' ? 'dex' : 'str'] ?? 0) < 13)) });
   }
   const strength = s.abilities.str.modifier, dex = s.abilities.dex.modifier;
@@ -91,7 +99,7 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
   const unarmedMod = s.abilities[unarmedAbility].modifier;
   if (unarmedMod !== null) {
     const unarmed = unarmedStrikeProfile(styles, equippedWeapons, Boolean(shield), unarmedMod, traits.feats.includes('Tavern Brawler'));
-    const martial = monkMartialArts ? { dice: 1, sides: Math.max(unarmed.sides, martialArtsDie(c.level)), damageBonus: unarmedMod,
+    const martial = monkMartialArts ? { dice: 1, sides: Math.max(unarmed.sides, martialArtsDie(classLevel(c, 'Monk'))), damageBonus: unarmedMod,
       finesse: strength != null, strengthBonus: strength == null ? null : strength + s.proficiency, strengthDamageBonus: strength } : {};
     attacks.push({ melee: true, id: 'unarmed', ability: unarmedAbility, name: 'Cios bez broni', bonus: unarmedMod + s.proficiency, ...unarmed, ...martial, type: 'obuchowe', light: false });
   }
@@ -99,7 +107,7 @@ function combatGear(db, c, stats, resources = resourceState(db, c.id)) {
   if (traits.feats.includes('Polearm Master')) for (const a of attacks) if (a.melee && polearm(equippedWeapons.find(w => String(w.itemId) === a.id))) a.poleStrike = true;
   const gear = { attacks, monkMartialArts, ac: s.ac, speed: s.speed ?? 0, wearingArmor: Boolean(armor), wearingAnyArmor: Boolean(armor),
     equipmentShieldBonus: s.untrainedShield ? 0 : Number.parseInt(shield?.armorClass ?? '0', 10) || 0,
-    equipmentAcBonus: s.equipmentAcBonus,
+    equipmentAcBonus: s.equipmentAcBonus, stealthDisadvantage: Boolean(s.stealthDisadvantage), untrainedArmor: Boolean(s.untrainedArmor),
     climbSpeed: traits.climbSpeed == null ? 0 : s.speed, swimSpeed: traits.swimSpeed == null ? 0 : s.speed };
   return { gear, s, traits, styles };
 }
@@ -110,9 +118,10 @@ export function polearm(weapon) {
   return ['quarterstaff', 'spear'].includes(weapon?.id) || Boolean(weapon) && weapon.type !== 'dystansowa' && has('ciężka') && has('zasięg');
 }
 
-export function characterFighter(db, sessionId, memberId) {
-  const c = db.prepare(`SELECT c.*, m.id AS memberId FROM characters c JOIN game_members m ON m.character_id = c.id
-    JOIN session_participants p ON p.member_id = m.id WHERE p.session_id = ? AND m.id = ? AND m.status = 'accepted'`).get(sessionId, memberId);
+// "known" is a character outside any session.
+export function characterFighter(db, sessionId, memberId, known = null) {
+  const c = memberId == null && known ? { ...known, memberId } : withClasses(db, db.prepare(`SELECT c.*, m.id AS memberId FROM characters c JOIN game_members m ON m.character_id = c.id
+    JOIN session_participants p ON p.member_id = m.id WHERE p.session_id = ? AND m.id = ? AND m.status = 'accepted'`).get(sessionId, memberId));
   requireValue(c, 'Wybrana postać nie uczestniczy w sesji.');
   const timedEffects = characterTimedEffects(db, c.id);
   const stats = statsFor(db, c.id);
@@ -121,7 +130,7 @@ export function characterFighter(db, sessionId, memberId) {
   requireValue(s.hp !== null && s.maxHp !== null && s.ac !== null, `Uzupełnij PW i KP postaci ${c.name} przed walką.`);
   const secondWindMax = secondWindMaximum(c);
   const speciesResources = speciesResourceState(db, c.id, c);
-  const fighter = fresh({ id: randomUUID(), name: c.name, memberId, characterId: c.id, ownerId: c.user_id, level: c.level, timedEffects, appliedTimedHpBonus: timedHpBonus(timedEffects), hp: s.hp, maxHp: s.maxHp + timedHpBonus(timedEffects), tempHp: s.tempHp ?? 0, knockedOut: storedKnockout(resources, s.hp),
+  const fighter = fresh({ id: randomUUID(), name: c.name, memberId, characterId: c.id, ownerId: c.user_id, level: c.level, ...(c.classes && { classLevels: battleClassLevels(c) }), timedEffects, appliedTimedHpBonus: timedHpBonus(timedEffects), hp: s.hp, maxHp: s.maxHp + timedHpBonus(timedEffects), tempHp: s.tempHp ?? 0, ...(s.tempHp > 0 && stats.tempHpSource && { tempHpSource: sheetSource(db, c.id, stats) }), knockedOut: storedKnockout(resources, s.hp),
     ...gear, ...attackSequenceProfile(c, stats, resources), dexModifier: s.abilities.dex.modifier, sneakAttackDice: rogueSneakDice(c), fastHands: fastHands(c),
     conditionSources: resources.conditionSources ?? [], exhaustion: resources.exhaustion ?? 0, seenInvisibleIds: [], manualConditions: resources.manualConditions ?? [], prone: resources.prone === true, concentrationKey: resources.concentrationKey ?? null, saves: s.savingThrows, notes: '', concentration: resources.concentration ?? null,
     ...(resources.arcaneWard && { arcaneWard: { ...resources.arcaneWard } }), ...(resources.hpDebts && { hpDebts: resources.hpDebts }),
@@ -143,18 +152,23 @@ export function characterFighter(db, sessionId, memberId) {
     warlockResistance: warlockProfile(c, stats.values.cha, resources).resistance, thoughtShield: warlockProfile(c, stats.values.cha, resources).thoughtShield, warlockBond: warlockProfile(c, stats.values.cha, resources).awakenedMind, hex: resources.hex?.expiresAt > Date.now() && resources.concentration === resources.hex.name ? { ...resources.hex, defeatedRound: resources.hex.targetDefeated ? 0 : resources.hex.defeatedRound } : null,
     damageResistance: traits.ancestry?.damageType ?? traits.fiendishLegacy?.damageType ?? null,
     sleepImmune: traits.sleepImmune, carryingCapacity: traits.carryingCapacity, species: c.species, speciesCon: s.abilities.con.modifier, speciesCha: s.abilities.cha.modifier, damageResistances: traits.damageResistances, poisonConditionImmune: Boolean(landWard(c, stats.spells.choices)), speciesEffects: resources.speciesEffects ?? {},
-    ...(c.subclass === 'Fey Wanderer' && c.level >= 7 && { mindWard: true }), ...(c.subclass === 'Archfey Patron' && c.level >= 10 && { charmImmune: true }),
+    ...(subclassLevel(c, 'Fey Wanderer') >= 7 && { mindWard: true }), ...(subclassLevel(c, 'Archfey Patron') >= 10 && { charmImmune: true }),
     creatureType: traits.creatureType, darkvision: traits.darkvision, size: traits.size,
     draconicFlightAvailable: speciesResources.draconicFlightAvailable,
-    proneFighting: styles.includes('prone-fighting'),
+    proneFighting: styles.includes('prone-fighting'), ...keenSight(traits, styles, stats),
     deathSuccesses: s.deathSuccesses ?? 0, deathFailures: s.deathFailures ?? 0 });
   const form = druidForms.find(form => form.id === resources.wildShape?.formId);
   if (druidProfile(c).max && form && eligibleDruidForms(c).some(f => f.id === form.id) && resources.wildShape.expiresAt > Date.now()) applyWildShape(fighter, form, c, stats, resources.wildShape);
-  return { fighter, initiativeModifier: s.initiative };
+  const changed = fighter.tempHp > 0 && formOf(fighter);
+  if (changed) wear({}, fighter, changed);
+  return { fighter, initiativeModifier: changed ? fighter.dexModifier : s.initiative };
 }
 
+// Blindsight or Truesight in feet: such a creature sees through Blur.
+const keenSight = (traits, styles, stats) => { const feet = Math.max(traits.feats.includes('Boon of Truesight') ? 60 : 0, stats.traits?.invocations?.includes('witch-sight') ? 30 : 0, styles.includes('blind-fighting') ? 10 : 0); return feet ? { keenSight: feet } : {}; };
+
 export function refreshCombatGear(db, actor) {
-  const character = db.prepare('SELECT * FROM characters WHERE id = ?').get(actor.characterId);
+  const character = characterById(db, actor.characterId);
   const { gear } = combatGear(db, character, statsFor(db, actor.characterId));
   Object.assign(actor, gear);
   return gear;
@@ -165,7 +179,7 @@ const sheetValues = ['attacks', 'saves', 'dexModifier', 'constitutionModifier', 
   'speciesCon', 'speciesCha', 'psiInt', 'breathWeaponDC', 'epicOffenseScore', 'carryingCapacity', 'bard', 'maxHp'];
 export function changeReducedValues(db, b, f, body) {
   requireValue(f?.characterId && f.deathFailures < 3, 'Wybierz żywą postać gracza.');
-  requireValue(!f.wildShape, 'Cechy zmienisz po zakończeniu Wild Shape.');
+  requireValue(!f.wildShape && !f.form, 'Cechy zmienisz po powrocie do własnej postaci.');
   const { note } = changeReductions(db, f.characterId, body);
   const { fighter } = characterFighter(db, b.sessionId, f.memberId);
   for (const key of sheetValues) f[key] = fighter[key];
@@ -184,7 +198,8 @@ export function changeCombatGear(db, b, actor, plan, reason) {
 export function persistVitals(db, f) {
   if (!f.characterId) return;
   const stats = statsFor(db, f.characterId);
-  Object.assign(stats.values, { hp: f.hp, tempHp: f.tempHp, deathSuccesses: f.deathSuccesses, deathFailures: f.deathFailures });
+  storeTempHp(db, f.characterId, stats, f);
+  Object.assign(stats.values, { hp: f.hp, deathSuccesses: f.deathSuccesses, deathFailures: f.deathFailures });
   db.prepare(`INSERT INTO character_statistics (character_id, data) VALUES (?, ?)
     ON CONFLICT(character_id) DO UPDATE SET data = excluded.data`).run(f.characterId, JSON.stringify(stats));
 }

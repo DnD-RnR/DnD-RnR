@@ -1,6 +1,7 @@
 import { hasCondition, isIncapacitated } from '../shared/conditions.mjs';
 import { endConcentration } from './concentration.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
+import { own } from './shapes.mjs';
 
 export function persistConditionState(db, fighter) {
   if (!fighter.characterId) return;
@@ -16,7 +17,8 @@ export function syncConditionConsequences(db, b) {
   for (const f of b.fighters) {
     if (hasCondition(f, 'unconscious') && !f.prone) { f.prone = true; persistConditionState(db, f); }
     if (isIncapacitated(f) && f.concentration) { endConcentration(db, f); concentrationEnded = true; }
-    if (f.rage && (hasCondition(f, 'unconscious') || isIncapacitated(f) && !f.rageProfile?.persistent)) f.rage = null;
+    const self = own(f);
+    if (self.rage && (hasCondition(f, 'unconscious') || isIncapacitated(f) && !self.rageProfile?.persistent)) self.rage = null;
   }
   return concentrationEnded;
 }

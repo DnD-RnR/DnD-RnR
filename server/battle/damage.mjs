@@ -39,6 +39,7 @@ export function damage(db, f, amount, critical = false, damageType = null, alrea
   const absorbed = loss ? 0 : Math.min(f.tempHp, amount);
   f.tempHp -= absorbed;
   if (absorbed) delete f.tempHpChoice;
+  if (f.tempHp === 0) delete f.tempHpSource;
   if (f.tempHp === 0) endProtectiveSpell(db, f, 'armor-of-agathys');
   const remaining = amount - absorbed;
   const spared = f.sparing === true && before > 0 && remaining >= before;

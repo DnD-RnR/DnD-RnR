@@ -38,7 +38,7 @@ export function SpeciesResources({ characterId, state, onChange }: { characterId
   };
   return <details><summary>Zasoby gatunku — {species.name}{state.tireless ? ' i Tireless' : ''}{state.understandingOfDeath ? ' i Understanding of Death' : ''}</summary>
     {Object.entries(species.effects ?? {}).map(([key, value]) => <p key={key}>{key}: do {new Date(value.expiresAt).toLocaleTimeString('pl-PL')}</p>)}
-    {!!species.gnomeDevices?.length && <ul>{species.gnomeDevices.map(device => <li key={device.id}>{device.description} — KP 5, PW 1; aktywacja dotykiem jako akcja dodatkowa. <button disabled={busy} onClick={() => void submit({ ability: 'gnome-dismantle', deviceId: device.id, confirmed: true })}>Rozmontuj dotykiem (Utilize)</button></li>)}</ul>}
+    {!state.shape && !!species.gnomeDevices?.length && <ul>{species.gnomeDevices.map(device => <li key={device.id}>{device.description} — KP 5, PW 1; aktywacja dotykiem jako akcja dodatkowa. <button disabled={busy} onClick={() => void submit({ ability: 'gnome-dismantle', deviceId: device.id, confirmed: true })}>Rozmontuj dotykiem (Utilize)</button></li>)}</ul>}
     {selected && <form className="stack-form" onSubmit={e => { e.preventDefault(); void submit(); }}>
       <label>Zdolność<select value={selected} onChange={e => setAbility(e.target.value)}>{options.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
       {selected === 'species-healing-hands' && <label>Wyniki k4, oddzielone spacjami<input required value={rolls} onChange={e => setRolls(e.target.value)} /></label>}

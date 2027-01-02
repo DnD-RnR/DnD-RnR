@@ -156,18 +156,16 @@ export function BattlePage({ members, sessionId, gameId, userId }: { members: Ga
       <p>Postaciom wpisz wynik k20. Aplikacja doliczy modyfikator z karty postaci i odejmie 2 za każdy poziom wyczerpania. Jeśli widzisz jedno pole przy rzucie z ułatwieniem lub utrudnieniem, wpisz wynik wybranej kości. Potworom wpisz wynik końcowy, a identycznym potworom jeden wspólny. Remisy rozstrzygniecie przed pierwszą turą: postaci gracze, pozostałe MG.</p>
       {battle.fighters.map((f, i) => {
         const member = participants.find(m => m.id === f.memberId);
-        const character = member?.character;
         const player = f.memberId !== undefined || f.companionOf !== undefined;
         if (f.follows) return <p key={f.id}>{f.name}: działa zaraz po turze właściciela.</p>;
         const modifier = member?.statistics?.initiative;
-        const advantage = (character?.class.includes('Barbarian') && character.level >= 7)
-          || (character?.class.includes('Fighter') && character.level >= 3 && character.subclass === 'Champion');
+        const mode = member?.initiativeMode;
         const statBlock = f.enemy?.statBlock;
         return <fieldset key={f.id}><legend>{f.name} · #{i + 1}</legend>
-          <label>{player ? advantage ? 'Pierwsza k20' : 'Wynik k20' : 'Wynik końcowy'}
+          <label>{player ? mode ? 'Pierwsza k20' : 'Wynik k20' : 'Wynik końcowy'}
             <input required type="number" min={player ? 1 : -99} max={player ? 20 : 99} value={f.initiative} onChange={e => update(f.id, { initiative: e.target.value })} />
           </label>
-          {advantage && <label>Druga k20 (ułatwienie)
+          {mode && <label>Druga k20 ({mode === 'advantage' ? 'ułatwienie' : 'utrudnienie'})
             <input required type="number" min={1} max={20} value={f.initiativeRoll2 ?? ''} onChange={e => update(f.id, { initiativeRoll2: e.target.value })} />
           </label>}
           {member?.ambushDie && <label>Ambush: kość przewagi k{member.ambushDie} (opcjonalnie, decyduje gracz)
