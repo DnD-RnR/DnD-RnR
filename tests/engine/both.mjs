@@ -38,8 +38,14 @@ const intended = [
     || ends(String.raw`\.pending\.riders`, d) || ends(String.raw`\.answers\.\d+\.data\.abilities`, d)) },
   { why: 'czar, który aplikacja rozlicza teraz sama', allows: d => d.before === null && ends(String.raw`\.spellcasting\.spells\.\d+\.effect`, d)
     && ['guidance', 'enhance-ability', 'pass-without-trace', 'faerie-fire', 'blur', 'polymorph'].includes(d.inside.at(-1).id) },
-  { why: 'tymczasowe PW mają zapisane źródło', allows: d => ends(String.raw`\.tempHpSource(\.(name|effectId))?`, d)
+  { why: 'tymczasowe PW mają zapisane źródło', allows: d => ends(String.raw`\.tempHpSource(\.(name|effectId|seal))?`, d)
     && (d.now === undefined || d.inside.some(part => (part.values ?? part).tempHp > 0)) },
+  { why: 'zapisy zasobów tej wersji są liczone', allows: d => ends(String.raw`\.character_spell_resources\.\d+\.data\.saved`, d)
+    && Number.isInteger(d.now) && d.now > (d.before ?? 0) && d.now <= d.inside.at(-1).version },
+  { why: 'aplikacja pamięta, gdzie stał wróg Wilka albo Lwa i kto stał w sanktuarium', allows: d => d.before === undefined && ends(String.raw`\.(rage|natureSanctuaries\.\d+)\.standing`, d)
+    && Object.values(d.now).every(stands => Object.values(stands).every(entry => typeof entry.inside === 'boolean'))
+    // Once saved, the earlier version leaves the place as it was.
+    || ends(String.raw`\.(rage|natureSanctuaries\.\d+)\.standing\.(wolfTargets|lionTargets|members)\.[^.]+\.(at|inside)`, d) },
   { why: 'Pact of the Blade działa też dla klasy zapisanej jako Czarnoksiężnik (Warlock)', when: (db, body) => [undefined, 'pact-weapon'].includes(body?.kind)
       && db.prepare(`SELECT 1 FROM characters c JOIN character_statistics s ON s.character_id = c.id WHERE c.class = 'Czarnoksiężnik (Warlock)' AND s.data LIKE '%pact-of-the-blade%'`).get(),
     allows: d => {

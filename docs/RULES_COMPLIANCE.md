@@ -35,7 +35,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 
 | Klasa | Dane | Działanie | Znane braki i uwagi | Źródło |
 |---|---|---|---|---|
-| Barbarzyńca | VERIFIED | PARTIAL | obsługa Szału i reakcje działają, aurę wilka wskazuje MG w panelu zdolności; pozostałe cechy: #115 | [strona](https://dnd2024.wikidot.com/barbarian:main) |
+| Barbarzyńca | VERIFIED | PARTIAL | obsługa Szału i reakcje działają, wrogów w zasięgu Wilka i Lwa wskazuje MG w panelu zdolności (`server/standing.test.mjs`); pozostałe cechy: #115 | [strona](https://dnd2024.wikidot.com/barbarian:main) |
 | Bard | VERIFIED | PARTIAL | Bardic Inspiration, Font of Bardic Inspiration i reakcje działają; pozostałe cechy: #116 | [strona](https://dnd2024.wikidot.com/bard:main) |
 | Kleryk | VERIFIED | PARTIAL | Divine Spark, Turn Undead, Preserve Life, Divine Strike, Potent Spellcasting i Divine Intervention działają; część czarów rozlicza MG; pozostałe cechy: #120 | [strona](https://dnd2024.wikidot.com/cleric:main) |
 | Druid | VERIFIED | PARTIAL | Wild Shape, Wild Resurgence, Nature Magician, Primal Strike, Land’s Aid, Nature’s Sanctuary, Lunar Radiance i Moonlight Step działają; część czarów rozlicza MG; pozostałe cechy: #119 | [strona](https://dnd2024.wikidot.com/druid:main) |
@@ -60,7 +60,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Mechanika | Status | Ustalenia | Źródło | Zadanie |
 |---|---|---|---|---|
 | Gatunki | NOT VERIFIED | cechy zaimplementowane w różnym stopniu | [gatunki](https://dnd2024.wikidot.com/species:all) | — |
-| Tymczasowe PW: jedna pula i jej źródło | VERIFIED | 1.01.2027, `server/temp-hp-source.test.mjs`, `server/temp-hp.test.mjs`: pule się nie sumują, większa zostaje (FORM-04), a z końcem efektu znika tylko pula, którą ten efekt dał. Źródło przechodzi między walką i kartą | SRD 5.2.1, „Temporary Hit Points” | #114 |
+| Tymczasowe PW: jedna pula i jej źródło | VERIFIED | 1.01.2027, `server/temp-hp-source.test.mjs`, `server/temp-hp.test.mjs`: pule się nie sumują, większa zostaje (FORM-04), a z końcem efektu znika tylko pula, którą ten efekt dał. Źródło przechodzi między walką i kartą. `server/temp-hp-ends.test.mjs`: każdy sposób zakończenia czaru poza walką. `server/temp-hp-seal.test.mjs`, `tests/emulator/rollback.test.mjs`: po wycofaniu wersji pula o nieustalonym źródle zostaje | SRD 5.2.1, „Temporary Hit Points” | #114 |
 | Ork: Adrenaline Rush | VERIFIED | 30.12.2026, `server/temp-hp.test.mjs`: Zryw jako akcja bonusowa, tymczasowe PW równe premii z biegłości, większa pula zostaje, użycia wracają po obu odpoczynkach | [Ork](https://dnd2024.wikidot.com/species:orc) | RUL-05 |
 | Backgrounds | NOT VERIFIED | premie i atut pochodzenia są w danych | [backgrounds](https://dnd2024.wikidot.com/background:all) | — |
 | Atuty pochodzenia | PARTIAL | wybór i część efektów | [atuty](https://dnd2024.wikidot.com/feat:all) | — |
@@ -94,6 +94,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Atak, trafienie krytyczne, obrażenia, Extra Attack | NOT VERIFIED | działają w testach; brak zapisanego porównania ze źródłem | SRD 5.2.1 | — |
 | Ukrycie i Szukanie | VERIFIED | 1.01.2027, `server/stealth.test.mjs`, `tests/e2e/abilities.spec.mjs`: Skradanie ST 15, stan Invisible, koniec po ataku, czarze z komponentem V, wykryciu albo decyzji. O warunki ukrycia serwer za każdym razem pyta MG, a odmowa nic nie kosztuje. Gracz nie widzi ST potwora | [słownik zasad](https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary) | #114 |
 | Aura of Protection, Aura of Courage, Evasion | VERIFIED | 1.01.2027, `server/passives.test.mjs`: działają bez pytań. Kto stoi w aurze, wskazuje MG. Po ruchu, teleportacji albo przesunięciu potwierdza to ponownie, ale tylko dla tych, których położenie się zmieniło. Aury kilku paladynów się nie sumują, a aura gaśnie, gdy paladyn jest Incapacitated | strony klas | #114 |
+| Rage of the Wilds (Wolf), Power of the Wilds (Lion), Nature’s Sanctuary: kto jest w zasięgu | VERIFIED | 2.01.2027, `server/standing.test.mjs`, `tests/e2e/positions.spec.mjs`: MG wskazuje istoty, a wybór obowiązuje, dopóki położenie się nie zmieni. Wilk i Lew idą za barbarzyńcą, więc liczy się ruch jego i wroga. Sanktuarium stoi w miejscu, więc liczy się ruch istoty albo przesunięcie sanktuarium, które potwierdza MG | [Path of the Wild Heart](https://dnd2024.wikidot.com/barbarian:path-of-the-wild-heart), [Circle of the Land](https://dnd2024.wikidot.com/druid:circle-of-the-land) | #114 |
 | Dodatki po trafieniu: Divine Strike, Primal Strike, Lunar Radiance, Radiant Strikes, Eldritch Smite, Stunning Strike | VERIFIED | 1.01.2027, `server/riders.test.mjs`, `tests/e2e/abilities.spec.mjs`: limit użyć, podwojenie kości przy trafieniu krytycznym, rzut obronny i stan | strony klas | #114 |
 | Akcje: Zryw, Wycofanie, Pomoc | NOT VERIFIED | zaimplementowane | SRD 5.2.1 | — |
 | Unik | VERIFIED | 30.12.2026, `server/dodge.test.mjs`: utrudnienie ataków, gdy broniący się widzi atakującego; ułatwienie rzutów na Zręczność; brak korzyści przy obezwładnieniu lub szybkości 0; jedno utrudnienie znosi dowolnie wiele ułatwień | SRD 5.2.1 | RUL-04 |
@@ -134,7 +135,7 @@ Gdy zasada jest niejasna, porównaj ją z oficjalnymi źródłami D&D 2024 i prz
 | Mechanika | Status | Ustalenia |
 |---|---|---|
 | Potwory SRD 5.2.1, multiatak, akcje legendarne | NOT VERIFIED | katalog powstał ze SRD; działania nie porównano w całości |
-| Spadanie, latanie, zmiana rozmiaru | NOT VERIFIED | zob. [falling.md](falling.md), [flight-and-size-spells.md](flight-and-size-spells.md) |
+| Spadanie, latanie, zmiana rozmiaru | NOT VERIFIED | `server/flight-end.test.mjs`: MG dostaje powiadomienie, gdy w powietrzu kończy się ostatnie źródło lotu; zob. [falling.md](falling.md), [flight-and-size-spells.md](flight-and-size-spells.md) |
 | Efekty czasowe i strefy czarów | NOT VERIFIED | zob. [timed-effects.md](timed-effects.md), [spell-zones.md](spell-zones.md) |
 
 Identyfikatory w kolumnie „Zadanie” prowadzą do [Issues](https://github.com/DnD-RnR/DnD-RnR/issues) o tym samym oznaczeniu.

@@ -68,10 +68,12 @@ Nowa cecha zwykle wymaga wpisu w jednym z tych miejsc, a nie osobnego kodu.
 | Panel zdolności | `server/battle/abilities.mjs`, poza walką `server/outside-abilities.mjs` | wpis z warunkiem, kosztem i polami; interfejs buduje formularz sam |
 | Dodatek po trafieniu | `server/riders.mjs` | kości, koszt, rzut obronny i stan |
 | Cechy bierne i aury | `server/passives.mjs` | liczone z karty przy każdym działaniu, bez pytań |
+| Kto stoi w obszarze | `server/standing.mjs` | słowo MG zapisane razem z miejscem istoty i obszaru. Obszar idzie za istotą (aura paladyna, Wilk, Lew) albo ma własne miejsce (Nature’s Sanctuary). Po zmianie miejsca istota nie jest w środku, dopóki MG nie potwierdzi |
+| Koniec lotu | `server/battle/settle.mjs` | `flying` porównuje źródła lotu przed działaniem i po nim, więc nowe źródło wystarczy dopisać do `timedFlySpeed` |
 | Ukrycie i Szukanie | `server/stealth.mjs` | jeden stan Invisible ze źródłem i ST |
 | Premie i kości do rzutów | `shared/timed-effects.mjs`, `server/reactions/roll-effects.mjs` | pola efektu czasowego |
 | Przemiany | `server/transformations.mjs`, `server/shapes.mjs` | efekt z polem `form`; statystyki wracają z końcem efektu, niezależnie od powodu. Własne cechy postaci są pod `form.original`. Kod, który liczy czas albo kończy Szał, Wild Shape lub efekty gatunku, czyta je przez `own(f)`, więc pod postacią bestii nic nie zamarza. To, czego bestia nie może, odrzuca serwer: `possibleInForm` w walce i `refusedInForm` na karcie |
-| Tymczasowe PW | `shared/temp-hp.mjs` | jedna pula z polem `tempHpSource` (nazwa i identyfikator efektu). Efekt zabiera z końcem tylko własną pulę; nie rozpoznawaj jej po wartości |
+| Tymczasowe PW | `shared/temp-hp.mjs`, na karcie `server/temp-hp-sheet.mjs` | jedna pula z polem `tempHpSource` (nazwa, identyfikator efektu i pieczęć). Efekt zabiera z końcem tylko własną pulę; nie rozpoznawaj jej po wartości. Na karcie zapisuj przez `storeTempHp`, czytaj przez `sheetSource` |
 | Duchy z czarów Summon | `server/companions.mjs` | wiersz tabeli `spirits` |
 | Oznaczenie czaru | `shared/spell-automation.json` | czar spoza listy jest opisowy; test porównuje listę z kodem |
 
@@ -82,6 +84,8 @@ Dokument główny `dnd_rnr/<przestrzeń>` zawiera rewizję i wersję schematu, a
 Stan walki, karta, zasoby i awans są dokumentami JSON. Walka i pozostałe edytowane dokumenty mają wersję; zapis na podstawie starej wersji kończy się odpowiedzią 409.
 
 Pierwsza klasa i łączny poziom zostają w `characters`, jak dotąd. Dalsze klasy zapisuje tabela `character_classes`. Starsza wersja aplikacji jej nie zna i nie kasuje, a postać jednoklasowa nie ma w niej wpisu. Sprawdza to `tests/emulator/rollback.test.mjs`.
+
+Starsza wersja zmienia tymczasowe PW, ale nie zna ich źródła i zostawia je bez zmian. Dlatego źródło ma pieczęć. W walce to suma puli i otrzymanych obrażeń: nie zmienia się, dopóki to ta sama pula. Na karcie to liczba punktów i liczba zapisów zasobów, których nowa wersja nie policzyła w polu `saved`. Gdy pieczęć nie pasuje, pula zostaje ze źródłem „źródło nieustalone” i żaden efekt jej nie zabiera.
 
 O tym, czy trwa walka, decyduje tylko `server/active-battle.mjs`: liczy się walka w otwartej sesji. Zakończenie sesji kończy walkę tą samą ścieżką co „Zakończ walkę”. Rozstrzygnięcia MG za nieobecnego gracza opisuje `server/on-behalf.mjs`.
 

@@ -8,7 +8,7 @@ Koncentracja do 10 minut, dobrowolny cel dotknięty przez rzucającego. Czar daj
 
 W formularzu ruchu wybiera się chód albo lot. Oba korzystają ze wspólnej już przebytej odległości; zmiana trybu nie odnawia ruchu. Dla lotu serwer sprawdza limit lotu, a dla chodu limit chodu. Dash zwiększa odpowiednio oba limity. Haste, Slow, Spirit Guardians, Exhaustion i dotychczasowe modyfikatory szybkości są uwzględniane również przy locie. Grappled, Restrained i inne blokady szybkości działają także na Fly.
 
-Ruch lotem oznacza uczestnika jako pozostającego w powietrzu. MG może potwierdzić lot, lądowanie lub zatrzymanie upadku w panelu stanów. Po utracie Fly przez cel w powietrzu pojawia się informacja do rozliczenia przez MG; aplikacja nie wymyśla wysokości ani obrażeń od upadku. Przed przejściem z lotu do chodu trzeba potwierdzić lądowanie. Zawis jest cechą aktywnego Fly, więc sama blokada szybkości nie oznacza automatycznej utraty tego czaru.
+Ruch lotem oznacza uczestnika jako pozostającego w powietrzu. MG może potwierdzić lot, lądowanie lub zatrzymanie upadku w panelu stanów. Gdy istocie w powietrzu kończy się ostatnie źródło lotu (Fly, Wild Shape, Polymorph, skrzydła gatunku albo Falcon), pojawia się informacja do rozliczenia przez MG. Jeśli działa inne źródło, informacji nie ma; aplikacja nie wymyśla wysokości ani obrażeń od upadku. Przed przejściem z lotu do chodu trzeba potwierdzić lądowanie. Zawis jest cechą aktywnego Fly, więc sama blokada szybkości nie oznacza automatycznej utraty tego czaru.
 
 Pozycje, wysokość, upadek, jego zatrzymanie i kolizje nadal rozstrzyga MG. Szybkość lotu Fly jest pokazywana również na karcie aktywnych efektów poza walką.
 
