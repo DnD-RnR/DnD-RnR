@@ -82,7 +82,18 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 
 Poprzednia wersja przy starcie usuwa z rekordów pola, których nie zna. Nowe dane trafiają więc do nowych tabel albo do pól JSON, a nie do nowych kolumn.
 
-Produkcja działa na etapie 5 (`9b17083`), wdrożonym bez migracji danych. Przed cofnięciem najlepiej zakończyć walki i zamknąć sceny. Skutki cofnięcia etapu 5 do etapu 4 (`701251d`):
+Produkcja działa na etapie 5 (`9b17083`), wdrożonym bez migracji danych. Przed cofnięciem najlepiej zakończyć walki i zamknąć sceny.
+
+Etap 5B.1 czeka na wdrożenie i też nie wymaga migracji. Skutki jego cofnięcia do etapu 5:
+
+| Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
+|---|---|---|
+| Konta, karty, kampanie, trwające walki | bez zmian | bez zmian |
+| Dalsze klasy postaci (gracz wybierze je dopiero w etapie 5B.4) | nie widać ich; postać działa z samą pierwszą klasą | wracają |
+| Trwający Polymorph i duch z Summon Beast | karty i walka otwierają się, MG może ją prowadzić i zakończyć | działają dalej albo kończą się jak zwykle |
+| Tymczasowe PW z zapisanym źródłem | liczba się zmienia, źródła nie widać | pula czaru kończy się razem z nim. Gdy nie wiadomo, skąd pula pochodzi, zostaje jako „źródło nieustalone” |
+
+Skutki cofnięcia etapu 5 do etapu 4 (`701251d`):
 
 | Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
 |---|---|---|
