@@ -5,6 +5,7 @@ import { druidForms, eligibleDruidForms, isLandDruid, isMoonDruid, landWard } fr
 import { isParty, sameSide } from '../../shared/sides.mjs';
 import { hasTimedModifier } from '../../shared/timed-effects.mjs';
 import { auraMembers, auraToConfirm } from '../passives.mjs';
+import { rageToConfirm, sanctuaryToConfirm } from '../standing.mjs';
 import { clericResources } from '../cleric.mjs';
 import { dice, number, select, several, shares } from '../reactions/questions.mjs';
 import { healingBlocked, spellSpeed } from '../spell-conditions.mjs';
@@ -149,15 +150,18 @@ function blocked(f, cost) {
 }
 const endHiding = f => ability('hide-end', `Koniec ukrycia: ${f.name}`, 'free', 'Ktoś znalazł ukrytą istotę, narobiła hałasu albo wyszła zza osłony. Atak i czar ze składową werbalną kończą ukrycie same.', { send: { actorId: f.id }, button: 'Zakończ ukrycie' });
 
-// What only the GM decides: who stands where.
+// What only the GM decides: who stands where. Asked again only about those whose place has changed.
+const again = (moved, where) => moved.length ? { due: `Po zmianie miejsca potwierdź, czy stoi ${where}: ${moved.map(other => other.name).join(', ')}.` } : {};
 export function rulingsOf(b, f) {
   if (!b.active || b.pending || b.flow) return [];
   const zone = b.natureSanctuaries?.find(zone => zone.sourceId === f.id), list = [];
-  if (f.rage?.animal === 'wolf') list.push(ability('wolf-aura', 'Wilk: kto stoi do 5 stóp', 'free', 'Sojusznicy mają ułatwienie ataków przeciw tym wrogom. Wybór obowiązuje, dopóki go nie zmienisz.', { button: 'Zapisz',
-    fields: [several('targetIds', `Wrogowie do 5 stóp od: ${f.name}`, names(b.fighters.filter(other => isParty(other) !== isParty(f) && other.hp > 0)), { min: 0, value: f.rage.wolfTargets ?? [] })] }));
-  if (zone) list.push(ability('nature-sanctuary-members', 'Nature’s Sanctuary: kto jest w środku', 'free', 'Osłona i odporność obejmują wybranych, dopóki tego nie zmienisz.', { button: 'Zapisz',
+  const near = (kind, key, name, text) => list.push(ability(kind, name, 'free', `${text} Wybór obowiązuje, dopóki ${f.name} albo ten wróg nie zmieni miejsca.`, { button: 'Zapisz', send: { confirmed: true }, ...again(rageToConfirm(b, f, key), 'do 5 stóp'),
+    fields: [several('targetIds', `Wrogowie do 5 stóp od: ${f.name}`, names(b.fighters.filter(other => isParty(other) !== isParty(f) && other.hp > 0)), { min: 0, value: f.rage[key] ?? [] })] }));
+  if (f.rage?.animal === 'wolf') near('wolf-aura', 'wolfTargets', 'Wilk: kto stoi do 5 stóp', 'Sojusznicy mają ułatwienie ataków przeciw tym wrogom.');
+  if (f.rage?.power === 'lion') near('barb-lion-targets', 'lionTargets', 'Lew: kto stoi do 5 stóp', `Ci wrogowie mają utrudnienie ataków przeciw innym celom niż ${f.name}.`);
+  if (zone) list.push(ability('nature-sanctuary-members', 'Nature’s Sanctuary: kto jest w środku', 'free', 'Osłona i odporność obejmują wybranych. Sanktuarium stoi w miejscu, więc ruch druida go nie przesuwa. Wybór obowiązuje istotę, dopóki nie zmieni ona miejsca albo druid nie przesunie sanktuarium.', { button: 'Zapisz', ...again(sanctuaryToConfirm(b, zone), 'w sanktuarium'),
     fields: [several('targetIds', 'W sześcianie 15 stóp', names(b.fighters.filter(isParty)), { min: 0, value: zone.members ?? [] })] }));
-  if (f.aura) { const around = b.fighters.filter(other => other !== f && sameSide(other, f) && living(other)), inside = auraMembers(b, f), moved = auraToConfirm(b, f); list.push(ability('aura-members', `Aura paladyna: kto stoi do ${f.aura.feet} stóp`, 'free', `${f.name} jest w niej zawsze. ${f.aura.save ? `Aura of Protection: +${f.aura.save} do rzutów obronnych.` : ''}${f.aura.courage ? ' Aura of Courage: Frightened nie działa.' : ''} Aplikacja dolicza to sama, dopóki paladyn albo ta istota nie zmieni miejsca. Aura gaśnie, gdy paladyn jest Incapacitated.`, { button: 'Zapisz', ...(moved.length && { due: `Po zmianie miejsca potwierdź, czy stoi w aurze: ${moved.map(other => other.name).join(', ')}.` }),
+  if (f.aura) { const around = b.fighters.filter(other => other !== f && sameSide(other, f) && living(other)), inside = auraMembers(b, f), moved = auraToConfirm(b, f); list.push(ability('aura-members', `Aura paladyna: kto stoi do ${f.aura.feet} stóp`, 'free', `${f.name} jest w niej zawsze. ${f.aura.save ? `Aura of Protection: +${f.aura.save} do rzutów obronnych.` : ''}${f.aura.courage ? ' Aura of Courage: Frightened nie działa.' : ''} Aplikacja dolicza to sama, dopóki paladyn albo ta istota nie zmieni miejsca. Aura gaśnie, gdy paladyn jest Incapacitated.`, { button: 'Zapisz', ...again(moved, 'w aurze'),
     fields: [several('targetIds', `W aurze: ${f.name}`, names(around), { min: 0, value: around.filter(other => inside.includes(other)).map(other => other.id) })] })); }
   if (isHiding(f)) list.push(endHiding(f));
   return list;

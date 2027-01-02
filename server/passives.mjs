@@ -4,6 +4,7 @@ import { check } from '../shared/errors.mjs';
 import { sameSide } from '../shared/sides.mjs';
 import { characterById } from './characters.mjs';
 import { place, standsTogether } from './reactions/facts.mjs';
+import { displaced, keepNearRage, standing, standsInside } from './standing.mjs';
 
 // Features that always work and never ask. They are read from the sheet around every
 // action, so a battle that began before a feature existed or before a level was
@@ -21,19 +22,14 @@ const passives = {
   },
 };
 
-// Who stands in the aura. The word of the GM describes one moment: it holds for a
-// creature until that creature or the source of the aura changes its place, in any
-// way. Nobody knows then, unless the GM has said that everybody stands together.
-const ruled = (b, source, f) => {
-  const { source: then, stands } = source.auraRuling ?? {}, entry = stands?.[f.id];
-  return entry && then === place(b, source.id) && entry.place === place(b, f.id) ? entry : null;
-};
+// Who stands in the aura, see standing.mjs. When nobody knows, it still counts that the
+// GM has said that everybody stands together.
 const inAura = (b, source, f) => f === source || sameSide(source, f)
-  && (ruled(b, source, f)?.inside ?? standsTogether(b, source, f, source.aura.feet));
+  && (standsInside(b, place(b, source.id), source.auraRuling, f) ?? standsTogether(b, source, f, source.aura.feet));
 export const auraMembers = (b, source) => b.fighters.filter(f => inAura(b, source, f));
 // Whom the GM has placed once, and who has moved since then or whose Paladin has.
-export const auraToConfirm = (b, source) => b.fighters.filter(f => f !== source && f.deathFailures < 3 && sameSide(source, f)
-  && source.auraRuling?.stands[f.id] && !ruled(b, source, f) && !standsTogether(b, source, f, source.aura.feet));
+export const auraToConfirm = (b, source) => displaced(b, place(b, source.id), source.auraRuling, b.fighters.filter(f => f !== source && f.deathFailures < 3 && sameSide(source, f)
+  && !standsTogether(b, source, f, source.aura.feet)));
 const auraWorks = f => Boolean(f.aura) && f.hp > 0 && !isIncapacitated(f);
 
 export function syncPassives(db, b) {
@@ -42,6 +38,7 @@ export function syncPassives(db, b) {
     for (const [key, read] of Object.entries(passives)) set(f, key, character && !f.form ? read(character, f) : undefined);
   }
   for (const f of b.fighters) if (!f.characterId || f.form) set(f, 'keenSight', monsterSight(b.monsterStatBlocks?.[f.monsterStatBlockId]));
+  for (const f of b.fighters) keepNearRage(b, f);
   const sources = b.fighters.filter(auraWorks);
   for (const f of b.fighters) {
     const near = sources.filter(source => inAura(b, source, f));
@@ -60,7 +57,7 @@ export function setAuraMembers({ db, b, body, gm, log }) {
   const f = b.fighters.find(other => other.id === body.actorId);
   check(gm && f?.aura, 'Osoby w aurze wskazuje MG.');
   check(Array.isArray(body.targetIds) && new Set(body.targetIds).size === body.targetIds.length && body.targetIds.every(id => b.fighters.some(other => other.id === id && other !== f && sameSide(f, other))), 'Wybierz sojuszników w aurze.');
-  f.auraRuling = { source: place(b, f.id), stands: Object.fromEntries(b.fighters.filter(other => other !== f && sameSide(f, other)).map(other => [other.id, { place: place(b, other.id), inside: body.targetIds.includes(other.id) }])) };
+  f.auraRuling = standing(b, place(b, f.id), b.fighters.filter(other => other !== f && sameSide(f, other)), body.targetIds);
   syncPassives(db, b);
   log(b, `${f.name}: aura obejmuje teraz: ${auraMembers(b, f).map(other => other.name).join(', ')}.`);
 }

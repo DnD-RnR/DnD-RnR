@@ -16,7 +16,9 @@ import { characterTraits } from '../shared/character-traits.mjs';
 import definitions from '../shared/statistics.json' with { type: 'json' };
 import { resourceState, saveResources, casterData } from './spell-resources.mjs';
 import { own, putOn, takeOff } from './shapes.mjs';
-import { movedAway } from './reactions/facts.mjs';
+import { confirmed, movedAway, other } from './reactions/facts.mjs';
+import { agree } from './reactions/flow.mjs';
+import { keepPlaces, placeIn } from './standing.mjs';
 
 export function druidChoiceUpdate(character, stats, stored, resources, explicitSpells, explicitTraits) {
   if (!isDruid(character)) return {};
@@ -89,7 +91,7 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
   if (body.kind === 'nature-sanctuary-members') {
     const zone = b.natureSanctuaries?.find(zone => zone.sourceId === body.actorId);
     check(gm && !b.pending && zone, 'MG potwierdza, którzy sojusznicy są w Nature’s Sanctuary.');
-    zone.members = sanctuaryMembers(b, body.targetIds);
+    placeIn(b, zone, 'members', zone.place ?? 0, b.fighters, sanctuaryMembers(b, body.targetIds));
     syncNatureSanctuary(b);
     return true;
   }
@@ -148,11 +150,15 @@ export function handleDruid({ db, b, body, canControl, activeMember, persistVita
       'Nature’s Sanctuary wymaga wolnej akcji i potwierdzonego miejsca w zasięgu.');
     const members = sanctuaryMembers(b, body.targetIds);
     if (move) {
-      previous.members = members;
+      // Nobody has stood in the new place yet, so the GM says who stands there now.
+      agree(confirmed(f, [other(`W przesuniętym sanktuarium stoją: ${members.map(id => b.fighters.find(target => target.id === id).name).join(', ') || 'nikt'}.`)], 'Nature’s Sanctuary', { byGm: gm }), 'MG: w nowym miejscu sanktuarium stoi ktoś inny. Popraw wybór.');
+      previous.place = (previous.place ?? 0) + 1;
+      placeIn(b, previous, 'members', previous.place, b.fighters, members);
       f.bonus = 'Move Nature’s Sanctuary';
     } else {
-      b.natureSanctuaries = [...(b.natureSanctuaries ?? []).filter(zone => zone.sourceId !== f.id),
-        { sourceId: f.id, resistance: ward.resistance, members, expiresRound: b.round + 10 }];
+      const zone = { sourceId: f.id, resistance: ward.resistance, expiresRound: b.round + 10 };
+      placeIn(b, zone, 'members', 0, b.fighters, members);
+      b.natureSanctuaries = [...(b.natureSanctuaries ?? []).filter(zone => zone.sourceId !== f.id), zone];
       f.wildShapeUses = state.wildShapeUses = uses - 1;
       state.wildShapeMax = profile.max;
       saveResources(db, f.characterId, state);
@@ -307,6 +313,8 @@ export function syncNatureSanctuary(b) {
     return b.active && source && !isIncapacitated(source) && (b.round < zone.expiresRound ||
       b.round === zone.expiresRound && b.turn < b.fighters.indexOf(source));
   });
+  // It stays where it was made: only who walks in or out of it changes anything.
+  for (const zone of b.natureSanctuaries) keepPlaces(b, zone, 'members', zone.place ?? 0);
   for (const fighter of b.fighters) {
     const areas = b.natureSanctuaries.filter(zone => zone.members.includes(fighter.id));
     fighter.natureSanctuaryCover = areas.length > 0;

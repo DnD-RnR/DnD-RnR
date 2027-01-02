@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { endCondition, persistConditionState } from './conditions.mjs';
 import { own as self } from './shapes.mjs';
+import { nameNearRage } from './standing.mjs';
 import { isIncapacitated, exhaustionPenalty, conditionSaveAdvantage, conditionSaveDisadvantage, automaticSaveFailure } from '../shared/conditions.mjs';
 import { mindlessImmune, barbarianSaveAdvantage, brutalSaveDisadvantage, consumeBrutalSave, indomitableTotal } from '../shared/barbarian.mjs';
 import { speciesD20, speciesSaveAdvantage } from '../shared/species.mjs';
@@ -179,7 +180,7 @@ export function handleBarbarianFeatures({ db, b, body, gm, canControl, activeMem
   const spendRage = () => { check(f.rageUses > 0, 'Brak użyć Szału.'); f.rageUses--; state.rageUses = f.rageUses; };
   if (geometry) {
     check(gm && f.rage?.[body.kind === 'barb-lion-targets' ? 'power' : 'animal'] === (body.kind === 'barb-lion-targets' ? 'lion' : 'wolf') && !b.pending, 'Zasięg tej aury ustala MG.'); confirm();
-    f.rage[body.kind === 'barb-lion-targets' ? 'lionTargets' : 'wolfTargets'] = targets(50).map(t => t.id);
+    nameNearRage(b, f, body.kind === 'barb-lion-targets' ? 'lionTargets' : 'wolfTargets', targets(50).map(t => t.id));
   } else if (body.kind === 'barb-life-gift') {
     own(); confirm(); check(profile.worldTree && f.rage && f.lifeGiftTurn !== turnKey(b) && !f.action && !f.bonus && !f.moved, 'Life-Giving Force jest dostępne na początku tury w Szale.');
     const target = b.fighters.find(t => t.id === body.targetId);

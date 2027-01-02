@@ -18,6 +18,7 @@ import { luckBonus } from './warlock-features.mjs';
 import { wildHeartAnimals } from '../shared/barbarian.mjs';
 import { resourceState, saveResources } from './spell-resources.mjs';
 import { own } from './shapes.mjs';
+import { nameNearRage } from './standing.mjs';
 
 export function recordAttackRoll(b, actor, target, body, log) {
   const ownTurn = b.fighters[b.turn].id === actor.id;
@@ -136,7 +137,7 @@ export function handleBarbarian({ db, b, body, gm, canControl, activeMember, per
   if (body.kind === 'wolf-aura') {
     check(gm && f.rage?.animal === 'wolf' && !b.pending, 'Zasięg Wilka potwierdza GM podczas Szału.');
     check(Array.isArray(body.targetIds) && body.targetIds.every(id => b.fighters.some(t => t.id === id && isParty(t) !== isParty(f) && t.hp > 0)), 'Wybierz wrogów w odległości 5 stóp.');
-    f.rage.wolfTargets = [...new Set(body.targetIds)];
+    nameNearRage(b, f, 'wolfTargets', body.targetIds);
     log(b, `${f.name}: GM aktualizuje wrogów w zasięgu Wilka (5 stóp).`);
     return true;
   }
