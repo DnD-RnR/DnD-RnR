@@ -86,6 +86,8 @@ Plan i pięć decyzji Michał zaakceptował 1 stycznia 2027. Każda część jes
 
 ### 5B.1: fundament, przyciski i wspólne mechanizmy
 
+Wdrożono 2 stycznia 2027 (commit `36a6255`), po czterech niezależnych audytach.
+
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
 | FND-01 | Poziom każdej klasy osobno, wspólne liczniki zasobów, oznaczenie czaru | P1 | ARC-01 | [#112](https://github.com/DnD-RnR/DnD-RnR/issues/112) |
@@ -93,6 +95,8 @@ Plan i pięć decyzji Michał zaakceptował 1 stycznia 2027. Każda część jes
 | MEC-01 | Dodatki po trafieniu, aury, ukrycie, premie do rzutów, przywołania i przemiany | P1 | FND-01 | [#114](https://github.com/DnD-RnR/DnD-RnR/issues/114) |
 
 ### 5B.2: klasy i podklasy
+
+Nierozpoczęty. Prace zaczną się, gdy Michał zaakceptuje szczegółowy plan. Propozycja: [HANDOFF.md](HANDOFF.md#9-plan-etapu-5b2-propozycja).
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
