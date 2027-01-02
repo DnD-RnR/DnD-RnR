@@ -2,6 +2,7 @@ import { characterById } from '../characters.mjs';
 import { bardResources } from '../bard.mjs';
 import { defensiveEquipment, equipmentAcBonus } from '../armor-class.mjs';
 import { landWard } from '../../shared/druid.mjs';
+import { checkPools } from '../../shared/temp-hp.mjs';
 import { fighterProfile, clearMasterySource } from '../fighter.mjs';
 import { rageProfile } from '../../shared/barbarian.mjs';
 import { randomUUID } from 'node:crypto';
@@ -101,6 +102,7 @@ export function readBattle(db, sessionId, reactionsEnabled) {
   for (const fighter of battle.fighters) if (!fighter.characterId) {
     applyMonsterDefenses(fighter, battle.monsterStatBlocks?.[fighter.monsterStatBlockId]);
   }
+  checkPools(battle);
   const characters = battle.fighters.filter(f => f.characterId);
   if (battle.active) for (const f of characters) completeActive(db, f);
   for (const f of characters) completeOlder(db, f);

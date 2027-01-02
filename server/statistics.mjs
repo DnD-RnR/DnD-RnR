@@ -22,6 +22,7 @@ import { forgetEditedReductions, reductionsOf } from './gm-vitals.mjs';
 import { craftingView } from './crafting.mjs';
 import { pactMagicUpdate, invocationUpdate } from './warlock.mjs';
 import { characterTimedEffects } from './timed-effects.mjs';
+import { storeTempHp } from './temp-hp-sheet.mjs';
 import { timedAc, timedHpBonus, timedSpeedBonus } from '../shared/timed-effects.mjs';
 
 function effectiveSnapshot(character, stats, equipment, timedEffects, conditionState, viewer) {
@@ -199,7 +200,7 @@ export function handleStatistics(db, user, path, method, body, send) {
     stats.armorClassBase = body.armorClassBase ?? 'class';
     for (const key of Object.keys(stats.values)) stats.values[key] = key === 'ac' ? null : body.values[key];
     const before = stored && JSON.parse(stored.data), source = sourceAfterEdit(before, stats.values.tempHp);
-    if (source) stats.tempHpSource = source;
+    if (source) storeTempHp(db, characterId, stats, { tempHp: stats.values.tempHp, tempHpSource: source });
     for (const key of Object.keys(stats.skills)) stats.skills[key] = body.skills[key];
     for (const key of Object.keys(stats.notes)) stats.notes[key] = body.notes[key];
     stats.savingThrows = body.savingThrows;

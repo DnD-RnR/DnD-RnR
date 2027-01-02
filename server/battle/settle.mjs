@@ -30,6 +30,7 @@ import { changeCombatGear, persistVitals } from './fighters.mjs';
 import { finishSparing } from './damage.mjs';
 import { syncCompanions } from './companions.mjs';
 import { isParty } from '../../shared/sides.mjs';
+import { timedFlySpeed } from '../../shared/timed-effects.mjs';
 import { own } from '../shapes.mjs';
 import { removeDeadMonsters } from './turns.mjs';
 
@@ -47,7 +48,7 @@ export function beginAction(db, b, action, body) {
   const pending = b?.pending, fighters = b?.fighters ?? [];
   const damageSourceId = ['damage', 'spell-effect', 'resolve'].includes(body.kind) ? pending?.sourceId ?? pending?.actorId ?? null
     : body.kind === 'graze' ? b?.lastRoll?.actorId ?? null : null;
-  return { damageSourceId, pending, pendingStage: pending?.stage, temporal: b ? temporalSnapshot(b) : new Map(),
+  return { damageSourceId, pending, flying: new Set(fighters.filter(f => f.aloft && timedFlySpeed(f) > 0).map(f => f.id)), pendingStage: pending?.stage, temporal: b ? temporalSnapshot(b) : new Map(),
     damage: new Map(fighters.map(f => [f.id, f.damageTaken ?? 0])), hp: new Map(fighters.map(f => [f.id, f.hp])),
     slots: new Map(fighters.map(f => [f.id, [f.action, f.bonus, f.reaction]])) };
 }
@@ -126,4 +127,7 @@ export function settle({ db, b, action, body, before, damageSourceId, activeMemb
   };
   reconcileAttackMiss(b);
   syncKnockouts(db, b, log, persistVitals);
+  // A spell, a form or wings have ended in the air and nothing else gives a Fly Speed:
+  // the GM says what happens.
+  for (const f of b.fighters) if (f.aloft && before.flying.has(f.id) && !(timedFlySpeed(f) > 0)) f.flightNeedsReview = true;
 }

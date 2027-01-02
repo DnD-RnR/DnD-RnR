@@ -1,4 +1,4 @@
-import { loseTempHp, poolEnded } from '../shared/temp-hp.mjs';
+import { loseTempHp, poolEnded, unknownSource } from '../shared/temp-hp.mjs';
 import beasts from '../shared/beast-forms.json' with { type: 'json' };
 import definitions from '../shared/statistics.json' with { type: 'json' };
 import { rageProfile } from '../shared/barbarian.mjs';
@@ -13,7 +13,6 @@ import { agree } from './reactions/flow.mjs';
 import { putOn, takeOff } from './shapes.mjs';
 import { druidForms } from '../shared/druid.mjs';
 import { check } from '../shared/errors.mjs';
-import { spellFlySpeed } from './spell-conditions.mjs';
 
 // A creature changed into another one by a spell: its game statistics are those of
 // the card, and the class, the species, the feats and the equipment stop working.
@@ -82,8 +81,6 @@ export function sheetForm(timedEffects) {
 }
 
 export const formEnded = (f, { name, spell }) => `${f.name}: koniec ${spell} — wraca do własnej postaci (${name}).`;
-// Wings that are gone: the GM says what happens in the air.
-function landing(f) { if (f.aloft && !(spellFlySpeed(f) > 0)) f.flightNeedsReview = true; }
 // What goes on under the form of a character: it gives nothing now, but its time passes.
 const ownWings = { flight: 'skrzydła gatunku', revelation: 'Celestial Revelation', large: 'Large Form', stonecunning: 'Stonecunning' };
 export function suspended(f) {
@@ -97,16 +94,20 @@ export function syncForms(db, b, persistVitals, log) {
   for (const f of b.fighters) {
     // The pool of the spell goes with it. Another one, whatever its size, stays.
     if (poolEnded(f.tempHpSource, f.timedEffects)) { loseTempHp(f); persistVitals(db, f); }
+    // Just found out, see checkPools. Saved at once, so that the sheet does not know better.
+    if (f.tempHpSource?.name === unknownSource.name && !f.tempHpSource.seal) {
+      persistVitals(db, f); f.tempHpSource = { ...f.tempHpSource, seal: 'nowe' };
+      log(b, `${f.name}: po zmianie wersji aplikacji nie wiadomo, skąd pochodzą tymczasowe PW (${f.tempHp}). Pula zostaje.`);
+    }
     // The spell ends early on a target without Temporary Hit Points.
     if (!(f.tempHp > 0)) while (formOf(f)) endForm(db, b, f);
     const effect = formOf(f);
     if (f.form && f.form.effectId !== effect?.id) {
       const ended = formEnded(f, f.form);
       takeOff(f, 'form');
-      landing(f);
       log(b, ended);
     }
-    if (effect && !f.form) { wear(b, f, effect); landing(f); log(b, `${f.name}: ${effect.name} — postać ${f.form.name}.${f.tempHpSource?.effectId ? '' : ` Zostaje większa dotychczasowa pula tymczasowych PW: ${f.tempHp}.`}`); }
+    if (effect && !f.form) { wear(b, f, effect); log(b, `${f.name}: ${effect.name} — postać ${f.form.name}.${f.tempHpSource?.effectId ? '' : ` Zostaje większa dotychczasowa pula tymczasowych PW: ${f.tempHp}.`}`); }
     // A character can enter the battle already changed.
     if (f.form && !b.monsterStatBlocks?.[f.monsterStatBlockId]) b.monsterStatBlocks = { ...b.monsterStatBlocks, [f.monsterStatBlockId]: formCard(f.form.id).statBlock };
   }

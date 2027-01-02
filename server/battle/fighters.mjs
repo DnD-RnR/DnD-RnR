@@ -1,4 +1,4 @@
-import { storeTempHp } from '../../shared/temp-hp.mjs';
+import { sheetSource, storeTempHp } from '../temp-hp-sheet.mjs';
 import { classLevel, subclassLevel, battleClassLevels } from '../../shared/class-levels.mjs';
 import { withClasses, characterById } from '../characters.mjs';
 import { storedKnockout } from '../knockout.mjs';
@@ -130,7 +130,7 @@ export function characterFighter(db, sessionId, memberId, known = null) {
   requireValue(s.hp !== null && s.maxHp !== null && s.ac !== null, `Uzupełnij PW i KP postaci ${c.name} przed walką.`);
   const secondWindMax = secondWindMaximum(c);
   const speciesResources = speciesResourceState(db, c.id, c);
-  const fighter = fresh({ id: randomUUID(), name: c.name, memberId, characterId: c.id, ownerId: c.user_id, level: c.level, ...(c.classes && { classLevels: battleClassLevels(c) }), timedEffects, appliedTimedHpBonus: timedHpBonus(timedEffects), hp: s.hp, maxHp: s.maxHp + timedHpBonus(timedEffects), tempHp: s.tempHp ?? 0, ...(s.tempHp > 0 && stats.tempHpSource && { tempHpSource: stats.tempHpSource }), knockedOut: storedKnockout(resources, s.hp),
+  const fighter = fresh({ id: randomUUID(), name: c.name, memberId, characterId: c.id, ownerId: c.user_id, level: c.level, ...(c.classes && { classLevels: battleClassLevels(c) }), timedEffects, appliedTimedHpBonus: timedHpBonus(timedEffects), hp: s.hp, maxHp: s.maxHp + timedHpBonus(timedEffects), tempHp: s.tempHp ?? 0, ...(s.tempHp > 0 && stats.tempHpSource && { tempHpSource: sheetSource(db, c.id, stats) }), knockedOut: storedKnockout(resources, s.hp),
     ...gear, ...attackSequenceProfile(c, stats, resources), dexModifier: s.abilities.dex.modifier, sneakAttackDice: rogueSneakDice(c), fastHands: fastHands(c),
     conditionSources: resources.conditionSources ?? [], exhaustion: resources.exhaustion ?? 0, seenInvisibleIds: [], manualConditions: resources.manualConditions ?? [], prone: resources.prone === true, concentrationKey: resources.concentrationKey ?? null, saves: s.savingThrows, notes: '', concentration: resources.concentration ?? null,
     ...(resources.arcaneWard && { arcaneWard: { ...resources.arcaneWard } }), ...(resources.hpDebts && { hpDebts: resources.hpDebts }),
@@ -198,7 +198,7 @@ export function changeCombatGear(db, b, actor, plan, reason) {
 export function persistVitals(db, f) {
   if (!f.characterId) return;
   const stats = statsFor(db, f.characterId);
-  storeTempHp(stats, f);
+  storeTempHp(db, f.characterId, stats, f);
   Object.assign(stats.values, { hp: f.hp, deathSuccesses: f.deathSuccesses, deathFailures: f.deathFailures });
   db.prepare(`INSERT INTO character_statistics (character_id, data) VALUES (?, ?)
     ON CONFLICT(character_id) DO UPDATE SET data = excluded.data`).run(f.characterId, JSON.stringify(stats));

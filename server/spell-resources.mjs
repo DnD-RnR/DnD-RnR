@@ -31,7 +31,7 @@ import { statisticsSummary } from './statistics-summary.mjs';
 import { defensiveEquipment } from './armor-class.mjs';
 import { emptyStatistics } from './statistics.mjs';
 import { characterTraits, dragonbornAncestryProfile, goliathAncestryProfile, tieflingLegacyProfile } from '../shared/character-traits.mjs';
-import { advanceEffectTime, characterTimedEffects, formOnSheet, applyTimedEffect, dismissTimedEffect } from './timed-effects.mjs';
+import { advanceEffectTime, characterTimedEffects, formOnSheet, applyTimedEffect, dismissTimedEffect, endOnSheets } from './timed-effects.mjs';
 import { timedAc, timedHpBonus, timedSpeedBonus, timedSpellDefinitions } from '../shared/timed-effects.mjs';
 import { endConcentration, startConcentration } from './concentration.mjs';
 import { isTireless, tirelessProfile } from './ranger.mjs';
@@ -101,7 +101,9 @@ export const speciesResourceState = (db, id, character = null) => {
 };
 export const secondWindMaximum = character => poolMax('second-wind', character);
 export function saveResources(db, id, state) {
-  state.version++;
+  state.version = (state.version || 0) + 1;
+  // How many saves come from a version that knows the source of Temporary Hit Points.
+  state.saved = (state.saved ?? 0) + 1;
   db.prepare(`INSERT INTO character_spell_resources (character_id, data) VALUES (?, ?)
     ON CONFLICT(character_id) DO UPDATE SET data = excluded.data`).run(id, JSON.stringify(state));
 }
@@ -412,7 +414,7 @@ export function handleSpellResources(db, user, path, method, body, send, { casti
       if (body.version !== state.version) return reply(409, { error: 'Zasoby zmieniły się. Odśwież kartę.' });
       if (inActiveCombat(db, id)) return reply(409, { error: 'W trakcie walki użyj jej kontrolek efektów.' });
       const source = { characterId: id };
-      if (body.kind === 'end-concentration') endConcentration(db, source);
+      if (body.kind === 'end-concentration') { endConcentration(db, source); endOnSheets(db, state.concentrationKey); }
       else {
         if (typeof body.castingId !== 'string') return reply(400, { error: 'Wybierz aktywny czar.' });
         const caster = casterData(db, id), stats = caster.stats;

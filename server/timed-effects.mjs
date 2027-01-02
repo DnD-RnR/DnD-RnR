@@ -1,4 +1,5 @@
-import { gainTempHp, poolEnded, storeTempHp } from '../shared/temp-hp.mjs';
+import { gainTempHp, poolEnded } from '../shared/temp-hp.mjs';
+import { sheetSource, storeTempHp } from './temp-hp-sheet.mjs';
 import { RuleError } from '../shared/errors.mjs';
 import { randomUUID } from 'node:crypto';
 import { activeBattleForCharacter } from './active-battle.mjs';
@@ -47,15 +48,18 @@ export function formOnSheet(db, id) {
 }
 export function characterTimedEffects(db, id, b = null) {
   const state = resourceState(db, id, { persistDefault: false });
-  if (!state.activeEffects?.length && !state.activeHpBonus) return [];
-  if (!b) b = activeBattleForCharacter(db, id);
-  const wearingArmor = (state.activeEffects ?? []).some(e => e.modifiers.mageArmor) && Boolean(db.prepare("SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id WHERE i.character_id = ? AND i.equipped = 1 AND a.category != 'shield'").get(id));
   // In a battle server/transformations.mjs looks after the Temporary Hit Points of a form.
-  const sheet = !b && state.activeEffects?.some(e => e.modifiers.form) ? statisticsOf(db, id) : null;
+  let sheet = b ? null : statisticsOf(db, id);
+  if (!state.activeEffects?.length && !state.activeHpBonus && !sheet?.tempHpSource) return [];
+  if (!b) b = activeBattleForCharacter(db, id);
+  if (b) sheet = null;
+  const wearingArmor = (state.activeEffects ?? []).some(e => e.modifiers.mageArmor) && Boolean(db.prepare("SELECT 1 FROM character_items i JOIN armor_catalog a ON a.id = i.armor_id WHERE i.character_id = ? AND i.equipped = 1 AND a.category != 'shield'").get(id));
   let effects = (state.activeEffects ?? []).filter(e => !(wearingArmor && e.modifiers.mageArmor) && effectActive(db, e, b));
   if (sheet) {
-    if (poolEnded(sheet.tempHpSource, effects)) {
-      storeTempHp(sheet, { tempHp: 0 });
+    // Asked about the pool and not about the effect, which may be gone from the list by now.
+    const source = sheetSource(db, id, sheet), ended = poolEnded(source, effects);
+    if (ended || source !== sheet.tempHpSource) {
+      storeTempHp(db, id, sheet, { tempHp: ended ? 0 : sheet.values.tempHp, tempHpSource: source });
       db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(sheet), id);
     }
     // The spell ends early on a target without Temporary Hit Points.
@@ -106,9 +110,9 @@ export function bindTimedEffects(db, b) {
 function spellTempHp(db, target, amount, source) {
   const row = target.characterId ? db.prepare('SELECT data FROM character_statistics WHERE character_id = ?').get(target.characterId) : null;
   const stats = row ? JSON.parse(row.data) : null;
-  if (target.tempHp == null) { target.tempHp = stats?.values.tempHp ?? 0; target.tempHpSource = stats?.tempHpSource; }
+  if (target.tempHp == null) { target.tempHp = stats?.values.tempHp ?? 0; target.tempHpSource = stats && sheetSource(db, target.characterId, stats); }
   gainTempHp(target, amount, null, source);
-  if (stats) { storeTempHp(stats, target); db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), target.characterId); }
+  if (stats) { storeTempHp(db, target.characterId, stats, target); db.prepare('UPDATE character_statistics SET data = ? WHERE character_id = ?').run(JSON.stringify(stats), target.characterId); }
 }
 export function applyTimedEffect(db, b, source, target, spell, level, castingId, options = {}) {
   const definition = options.withoutConcentration ? { ...timedDefinition(spell.id), concentration: false, seconds: 60, tied: true } : timedDefinition(spell.id);
@@ -157,7 +161,6 @@ export function syncTimedEffects(db, b, persistVitals, settling = false) {
   let lostConcentration = false;
   for (const f of b.fighters) {
     const effects = f.characterId ? characterTimedEffects(db, f.characterId, b) : (f.timedEffects ?? []).filter(e => effectActive(db, e, b));
-    if (f.aloft && f.timedEffects?.some(e => e.spellId === 'fly') && !effects.some(e => e.spellId === 'fly')) f.flightNeedsReview = true;
     if (!f.characterId && f.timedEffects?.some(e => e.spellId === 'haste') && !effects.some(e => e.spellId === 'haste')) effects.push(hasteLethargy(b, f));
     const bonus = timedHpBonus(effects), delta = bonus - (f.appliedTimedHpBonus ?? 0);
     if (delta) {
@@ -212,6 +215,14 @@ export function advanceEffectTime(db, ids, seconds) {
   }
   for (const id of ids) characterTimedEffects(db, id);
 }
+// What the end of an effect takes with it on the sheets of characters outside this
+// battle: Temporary Hit Points of a form, Hit Points of Aid. Those in a battle have it
+// settled there.
+const settleSheets = (db, ids) => { for (const id of ids) characterTimedEffects(db, id); };
+// Concentration has ended on the sheet: whoever its spell worked on.
+export function endOnSheets(db, key) {
+  if (key) settleSheets(db, db.prepare('SELECT character_id, data FROM character_spell_resources').all().filter(row => JSON.parse(row.data).activeEffects?.some(e => e.concentrationKey === key)).map(row => row.character_id));
+}
 export function dismissTimedEffect(db, b, source, castingId) {
   const currentKey = resourceState(db, source.characterId).concentrationKey;
   let concentrationDismissed = false;
@@ -219,6 +230,7 @@ export function dismissTimedEffect(db, b, source, castingId) {
   const selected = [...rows.flatMap(row => row.state.activeEffects ?? []), ...b.fighters.flatMap(f => f.characterId ? [] : f.timedEffects ?? [])].filter(e => e.sourceCharacterId === source.characterId && e.castingId === castingId);
   if (!selected.length) return false;
   if (selected.some(e => e.dismissible === false)) return false;
+  const changed = [];
   for (const row of rows) {
     const state = row.state, before = state.activeEffects ?? [];
     const effects = before.filter(e => {
@@ -229,6 +241,7 @@ export function dismissTimedEffect(db, b, source, castingId) {
     if (effects.length !== before.length) {
       if (before.some(e => e.spellId === 'haste') && !effects.some(e => e.spellId === 'haste')) effects.push(hasteLethargy(b, b.fighters.find(f => f.characterId === row.character_id) ?? { characterId: row.character_id }));
       state.activeEffects = effects; saveResources(db, row.character_id, state);
+      if (!b.fighters.some(f => f.characterId === row.character_id)) changed.push(row.character_id);
     }
   }
   for (const f of b.fighters) if (!f.characterId) {
@@ -241,5 +254,6 @@ export function dismissTimedEffect(db, b, source, castingId) {
     if (hadHaste && !f.timedEffects.some(e => e.spellId === 'haste')) f.timedEffects.push(hasteLethargy(b, f));
   }
   if (concentrationDismissed) endConcentration(db, source);
+  settleSheets(db, changed);
   return true;
 }

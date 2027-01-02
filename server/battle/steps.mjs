@@ -22,6 +22,7 @@ import { handleCombatSpell } from '../spell-combat.mjs';
 import { byId } from '../reactions/world.mjs';
 import { performAction } from './actions.mjs';
 import { useSheet } from './sheet.mjs';
+import { sealPools } from '../../shared/temp-hp.mjs';
 
 // One request can take several steps: the action itself, then every event it has
 // caused. A step that needs a decision leaves no trace except its question, see
@@ -30,6 +31,7 @@ export function battleSteps({ db, game, sessionId, reactionsEnabled }) {
   // What the character sheet is told about its own action in a scene.
   let answerOfSheet = null;
   const store = battle => {
+    sealPools(battle);
     const state = { ...battle, log: undefined, reactionsEnabled: undefined };
     db.prepare('INSERT INTO session_battles (session_id, data) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET data = excluded.data').run(sessionId, JSON.stringify(state));
     saveBattleLog(db, battle);

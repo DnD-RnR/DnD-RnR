@@ -13,7 +13,7 @@ export function ConditionControls({ actor, controller }: { actor: Combatant; con
   const b = controller.response!.battle!;
   const ownTurn = actor.id === b.fighters[b.turn].id && controller.response!.controlledIds.includes(actor.id);
   return <>
-    {actor.flightNeedsReview && <p role="alert">Fly zakończony w powietrzu: MG rozstrzyga upadek lub jego zatrzymanie, wysokość i ewentualne obrażenia.</p>}
+    {actor.flightNeedsReview && <p role="alert">Koniec lotu w powietrzu i brak innego źródła lotu: MG rozstrzyga upadek lub jego zatrzymanie, wysokość i ewentualne obrażenia.</p>}
     <SourceConditions actor={actor} controller={controller} />
     <ActiveConditions actor={actor} />
     {ownTurn && hasCondition(actor, 'prone') && <button disabled={controller.pending || Boolean(b.pending) || conditionSpeedZero(actor) || actor.speed === 0} onClick={() => void controller.mutate('act', { kind: 'stand-up' })}>Wstań — koszt połowy szybkości</button>}

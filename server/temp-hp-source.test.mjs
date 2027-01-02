@@ -21,8 +21,9 @@ const hurt = (s, amount) => s.play({ kind: 'resolve', targetId: s.ids.friend, ef
 test('Pula Polymorph niesie nazwę i id czaru, także na karcie postaci', () => on({ hero: wizard, friend: orc }, s => {
   change(s);
   const [effect] = s.resources('friend').activeEffects;
-  assert.deepEqual([s.fighter('friend').tempHp, s.fighter('friend').tempHpSource], [19, { name: 'Polymorph', effectId: effect.id }]);
-  assert.deepEqual([card(s).values.tempHp, card(s).tempHpSource], [19, { name: 'Polymorph', effectId: effect.id }]);
+  const unsealed = ({ seal, ...source }) => source;
+  assert.deepEqual([s.fighter('friend').tempHp, unsealed(s.fighter('friend').tempHpSource)], [19, { name: 'Polymorph', effectId: effect.id }]);
+  assert.deepEqual([card(s).values.tempHp, unsealed(card(s).tempHpSource)], [19, { name: 'Polymorph', effectId: effect.id }]);
   hurt(s, 4);
   assert.deepEqual([...pool(s), card(s).values.tempHp], [15, 'Polymorph', 15]);
   back(s);

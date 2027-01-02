@@ -617,3 +617,71 @@ test('the previous version can carry on with a character changed into a beast an
     }
   });
 });
+
+// Temporary Hit Points of Polymorph, when the previous version changes them and does
+// not know where they come from: the new version takes back only what is surely left
+// of the pool of the spell.
+for (const { name, fighting, points, left, source } of [
+  { name: 'damage in a battle that goes on', fighting: true, points: [10], left: 0 },
+  { name: 'nothing but a look at the sheet', fighting: false, points: [], left: 0 },
+  { name: 'another pool won in a battle of the previous version', fighting: false, points: [22], left: 4, source: 'źródło nieustalone' },
+]) test(`after the previous version, Polymorph takes only its own Temporary Hit Points: ${name}`, async () => {
+  const rootId = `preview-rollback-pool-${Date.now()}`;
+  const { root } = firestoreLayout(firestore, rootId);
+  await root.create({ revision: 1, schemaVersion: 1 });
+  const password = 'haslo-testowe-1', hashed = await hashPassword(password);
+  let gm, player;
+  const fine = ({ status, data }, what) => { assert.ok(status < 400, `${what}: ${status} ${data.error}`); return data; };
+  const battle = async request => fine(await request('/games/1/battle', gm), 'walka').battle;
+  const act = async (request, cookie, body, action = 'act') => { const { version, sessionId } = await battle(request); return fine(await request(`/games/1/battle/${action}`, cookie, { version, sessionId, ...body }), `${action} ${body.kind ?? ''}`).battle; };
+  const start = async (request, first) => fine(await request('/games/1/battle/start', gm, { sessionId: 1, version: (await battle(request))?.version ?? 0, fighters: [{ memberId: first, initiative: 20 }, { memberId: 3 - first, initiative: 15 }, { enemyId: 'srd521-ogre', enemySource: 'srd', initiative: 5 }] }), 'start');
+  const target = b => b.fighters.find(f => f.name === 'Postać 2');
+  const sheet = async request => fine(await request('/characters/2/statistics', player), 'karta').statistics;
+  const pool = ({ values, tempHpSource }) => [values.tempHp, tempHpSource?.name];
+
+  await run(current, rootId, async ({ db, request, login }) => {
+    await db.run(() => { for (const [login, role] of [['mg', 'gm'], ['ania', 'player']]) db.prepare('INSERT INTO users (username, name, password, role) VALUES (?, ?, ?, ?)').run(login, login, hashed, role); });
+    gm = (await login('mg', password)).cookie; player = (await login('ania', password)).cookie;
+    fine(await request('/games', gm, { name: 'Kampania' }), 'kampania');
+    await db.run(() => {
+      for (const id of [1, 2]) {
+        db.prepare("INSERT INTO characters (id, user_id, name, class, level, species, background, subclass) VALUES (?, 2, ?, 'Druid', 9, 'Ork (Orc)', 'Żołnierz (Soldier)', '')").run(id, `Postać ${id}`);
+        const stats = emptyStatistics();
+        Object.assign(stats.values, { str: 10, dex: 14, con: 14, int: 10, wis: 18, cha: 10, hp: 60, maxHp: 60, tempHp: 0, speed: 30, hitDice: 9 });
+        Object.assign(stats.spells, { choices: { order: 'martial', elementalFury: 'strike' }, selections: { cantrips: [], prepared: ['polymorph'] } });
+        db.prepare('INSERT INTO character_statistics (character_id, data) VALUES (?, ?)').run(id, JSON.stringify(stats));
+        db.prepare("INSERT INTO game_members (id, game_id, character_id, status) VALUES (?, 1, ?, 'accepted')").run(id, id);
+      }
+      db.exec('INSERT INTO game_sessions (id, game_id, started_at) VALUES (1, 1, 1); INSERT INTO session_participants VALUES (1, 1, 1), (1, 2, 1)');
+    });
+    await start(request, 1);
+    const changed = await act(request, player, { kind: 'cast', slot: 'action', source: 'slot', confirmed: true, spellId: 'polymorph', level: 4, targetIds: [target(await battle(request)).id], effectChoice: 'brown-bear', willing: true });
+    assert.deepEqual([target(changed).tempHp, target(changed).tempHpSource.name], [22, 'Polymorph']);
+    if (!fighting) { await act(request, gm, { discardUnresolved: true }, 'end'); assert.deepEqual(pool(await sheet(request)), [22, 'Polymorph']); }
+  });
+
+  await run(previous, rootId, async ({ request }) => {
+    fine(await request('/characters/2/spell-resources', player), 'karta');
+    if (!points.length) return;
+    if (!fighting) await start(request, 2);
+    for (const amount of points) await act(request, gm, { kind: 'resolve', targetId: target(await battle(request)).id, effect: 'damage', amount, damageType: 'ogień', note: 'Ogień' });
+    if (fighting) { assert.equal(target(await battle(request)).tempHp, 12); return; }
+    await act(request, player, { kind: 'adrenaline-rush', slot: 'bonus' });
+    assert.equal(target(await battle(request)).tempHp, 4);
+    await act(request, gm, { discardUnresolved: true }, 'end');
+  });
+
+  await run(current, rootId, async ({ request }) => {
+    if (fighting) {
+      const b = await battle(request);
+      assert.deepEqual([target(b).tempHp, target(b).tempHpSource.name, target(b).form.name], [12, 'Polymorph', 'Brown Bear']);
+      const ended = target(await act(request, player, { kind: 'end-concentration', actorId: b.fighters.find(f => f.name === 'Postać 1').id }));
+      assert.deepEqual([ended.form, ended.tempHp], [null, 0]);
+    } else {
+      const { version } = fine(await request('/games/1', gm), 'kampania').longRest;
+      fine(await request('/games/1/spell-rest', gm, { rest: 'time', seconds: 3600, version }), 'czas');
+    }
+    const saved = await sheet(request);
+    assert.deepEqual([...pool(saved), saved.values.hp], [left, source, 60]);
+  });
+});
