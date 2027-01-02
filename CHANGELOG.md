@@ -4,6 +4,7 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
+- `HANDOFF.md`: stan projektu, ustalenia, procedury i propozycja planu etapu 5B.2 dla nowej sesji Claude Code.
 - Test wycofania wdrożenia porównuje się z etapem 5B.1. Dalsze klasy i źródło tymczasowych PW sprawdza nadal na etapie 5, który ich nie zna.
 - `npm run test:engine` porównuje silnik walki z etapem 5B.1. Lista dopuszczonych różnic jest pusta.
 

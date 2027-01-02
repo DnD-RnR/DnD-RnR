@@ -58,6 +58,7 @@ Każda zmiana ma Issue, własną gałąź, testy i Pull Request. Nikt nie wypych
 
 | Dokument | Zawartość |
 |---|---|
+| [HANDOFF.md](HANDOFF.md) | przekazanie projektu nowej sesji i propozycja planu etapu 5B.2 |
 | [README.md](README.md) | szczegółowy opis funkcji i uruchomienia |
 | [ROADMAP.md](ROADMAP.md) | etapy, zależności, decyzje |
 | [CHANGELOG.md](CHANGELOG.md) | historia zmian |

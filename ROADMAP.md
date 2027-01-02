@@ -96,7 +96,7 @@ Wdrożono 2 stycznia 2027 (commit `36a6255`), po czterech niezależnych audytach
 
 ### 5B.2: klasy i podklasy
 
-Nierozpoczęty. Prace zaczną się, gdy Michał zaakceptuje szczegółowy plan.
+Nierozpoczęty. Prace zaczną się, gdy Michał zaakceptuje szczegółowy plan. Propozycja: [HANDOFF.md](HANDOFF.md#9-plan-etapu-5b2-propozycja).
 
 | ID | Zadanie | Priorytet | Zależności | Issue |
 |---|---|---|---|---|
