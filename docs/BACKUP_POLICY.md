@@ -2,7 +2,7 @@
 
 Decyzja Michała z 31 grudnia 2026: gramy najwyżej raz w miesiącu, więc zamiast codziennego harmonogramu kopie powstają przy ważnych zdarzeniach. Za kopie i próby odtworzenia odpowiada Michał, a wykonuje je agent. Zadanie: [#15](https://github.com/DnD-RnR/DnD-RnR/issues/15).
 
-**Status:** działa na produkcji od 31 grudnia 2026. Przy wdrożeniu etapu 5 aplikacja potwierdziła, że ostatnia kopia w chmurze jest aktualna.
+**Status:** działa na produkcji od 31 grudnia 2026. Przy wdrożeniu etapu 5B.1 aplikacja zapisała i sprawdziła nową kopię w chmurze.
 
 ## Kiedy powstaje kopia
 
@@ -103,6 +103,7 @@ Próba należy do każdej aktualizacji produkcji: `db:backup:verify` odtwarza ko
 | 31 grudnia 2026 | zaszyfrowana, z 30 grudnia 2026 | komplet 328 rekordów, 0 różnic, kod etapu 4 |
 | 31 grudnia 2026 | zaszyfrowana, sprzed wdrożenia etapu 4 | komplet 346 rekordów, 0 różnic |
 | 1 stycznia 2027 | zaszyfrowana, sprzed wdrożenia etapu 5 | komplet 346 rekordów, 0 różnic, kod etapu 5; po wdrożeniu dane bez zmian |
+| 2 stycznia 2027 | zaszyfrowana, sprzed wdrożenia etapu 5B.1 | komplet 346 rekordów, 0 różnic, kod etapu 5B.1; po wdrożeniu dane bez zmian |
 
 ## Decyzje
 

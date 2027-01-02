@@ -82,9 +82,7 @@ Aplikacja przepisuje rekordy pole po polu i gubi pola, których nie zna. Poprzed
 
 Poprzednia wersja przy starcie usuwa z rekordów pola, których nie zna. Nowe dane trafiają więc do nowych tabel albo do pól JSON, a nie do nowych kolumn.
 
-Produkcja działa na etapie 5 (`9b17083`), wdrożonym bez migracji danych. Przed cofnięciem najlepiej zakończyć walki i zamknąć sceny.
-
-Etap 5B.1 czeka na wdrożenie i też nie wymaga migracji. Skutki jego cofnięcia do etapu 5:
+Produkcja działa na etapie 5B.1 (`36a6255`), wdrożonym bez migracji danych. Przed cofnięciem najlepiej zakończyć walki i zamknąć sceny. Skutki cofnięcia etapu 5B.1 do etapu 5 (`9b17083`):
 
 | Dane | W poprzedniej wersji | Po ponownym wdrożeniu |
 |---|---|---|

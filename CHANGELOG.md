@@ -4,7 +4,12 @@ Najnowsze zmiany są na górze. Wpis dodaje się w tym samym Pull Requeście co 
 
 ## Nieopublikowane
 
-### Etap 5B.1: fundament, przyciski i wspólne mechanizmy
+- Test wycofania wdrożenia porównuje się z etapem 5B.1. Dalsze klasy i źródło tymczasowych PW sprawdza nadal na etapie 5, który ich nie zna.
+- `npm run test:engine` porównuje silnik walki z etapem 5B.1. Lista dopuszczonych różnic jest pusta.
+
+## 2 stycznia 2027 – Etap 5B.1: fundament, przyciski i wspólne mechanizmy
+
+Wdrożony na produkcję, commit `36a6255`.
 
 Nowe w grze:
 
