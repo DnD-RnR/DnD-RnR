@@ -6,7 +6,10 @@ import { longRest } from './two-servers.mjs';
 // Withdrawing a deployment runs the previous code on data written by the new
 // one. This uses the real code of the previous release: the last commit deployed
 // to production. Change it after each production deployment.
-const previousRelease = '9b1708372c2a32ff04818ecfc2b291727cf826e4';
+const previousRelease = '36a6255dc01043fb8cdf074542b8594dea42f18a';
+// Before stage 5B.1 the application did not know the further classes of a character
+// and the source of Temporary Hit Points. Such a version is the real test of both.
+const beforeClassLevels = '9b1708372c2a32ff04818ecfc2b291727cf826e4';
 process.env.FIREBASE_PROJECT_ID = 'demo-dnd-rnr';
 delete process.env.GOOGLE_APPLICATION_CREDENTIALS;
 delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -23,9 +26,10 @@ const { characterById, saveClasses } = await import('../../server/characters.mjs
 
 requireEmulator();
 const firestore = connectFirestore();
-const release = unpackRelease(previousRelease, 'rollback');
-after(async () => { release.remove(); await firestore.terminate(); });
-const previous = { ...await release.load('server/firestore.mjs'), ...await release.load('server/index.mjs') };
+const release = unpackRelease(previousRelease, 'rollback'), older = unpackRelease(beforeClassLevels, 'rollback-older');
+after(async () => { release.remove(); older.remove(); await firestore.terminate(); });
+const versionOf = async release => ({ ...await release.load('server/firestore.mjs'), ...await release.load('server/index.mjs') });
+const previous = await versionOf(release), unaware = await versionOf(older);
 
 const origin = 'http://127.0.0.1:5173', hour = 60 * 60 * 1000;
 async function run(version, rootId, work) {
@@ -500,7 +504,7 @@ test('a withdrawal during a scene outside a battle: the GM can close it, and the
   });
 });
 
-test('the previous version neither loses nor changes the further classes of a character', async () => {
+test('a version that knows one class neither loses nor changes the further classes of a character', async () => {
   const rootId = `preview-rollback-classes-${Date.now()}`;
   const { root } = firestoreLayout(firestore, rootId);
   await root.create({ revision: 1, schemaVersion: 1 });
@@ -531,7 +535,7 @@ test('the previous version neither loses nor changes the further classes of a ch
     assert.equal(await db.run(() => characterById(db, 1).level), 5);
   });
 
-  await run(previous, rootId, async ({ request }) => {
+  await run(unaware, rootId, async ({ request }) => {
     // An ordinary character of the first class, which can be used and changed.
     const listed = (await request('/characters', player)).data.characters.find(entry => entry.id === 1);
     assert.deepEqual([listed.class, listed.level, listed.subclass], [first.class, 3, 'Champion']);
@@ -618,14 +622,14 @@ test('the previous version can carry on with a character changed into a beast an
   });
 });
 
-// Temporary Hit Points of Polymorph, when the previous version changes them and does
+// Temporary Hit Points of Polymorph, when an earlier version changes them and does
 // not know where they come from: the new version takes back only what is surely left
 // of the pool of the spell.
 for (const { name, fighting, points, left, source } of [
   { name: 'damage in a battle that goes on', fighting: true, points: [10], left: 0 },
   { name: 'nothing but a look at the sheet', fighting: false, points: [], left: 0 },
-  { name: 'another pool won in a battle of the previous version', fighting: false, points: [22], left: 4, source: 'źródło nieustalone' },
-]) test(`after the previous version, Polymorph takes only its own Temporary Hit Points: ${name}`, async () => {
+  { name: 'another pool won in a battle of that version', fighting: false, points: [22], left: 4, source: 'źródło nieustalone' },
+]) test(`after a version that does not know the source, Polymorph takes only its own Temporary Hit Points: ${name}`, async () => {
   const rootId = `preview-rollback-pool-${Date.now()}`;
   const { root } = firestoreLayout(firestore, rootId);
   await root.create({ revision: 1, schemaVersion: 1 });
@@ -660,7 +664,7 @@ for (const { name, fighting, points, left, source } of [
     if (!fighting) { await act(request, gm, { discardUnresolved: true }, 'end'); assert.deepEqual(pool(await sheet(request)), [22, 'Polymorph']); }
   });
 
-  await run(previous, rootId, async ({ request }) => {
+  await run(unaware, rootId, async ({ request }) => {
     fine(await request('/characters/2/spell-resources', player), 'karta');
     if (!points.length) return;
     if (!fighting) await start(request, 2);
